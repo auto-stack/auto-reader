@@ -1,93 +1,67 @@
-# AutoReader 路线图：从独立阅读到覆盖 Readest
+# AutoReader 路线图：覆盖 Readest 的能力与界面
 
-更新：2026-11-03（**coverage v5 修订：029 全部门双 profile exit0（vue 34记录/vm 92记录零非绿，含 Vue重排与DPI交互门），T-09 运行证据齐套、进入内检/独立复审**）。沿用此路径保持链接兼容；长期覆盖目标不等于所有能力必须在 v0.6 一次交付。
+更新：2026-11-05；Readest coverage v6。保留文件名以兼容旧链接，以下是当前里程碑路线，不承诺所有能力在一个版本或一份计划中交付。
 
-## 1. 新目标与决策顺序
+## 1. 目标与当前决策
 
-以 Readest 开源项目为主要参照，逐步覆盖其绝大多数已核实的能力，涵盖阅读/排版、选区/标注、书库、多格式、辅助阅读、书源、同步与互操作。
+本里程碑目标是复刻 Readest 的大多数已发布能力及主要界面。功能覆盖、界面交互和平台实证分别验收，不能以引擎能显示正文、换一套颜色或完成若干计划代替产品覆盖。
 
-当前顺序：**006调研/026实验已归档 → 029收口全部必需门（双profile exit0 达成）并独立review/固定版本交付 → READER-007正式EPUB产品化第一期 → 后续分域扩展**。029 T-09 运行证据齐套（冻结跑 t09-freeze-final[-vue]），执行侧进入内检/复审交接；复审与固定版本交付未完成前保持 executing。007为drafting/r1、0/13，依赖未就绪，不启动实施。
+**READER-007 已交付，下一份为 [READER-008：Readest 主界面与书库日用能力对齐第一期](plans/008-readest-workspace-and-library-parity.md)（drafting/r1、0/12）。** 本轮只规划。008先补齐用户每天看到和操作的产品层，不继续重复引擎探针，也不单独代表“多数能力”目标已经完成。
 
-## 2. 已交付基础
+## 2. 已交付基线与证据边界
 
-| 阶段 | 计划/成果 | 当前状态与证据边界 |
+| 工作 | 交付事实 | 适用边界 |
 |---|---|---|
-| 基础 | [001 真实书库与恢复](plans/archive/001-real-library.md) | archived/r9、32/32；10MiB 与内容锚点已交付，不等于完整 EPUB |
-| EPUB 数据面 | [003 最小 EPUB](plans/archive/003-epub-reflow.md) | merge 24c9838/landing 21/21；旧 frontmatter 差异保留；图像/链接后由 005 接续 |
-| 本地增强 | [002 r4 本地 A](plans/archive/002-reading-annotations.md) | 搜索、注释与 Markdown 导出已交付；7/9 为历史计数；Notes 移交 OS TODO |
-| 测试归属 | [004 驱动与夹具迁入](plans/archive/004-reader-test-ownership-migration.md) | archived/delivered；框架正对照/HTTP 保存不代替全部产品 UI |
-| 独立可用 | [005 EPUB 实际阅读与双端收口](plans/archive/005-standalone-epub-and-ui-acceptance.md) | archived/r1、9/9；图片、链接/脚注、搜索/注释/导出/恢复；聚合门 Vue 28/VM 27 全绿，原生写传输/按压缺口在册 |
+| [001 真实书库](plans/archive/001-real-library.md)、[002 本地注释](plans/archive/002-reading-annotations.md)、[003 最小 EPUB](plans/archive/003-epub-reflow.md) | 受管书籍、TXT/MD、最小 EPUB、搜索/注释/导出与恢复 | 旧计数差异保留，不将历史文本行阅读器当作当前 EPUB 产品面 |
+| [004 测试归属](plans/archive/004-reader-test-ownership-migration.md)、[005 独立阅读](plans/archive/005-standalone-epub-and-ui-acceptance.md) | 应用自有驱动、图片/链接/脚注与双端基础门 | 旧原生工具缺口按当时证据解释，不能泛化成新界面已经通过 |
+| [006 Readest 调研](plans/archive/006-readest-deep-research.md) | 固定 v0.12.16（3cc39ad7）；257 行发布对照、源码/UI研究与路线建议 | 盘点完整不等于每行均实机通过；原始 plan-artifacts 已清理，研究摘要仍在 |
+| [UI026 探针](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/026-reader-engine-embedding-and-locator-probe.md) | 指定 Vue 全链与原生嵌入实验 | 有条件 go 的历史结论保留，原生后继由029承担 |
+| [UI029 接缝收口](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/029-reader-native-input-and-surface-closure.md) | 归档路径在案；landing 65bb455f；独立复审与交付由007 T-00核实（其记录12/12） | 这是已交付依赖，归档头部execution_done/10/12仍滞后；旧executing/9/12导航失效，不代表未来全部UI能力已具备 |
+| [007 正式 EPUB 产品化](plans/archive/007-epub-product-reader-and-locator-compatibility.md) | 独立 review pass、产品阅读面和 Locator 兼容落地；归档链5000d89/4c93d1d | 头部12/13与归档回执计数不齐，不据计数重判交付；直接编辑/删除及原生 UI 自动化证据仍有具名边界 |
+| AutoOS/059 主题采纳 | 官方 themes 快照、宿主 family+mode 跟随与正文配色优先级 | 008必须沿用[主题合同](specs/theme-adoption.md)，不另造主题系统 |
 
-现有 EPUB 仍为文本段落与图片行，高亮为段级；005 最小 profile 不等于 Readest 覆盖完成。旧归档不为新目标改写；现实现单源仍为 [Specs](specs/reader/standalone-reading.md)。
+007最终复审绑定source 14b818f；gate-final4 31 PASS、verify_epub 22/22、auto test 7/7、standalone Vue 28/28、verify_local Vue 50/50及 oracle-b headed smoke 的适用范围见归档。原生工具/CDP、schema drift、run_ui 生命周期限制不能因此自动转绿。008受影响的新入口必须生成新证据；旧工件缺失时重建，不引用已删除文件作为当前可查证据。
 
-## 3. 006 调研计划（已交付）
+现实现以 [Specs](specs/reader/epub-engine-reading.md)与代码为准；若历史头部仍有 review pending 等滞后文案，以具体独立复审/交付记录区分。新计划仅提出 Spec 增量，不在起草阶段修改 canonical Spec 或改写旧合同。
 
-| 计划 | 状态 | 交付 |
-|---|---|---|
-| [006 Readest 详细调研与路线再设计](plans/archive/006-readest-deep-research.md) | archived/r1、10/10 | 固定 tag v0.12.16=3cc39ad7 与官方 portable 同版；257 行发布对照（259−2）；源码地图和 U01~U07 研究；引擎/迁移与 P1~P6 建议；v2 文档修订。发布盘点完整性与各功能实测深度分别说明，不宣称所有路径均已通过 |
+## 3. 里程碑推进顺序
 
-调研源检出为 `D:/autostack/readest`（detached v0.12.16，子模块按 tag 检出）。**原始运行/截图目录 plan-artifacts/plan-006/ 已按归档回执清理**，现存研究摘要、源码与计划复审记录；旧路径不能当成仍可访问的证据。重跑时按 [baseline](research/readest/baseline.md) 重建隔离环境。
+后续工作包先确定范围与依赖，达到立项条件时再正式取号；下表不是已经存在的计划或交付承诺。
 
-研究实证包括 EPUB 精确选区、批注、搜索、恢复与导出；同时对话框导入有受管副本缺失/打开静默失败，阅读用 argv/open-with 路径继续。PDF 打开/翻页/缩放已有观察，PDF 选区/标注仍证据不足，双书对照及服务成功面等也有未测项。用 [UI 研究](research/readest/ui-study.md) 的具体任务状态作为后续验收输入，不沿用“所有核心路径全绿”的泛化结论。
+| 顺序 | 工作包与主要界面 | 核心能力/退出条件 | 主导与依赖 |
+|---|---|---|---|
+| **下一份008** | 书库、书籍详情/编辑、导入与批量操作、统一阅读工作区 | 真实封面、网格/列表、搜索排序筛选、简单分组/书目标签/状态、多选与批导入、可恢复移除；目录/搜索/笔记/外观与返回书架形成闭环；双端视觉与真实任务通过 | Reader；先实核文件多选/授权/原生布局能力，缺口由实际 owner 最小前置交付 |
+| 008交付后优先 | 阅读体验与标注增强 | 逐项补字体/段落/边距/多列/出版物样式、图片查看、快捷键、笔记本筛选/跨书检索、多色样式/导出、阅读统计；补复杂出版物/CJK/竖排/表格公式的实际支持与限制 | Reader数据/交互；UI仅承接确实缺失的宿主能力；沿用007定位/资源安全 |
+| 其后分两批 | 多格式阅读与格式专属工具 | 先PDF/CBZ：缩放/页导航/图片浏览、文本与坐标定位、适用的选区标注；再MOBI/AZW3/FB2及矩阵其他格式，按实际引擎/许可逐一评估和验收，不能只扩后缀白名单 | Reader适配；必要UI表面前置；不预设所有格式同一渲染器 |
+| 阅读契约稳定后，可与格式分批穿插 | 辅助阅读及对应面板 | 查词/词典/百科、翻译、TTS声音/播放/文本跟随与恢复、双书对照和无障碍；离线/无服务/失败反馈分别验证 | Reader服务适配；speech/平台接口按实际owner分工；远程凭据由用户配置 |
+| 书库身份/组织稳定后 | 书源、传输与本地备份界面 | OPDS/calibre/自建源、URL/网络导入、备份恢复/设备迁移，补高级组织与文件夹导入；检查取消、离线、重复和恢复 | Reader；系统URI/跨app通道由OS协同，不阻断本地核心阅读 |
+| 备份/身份/冲突模型冻结后 | 跨设备同步与账号/服务设置 | 书籍、位置、偏好、注释的同步队列/离线/冲突/重试、第三方或自托管适配；服务受限成功面单独登记 | Reader协议/数据，平台或服务依赖明确；不能把账号入口当同步已可用 |
+| 里程碑末 | 覆盖审计、界面复演与发布收口 | 逐行重核固定发布矩阵、主要页面任务、双端/数据升级/错误和恢复；明确已覆盖/部分/缺失/待验证/服务与平台限制，再报告实际覆盖 | Reader；必要系统装配另有精确pin交付 |
 
-区分已发布、主分支新增、计划中、未核实；每项有稳定 ID、来源/版本、代码/UI 证据、AutoReader 状态、差距与建议（矩阵承载）。云服务、账号、付费和设备限制显式登记（约 25 项服务闸），不以无法体验判定已支持或无需支持。
+本轮不为后续包预占009等号码、不并发写同一app。008交付后，先复核矩阵实际增量及剩余高频阅读差距，再正式规划“阅读体验与标注增强”；若008暴露框架前置，则先交付最小前置，不降低008双端标准。服务条件允许的独立设计/验证可穿插，主写入者顺序保持。
 
-## 4. 026结论与后续顺序
+## 4. 008 的执行入口与验收
 
-[auto-ui/PLAN-026](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/026-reader-engine-embedding-and-locator-probe.md)已归档；[研究报告](https://github.com/auto-stack/auto-ui/blob/master/docs/research/reader-engine-probe.md)与[实验边界Spec](https://github.com/auto-stack/auto-ui/blob/master/docs/specs/runtime/document-surface-boundary.md)记录实际能力。三个状态分开：流程归档、指定样本能力通过、双端产品可用，不能互相替代。
+主导仓是 `D:/autostack/auto-reader` 独立clone/main；不在OS组合子模块开发。下一可执行任务为 **T-00：固定参考与能力核查**，然后T-01冻结目录数据/API/资源与性能profile。未核实.at多文件接口前，不能因底层rfd存在而宣称多选已支持；必要框架前置另行明确主导仓，不把框架修改塞入Reader。
 
-| 证据面 | 已知结果 | 仍不能据此宣称 |
-|---|---|---|
-| Vue实验消费者 | 引擎真实拖选→CFI/quote/出现序→.at核验→sidecar→冷恢复，30/30 | 全部026接缝/任意出版物/正式Reader产品已通过 |
-| 原生独立iced实验宿主 | WebView2子表面、引擎装载与IPC已证 | 已接通AutoUI原生VM的真实选区→.at→保存/冷恢复 |
-| 原生输入与系统接缝 | 注入拖选/键盘未被内容消费；人工真实拖选待验 | 故障已完全归因自动化环境，或焦点/IME/系统无障碍已可用 |
-| 隔离与失败控制 | V-08双实例和V-10探针驱动负控未单列；部分同构对照在旧门中 | 两实例互扰、关闭断链和专属负控已完整验收 |
-| 旧Reader门 | 本次cohort下Vue27/28、VM25/27；R-05路由404，R-06vm毁损图负控未失败 | 历史“全绿”可直接作为本次工具cohort的绿色基线 |
+在固定Readest v0.12.16、自制语料、相同语言/主题下重建参考：空库、网格/列表、检索筛选、多选、详情编辑、导入结果、阅读目录/搜索/笔记/外观。1200×800与480×900作为最小尺寸集合；实现前冻结区域、主次操作、尺寸/密度容差与任务，而非完工后主观认定“像了”。具体设计见 [03 工作区](design/03-readest-workspace-and-library.md)。
 
-报告中“有条件go”保留为026研究结论，但不是原合同“双端全门go”。原复审回执记同会话复跑，后续收口需独立上下文复核；本轮没有重新复审或改写其历史结论。026原始plan-artifacts已清理，需要按固定source/tool/engine与重建脚本重新生成证据。
+两端分别验证视觉布局、实际输入/焦点/IME/可达性、受管数据冷读回、错误反馈和返回原书架状态。编辑/删除/回访、保存后再次选择及重排后选区必须有本轮直接UI证据，不能靠007数据门替代。新必需集W-01～12缺项/GAP/not_run非零；真实反例红→还原绿，并跑受影响的007/旧TXT/MD/主题门，独立上下文复审后交付。
 
-### 推荐阶段
+## 5. “大多数能力及界面”的里程碑终验
 
-| 顺序 | 工作 | owner/依赖与收口要求 |
-|---|---|---|
-| 已交付 | 026阅读引擎探针（原P2） | UI主导，Reader实验消费；研究流程已归档，局限保留 |
-| **实施收口中，交付待核** | [auto-ui/PLAN-029](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/029-reader-native-input-and-surface-closure.md) | 本地executing、T-09运行证据齐套：双profile聚合exit0（vue 34记录/vm 92记录零非绿，含Vue重排、DPI交互门、N-04配对协议）、两端旧门28/28+27/27；进入内检/独立复审，交付待复审裁定 |
-| 可独立准备 | P1锚契约核对、P3书库小范围改进 | 仍是候选；v1/注释身份不变，Locator v2正式schema待真实双端契约；同一app单写者顺序推进 |
-| **新计划仅起草** | [READER-007 正式EPUB阅读表面接入与定位兼容](plans/007-epub-product-reader-and-locator-compatibility.md) | drafting/r1、0/13；Reader主导正式书页/产品数据；029全部门/独立review/固定交付后实施，profile为EPUB产品化第一期，不是全部Readest |
-| 后续分域 | PDF/漫画、TTS、导出与互操作（原P4～P6） | 依实际引擎与定位契约分别立项；PDF评估不要求某一路线必成功，TTS不能因引擎可嵌就算已有；系统URI归OS协同 |
+固定功能基线仍为[矩阵](research/readest/capability-matrix.md)257行发布能力（259减2），候选/主分支/code-only与已发布分开。008在T-00逐项冻结本期RDT子范围，简单分组不计嵌套智能规则整行完成，新增入口不计底层功能新增。每批交付后以实际证据更新状态；102行旧待验证和4行待裁定排除不能沿用为当前实测结论，更不能擅自剔出分母。
 
-其他格式、双书对照、词典/翻译、OPDS、本地备份和跨设备同步继续保留。257是固定发布对照行数，102行待验证与4行待裁定排除不能算成已缺失/已获准排除。各计划先绑定RDT ID和用户任务；功能与平台分列，Linux仍WAIT_DISTRO_M1，不因本次局限降低Readest覆盖目标。
+界面单列页面—状态—操作对照表，覆盖书库/阅读器/目录/检索/笔记/偏好/多格式/辅助阅读/源与同步设置。截图与可执行任务同时成立才算通过。允许AutoOS宿主主题、平台字形与必要导航差异，但差异须解释，不以品牌色掩盖层级、密度和流程缺失。
 
-## 5. 下一阶段范围与产品化退出门
+“大多数”尚无用户裁定的数值比例；不擅自设50%即达标。本路线先推进明确范围，008 T-00需先提出固定分母、各域及主要界面的里程碑完成目标和具名例外，需用户裁定的部分单列，后续扩展前解决；不能最后改口径。服务条件受限、Linux发行版前置、移动/电子墨水适配分别列出，不把无法体验等同支持或自动排除。里程碑不能仅凭008完成、计划数量或归档状态宣布完成。
 
-以下仍为auto-ui/029的前置退出门，本地状态executing、9/12，未独立review/交付前不能转绿。本次没有接管/重开029或执行下列验收；旧报告中的工具/环境归因以029实测修复回执为准，不能把026旧失败永久当作当前缺陷：
+## 6. 工程与兼容纪律
 
-1. **输入定责**：在可控真实桌面会话确认原生焦点/鼠标/键盘输入及选区；采用真实拖选或CDP真实输入对照，记录各输入通道差异。Vue通过不能排除原生宿主/焦点/路由问题，禁止预设“仅自动化环境问题”。JS直接设置Range不能替代真实选择。
-2. **原生端到端链**：固定cohort，在实际AutoUI原生VM消费者中选择重复句第2处，事件经.at核验、隔离sidecar持久化、关闭后新进程恢复同一原文。独立iced/wry spike装载或IPC成功不能替代这条链；HTTP/磁盘只做独立读回，不预写冒充UI保存。
-3. **必要接缝**：焦点往返、中文IME组合不误导航；resize/缩放/重排/滚动与裁剪遮挡；系统无障碍内容/操作可达。按实际证据逐项通过，DOM ARIA或只有截图不够。若仍有GAP，应记录具体边界与处理范围，不称双端全门完成。
-4. **隔离和清理**：补做双实例不同文档、迟到/错会话事件拒绝、关闭断链、端口/子进程释放和重开；补专属坏tool/占口对照，合法路径继续成功。用V-08/V-10的区分性断言检验，独立数据目录约定本身不是隔离实证。
-5. **守旧门分账**：复现R-05路由404及R-06vm负控判别缺口，核实是已有缺陷、工具cohort变化还是新回归。实际owner负责最小修复/前置，不能只因Reader src没改就证明无关；不得靠HTTP绕过、吞失败或改预期使门变绿。若影响产品化验收须先闭合，具体仓别按复现定责。
-6. **独立复核与状态同步**：执行证据绑定两仓source/tool/engine、逐例预期/实际和退出码，独立上下文复验原生全链与失败对照；Vue30/30重跑确认未回归，再据实际结论更新设计/路线。原生未闭合前不进入完整EPUB产品化，也不把流程计数当能力覆盖率。
+书库、book_id/source_hash、受管原件和annotation_id归Reader；EPUB引擎/Locator v1-v2兼容沿007合同，TXT/MD保留。新目录组织建议独立版本化sidecar，坏数据不伪装空库，不破坏原书及注释；机制由008 T-01冻结。应用业务保持.at，不手改生成Rust/Vue。
 
-UI继续拥有宿主/桥/输入/生命周期，Reader拥有受管资产、原文核验、数据与消费者验收；语言/HTTP owner的独立缺口另行明确前置。下一阶段不是移植整个Readest，也不同时做PDF/TTS/云同步或批量v1→CFI迁移。本轮没有运行这些验收，全部必需门通过方可execution_done，并由独立上下文final review后再归档；GAP/未运行/缺case/环境失败必须非零，不能沿用026有条件交付方式。Reader R-05/R-06vm按实际owner定责，必要他仓前置未交付则相关AC不能通过。
+UI拥有宿主/输入/桥/生命周期，Reader拥有产品UI/业务/数据/验收，语言/网络缺口按实测owner另立前置。跨仓按环境覆盖→兄弟clone→主检出解析，禁止junction/symlink；非框架修改不跑auto-lang cargo/docs_gen。Readest检出仅作固定版本只读研究，运行时不依赖它。
 
-## 6. READER-007产品化第一期（条件性草案）
-
-[正式合同](plans/007-epub-product-reader-and-locator-compatibility.md)为drafting/r1、0/13，用户已确认先起草并等待029完整交付。主改面由框架转为产品应用，因此正文在本仓；UI仅留消费指针，不分配另一份框架计划。
-
-- **进入真实产品**：正常书架/reading_page自动装载固定引擎与受管资源，离线可用，无需probe目录、旁路服务或驱动注入。原生启动/HTTP组合必须从029真实交付核实，不能照抄旧命令或用独立iced窗口替代。
-- **完整本期用户任务**：基本正文结构/CSS、目录/图片/脚注、分页/滚动/字号与布局；真实精确选区、高亮批注CRUD/回访、搜索跳转和Markdown来源导出；正常/异常退出后的同原文位置恢复。
-- **定位与旧数据**：先冻结真正CFI/range核验与版本协议，保持v1/annotation_id及TXT/MD兼容；重复句与跨段不能伪造段锚，无法唯一映射则保留v1/needs_relocate，不强制整库迁移。
-- **边界与验收**：保既有30MiB导入/4096 spine/单资源12MiB边界，不能把≤1MiB探针限制冒充产品支持；引擎资源/脚本/远程访问受控。双端正式UI新门、旧APP门和真实变异红→还原绿，独立上下文final review；GAP/缺项不算交付。
-
-007不实施PDF/漫画/TTS/同步/双书对照或全出版物CSS；这些继续保留在长期目标，之后按价值与依赖分期。当前未生成产品资产/数据/新测试结果，也未修改canonical Spec。029交付门未就绪则停在007 T-00之前，不能为了进入产品化而降低前置。
-
-## 7. 工程与系统依赖
-
-使用 D:/autostack/auto-reader 独立 clone main，一 app 一写入者，顺序复审用同一检出；不在 OS 子模块内开发。006 为研究计划：不改当前 Spec、旧 ledger、业务源码或 OS gitlink；Readest 源码检出（D:/autostack/readest）仅作研究只读基线，不在其中开发。后续实施计划按各自 Spec 增量流程沉淀。
-
-框架能力先实查 owner/版本，不沿用“没有 image widget”或旧 zip 首红等失效归因。原生写传输与 scroll-pane 工具路径缺口保留并核验当前状态；修复另走实际 owner 的计划。非框架修改不在 auto-lang 跑 cargo/docs_gen。
-
-Notes 交接仍属 OS 协同，不重开 002-B；组合装配由统一 OS 计划接收精确提交。独立研究与应用交付不以系统装配或 Linux 为前置。
+Notes/Jade交接仍为OS知识流协同；本轮无产品实现、无新运行成绩、无push/OS gitlink更新。主题遵循官方快照与宿主策略。未来应用交付/push后再由独立装配步骤升级组合pin。
 
 [README](../README.md) · [规划入口](README.md) · [总设计](design/01-product-design.md)

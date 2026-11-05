@@ -1,30 +1,32 @@
 # AutoReader 产品规划与执行入口
 
-更新：2026-11-03。新增 [READER-007：正式EPUB阅读表面接入与定位兼容](plans/007-epub-product-reader-and-locator-compatibility.md)（drafting/r1、0/13），当前只起草，等待auto-ui/029全部必需门、独立review与固定版本交付后实施。本地029仍executing、9/12，不能按已完成处理。
+更新：2026-11-05。READER-007已通过独立复审并归档；下一份[READER-008：Readest主界面与书库日用能力对齐第一期](plans/008-readest-workspace-and-library-parity.md)为drafting/r1、0/12，本轮仅规划。里程碑目标同时包括Readest的大多数能力和主要界面，008不是整个里程碑。
 
-- [产品总设计：覆盖 Readest（coverage v5）](design/01-product-design.md)
-- [路线图：原生输入与接缝收口后进入EPUB产品化](roadmap-v0.6.md)
-- 现实现：[书库](specs/reader/real-library.md) · [EPUB](specs/reader/epub-reflow.md) · [注释](specs/reader/reading-annotations.md) · [独立阅读](specs/reader/standalone-reading.md)
-- 006 研究：[综合报告](research/readest/report.md) · [能力矩阵](research/readest/capability-matrix.md) · [代码地图](research/readest/code-map.md) · [UI 研究](research/readest/ui-study.md) · [决策](research/readest/decisions.md)；历史参考[早期业界调研](research/20261004-benchmarks.md)
+- [产品总设计（coverage v6）](design/01-product-design.md)
+- [里程碑路线与后继工作包](roadmap-v0.6.md)
+- [008工作区/书库目标设计](design/03-readest-workspace-and-library.md)
+- 现实现：[书库](specs/reader/real-library.md) · [正式EPUB](specs/reader/epub-engine-reading.md) · [注释](specs/reader/reading-annotations.md) · [独立阅读](specs/reader/standalone-reading.md) · [主题](specs/theme-adoption.md)
+- 006研究：[报告](research/readest/report.md) · [矩阵](research/readest/capability-matrix.md) · [代码地图](research/readest/code-map.md) · [UI研究](research/readest/ui-study.md) · [决策](research/readest/decisions.md)
 
 ## 计划
 
 | 计划 | 当前范围/状态 |
 |---|---|
-| [001 真实书库与恢复](plans/archive/001-real-library.md) | archived/r9、32/32 |
-| [003 最小 EPUB](plans/archive/003-epub-reflow.md) | merge 24c9838 已有回执；旧元数据差异保持历史，后由 005 接续 |
-| [002 本地阅读与注释](plans/archive/002-reading-annotations.md) | archived/r4；本地 A 收尾，历史计数 7/9；Notes 交接为 OS TODO |
-| [004 驱动/夹具归属](plans/archive/004-reader-test-ownership-migration.md) | archived/delivered；框架正对照/HTTP 保存有明确边界 |
-| [005 真实 EPUB 阅读与双端收口](plans/archive/005-standalone-epub-and-ui-acceptance.md) | archived/r1、9/9；原生写传输与自动化按压缺口仍在册 |
-| [006 Readest 详细调研与路线再设计](plans/archive/006-readest-deep-research.md) | archived/r1、10/10；产出 = 五份研究报告 + 总设计/路线二次修订（coverage v2）；后续 P1~P6 建议待取号 |
-| [auto-ui/PLAN-026 阅读引擎嵌入与定位回传探针](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/026-reader-engine-embedding-and-locator-probe.md) | archived/r1、流程10/10；Vue指定样本30/30，原生嵌入/引擎/IPC已证，输入/IME/无障碍及部分隔离负控未闭合；下一阶段先补原生链，不能按归档算双端全门go |
-| [auto-ui/PLAN-029 原生输入链与必要接缝收口](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/029-reader-native-input-and-surface-closure.md) | 本次核查executing、9/12；已有原生接入及多项门证据，Vue重排GAP、最终冻结验收/独立review/交付待核；007实施硬前置，不改其在途合同 |
-| [007 正式EPUB阅读表面与定位兼容](plans/007-epub-product-reader-and-locator-compatibility.md) | drafting/r1、0/13；Reader主导，正式书架/reading_page、结构样式与导航、精确标注、v1/v2兼容和冷恢复；依赖029全门交付，未实施 |
+| [001 真实书库](plans/archive/001-real-library.md) | archived/r9、32/32 |
+| [002 本地注释](plans/archive/002-reading-annotations.md) | archived/r4；本地A交付，历史7/9；Notes归OS协同 |
+| [003 最小EPUB](plans/archive/003-epub-reflow.md) | merge 24c9838有回执；历史元数据差异保留 |
+| [004 测试归属](plans/archive/004-reader-test-ownership-migration.md) | archived/delivered；框架正对照/HTTP保存有边界 |
+| [005 独立阅读](plans/archive/005-standalone-epub-and-ui-acceptance.md) | archived/r1、9/9；旧原生工具限制按当时证据解释 |
+| [006 Readest调研](plans/archive/006-readest-deep-research.md) | archived/r1、10/10；固定发布257行对照与研究摘要 |
+| [UI026 引擎探针](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/026-reader-engine-embedding-and-locator-probe.md) | archived；指定样本/实验结论与局限保留 |
+| [UI029 输入与接缝](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/029-reader-native-input-and-surface-closure.md) | archived、12/12；独立复审/landing 65bb455f由007 T-00核实 |
+| [007 正式EPUB与定位兼容](plans/archive/007-epub-product-reader-and-locator-compatibility.md) | 已交付归档；独立review pass；头部12/13滞后与原生/部分直接UI证据限制分开记录，详见路线 |
+| [008 主界面与书库日用对齐](plans/008-readest-workspace-and-library-parity.md) | drafting/r1、0/12；封面/检索组织/批操作和阅读工作区，双端视觉+真实任务验收；下一步T-00 |
 
 ## 工作约定
 
-使用 D:/autostack/auto-reader 独立 clone main 进行计划、实现与顺序复审，一 app 一写入者，不建 junction/symlink，不在 OS 子模块开发。006 源码基线为 `D:/autostack/readest`（detached v0.12.16，只读）。原始 UI 运行目录已按归档回执清理；以研究耐久摘要与归档复审记录为依据，必要时按 baseline 重建隔离环境。
+计划、实现和顺序复审使用D:/autostack/auto-reader独立clone main，一app一写入者；不在OS组合子模块开发，不建junction/symlink。主导仓Reader，UI缺失能力由实际owner另立最小前置，不重复取号。
 
-现实现单源为docs/specs/；本次仅007合同与导航，不改产品代码/Spec，也不接管029的driver_vue.py WIP。029实际门/独立review与固定交付不齐则007不实施；007使用独立clone main单写者顺序开发/复审，UI仅作为已交付依赖。
+Readest固定检出D:/autostack/readest仅作只读研究；006原始运行工件已清理，008实施前重建参考状态，不使用用户profile。现实现单源为docs/specs；本轮仅新增合同与目标设计/路线/导航，不改canonical Spec、源码或旧ledger。008不自动继承007所有UI证据，受影响任务须直接重验。
 
 [运行与测试完整入口](../README.md)
