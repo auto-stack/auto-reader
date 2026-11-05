@@ -102,8 +102,14 @@ class Backend:
             text = text.replace(prefix, "$DATA")
         return text
 
+    def remember_id(self, value, token):
+        assert re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}', value), value
+        self.ids[value] = token
+
     def normalize(self, value):
         if isinstance(value, dict):
+            for key in CLOCKS & value.keys():
+                assert type(value[key]) is int and value[key] >= 0, (key, value[key])
             return {k: "$CLOCK" if k in CLOCKS else self.normalize(v) for k, v in value.items()}
         if isinstance(value, list):
             return [self.normalize(v) for v in value]
@@ -138,14 +144,14 @@ def exercise(b):
                  {"path": (fix / "xiaoshuo.txt").as_posix(), "author": "作者😀", "force": False})
     assert imported.get("code") == "ok", imported
     bid = imported["book_id"]
-    b.ids[bid] = "$BOOK1"
+    b.remember_id(bid, "$BOOK1")
     r("duplicate", "POST", "/api/library/import",
       {"path": (fix / "xiaoshuo.txt").as_posix(), "author": "", "force": False})
     for fixture, token in [("notes.md", "$BOOK2"), ("plain.txt", "$BOOK3")]:
         out = r(f"import {fixture}", "POST", "/api/library/import",
                 {"path": (fix / fixture).as_posix(), "author": "", "force": False})
         assert out.get("code") == "ok", out
-        b.ids[out["book_id"]] = token
+        b.remember_id(out["book_id"], token)
     epub_path = b.scope / "fixtures/plan897/book1.epub"
     if not epub_path.exists():
         subprocess.run([sys.executable, str(ROOT / "tests/spec/plan897_make_epub.py")],
@@ -155,7 +161,7 @@ def exercise(b):
             {"path": epub_path.as_posix(), "author": "", "force": False})
     assert out.get("code") == "ok", out
     epub_id = out["book_id"]
-    b.ids[epub_id] = "$EPUB1"
+    b.remember_id(epub_id, "$EPUB1")
     r("EPUB toc", "GET", f"/api/library/books/{epub_id}/toc")
     epub_chapter = r("EPUB chapter", "GET", f"/api/library/chapter?book_id={epub_id}&number=1")
     assert "山月不知心底事" in epub_chapter["body"], epub_chapter
@@ -166,6 +172,7 @@ def exercise(b):
     book = r("book", "GET", f"/api/library/books/{bid}")
     # Independent signed-32-bit oracle, preserving already-persisted ph1 identities.
     assert book["source_hash"] == "ph1:194:579665286", book
+    assert type(book["created_at"]) is int and book["created_at"] > 0, book
     toc = r("toc", "GET", f"/api/library/books/{bid}/toc")
     assert len(toc) == 3 and toc[0]["title"] == "第一章 山月", toc
     chapter = r("Chinese chapter", "GET", f"/api/library/chapter?book_id={bid}&number=1")
@@ -185,7 +192,7 @@ def exercise(b):
             {"path": astral.as_posix(), "author": "", "force": False})
     assert out.get("code") == "ok", out
     astral_id = out["book_id"]
-    b.ids[astral_id] = "$BOOK4"
+    b.remember_id(astral_id, "$BOOK4")
     astral_chapter = r("emoji chapter", "GET", f"/api/library/chapter?book_id={astral_id}&number=1")
     assert astral_chapter["body"] == "A😀中", astral_chapter
     astral_state = dict(anchored, book_id=astral_id, para_hash="sig1:4:1")
@@ -218,7 +225,7 @@ def exercise(b):
     def remember(value):
         if isinstance(value, dict):
             if value.get("annotation_id"):
-                b.ids[value["annotation_id"]] = "$ANN1"
+                b.remember_id(value["annotation_id"], "$ANN1")
             for child in value.values(): remember(child)
         elif isinstance(value, list):
             for child in value: remember(child)
@@ -227,6 +234,7 @@ def exercise(b):
     r("search Chinese", "POST", "/api/library/search", {"book_id": bid, "query": "山月"})
     exported = r("export", "POST", "/api/library/export", {"book_id": bid})
     assert exported.get("ok") is True, exported
+    assert re.fullmatch(re.escape(bid) + r'-annotations-[0-9a-f]{8}\.md', Path(exported["path"]).name), exported
     b.ids[Path(exported["path"]).name] = "$EXPORT1.md"
     out = r("metadata", "POST", "/api/library/catalog/metadata",
             {"book_id": bid, "title": "新标题😀", "author": "作者乙"})
@@ -235,7 +243,7 @@ def exercise(b):
               {"op": "create", "group_id": "", "name": "中文分组"})
     remember_group = group.get("group_id", "")
     assert group.get("ok") is True and remember_group, group
-    b.ids[remember_group] = "$GROUP1"
+    b.remember_id(remember_group, "$GROUP1")
     out = r("assign group", "POST", "/api/library/catalog/books",
             {"op": "add_groups", "book_ids_json": json.dumps([bid]), "arg": json.dumps([remember_group])})
     assert out.get("ok") is True, out

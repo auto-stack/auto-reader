@@ -33,7 +33,7 @@ books/<hash 目录>/d<N>/original.<ext> 隔离槽位（d1..d64，碰撞/损坏�
 
 BookRecord（library.json 内）：`book_id(uuid) source_hash(ph1) title author
 format(txt|md) original_path managed_path size chapter_count import_version(=1)
-created_at(=0，见 §6)`。字段以 record_json 实际输出为准。
+created_at(epoch 秒整数，见 §6)`。字段以 record_json 实际输出为准。
 **整数元数据协议（F-15 修正，SD-13）**：size/chapter_count/import_version/
 created_at 必须为整数字面量（小数/指数如 1.5/1e2 拒绝）——jsonx.valid_index
 在备份、资产与索引任何改写前统一校验（所有读改入口共享），错误形态拒绝时
@@ -160,7 +160,8 @@ T-02 实测）。**直连客户端请求体必须 ASCII 安全（\u 转义）**�
 
 ## 6. 已登记能力边界（不伪装）
 
-- **sha256 不可用**：hash.* 无 a2r 映射（VM-only）→ source_hash 用 ph1。
+- **身份算法**：TXT/MD 保留 ph1；EPUB 采用完整 SHA-256。PLAN-956 已补齐
+  hash.file_sha256 的 Rust 映射，不再以框架缺少 SHA-256 解释 ph1 的选择。
   ph1 为**候选索引**，前 64 字符采样折叠存在**确定性碰撞**（等长、每行前
   64 字符相同而行尾不同的文件必同值——非小概率事件，Phase 2 实测复现）；
   去重与资产复用一律经完整逐字内容核对（§3），碰撞内容隔离到独立槽位，
@@ -192,13 +193,10 @@ T-02 实测）。**直连客户端请求体必须 ASCII 安全（\u 转义）**�
   handler 内 `router.push` 为 no-op（书卡为 col onclick、MCP 无 col 点击原语）
   ——原生导航经 `AUTOUI_TEST_FIXTURES=1` 的 fixture trigger 承担（仅导航、
   不注入恢复行为）。
-- **rust 后端轨（`auto run` 缺省 vue+a2r）不可用**：动态 JSON 字段访问、
-  uuid/time、substr cast、path-form use 等缺陷群（清单见
-  docs/research/20261005-t00-runtime-capability.md §12）。pac.at 已按
-  014-weather 先例不声明 `api: "rust"`。可用入口（README 同源，实测）：
-  `auto run --server=vm`（Vue+VM）与 `auto run -r vm --server=vm`（VM
-  全轨，分离模式）。裸 `-r vm` 会进 merged 模式——本应用前端数据面走
-  HTTP（PLAN-043），merged 无 HTTP 服务器，**不可用**（实测）。
+- **默认 Vue + Rust 后端**：PLAN-956 补齐动态 JSON、类型谓词、UUID、
+  字节窗口与 ZIP/hash 等能力；pac.at 声明 `api: "rust"`，`auto run` 使用
+  真实 Rust API。显式 VM 对拍使用 `auto run --server=vm`；原生 VM 前端
+  使用 `auto run -r vm --server=vm --no-merge`，不依赖 merged 模式。
 - **VM HTTP 请求体多字节损坏**：写端点请求体必须 ASCII 安全（\u 转义，
   标准 JSON；读回 json.parse 正常还原）。响应体正常 UTF-8。
 - **VM HTTP 空响应竞态 + vite 进程树稳定性**（Phase 2 新登记）：响应体
@@ -220,7 +218,8 @@ T-02 实测）。**直连客户端请求体必须 ASCII 安全（\u 转义）**�
 - **Vue 轨缺失字段拼接得 "undefined" 字符串**（Phase 3 登记）：`"" +
   obj.missing` 在 Vue 为字符串 "undefined"、在 VM 为 raise——跨轨守卫须
   双形态归一（reading.at 恢复路径已归一）。
-- created_at/updated_at 恒 0（a2r_std 缺 time）。
+- created_at/updated_at 为 epoch 秒整数；time 原语已接线，PLAN-956 对拍同时
+  检查时钟字段类型，不能把恒零或错误类型当作跨轨时钟差异抹去。
 - ph1 折叠只取每行前 64 字符码点（行长字节信息单独入折）。
 
 ## 7. 前端纪律（T-03 实测，违反即坏）
