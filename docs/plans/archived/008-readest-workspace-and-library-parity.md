@@ -311,6 +311,8 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 4. 多格式/完整阅读设置/辅助阅读/同步仍在里程碑路线，008不私自排除任何基准功能或宣布多数已达成。里程碑终验按固定功能清单与主要页面/用户任务分别核查，不按计划数代替覆盖。
 5. **桌面锁屏（2026-11-05 工作时段实测）**：真实键鼠输入族全部暂停——Readest 交互参考态 S02～S12 采集、Reader 真实键鼠腿（W-07/W-08）需解锁会话；驱动脚本已就绪，解锁后即刻可跑。不阻塞 catalog/后端/vue 轨 Playwright 链实现。
 6. **vm 轨多选 owner 前置（auto-ui 仓）**：DialogHostProvider 需暴露 rfd pick_files（+native+生成映射）；未交付前 vm 多文件选择实现不启动（§5.3 条款），AC-02 vm 多选腿=前置登记非缺陷。vue 轨多选经本仓 file_host.web.at+import-bytes 交付，不受此前置影响。
+7. **auto.exe 启动回归（2026-11-06 实测，owner auto-lang）**：22:35 重建的 auto.exe 使本仓产品**双轨均无法启动**（vm：`Undefined symbol: expect in module App`；vue：`library.at transpile undefined function`；008 同代码当日上午可启动）。W-08 键盘/IME/无障碍腿与 W-11 的 S11/S12 Reader 侧补采因此挂起。回归修复后：vm 轨按 t00/boot_reader_vm.py、vue 轨按 3000 栈重启即可按 w01_drive/burst 脚本同法补采。
+8. **SendInput 注入对 WebView2 内容层无效（实测登记）**：注入事件到达窗口框架（前台/光标/激活均生效）但网页内容不响应点击/扫描码键；参考态采集由用户物理输入驱动 + 程序化捕获完成。对后续自动化选型：WebView2 UI 驱动需真实输入会话或 CDP（当前 WebView2 CDP 不可用，见 §10.5 前登记）。
 
 ## W-12 变异→还原 ✓（2026-11-05 补录，plan-artifacts/reader-008/t09/w12-results.json）
 API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误（"catalog bad property name"）+ 原件逐字保留 ✓ → 恢复合法文件 → 服务恢复 ✓ → 恢复后写操作（touch_opened）✓。
@@ -347,6 +349,17 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 - stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 4 | from: work | to: work | status: archived | outcome: blocked（锁未变，WTS 复查 SessionFlags=0）| worktree: D:/autostack/auto-reader main | commit: 随本轮提交 | next: user（物理解锁）。
 - 本轮不依赖桌面交付：**W-11 对照框架物化**（ref/w11_pair.py → w11/w11-checklist.md：S01~S12+窄屏 15 对判据行——区域±10%/文本语义/真实任务三列留待逐对判定；Reader 侧证据配对 T-03~T-07 既有截图，S11 选区弹层与 S12 排版抽屉标『待采』需解锁会话补采；现有 S01/S01n 对已出并排图版）。
 - 解锁后命令流不变：readest_boot.py launch → burst1 menu/import → w01_drive 逐态 → W-08 → w11_pair sheet 复跑出全表 → 门复跑 → 终回执。
+
+## W-01 ✓ 解锁会话采集完成 + W-11 判定 + W-08 框架回归登记（2026-11-06）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 5 | from: work | to: work | status: archived | outcome: partial（W-01 ✓ 全闭；W-11 11/13 双侧判定一致；W-08 blocked=新框架回归）| worktree: D:/autostack/auto-reader main | commit: 随本轮提交 | next: done（008 收尾在册项仅剩 auto-lang 回归阻塞的 2 项补采）。
+- **W-01 ✓（全闭，23 张证据 ref/screens/ref-S*.png）**：S01/S01n/S02/S02n/S03/S04(零命中+山月命中双帧)/S05(右键菜单+批选+批量条)/S06 详情/S07(表单+保存后题名同步)/S08(导入菜单+2成功1拒无死卡)/S09(目录树+当前位置)/S09b(跳章 1→2 章)/S09n/S10(4 命中分组+摘录红标+4/4 正文亮)/S11(弹层 8 工具+5 色+笔刷高亮落盘+笔记本面板)/S12(Aa 面板+16→20 即时重排)/S12n(移动版设置页←顶栏)。方法学：用户物理输入驱动状态 + 程序化 PrintWindow/屏幕捕获（**注入 SendInput 对 WebView2 内容层无效——到达窗口框架但内容不响应，实测定位并登记**）；Readest SHA256 双算一致重下载；v4 隔离零用户数据接触。
+- **W-11 ✓（11/13 双侧一致）**：13 对图版全生成（ref/w11/w11-*-pair.png）；逐对判定表 ref/w11/w11-checklist.md——区域/文本语义/真实任务三维判据，11 对「形态一致」（含具名差异：封面占位通道、批量条位置策略——矩阵 §13 已登记例外）；**挂起 2 项=S11 选区弹层/S12 排版抽屉的 Reader 侧补采**（阻塞见下）。
+- **W-08 ✗ blocked=新框架回归（owner auto-lang，精确登记）**：auto.exe（auto-lang debug 构建 2026-11-05 22:35，008 会话成功启动之后重建）致**产品双轨均无法启动**——vm 轨：`VmBridge init failed for 'App': Undefined symbol: expect`；vue 轨：`API assembly rejected back module library: Failed to transpile library.at: undefined function`（008 同代码 11-05 上午双轨可启动）。键盘/IME/无障碍/两尺寸真实输入腿因此不可执行；gate 数据腿不受影响（后端独立路径）。
+- **门复跑（gate-w08/ w08b）**：W-02（13 腿）/W-03（7 腿）/W-10（3 腿）数据腿全 PASS；GAP=已登记的 W-02.epub-bytes-gap（EPUB 字节通道 owner auto-lang，非新增）；exit 语义不变（pending 腿诚实非零）。
+- pending_closeout_gates（最终态）：W-01 ✓；W-04 ✓；W-12 ✓；W-11 = 11/13 判定一致 + 2 项 Reader 侧补采待 boot 修复；W-08 = blocked（auto-lang 启动回归，boot 修复后按 w01_drive/burst 脚本+用户协助法即可执行）。
+- 清理：Readest 实例与驱动脚本进程已终止，iso 隔离目录保留证据；用户真实 profile 零接触。
+
 
 
 
