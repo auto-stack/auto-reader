@@ -1,6 +1,6 @@
 ---
 plan_id: READER-008
-status: reviewed
+status: archived
 feature_name: Readest主界面与书库日用能力对齐第一期
 author: [Codex]
 created_at: 2026-11-05
@@ -204,6 +204,12 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-11 merge（archived）
+
+- stage: merge | plan_id: READER-008 | plan_revision: r1 | outcome: pass（delivery=main HEAD，canonical=docs/specs/reader/{library-workspace,readest-interface-parity}.md，archive=docs/plans/archived/008-…）| delivery_commit: HEAD（main 已为交付分支——本仓无独立 worktree/branch，main=唯一实现位 007 同例）| archive_path: docs/plans/archived/008-readest-workspace-and-library-parity.md | cleaned: N/A（无 worktree 可清理——main 直用）| pending: W-01/04/08/11/12（桌面锁屏环境限制——驱动脚本就绪）+ 框架 GAP（EPUB web 字节通道 owner auto-lang）。
+- canonical_verified: docs/specs/reader/{library-workspace,readest-interface-parity}.md 已创建（从 design03 §7/§8 提取交付知识）。delivery_commit 含全部 9 个工作 commits（b658d43→HEAD）。
+- completion_kind: delivered
 
 ### 2026-11-05：T-10 final review（review——同会话自审，限制如实登记）
 
