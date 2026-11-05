@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-05
 plan_revision: 1
-current_step: 1
+current_step: 2
 total_steps: 12
 base_branch: main
 base_commit: 6d652249cbd8891e949ca6a173cb13a694f7f2df
@@ -204,6 +204,15 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-02 catalog后端/受管封面/导入链 + 新门建立（work）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-02 | outcome: pass（数据/API 腿全绿；EPUB web-picker 字节通道=框架 GAP 具名登记；UI 腿按计划由 T-03+ 闭合，门 exit3=pending 腿诚实非零）| 执行位: D:/autostack/auto-reader main | base_commit: b658d43 | code_commit: 随本轮提交 | next: T-03。
+- **交付**：①`src/back/catalog.at`（新，~1500 行）——library-catalog.json v1 读改写（canonical 标量 builder 全量重序列化 + valid_catalog 门 + write_with_backup）、覆盖元数据、受管封面（envelope 魔数嗅探 png/jpeg/webp + 受控字节拷贝 + covers/:bid 字节服务）、分组 create/rename/delete（删组不删书）、批操作逐书结果（set_status/add_tags/remove_tags/add_groups/remove_groups/set_groups/touch_opened；touch_opened=reading+last_opened_at，不降级 finished）、catalog_after_import 联动（EPUB 封面提取 epub_cover_extract：EPUB3 properties=cover-image / EPUB2 meta name=cover → zip.extract_entry）、import-bytes（TXT/MD b64 文本导入，original_path=file:<name> 诚实登记）。②api/db 端点族 8 个（catalog GET/prefs/metadata/cover/groups/books-batch、cover/:bid、import-bytes）经 db 面委托；导入/移除 hook 内联。③`tests/product/verify_readest_workspace.py` W-01～12 注册 + W-02/03/10 数据/API 腿实装。
+- **门证据（gate-f1/f2 连续两轮一致）**：W-02 13/13 腿（合法 txt/epub 路径导入、字节 sha256 身份一致、duplicate 具名、malformed/不支持/路径成分/空内容具名拒绝、逐书队列 ok|duplicate|epub_invalid、original_path=file: 登记、受管副本逐字一致）；W-03 7/7 腿（EPUB 声明封面提取 covers/<bid>.png、封面字节 GET 200+PNG 魔数、用户封面受控拷入字节恒等、坏类型/缺文件拒绝、覆盖保存/清除、源书 sha 不动）；W-10 3/3 腿（未知版本/坏 JSON 具名拒绝+原件保留+写拒绝、空文件具名、修复后恢复）。exit=3（W-01/04～09/11/12 诚实 not_run）。
+- **框架边界实测登记（owner: auto-lang，非本仓可修复）**：①VM str=UTF-8 强制——二进制经 b64→str 写盘实测损坏（1024→2048 探针）→ EPUB web-picker 字节导入具名拒绝（unsupported_bytes_epub），路径导入不受限；②VM File.write_bytes 仅收 read_bytes 同源 int-list（json 数组与 List<int>.new+push 均 "Invalid list ID"）→ 用户封面拷贝用 read_bytes→write_bytes 同源往返（实证可行）；③保留字冲突：`ext`/`view`（形参/键名禁用，prefs 键冻结改 view_mode）、`rfind` 非已证 str 方法（手写反向扫描）。
+- **冻结修订（T-01 内自修正，实施前）**：§8.2 prefs.`view`→`view_mode`（保留字冲突）；§8.3 import-bytes=b64 文本通道 + EPUB 字节通道 GAP 登记（12MiB b64 预算声明由实测修订为文本上限内适用）。
+- 证据锚：plan-artifacts/reader-008/t02/{boot_service.py, gate-f1, gate-f2, service*.log, probe-data*}；门命令 `python tests/product/verify_readest_workspace.py --out-dir <隔离>`。
 
 ### 2026-11-05：T-00/T-01 冻结交付（work，goal授权整链）
 

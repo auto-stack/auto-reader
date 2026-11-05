@@ -5,6 +5,7 @@
 use api: Book, Chapter
 use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
+use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
 
 // ═══════════════════════════════════════════════════════════
 // In-memory storage
@@ -185,7 +186,18 @@ pub fn library_books() str {
 }
 
 pub fn library_import(path str, author str, force bool) str {
-    return import_book_json(path, author, force)
+    let rj str = import_book_json(path, author, force)
+    if rj == "" {
+        return rj
+    }
+    let r = json.parse(rj)
+    let code str = "" + r.code
+    if code == "ok" {
+        let bid str = "" + r.book_id
+        let hook str = catalog_after_import_json(bid)
+        let ig = hook
+    }
+    return rj
 }
 
 pub fn library_book(id str) str {
@@ -193,7 +205,12 @@ pub fn library_book(id str) str {
 }
 
 pub fn library_remove(id str) str {
-    return remove_book_json(id)
+    let rj str = remove_book_json(id)
+    if rj == "{\"ok\":true,\"message\":\"\"}" {
+        let hook str = catalog_entry_remove_json(id)
+        let ig = hook
+    }
+    return rj
 }
 
 pub fn library_restore(id str) str {
@@ -298,4 +315,53 @@ pub fn reader_command_create(session_id str, op str, index int, font_size str, l
 
 pub fn reader_command_list(session_id str, after_seq int) str {
     return reader_command_get(session_id, after_seq)
+}
+
+// ═══════════════════════════════════════════════════════════
+// READER-008 T-02：catalog 侧车端点委托（端点经 db 面一致性门）。
+// 导入后联动与移除清条目内联在既有 import/remove 流程之后。
+// ═══════════════════════════════════════════════════════════
+
+pub fn catalog_get() str {
+    return catalog_get_json()
+}
+
+pub fn catalog_set_prefs(view_mode str, sort_by str, asc bool, fstatus str, fformat str, fgroup str, query str) str {
+    return catalog_set_prefs_json(view_mode, sort_by, asc, fstatus, fformat, fgroup, query)
+}
+
+pub fn catalog_set_metadata(bid str, title str, author str) str {
+    return catalog_set_metadata_json(bid, title, author)
+}
+
+pub fn catalog_set_cover(bid str, path str, op str) str {
+    return catalog_set_cover_json(bid, path, op)
+}
+
+pub fn catalog_groups(op str, gid str, name str) str {
+    return catalog_groups_json(op, gid, name)
+}
+
+pub fn catalog_books_op(op str, bids_json str, arg str) str {
+    return catalog_books_op_json(op, bids_json, arg)
+}
+
+pub fn catalog_cover_file(bid str) FileResponse {
+    return cover_response(bid)
+}
+
+pub fn library_import_bytes(name str, bytes_b64 str, author str, force bool) str {
+    let rj str = import_bytes_json(name, bytes_b64, author, force)
+    if rj == "" {
+        return rj
+    }
+    let r = json.parse(rj)
+    let code str = "" + r.code
+    if code == "ok" {
+        let bid str = "" + r.book_id
+        let hook str = catalog_after_import_json(bid)
+        // 联动失败不失败导入（封面 fallback 面诚实降级）；hook 错误仅登记
+        let ig = hook
+    }
+    return rj
 }

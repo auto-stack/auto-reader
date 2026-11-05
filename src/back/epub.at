@@ -1577,3 +1577,161 @@ pub fn epub_toc_json(hrefs str, toc str) str {
     out = out + "]"
     return out
 }
+
+/// READER-008 T-02：EPUB 封面提取（导入后联动）。
+/// OPF cover-image properties（EPUB3）或 meta name=cover（EPUB2）→
+/// manifest href → zip.extract_entry → <covers_dir>/<bid>.<ext>。
+/// 返回 "covers/<bid>.<ext>" 相对形态或 ""（无封面/类型不支持/提取失败
+/// ——诚实 fallback 块，不造假图不串书）。
+pub fn epub_cover_extract(managed str, bid str, covers_dir str) str {
+    if managed == "" || bid == "" {
+        return ""
+    }
+    if !fs.exists(managed) {
+        return ""
+    }
+    let container str = zip.read_text(managed, "META-INF/container.xml", 4194304)
+    if container == "" {
+        return ""
+    }
+    let opf_path str = epub_opf_path_from_container(container)
+    if opf_path == "" {
+        return ""
+    }
+    let opf str = zip.read_text(managed, opf_path, 4194304)
+    if opf == "" {
+        return ""
+    }
+    let href str = epub_cover_href_of(opf)
+    if href == "" {
+        return ""
+    }
+    let ct str = epub_img_type_of(href)
+    if ct == "" {
+        return ""
+    }
+    let opf_dir str = epub_opf_dir_of(opf_path)
+    let zpath str = epub_zip_path(opf_dir, href)
+    let mrc int = mkdirs(covers_dir)
+    if mrc != 0 {
+        return ""
+    }
+    var ext_name str = "png"
+    if ct == "image/jpeg" {
+        ext_name = "jpg"
+    }
+    if ct == "image/webp" {
+        ext_name = "webp"
+    }
+    let fname str = bid + "."
+    let fname2 str = fname + ext_name
+    let dst str = join(covers_dir, fname2)
+    let zrc int = zip.extract_entry(managed, zpath, dst, 12582912)
+    if zrc != 0 {
+        return ""
+    }
+    if !fs.exists(dst) {
+        return ""
+    }
+    var back str = "covers/"
+    back = back + fname2
+    return back
+}
+
+
+/// OPF 封面 href：EPUB3 properties=cover-image 优先，EPUB2 meta name=cover
+/// content=id → manifest id 回退。
+fn epub_cover_href_of(opf str) str {
+    var from int = 0
+    var guard int = 0
+    while guard < 8192 {
+        guard = guard + 1
+        let t int = find_after(opf, "<item ", from)
+        if t < 0 {
+            break
+        }
+        let gt int = find_after(opf, ">", t)
+        if gt < 0 {
+            break
+        }
+        let seg str = opf.substr(t, gt - t)
+        if seg.find("cover-image") >= 0 {
+            let href str = xml_attr_of(seg, "href")
+            if href != "" {
+                return href
+            }
+        }
+        from = gt
+    }
+    let ma int = opf.find("name=\"cover\"")
+    if ma < 0 {
+        return ""
+    }
+    let mseg_end int = find_after(opf, "/>", ma)
+    if mseg_end < 0 {
+        return ""
+    }
+    let mseg str = opf.substr(ma, mseg_end - ma)
+    let cover_id str = xml_attr_of(mseg, "content")
+    if cover_id == "" {
+        return ""
+    }
+    let fenced str = "id=\"" + cover_id + "\""
+    var from2 int = 0
+    var guard2 int = 0
+    while guard2 < 8192 {
+        guard2 = guard2 + 1
+        let t2 int = find_after(opf, "<item ", from2)
+        if t2 < 0 {
+            break
+        }
+        let gt2 int = find_after(opf, ">", t2)
+        if gt2 < 0 {
+            break
+        }
+        let seg2 str = opf.substr(t2, gt2 - t2)
+        if seg2.find(fenced) >= 0 {
+            let href2 str = xml_attr_of(seg2, "href")
+            if href2 != "" {
+                return href2
+            }
+        }
+        from2 = gt2
+    }
+    return ""
+}
+
+/// 单引号串属性提取（seg 为完整标签内文本）。
+fn xml_attr_of(seg str, name str) str {
+    let pat str = name + "=\""
+    let a int = seg.find(pat)
+    if a < 0 {
+        return ""
+    }
+    let vs int = a + pat.len()
+    let ve int = seg.find("\"", vs)
+    if ve <= vs {
+        return ""
+    }
+    return seg.substr(vs, ve - vs)
+}
+
+/// opf 路径 → zip 目录前缀（无目录 = ""）。rfind 非 VM 已证方法——
+/// 手写反向扫描（T-02）。
+fn epub_opf_dir_of(opf_path str) str {
+    let n int = opf_path.len()
+    var i int = n - 1
+    var found int = -1
+    while i >= 0 {
+        if opf_path.substr(i, 1) == "/" {
+            found = i
+            i = -1
+        } else {
+            i = i - 1
+        }
+    }
+    if found < 0 {
+        return ""
+    }
+    return opf_path.substr(0, found + 1)
+}

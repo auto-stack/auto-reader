@@ -312,3 +312,58 @@ pub fn library_locator_verify_ann(book_id str, annotation_id str) str {
 pub fn reader_locator_proposal(session_id str) str {
     return db.reader_locator_proposal(session_id)
 }
+
+// ═══════════════════════════════════════════════════════════
+// READER-008 T-02：catalog 侧车端点（design03 §8 冻结协议；全部 JSON 字符串
+// 表面/形参名=body 字段/经 db 面委托——与 library 端点族同纪律）。
+// ═══════════════════════════════════════════════════════════
+
+/// GET /api/library/catalog — 目录侧车读（损坏具名错误；缺文件=默认视图）。
+#[api(method = "GET", path = "/api/library/catalog")]
+pub fn library_catalog() str {
+    return db.catalog_get()
+}
+
+/// POST /api/library/catalog/prefs — 偏好整体写（冷重启保留面）。
+#[api(method = "POST", path = "/api/library/catalog/prefs")]
+pub fn library_catalog_prefs(view_mode str, sort_by str, asc bool, filter_status str, filter_format str, filter_group str, query str) str {
+    return db.catalog_set_prefs(view_mode, sort_by, asc, filter_status, filter_format, filter_group, query)
+}
+
+/// POST /api/library/catalog/metadata — 覆盖元数据（空串=清除覆盖）。
+#[api(method = "POST", path = "/api/library/catalog/metadata")]
+pub fn library_catalog_metadata(book_id str, title str, author str) str {
+    return db.catalog_set_metadata(book_id, title, author)
+}
+
+/// POST /api/library/catalog/cover — 受管封面 set/clear（用户本地图）。
+#[api(method = "POST", path = "/api/library/catalog/cover")]
+pub fn library_catalog_cover(book_id str, path str, op str) str {
+    return db.catalog_set_cover(book_id, path, op)
+}
+
+/// POST /api/library/catalog/groups — 分组 create/rename/delete（删组不删书）。
+#[api(method = "POST", path = "/api/library/catalog/groups")]
+pub fn library_catalog_groups(op str, group_id str, name str) str {
+    return db.catalog_groups(op, group_id, name)
+}
+
+/// POST /api/library/catalog/books — 批操作（set_status/add_tags/remove_tags/
+/// add_groups/remove_groups/set_groups/touch_opened；逐书结果）。
+#[api(method = "POST", path = "/api/library/catalog/books")]
+pub fn library_catalog_books(op str, book_ids_json str, arg str) str {
+    return db.catalog_books_op(op, book_ids_json, arg)
+}
+
+/// GET /api/library/cover/:bid — 封面字节（无 → 404，UI fallback 块）。
+#[api(method = "GET", path = "/api/library/cover/:bid")]
+pub fn library_cover(bid str) FileResponse {
+    return db.catalog_cover_file(bid)
+}
+
+/// POST /api/library/import-bytes — vue 轨 web 文件选择配套（**文本格式** b64
+/// 导入；EPUB 字节通道=框架边界 GAP 具名拒绝；original_path=file:<name>）。
+#[api(method = "POST", path = "/api/library/import-bytes")]
+pub fn library_import_bytes(name str, bytes_b64 str, author str, force bool) str {
+    return db.library_import_bytes(name, bytes_b64, author, force)
+}

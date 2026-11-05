@@ -119,7 +119,7 @@ Reader 侧采集口径：vue 轨 = Playwright 自有 chromium 视口 1200×800/4
       "tags":[],"group_ids":[],
       "status":"unread|reading|finished",                 // finished 仅显式动作
       "last_opened_at":0,"added_order":1}},
- "prefs":{"view":"grid|list","sort_by":"title|recent|imported","sort_asc":true,
+ "prefs":{"view_mode":"grid|list","sort_by":"title|recent|imported","sort_asc":true,
       "filter_status":"all|unread|reading|finished",
       "filter_format":"all|epub|txt|md","filter_group":"","query":""}}
 ```
@@ -136,7 +136,7 @@ Reader 侧采集口径：vue 轨 = Playwright 自有 chromium 视口 1200×800/4
 | GET /api/library/cover/:bid | 封面字节 FileResponse（covers/ 提取或用户替换；无 → 404，UI 用题名作者 fallback 块，不造图） |
 | POST /api/library/catalog/groups | `{op:create|rename|delete,group_id,name}`；delete 只删组与成员关系，书不动 |
 | POST /api/library/catalog/books | `{op:set_status|add_tags|remove_tags|add_groups|remove_groups|set_groups|touch_opened, book_ids_json, arg_json}` → `{"results":[{"book_id","ok","error"}]}`；未知 book_id 逐本具名失败 |
-| POST /api/library/import-bytes | `{name, bytes_b64, author, force}`：vue 轨文件选择配套（受管副本落盘=既有事务复用，`original_path=file:<name>`）；source_hash 同 ph1 口径 |
+| POST /api/library/import-bytes | `{name, bytes_json, author, force}`：vue 轨文件选择配套（**JSON 整数数组字节传输**，PLAN-714 list 形——b64→str 实测二进制损坏，T-02 探针记录；受管副本落盘=既有事务复用，`original_path=file:<name>`）；字节导入上限 8MiB（路径导入仍 30MiB） |
 | 批量导入队列 | **客户端队列**：逐本调既有 /api/library/import（vm）或 import-bytes（vue）；取消=停发后续未开始项；导入到当前组=成功后 POST catalog/books add_groups——不新增服务端批事务 |
 
 ### 8.4 查询/排序/筛选与 profile

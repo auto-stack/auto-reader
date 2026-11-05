@@ -1,0 +1,1520 @@
+// catalog.at — READER-008 T-02 书库目录侧车（design03 §8 冻结协议）。
+// 职责：library-catalog.json（version:1）读改写、覆盖元数据、受管封面、
+// 分组/书目标签、阅读状态、偏好、批操作逐书结果。数据身份纪律：
+// 一切以 book_id 关联既有 BookRecord；本模块不产生/不修改 book_id、
+// source_hash、受管原件、Locator、annotation_id（SD-01/SD-03 边界）。
+//
+// 双轨纪律（沿 library.at 头注）：只用已映射 native——fs.exists/is_dir/
+// file_size/read_text/write_text/delete、File.read_bytes/write_bytes
+// （PLAN-714 list 形，用户封面字节拷贝）、zip.read_text/extract_entry、
+// str.uuid、time.now_sec、json.parse、http.file_response；路径/转义用
+// pathx；结构门用 jsonx.valid_catalog；编码用 encoding.base64（VM native）。
+// 无状态 + JSON 字符串表面；动态值不跨函数边界（T-02 实测 dynamic 形参
+// 语法不存在）——段落重建一律 raw 文本入参 + 函数内 parse + 标量 builder
+// 全量重序列化，write_with_backup（备份/暂存/读回提交；无 rename 原语，
+// 不冒充断电原子性）。
+//
+// 读语义（design03 §8.1 冻结）：
+//   缺文件 = 合法初态（默认视图），不落盘；首次变更才建文件。
+//   损坏/坏键 = 具名错误 + 原件保留 + 服务拒绝（不空数组回落、不覆盖）。
+//   未知键 = 拒绝（version:1 冻结面；扩展必须 bump version）。
+
+use pathx: join, mkdirs, json_escape, normalize
+use library: data_dir, book_json, books_json, write_with_backup, write_library_file, import_book_json
+use jsonx: valid_catalog, valid_index
+use epub: epub_img_type_of, epub_import_json, epub_cover_extract
+
+// ═══════════════════════════════════════════════════════════
+// 路径
+// ═══════════════════════════════════════════════════════════
+
+pub fn catalog_path() str {
+    let dd str = data_dir()
+    return join(dd, "library-catalog.json")
+}
+
+pub fn covers_dir() str {
+    let dd str = data_dir()
+    return join(dd, "covers")
+}
+
+// ═══════════════════════════════════════════════════════════
+// 标量 builder（全部手写序列化）
+// ═══════════════════════════════════════════════════════════
+
+fn err_json(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn ok_json(extra str) str {
+    var out str = "{\"ok\":true"
+    if extra != "" {
+        out = out + "," + extra
+    }
+    out = out + "}"
+    return out
+}
+
+/// 裸字符串列表（"\n" 分隔）→ JSON 数组文本。
+fn strarr_from_lines(items str) str {
+    var out str = "["
+    var n int = 0
+    let parts = items.split("\n")
+    for p in parts {
+        if p != "" {
+            if n > 0 {
+                out = out + ","
+            }
+            out = out + "\""
+            out = out + json_escape(p)
+            out = out + "\""
+            n = n + 1
+        }
+    }
+    out = out + "]"
+    return out
+}
+
+/// 书目条目 canonical JSON（tags_json/gids_json 为已序列化数组文本）。
+fn entry_json(bid str, cover str, csrc str, tovr str, aovr str, tags_json str, gids_json str, status str, opened int, order int) str {
+    var out str = "{\"book_id\":\""
+    out = out + json_escape(bid)
+    out = out + "\",\"cover\":\""
+    out = out + json_escape(cover)
+    out = out + "\",\"cover_source\":\""
+    out = out + json_escape(csrc)
+    out = out + "\",\"title_override\":\""
+    out = out + json_escape(tovr)
+    out = out + "\",\"author_override\":\""
+    out = out + json_escape(aovr)
+    out = out + "\",\"tags\":"
+    out = out + tags_json
+    out = out + ",\"group_ids\":"
+    out = out + gids_json
+    out = out + ",\"status\":\""
+    out = out + json_escape(status)
+    out = out + "\",\"last_opened_at\":"
+    out = out + opened.to_string()
+    out = out + ",\"added_order\":"
+    out = out + order.to_string()
+    out = out + "}"
+    return out
+}
+
+fn group_json(gid str, name str, created int) str {
+    var out str = "{\"group_id\":\""
+    out = out + json_escape(gid)
+    out = out + "\",\"name\":\""
+    out = out + json_escape(name)
+    out = out + "\",\"created_at\":"
+    out = out + created.to_string()
+    out = out + "}"
+    return out
+}
+
+fn prefs_json_text(view_mode str, sort_by str, asc_s str, fstatus str, fformat str, fgroup str, query str) str {
+    var out str = "{\"view_mode\":\""
+    out = out + json_escape(view_mode)
+    out = out + "\",\"sort_by\":\""
+    out = out + json_escape(sort_by)
+    out = out + "\",\"sort_asc\":"
+    out = out + asc_s
+    out = out + ",\"filter_status\":\""
+    out = out + json_escape(fstatus)
+    out = out + "\",\"filter_format\":\""
+    out = out + json_escape(fformat)
+    out = out + "\",\"filter_group\":\""
+    out = out + json_escape(fgroup)
+    out = out + "\",\"query\":\""
+    out = out + json_escape(query)
+    out = out + "\"}"
+    return out
+}
+
+/// 缺省 prefs。
+fn prefs_default_text() str {
+    return prefs_json_text("grid", "title", "true", "all", "all", "", "")
+}
+
+/// 全文档组装（入参均为已序列化文本）。
+fn assemble(groups_t str, books_t str, prefs str) str {
+    var out str = "{\"version\":1,\"groups\":"
+    out = out + groups_t
+    out = out + ",\"books\":"
+    out = out + books_t
+    out = out + ",\"prefs\":"
+    out = out + prefs
+    out = out + "}"
+    return out
+}
+
+// ═══════════════════════════════════════════════════════════
+// 读取（门 + 语义分派）
+// ═══════════════════════════════════════════════════════════
+
+/// 当前 raw（门后 canonical）。缺文件 → ""；损坏 → "!"+错误文本。
+fn catalog_raw_or_err() str {
+    let cp str = catalog_path()
+    if !fs.exists(cp) {
+        return ""
+    }
+    let raw str = fs.read_text(cp)
+    if raw == "" {
+        return "!catalog 文件为空"
+    }
+    let verr str = valid_catalog(raw)
+    if verr != "" {
+        var m str = "!"
+        m = m + verr
+        return m
+    }
+    return raw
+}
+
+/// GET /api/library/catalog：ok/missing → {"ok":true,"catalog":…}（missing
+/// 不落盘）；损坏 → {"ok":false,"error":…}。
+pub fn catalog_get_json() str {
+    let raw str = catalog_raw_or_err()
+    if raw == "" {
+        var def str = "{\"ok\":true,\"catalog\":{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":"
+        def = def + prefs_default_text()
+        def = def + "}}"
+        return def
+    }
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var out str = "{\"ok\":true,\"catalog\":"
+    out = out + raw
+    out = out + "}"
+    return out
+}
+
+/// groups 段 canonical 透传重建（raw 须为门后文本或 ""）。
+fn groups_text(raw str) str {
+    if raw == "" {
+        return "[]"
+    }
+    let c = json.parse(raw)
+    var out str = "["
+    var n int = 0
+    for it in c.groups {
+        if n > 0 {
+            out = out + ","
+        }
+        let gid str = "" + it.group_id
+        let nm str = "" + it.name
+        let cr int = it.created_at
+        out = out + group_json(gid, nm, cr)
+        n = n + 1
+    }
+    out = out + "]"
+    return out
+}
+
+/// books 段 canonical 透传重建（raw 须为门后文本或 ""）。
+fn books_text(raw str) str {
+    if raw == "" {
+        return "[]"
+    }
+    let c = json.parse(raw)
+    var out str = "["
+    var n int = 0
+    for it in c.books {
+        if n > 0 {
+            out = out + ","
+        }
+        let bid str = "" + it.book_id
+        let cover str = "" + it.cover
+        let csrc str = "" + it.cover_source
+        let tovr str = "" + it.title_override
+        let aovr str = "" + it.author_override
+        var cur_tags str = ""
+        for t in it.tags {
+            let tv str = "" + t
+            if cur_tags != "" {
+                cur_tags = cur_tags + "\n"
+            }
+            cur_tags = cur_tags + tv
+        }
+        var cur_gids str = ""
+        for g in it.group_ids {
+            let gv str = "" + g
+            if cur_gids != "" {
+                cur_gids = cur_gids + "\n"
+            }
+            cur_gids = cur_gids + gv
+        }
+        let status str = "" + it.status
+        let opened int = it.last_opened_at
+        let order int = it.added_order
+        out = out + entry_json(bid, cover, csrc, tovr, aovr, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), status, opened, order)
+        n = n + 1
+    }
+    out = out + "]"
+    return out
+}
+
+/// prefs 段 canonical 透传重建（raw 须为门后文本或 ""）。
+fn prefs_text(raw str) str {
+    if raw == "" {
+        return prefs_default_text()
+    }
+    let c = json.parse(raw)
+    let p = c.prefs
+    let view_mode str = "" + p.view_mode
+    let sort_by str = "" + p.sort_by
+    var asc_s str = "false"
+    if p.sort_asc {
+        asc_s = "true"
+    }
+    let fstatus str = "" + p.filter_status
+    let fformat str = "" + p.filter_format
+    let fgroup str = "" + p.filter_group
+    let query str = "" + p.query
+    return prefs_json_text(view_mode, sort_by, asc_s, fstatus, fformat, fgroup, query)
+}
+
+/// 最大 added_order（raw 文本入参；缺省 0）。
+fn max_order_in(raw str) int {
+    if raw == "" {
+        return 0
+    }
+    let c = json.parse(raw)
+    var mx int = 0
+    for it in c.books {
+        let o int = it.added_order
+        if o > mx {
+            mx = o
+        }
+    }
+    return mx
+}
+
+/// 提交（组装 + 门 + 备份写）。返回 "" 或具名错误。
+fn catalog_commit(groups_t str, books_t str, prefs str) str {
+    let doc str = assemble(groups_t, books_t, prefs)
+    let verr str = valid_catalog(doc)
+    if verr != "" {
+        var m str = "catalog 提交前门失败: "
+        m = m + verr
+        return m
+    }
+    let dd str = data_dir()
+    let mrc int = mkdirs(dd)
+    if mrc != 0 {
+        var m2 str = "catalog 目录创建失败 rc="
+        m2 = m2 + mrc.to_string()
+        return m2
+    }
+    let cp str = catalog_path()
+    let wrc int = write_with_backup(cp, doc)
+    if wrc != 0 {
+        var m3 str = "catalog 写入失败 rc="
+        m3 = m3 + wrc.to_string()
+        return m3
+    }
+    return ""
+}
+
+/// prefs 枚举服务端校验。
+fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
+    if view_mode != "grid" {
+        if view_mode != "list" {
+            return "view_mode 必须 grid|list"
+        }
+    }
+    if sort_by != "title" {
+        if sort_by != "recent" {
+            if sort_by != "imported" {
+                return "sort_by 必须 title|recent|imported"
+            }
+        }
+    }
+    if fstatus != "all" {
+        if fstatus != "unread" {
+            if fstatus != "reading" {
+                if fstatus != "finished" {
+                    return "filter_status 必须 all|unread|reading|finished"
+                }
+            }
+        }
+    }
+    if fformat != "all" {
+        if fformat != "epub" {
+            if fformat != "txt" {
+                if fformat != "md" {
+                    return "filter_format 必须 all|epub|txt|md"
+                }
+            }
+        }
+    }
+    return ""
+}
+
+/// POST /api/library/catalog/prefs —— 偏好整体写（冷重启保留面）。
+pub fn catalog_set_prefs_json(view_mode str, sort_by str, asc bool, fstatus str, fformat str, fgroup str, query str) str {
+    var asc_s str = "false"
+    if asc {
+        asc_s = "true"
+    }
+    let eerr str = prefs_enum_ok(view_mode, sort_by, fstatus, fformat)
+    if eerr != "" {
+        return err_json(eerr)
+    }
+    let raw str = catalog_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    let g str = groups_text(raw)
+    let b str = books_text(raw)
+    let pf str = prefs_json_text(view_mode, sort_by, asc_s, fstatus, fformat, fgroup, query)
+    let cerr str = catalog_commit(g, b, pf)
+    if cerr != "" {
+        return err_json(cerr)
+    }
+    return ok_json("")
+}
+
+/// POST /api/library/catalog/metadata —— 覆盖元数据（空串=清除覆盖）。
+pub fn catalog_set_metadata_json(bid str, title str, author str) str {
+    if bid == "" {
+        return err_json("book_id required")
+    }
+    let rj str = book_json(bid)
+    if rj == "" {
+        return err_json("book not found")
+    }
+    if title.find("
+") >= 0 {
+        return err_json("title 不能包含换行")
+    }
+    if author.find("
+") >= 0 {
+        return err_json("author 不能包含换行")
+    }
+    let raw str = catalog_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var books_t str = "["
+    var n int = 0
+    var hit int = 0
+    if raw != "" {
+        let c = json.parse(raw)
+        for it in c.books {
+            let v str = "" + it.book_id
+            if n > 0 {
+                books_t = books_t + ","
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "
+"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "
+"
+                }
+                cur_gids = cur_gids + gv
+            }
+            if v == bid {
+                hit = 1
+                books_t = books_t + entry_json(bid, "" + it.cover, "" + it.cover_source, title, author, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            } else {
+                books_t = books_t + entry_json(v, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            }
+            n = n + 1
+        }
+    }
+    if hit == 0 {
+        let maxo int = max_order_in(raw)
+        if n > 0 {
+            books_t = books_t + ","
+        }
+        books_t = books_t + entry_json(bid, "", "", title, author, "[]", "[]", "unread", 0, maxo + 1)
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let cerr str = catalog_commit(g, books_t, pf)
+    if cerr != "" {
+        return err_json(cerr)
+    }
+    return ok_json("")
+}
+
+// ═══════════════════════════════════════════════════════════
+// 封面（受管：covers/<book_id>.<ext>；magic byte 嗅探；≤8MiB）
+// ═══════════════════════════════════════════════════════════
+
+/// 魔数嗅探 → png|jpg|webp 或 ""（不支持）。
+/// 通道 = File.read_text_range 逐字节包络（read_bytes VM list 形未经实证，
+/// T-02 探针记录 write_bytes 对动态列表 "Invalid list ID"）：非 UTF-8 字节
+/// 返回 total=-1（library 导入 decode_error 同源语义）。
+/// PNG = 89 50 4E 47（首字节坏 + 次字节 "P"）；JPEG = FF D8（前两字节坏）；
+/// WebP = "RIFF"…. "WEBP"（全 ASCII）。
+fn sniff_by_bytes(path str) str {
+    let env0 str = File.read_text_range(path, 0, 1)
+    if env0 == "" {
+        return ""
+    }
+    let e0 = json.parse(env0)
+    if e0.total == -1 {
+        let env1 str = File.read_text_range(path, 1, 1)
+        if env1 == "" {
+            return ""
+        }
+        let e1 = json.parse(env1)
+        if e1.total == -1 {
+            return "jpg"
+        }
+        let t1 str = "" + e1.text
+        if t1 == "P" {
+            return "png"
+        }
+        return ""
+    }
+    let t0 str = "" + e0.text
+    if t0 != "R" {
+        return ""
+    }
+    let env8 str = File.read_text_range(path, 8, 4)
+    if env8 == "" {
+        return ""
+    }
+    let e8 = json.parse(env8)
+    if e8.total == -1 {
+        return ""
+    }
+    let t8 str = "" + e8.text
+    if t8 == "WEBP" {
+        return "webp"
+    }
+    return ""
+}
+
+/// 用户封面受控拷入（字节级）。
+fn cover_copy_bytes(src str, dst str) str {
+    let lst = File.read_bytes(src)
+    let n = lst.len()
+    if n <= 0 {
+        return "封面读取失败（空）"
+    }
+    let wrc int = File.write_bytes(dst, lst)
+    if wrc != 0 {
+        var m str = "封面写入失败 rc="
+        m = m + wrc.to_string()
+        return m
+    }
+    return ""
+}
+
+/// 旧封面文件清理（四后缀逐一删除）。
+fn cover_cleanup_old(cd str, bid str) str {
+    let p1 str = join(cd, bid + ".png")
+    let p2 str = join(cd, bid + ".jpg")
+    let p3 str = join(cd, bid + ".jpeg")
+    let p4 str = join(cd, bid + ".webp")
+    if fs.exists(p1) {
+        let d1 int = fs.delete(p1)
+        if d1 != 0 {
+            return "旧封面删除失败"
+        }
+    }
+    if fs.exists(p2) {
+        let d2 int = fs.delete(p2)
+        if d2 != 0 {
+            return "旧封面删除失败"
+        }
+    }
+    if fs.exists(p3) {
+        let d3 int = fs.delete(p3)
+        if d3 != 0 {
+            return "旧封面删除失败"
+        }
+    }
+    if fs.exists(p4) {
+        let d4 int = fs.delete(p4)
+        if d4 != 0 {
+            return "旧封面删除失败"
+        }
+    }
+    return ""
+}
+
+/// POST /api/library/catalog/cover —— op=set|clear。
+pub fn catalog_set_cover_json(bid str, path str, op str) str {
+    if bid == "" {
+        return err_json("book_id required")
+    }
+    let rj str = book_json(bid)
+    if rj == "" {
+        return err_json("book not found")
+    }
+    let cd str = covers_dir()
+    let raw str = catalog_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var cover_new str = ""
+    var csrc_new str = ""
+    if op == "clear" {
+        let cerr0 str = cover_cleanup_old(cd, bid)
+        if cerr0 != "" {
+            return err_json(cerr0)
+        }
+    } else {
+        if op != "set" {
+            return err_json("op 必须 set|clear")
+        }
+        let p str = normalize(path)
+        if p == "" {
+            return err_json("path 为空")
+        }
+        if !fs.exists(p) {
+            return err_json("封面文件不存在")
+        }
+        if fs.is_dir(p) {
+            return err_json("封面路径是目录")
+        }
+        let size int = fs.file_size(p)
+        if size <= 0 {
+            return err_json("封面文件为空")
+        }
+        if size > 8388608 {
+            return err_json("封面超过 8MiB 上限")
+        }
+        let ext str = sniff_by_bytes(p)
+        if ext == "" {
+            return err_json("不支持的封面类型（仅 png/jpeg/webp）")
+        }
+        let mrc int = mkdirs(cd)
+        if mrc != 0 {
+            return err_json("covers 目录创建失败")
+        }
+        let cerr0 str = cover_cleanup_old(cd, bid)
+        if cerr0 != "" {
+            return err_json(cerr0)
+        }
+        let fname str = bid + "."
+        let fname2 str = fname + ext
+        let dst str = join(cd, fname2)
+        let cerr str = cover_copy_bytes(p, dst)
+        if cerr != "" {
+            return err_json(cerr)
+        }
+        cover_new = "covers/"
+        cover_new = cover_new + fname2
+        csrc_new = "user"
+    }
+    var books_t str = "["
+    var n int = 0
+    var hit int = 0
+    if raw != "" {
+        let c = json.parse(raw)
+        for it in c.books {
+            let v str = "" + it.book_id
+            if n > 0 {
+                books_t = books_t + ","
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "
+"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "
+"
+                }
+                cur_gids = cur_gids + gv
+            }
+            if v == bid {
+                hit = 1
+                var keep_cover str = cover_new
+                var keep_src str = csrc_new
+                if op == "clear" {
+                    keep_cover = ""
+                    keep_src = ""
+                }
+                books_t = books_t + entry_json(bid, keep_cover, keep_src, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            } else {
+                books_t = books_t + entry_json(v, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            }
+            n = n + 1
+        }
+    }
+    if hit == 0 {
+        if op == "set" {
+            let maxo int = max_order_in(raw)
+            if n > 0 {
+                books_t = books_t + ","
+            }
+            books_t = books_t + entry_json(bid, cover_new, csrc_new, "", "", "[]", "[]", "unread", 0, maxo + 1)
+        }
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let werr str = catalog_commit(g, books_t, pf)
+    if werr != "" {
+        return err_json(werr)
+    }
+    var res str = "{\"ok\":true,\"cover\":\""
+    res = res + json_escape(cover_new)
+    res = res + "\"}"
+    return res
+}
+
+/// GET /api/library/cover/:bid —— 封面字节（无 → 404 信任传输层）。
+pub fn cover_response(bid str) FileResponse {
+    var root str = data_dir()
+    var rel str = "__missing__"
+    var opts2 str = "{}"
+    let raw str = catalog_raw_or_err()
+    if raw != "" {
+        if raw.substr(0, 1) != "!" {
+            let c = json.parse(raw)
+            for it in c.books {
+                let v str = "" + it.book_id
+                if v == bid {
+                    let cover str = "" + it.cover
+                    if cover != "" {
+                        if cover.find("..") < 0 {
+                            let slash int = cover.find("/")
+                            if slash > 0 {
+                                let full str = join(data_dir(), cover)
+                                if fs.exists(full) {
+                                    if !fs.is_dir(full) {
+                                        root = data_dir()
+                                        rel = cover
+                                        let ct str = epub_img_type_of(cover)
+                                        if ct != "" {
+                                            opts2 = "{\"content_type\":\"" + ct + "\"}"
+                                        }
+                                        return http.file_response(root, rel, opts2)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return http.file_response(root, rel, opts2)
+}
+
+// ═══════════════════════════════════════════════════════════
+// 分组（稳定 group_id；删除组不删书）
+// ═══════════════════════════════════════════════════════════
+
+/// POST /api/library/catalog/groups —— op=create|rename|delete。
+pub fn catalog_groups_json(op str, gid str, name str) str {
+    let raw str = catalog_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    if op == "create" {
+        let nm str = name.trim()
+        if nm == "" {
+            return err_json("分组名不能为空")
+        }
+        if nm.len() > 64 {
+            return err_json("分组名过长（≤64）")
+        }
+        let new_gid str = str.uuid()
+        let now int = time.now_sec()
+        let gj str = group_json(new_gid, nm, now)
+        let g_old str = groups_text(raw)
+        var g str = "[" + gj + "]"
+        if g_old != "[]" {
+            g = g_old.substr(0, g_old.len() - 1) + "," + gj + "]"
+        }
+        let b str = books_text(raw)
+        let pf str = prefs_text(raw)
+        let werr str = catalog_commit(g, b, pf)
+        if werr != "" {
+            return err_json(werr)
+        }
+        var res str = "{\"ok\":true,\"group_id\":\""
+        res = res + json_escape(new_gid)
+        res = res + "\"}"
+        return res
+    }
+    if op == "rename" {
+        if gid == "" {
+            return err_json("group_id required")
+        }
+        let nm str = name.trim()
+        if nm == "" {
+            return err_json("分组名不能为空")
+        }
+        if nm.len() > 64 {
+            return err_json("分组名过长（≤64）")
+        }
+        if raw == "" {
+            return err_json("group not found")
+        }
+        let c = json.parse(raw)
+        var found int = 0
+        for it in c.groups {
+            let v str = "" + it.group_id
+            if v == gid {
+                found = 1
+            }
+        }
+        if found == 0 {
+            return err_json("group not found")
+        }
+        var g str = "["
+        var n int = 0
+        for it in c.groups {
+            let v str = "" + it.group_id
+            if n > 0 {
+                g = g + ","
+            }
+            if v == gid {
+                let cr int = it.created_at
+                g = g + group_json(gid, nm, cr)
+            } else {
+                g = g + group_json(v, "" + it.name, it.created_at)
+            }
+            n = n + 1
+        }
+        g = g + "]"
+        let b str = books_text(raw)
+        let pf str = prefs_text(raw)
+        let werr str = catalog_commit(g, b, pf)
+        if werr != "" {
+            return err_json(werr)
+        }
+        return ok_json("")
+    }
+    if op == "delete" {
+        if gid == "" {
+            return err_json("group_id required")
+        }
+        if raw == "" {
+            return err_json("group not found")
+        }
+        let c = json.parse(raw)
+        var found int = 0
+        for it in c.groups {
+            let v str = "" + it.group_id
+            if v == gid {
+                found = 1
+            }
+        }
+        if found == 0 {
+            return err_json("group not found")
+        }
+        var g str = "["
+        var n int = 0
+        for it in c.groups {
+            let v str = "" + it.group_id
+            if v != gid {
+                if n > 0 {
+                    g = g + ","
+                }
+                g = g + group_json(v, "" + it.name, it.created_at)
+                n = n + 1
+            }
+        }
+        g = g + "]"
+        // 书条目：剥离该组（删组不删书）
+        var books_t str = "["
+        var m int = 0
+        for it in c.books {
+            if m > 0 {
+                books_t = books_t + ","
+            }
+            var kept str = ""
+            for gg in it.group_ids {
+                let gv str = "" + gg
+                if gv != gid {
+                    if kept != "" {
+                        kept = kept + "
+"
+                    }
+                    kept = kept + gv
+                }
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "
+"
+                }
+                cur_tags = cur_tags + tv
+            }
+            books_t = books_t + entry_json("" + it.book_id, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(kept), "" + it.status, it.last_opened_at, it.added_order)
+            m = m + 1
+        }
+        books_t = books_t + "]"
+        let pf str = prefs_text(raw)
+        let werr str = catalog_commit(g, books_t, pf)
+        if werr != "" {
+            return err_json(werr)
+        }
+        return ok_json("")
+    }
+    return err_json("op 必须 create|rename|delete")
+}
+
+// ═══════════════════════════════════════════════════════════
+// 批操作（逐书结果；未知 book_id 逐本具名失败）
+// ═══════════════════════════════════════════════════════════
+
+/// 裸列表（换行分隔）去重追加 items。
+fn list_add(list str, items str) str {
+    var next str = list
+    let adds = items.split("
+")
+    for a in adds {
+        let av str = "" + a
+        if av != "" {
+            var has int = 0
+            let curs = next.split("
+")
+            for e in curs {
+                if e == av {
+                    has = 1
+                }
+            }
+            if has == 0 {
+                if next != "" {
+                    next = next + "
+"
+                }
+                next = next + av
+            }
+        }
+    }
+    return next
+}
+
+/// 裸列表（换行分隔）移除 items。
+fn list_remove(list str, items str) str {
+    var next str = ""
+    let curs = list.split("
+")
+    for e in curs {
+        let ev str = "" + e
+        if ev != "" {
+            var drop int = 0
+            let removes = items.split("
+")
+            for a in removes {
+                if ev == a {
+                    drop = 1
+                }
+            }
+            if drop == 0 {
+                if next != "" {
+                    next = next + "
+"
+                }
+                next = next + ev
+            }
+        }
+    }
+    return next
+}
+
+/// POST /api/library/catalog/books —— 批操作（逐书结果）。
+pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
+    let raw str = catalog_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var status_arg str = ""
+    if op == "set_status" {
+        status_arg = arg.trim()
+        if status_arg != "unread" {
+            if status_arg != "reading" {
+                if status_arg != "finished" {
+                    return err_json("status 必须 unread|reading|finished")
+                }
+            }
+        }
+    }
+    var tag_items str = ""
+    if op == "add_tags" || op == "remove_tags" {
+        let p = json.parse(arg.trim())
+        for t in p {
+            let tv str = "" + t
+            if tv.find("
+") >= 0 {
+                return err_json("tag 不能包含换行")
+            }
+            if tag_items != "" {
+                tag_items = tag_items + "
+"
+            }
+            tag_items = tag_items + tv
+        }
+    }
+    var gid_items str = ""
+    if op == "add_groups" || op == "remove_groups" || op == "set_groups" {
+        let p = json.parse(arg.trim())
+        for g in p {
+            let gv str = "" + g
+            if gid_items != "" {
+                gid_items = gid_items + "
+"
+            }
+            gid_items = gid_items + gv
+        }
+    }
+    var op_ok int = 0
+    if op == "set_status" {
+        op_ok = 1
+    }
+    if op == "add_tags" {
+        op_ok = 1
+    }
+    if op == "remove_tags" {
+        op_ok = 1
+    }
+    if op == "add_groups" {
+        op_ok = 1
+    }
+    if op == "remove_groups" {
+        op_ok = 1
+    }
+    if op == "set_groups" {
+        op_ok = 1
+    }
+    if op == "touch_opened" {
+        op_ok = 1
+    }
+    if op_ok == 0 {
+        return err_json("未知 op")
+    }
+    if op == "add_groups" || op == "set_groups" {
+        if raw == "" {
+            return err_json("group not found")
+        }
+        let c0 = json.parse(raw)
+        let gids = gid_items.split("
+")
+        for g in gids {
+            let gv str = "" + g
+            if gv != "" {
+                var found int = 0
+                for it in c0.groups {
+                    let v str = "" + it.group_id
+                    if v == gv {
+                        found = 1
+                    }
+                }
+                if found == 0 {
+                    var m str = "group not found: "
+                    m = m + gv
+                    return err_json(m)
+                }
+            }
+        }
+    }
+    var bids str = ""
+    let bp = json.parse(bids_json.trim())
+    for b in bp {
+        let bv str = "" + b
+        if bids != "" {
+            bids = bids + "
+"
+        }
+        bids = bids + bv
+    }
+    var results str = "["
+    var rn int = 0
+    let list = bids.split("
+")
+    for b in list {
+        let bv str = "" + b
+        if bv != "" {
+            if rn > 0 {
+                results = results + ","
+            }
+            let rj str = book_json(bv)
+            if rj == "" {
+                var r1 str = "{\"book_id\":\""
+                r1 = r1 + json_escape(bv)
+                r1 = r1 + "\",\"ok\":false,\"error\":\"book not found\"}"
+                results = results + r1
+            } else {
+                var r2 str = "{\"book_id\":\""
+                r2 = r2 + json_escape(bv)
+                r2 = r2 + "\",\"ok\":true,\"error\":\"\"}"
+                results = results + r2
+            }
+            rn = rn + 1
+        }
+    }
+    results = results + "]"
+
+    // 重建 books：批内命中→变换；批内无条目→默认条目追加
+    let now int = time.now_sec()
+    var books_t str = "["
+    var n int = 0
+    var maxo int = max_order_in(raw)
+    var seen str = ""
+    if raw != "" {
+        let c = json.parse(raw)
+        for it in c.books {
+            let v str = "" + it.book_id
+            var in_batch int = 0
+            let l2 = bids.split("
+")
+            for b in l2 {
+                if v == b {
+                    in_batch = 1
+                }
+            }
+            if n > 0 {
+                books_t = books_t + ","
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "
+"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "
+"
+                }
+                cur_gids = cur_gids + gv
+            }
+            let status str = "" + it.status
+            let opened int = it.last_opened_at
+            let order int = it.added_order
+            if in_batch == 1 {
+                if seen != "" {
+                    seen = seen + "
+"
+                }
+                seen = seen + v
+                var next_tags str = cur_tags
+                var next_gids str = cur_gids
+                var next_status str = status
+                var next_opened int = opened
+                if op == "set_status" {
+                    next_status = status_arg
+                }
+                if op == "touch_opened" {
+                    next_opened = now
+                    if next_status == "unread" {
+                        next_status = "reading"
+                    }
+                }
+                if op == "add_tags" {
+                    next_tags = list_add(cur_tags, tag_items)
+                }
+                if op == "remove_tags" {
+                    next_tags = list_remove(cur_tags, tag_items)
+                }
+                if op == "add_groups" {
+                    next_gids = list_add(cur_gids, gid_items)
+                }
+                if op == "remove_groups" {
+                    next_gids = list_remove(cur_gids, gid_items)
+                }
+                if op == "set_groups" {
+                    next_gids = gid_items
+                }
+                books_t = books_t + entry_json(v, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(next_tags), strarr_from_lines(next_gids), next_status, next_opened, order)
+            } else {
+                books_t = books_t + entry_json(v, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), status, opened, order)
+            }
+            n = n + 1
+        }
+    }
+    let l3 = bids.split("
+")
+    for b in l3 {
+        let bv str = "" + b
+        if bv != "" {
+            var already int = 0
+            let seens = seen.split("
+")
+            for s in seens {
+                if s == bv {
+                    already = 1
+                }
+            }
+            let lib_ok str = book_json(bv)
+            if already == 0 {
+                if lib_ok != "" {
+                    maxo = maxo + 1
+                    if n > 0 {
+                        books_t = books_t + ","
+                    }
+                    var st0 str = "unread"
+                    if op == "set_status" {
+                        st0 = status_arg
+                    }
+                    if op == "touch_opened" {
+                        st0 = "reading"
+                    }
+                    books_t = books_t + entry_json(bv, "", "", "", "", strarr_from_lines(tag_items), strarr_from_lines(gid_items), st0, 0, maxo)
+                    n = n + 1
+                }
+            }
+        }
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let werr str = catalog_commit(g, books_t, pf)
+    if werr != "" {
+        return err_json(werr)
+    }
+    var res str = "{\"ok\":true,\"results\":"
+    res = res + results
+    res = res + "}"
+    return res
+}
+
+// ═══════════════════════════════════════════════════════════
+// 导入/移除联动 + 字节导入（vue 轨 web picker 配套）
+// ═══════════════════════════════════════════════════════════
+
+/// 移除书后清条目（db 层在 remove 成功后调用；书不在侧车时静默 ok）。
+pub fn catalog_entry_remove_json(bid str) str {
+    if bid == "" {
+        return ok_json("")
+    }
+    let raw str = catalog_raw_or_err()
+    if raw == "" {
+        return ok_json("")
+    }
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    let c = json.parse(raw)
+    var books_t str = "["
+    var n int = 0
+    for it in c.books {
+        let v str = "" + it.book_id
+        if v != bid {
+            if n > 0 {
+                books_t = books_t + ","
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "
+"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "
+"
+                }
+                cur_gids = cur_gids + gv
+            }
+            books_t = books_t + entry_json(v, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            n = n + 1
+        }
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let werr str = catalog_commit(g, books_t, pf)
+    if werr != "" {
+        return err_json(werr)
+    }
+    let cd str = covers_dir()
+    let cerr str = cover_cleanup_old(cd, bid)
+    if cerr != "" {
+        return err_json(cerr)
+    }
+    return ok_json("")
+}
+
+/// 导入后联动（db 层调用）：建条目 + EPUB 封面提取（epub.epub_cover_extract）。
+/// 既有条目（重导）不覆盖用户覆盖面（cover 仅在为空时填充 extracted）。
+pub fn catalog_after_import_json(bid str) str {
+    let rj str = book_json(bid)
+    if rj == "" {
+        return err_json("book not found")
+    }
+    let r = json.parse(rj)
+    let fmt str = "" + r.format
+    var cover_new str = ""
+    if fmt == "epub" {
+        let mp str = "" + r.managed_path
+        let cd str = covers_dir()
+        cover_new = epub_cover_extract(mp, bid, cd)
+    }
+    let raw str = catalog_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var books_t str = "["
+    var n int = 0
+    var hit int = 0
+    var maxo int = max_order_in(raw)
+    if raw != "" {
+        let c = json.parse(raw)
+        for it in c.books {
+            let v str = "" + it.book_id
+            if n > 0 {
+                books_t = books_t + ","
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "
+"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "
+"
+                }
+                cur_gids = cur_gids + gv
+            }
+            if v == bid {
+                hit = 1
+                var keep_cover str = "" + it.cover
+                var keep_src str = "" + it.cover_source
+                if keep_cover == "" {
+                    if cover_new != "" {
+                        keep_cover = cover_new
+                        keep_src = "extracted"
+                    }
+                }
+                books_t = books_t + entry_json(bid, keep_cover, keep_src, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            } else {
+                books_t = books_t + entry_json(v, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            }
+            n = n + 1
+        }
+    }
+    if hit == 0 {
+        maxo = maxo + 1
+        if n > 0 {
+            books_t = books_t + ","
+        }
+        var src0 str = ""
+        if cover_new != "" {
+            src0 = "extracted"
+        }
+        books_t = books_t + entry_json(bid, cover_new, src0, "", "", "[]", "[]", "unread", 0, maxo)
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let werr str = catalog_commit(g, books_t, pf)
+    if werr != "" {
+        return err_json(werr)
+    }
+    var csrc_out str = ""
+    if cover_new != "" {
+        csrc_out = "extracted"
+    }
+    var res str = "{\"ok\":true,\"cover\":\""
+    res = res + json_escape(cover_new)
+    res = res + "\",\"cover_source\":\""
+    res = res + csrc_out
+    res = res + "\"}"
+    return res
+}
+
+/// POST /api/library/import-bytes —— vue 轨 web 文件选择配套（**文本格式**）。
+/// {name, bytes_b64, author, force}：b64 解码 → imports/ 暂存 → 既有导入
+/// 事务 → original_path 规范化为 file:<name> → 删暂存。
+/// **能力边界（T-02 实测，owner: auto-lang）**：VM str 为 UTF-8 强制——
+/// 二进制（EPUB）经 b64→str 实测损坏（1024→2048 探针）；VM 无可从动态
+/// 数据构造的字节列表（json 数组与 List<int>.new+push 均被 write_bytes
+/// 拒绝："Invalid list ID"）→ 字节通道仅承载 TXT/MD；EPUB 经 web picker
+/// 的字节导入具名拒绝（unsupported_bytes_epub），路径导入不受限。
+pub fn import_bytes_json(name str, bytes_b64 str, author str, force bool) str {
+    let nm str = name.trim()
+    if nm == "" {
+        return "{\"code\":\"invalid_path\",\"message\":\"文件名为空\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    if nm.find("/") >= 0 {
+        return "{\"code\":\"invalid_path\",\"message\":\"文件名不得含路径成分\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    if nm.find("\\") >= 0 {
+        return "{\"code\":\"invalid_path\",\"message\":\"文件名不得含路径成分\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    if nm.find("..") >= 0 {
+        return "{\"code\":\"invalid_path\",\"message\":\"文件名不得含相对成分\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    let lower str = nm.to_lowercase()
+    var is_text int = 0
+    if lower.ends_with(".txt") {
+        is_text = 1
+    }
+    if lower.ends_with(".md") {
+        is_text = 1
+    }
+    var is_epub int = 0
+    if lower.ends_with(".epub") {
+        is_epub = 1
+    }
+    if is_text == 0 {
+        if is_epub == 0 {
+            return "{\"code\":\"unsupported\",\"message\":\"仅支持 TXT/Markdown/EPUB\",\"book_id\":\"\",\"existing_id\":\"\"}"
+        }
+        return "{\"code\":\"unsupported_bytes_epub\",\"message\":\"EPUB 字节导入待框架字节通道（VM str UTF-8 边界，owner: auto-lang）——请暂经路径导入\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    if bytes_b64 == "" {
+        return "{\"code\":\"empty_file\",\"message\":\"内容为空\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    let dd str = data_dir()
+    let imp_dir str = join(dd, "imports")
+    let mrc int = mkdirs(imp_dir)
+    if mrc != 0 {
+        return "{\"code\":\"io_error\",\"message\":\"imports 目录创建失败\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    let decoded str = decode(bytes_b64)
+    if decoded == "" {
+        return "{\"code\":\"decode_error\",\"message\":\"base64 解码失败\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    var tmpn str = "u-"
+    tmpn = tmpn + str.uuid()
+    tmpn = tmpn + "-"
+    tmpn = tmpn + nm
+    let tmp str = join(imp_dir, tmpn)
+    let wrc int = fs.write_text(tmp, decoded)
+    if wrc != 0 {
+        return "{\"code\":\"io_error\",\"message\":\"暂存写入失败\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    let rj str = import_book_json(tmp, author, force)
+    let drc int = fs.delete(tmp)
+    let ig int = drc
+    if rj == "" {
+        return "{\"code\":\"io_error\",\"message\":\"导入服务不可用\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
+    let r = json.parse(rj)
+    let code str = "" + r.code
+    if code != "ok" {
+        return rj
+    }
+    let bid str = "" + r.book_id
+    let perr str = original_path_set(bid, "file:" + nm)
+    if perr != "" {
+        var out str = "{\"code\":\"ok\",\"message\":\"导入成功（原路径登记失败: "
+        out = out + json_escape(perr)
+        out = out + "）\",\"book_id\":\""
+        out = out + json_escape(bid)
+        out = out + "\",\"existing_id\":\"\"}"
+        return out
+    }
+    return rj
+}
+
+/// 导入后 original_path 规范化（bytes 导入诚实登记）。
+fn original_path_set(bid str, label str) str {
+    let cur str = books_json()
+    if cur == "" {
+        return "书库索引不可读"
+    }
+    let parsed = json.parse(cur)
+    let books = parsed.books
+    var payload str = "{\"version\":1,\"books\":["
+    var i int = 0
+    for b in books {
+        if i > 0 {
+            payload = payload + ","
+        }
+        let v1 str = "" + b.book_id
+        var v6 str = "" + b.original_path
+        if v1 == bid {
+            v6 = label
+        }
+        let v2 str = "" + b.source_hash
+        let v3 str = "" + b.title
+        let v4 str = "" + b.author
+        let v5 str = "" + b.format
+        let v7 str = "" + b.managed_path
+        let n1 int = b.size
+        let n2 int = b.chapter_count
+        let n3 int = b.import_version
+        let n4 int = b.created_at
+        payload = payload + rec_json(v1, v2, v3, v4, v5, v6, v7, n1, n2, n3, n4)
+        i = i + 1
+    }
+    payload = payload + "]}"
+    let verr str = valid_index(payload)
+    if verr != "" {
+        var m str = "索引重建门失败: "
+        m = m + verr
+        return m
+    }
+    let src int = write_library_file(payload)
+    if src != 0 {
+        var m2 str = "书库索引写入失败 rc="
+        m2 = m2 + src.to_string()
+        return m2
+    }
+    return ""
+}
+
+/// 书目记录 JSON（与 library.record_json 同构——该函数未导出）。
+fn rec_json(v1 str, v2 str, v3 str, v4 str, v5 str, v6 str, v7 str, n1 int, n2 int, n3 int, n4 int) str {
+    var out str = "{\"book_id\":\""
+    out = out + json_escape(v1)
+    out = out + "\",\"source_hash\":\""
+    out = out + json_escape(v2)
+    out = out + "\",\"title\":\""
+    out = out + json_escape(v3)
+    out = out + "\",\"author\":\""
+    out = out + json_escape(v4)
+    out = out + "\",\"format\":\""
+    out = out + json_escape(v5)
+    out = out + "\",\"original_path\":\""
+    out = out + json_escape(v6)
+    out = out + "\",\"managed_path\":\""
+    out = out + json_escape(v7)
+    out = out + "\",\"size\":"
+    out = out + n1.to_string()
+    out = out + ",\"chapter_count\":"
+    out = out + n2.to_string()
+    out = out + ",\"import_version\":"
+    out = out + n3.to_string()
+    out = out + ",\"created_at\":"
+    out = out + n4.to_string()
+    out = out + "}"
+    return out
+}

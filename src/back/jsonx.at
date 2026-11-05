@@ -2425,3 +2425,705 @@ fn t_valid_annotations() {
     expect(valid_annotations("[]") != "")
     expect(valid_annotations("{\"version\":1,\"book_id\":\"b\",\"source_hash\":\"h\",\"updated_at\":0,\"annotations\":[]}x") != "")
 }
+
+// ═══════════════════════════════════════════════════════════
+// READER-008 T-01/T-02：library-catalog.json 结构门（design03 §8 冻结）。
+// canonical 严格形态：全部字段必须齐备（写入侧恒定 canonical 重序列化），
+// 未知键一律拒绝（version:1 冻结面；扩展必须 bump version）。
+// ═══════════════════════════════════════════════════════════
+
+/// 字符串数组验证（tags/group_ids 共用）：全部元素为字符串，上限 64 项。
+fn valid_catalog_strarr(t str, start int, end int, label str) str {
+    var i int = skip_ws(t, start + 1)
+    var n int = 0
+    var guard int = 0
+    while i < end {
+        if guard > 4096 {
+            return label + " too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "]" {
+            break
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            if i < end {
+                if t.substr(i, 1) == "]" {
+                    return label + " unexpected trailing comma"
+                }
+            }
+            continue
+        }
+        if value_kind(t, i) != "str" {
+            return label + " element must be a string"
+        }
+        let ve int = scan_value_end(t, i, 1)
+        if ve < 0 || ve > end {
+            return label + " bad element"
+        }
+        n = n + 1
+        if n > 64 {
+            return label + " exceeds 64 entries"
+        }
+        i = skip_ws(t, ve)
+    }
+    return ""
+}
+
+/// catalog 书目条目验证（books[] 元素，start 指向 '{'）。
+fn valid_catalog_entry(t str, start int, end int) str {
+    var i int = skip_ws(t, start + 1)
+    var seen_bid int = 0
+    var seen_cover int = 0
+    var seen_csrc int = 0
+    var seen_tovr int = 0
+    var seen_aovr int = 0
+    var seen_tags int = 0
+    var seen_gids int = 0
+    var seen_status int = 0
+    var seen_opened int = 0
+    var seen_order int = 0
+    var guard int = 0
+    while i < end {
+        if guard > 512 {
+            return "catalog entry too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            break
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            if i < end {
+                if t.substr(i, 1) == "}" {
+                    return "catalog entry unexpected trailing comma"
+                }
+            }
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "catalog entry expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "catalog entry bad property name"
+        }
+        let key str = unquote(t.substr(i, ke - i))
+        i = skip_ws(t, ke)
+        if i >= end || t.substr(i, 1) != ":" {
+            return "catalog entry expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_value_end(t, i, 2)
+        if ve < 0 || ve > end {
+            return "catalog entry bad value"
+        }
+        let kind str = value_kind(t, i)
+        var dup int = 0
+        if key == "book_id" {
+            dup = seen_bid
+            seen_bid = 1
+            if kind != "str" {
+                return "catalog entry book_id must be a string"
+            }
+        } else {
+            if key == "cover" {
+                dup = seen_cover
+                seen_cover = 1
+                if kind != "str" {
+                    return "catalog entry cover must be a string"
+                }
+            } else {
+                if key == "cover_source" {
+                    dup = seen_csrc
+                    seen_csrc = 1
+                    if kind != "str" {
+                        return "catalog entry cover_source must be a string"
+                    }
+                } else {
+                    if key == "title_override" {
+                        dup = seen_tovr
+                        seen_tovr = 1
+                        if kind != "str" {
+                            return "catalog entry title_override must be a string"
+                        }
+                    } else {
+                        if key == "author_override" {
+                            dup = seen_aovr
+                            seen_aovr = 1
+                            if kind != "str" {
+                                return "catalog entry author_override must be a string"
+                            }
+                        } else {
+                            if key == "tags" {
+                                dup = seen_tags
+                                seen_tags = 1
+                                if kind != "arr" {
+                                    return "catalog entry tags must be an array"
+                                }
+                                let aerr str = valid_catalog_strarr(t, i, ve, "catalog entry tags")
+                                if aerr != "" {
+                                    return aerr
+                                }
+                            } else {
+                                if key == "group_ids" {
+                                    dup = seen_gids
+                                    seen_gids = 1
+                                    if kind != "arr" {
+                                        return "catalog entry group_ids must be an array"
+                                    }
+                                    let gerr str = valid_catalog_strarr(t, i, ve, "catalog entry group_ids")
+                                    if gerr != "" {
+                                        return gerr
+                                    }
+                                } else {
+                                    if key == "status" {
+                                        dup = seen_status
+                                        seen_status = 1
+                                        if kind != "str" {
+                                            return "catalog entry status must be a string"
+                                        }
+                                        let sv str = unquote(t.substr(i, ve - i))
+                                        if sv != "unread" {
+                                            if sv != "reading" {
+                                                if sv != "finished" {
+                                                    return "catalog entry status must be unread|reading|finished"
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        if key == "last_opened_at" {
+                                            dup = seen_opened
+                                            seen_opened = 1
+                                            if kind != "num" {
+                                                return "catalog entry last_opened_at must be a number"
+                                            }
+                                        } else {
+                                            if key == "added_order" {
+                                                dup = seen_order
+                                                seen_order = 1
+                                                if kind != "num" {
+                                                    return "catalog entry added_order must be a number"
+                                                }
+                                            } else {
+                                                return "catalog entry unknown key: " + key
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if dup == 1 {
+            return "catalog entry duplicate key: " + key
+        }
+        i = skip_ws(t, ve)
+    }
+    if seen_bid == 0 {
+        return "catalog entry missing book_id"
+    }
+    if seen_cover == 0 {
+        return "catalog entry missing cover"
+    }
+    if seen_csrc == 0 {
+        return "catalog entry missing cover_source"
+    }
+    if seen_tovr == 0 {
+        return "catalog entry missing title_override"
+    }
+    if seen_aovr == 0 {
+        return "catalog entry missing author_override"
+    }
+    if seen_tags == 0 {
+        return "catalog entry missing tags"
+    }
+    if seen_gids == 0 {
+        return "catalog entry missing group_ids"
+    }
+    if seen_status == 0 {
+        return "catalog entry missing status"
+    }
+    if seen_opened == 0 {
+        return "catalog entry missing last_opened_at"
+    }
+    if seen_order == 0 {
+        return "catalog entry missing added_order"
+    }
+    return ""
+}
+
+/// catalog 分组条目验证（groups[] 元素）：{group_id,name,created_at}。
+fn valid_catalog_group(t str, start int, end int) str {
+    var i int = skip_ws(t, start + 1)
+    var seen_gid int = 0
+    var seen_name int = 0
+    var seen_created int = 0
+    var guard int = 0
+    while i < end {
+        if guard > 512 {
+            return "catalog group too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            break
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            if i < end {
+                if t.substr(i, 1) == "}" {
+                    return "catalog group unexpected trailing comma"
+                }
+            }
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "catalog group expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "catalog group bad property name"
+        }
+        let key str = unquote(t.substr(i, ke - i))
+        i = skip_ws(t, ke)
+        if i >= end || t.substr(i, 1) != ":" {
+            return "catalog group expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_value_end(t, i, 2)
+        if ve < 0 || ve > end {
+            return "catalog group bad value"
+        }
+        let kind str = value_kind(t, i)
+        var dup int = 0
+        if key == "group_id" {
+            dup = seen_gid
+            seen_gid = 1
+            if kind != "str" {
+                return "catalog group group_id must be a string"
+            }
+        } else {
+            if key == "name" {
+                dup = seen_name
+                seen_name = 1
+                if kind != "str" {
+                    return "catalog group name must be a string"
+                }
+            } else {
+                if key == "created_at" {
+                    dup = seen_created
+                    seen_created = 1
+                    if kind != "num" {
+                        return "catalog group created_at must be a number"
+                    }
+                } else {
+                    return "catalog group unknown key: " + key
+                }
+            }
+        }
+        if dup == 1 {
+            return "catalog group duplicate key: " + key
+        }
+        i = skip_ws(t, ve)
+    }
+    if seen_gid == 0 {
+        return "catalog group missing group_id"
+    }
+    if seen_name == 0 {
+        return "catalog group missing name"
+    }
+    if seen_created == 0 {
+        return "catalog group missing created_at"
+    }
+    return ""
+}
+
+/// catalog prefs 验证：全部键齐备 + 枚举精确 + 未知键拒绝。
+fn valid_catalog_prefs(t str, start int, end int) str {
+    var i int = skip_ws(t, start + 1)
+    var seen_view int = 0
+    var seen_sort int = 0
+    var seen_asc int = 0
+    var seen_fstatus int = 0
+    var seen_fformat int = 0
+    var seen_fgroup int = 0
+    var seen_query int = 0
+    var guard int = 0
+    while i < end {
+        if guard > 512 {
+            return "catalog prefs too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            break
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            if i < end {
+                if t.substr(i, 1) == "}" {
+                    return "catalog prefs unexpected trailing comma"
+                }
+            }
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "catalog prefs expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "catalog prefs bad property name"
+        }
+        let key str = unquote(t.substr(i, ke - i))
+        i = skip_ws(t, ke)
+        if i >= end || t.substr(i, 1) != ":" {
+            return "catalog prefs expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_value_end(t, i, 2)
+        if ve < 0 || ve > end {
+            return "catalog prefs bad value"
+        }
+        let kind str = value_kind(t, i)
+        var dup int = 0
+        if key == "view_mode" {
+            dup = seen_view
+            seen_view = 1
+            if kind != "str" {
+                return "catalog prefs view_mode must be a string"
+            }
+            let sv str = unquote(t.substr(i, ve - i))
+            if sv != "grid" {
+                if sv != "list" {
+                    return "catalog prefs view_mode must be grid|list"
+                }
+            }
+        } else {
+            if key == "sort_by" {
+                dup = seen_sort
+                seen_sort = 1
+                if kind != "str" {
+                    return "catalog prefs sort_by must be a string"
+                }
+                let ss str = unquote(t.substr(i, ve - i))
+                if ss != "title" {
+                    if ss != "recent" {
+                        if ss != "imported" {
+                            return "catalog prefs sort_by must be title|recent|imported"
+                        }
+                    }
+                }
+            } else {
+                if key == "sort_asc" {
+                    dup = seen_asc
+                    seen_asc = 1
+                    if kind != "bool" {
+                        return "catalog prefs sort_asc must be a boolean"
+                    }
+                } else {
+                    if key == "filter_status" {
+                        dup = seen_fstatus
+                        seen_fstatus = 1
+                        if kind != "str" {
+                            return "catalog prefs filter_status must be a string"
+                        }
+                        let fs str = unquote(t.substr(i, ve - i))
+                        if fs != "all" {
+                            if fs != "unread" {
+                                if fs != "reading" {
+                                    if fs != "finished" {
+                                        return "catalog prefs filter_status must be all|unread|reading|finished"
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if key == "filter_format" {
+                            dup = seen_fformat
+                            seen_fformat = 1
+                            if kind != "str" {
+                                return "catalog prefs filter_format must be a string"
+                            }
+                            let ff str = unquote(t.substr(i, ve - i))
+                            if ff != "all" {
+                                if ff != "epub" {
+                                    if ff != "txt" {
+                                        if ff != "md" {
+                                            return "catalog prefs filter_format must be all|epub|txt|md"
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            if key == "filter_group" {
+                                dup = seen_fgroup
+                                seen_fgroup = 1
+                                if kind != "str" {
+                                    return "catalog prefs filter_group must be a string"
+                                }
+                            } else {
+                                if key == "query" {
+                                    dup = seen_query
+                                    seen_query = 1
+                                    if kind != "str" {
+                                        return "catalog prefs query must be a string"
+                                    }
+                                } else {
+                                    return "catalog prefs unknown key: " + key
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if dup == 1 {
+            return "catalog prefs duplicate key: " + key
+        }
+        i = skip_ws(t, ve)
+    }
+    if seen_view == 0 {
+        return "catalog prefs missing view"
+    }
+    if seen_sort == 0 {
+        return "catalog prefs missing sort_by"
+    }
+    if seen_asc == 0 {
+        return "catalog prefs missing sort_asc"
+    }
+    if seen_fstatus == 0 {
+        return "catalog prefs missing filter_status"
+    }
+    if seen_fformat == 0 {
+        return "catalog prefs missing filter_format"
+    }
+    if seen_fgroup == 0 {
+        return "catalog prefs missing filter_group"
+    }
+    if seen_query == 0 {
+        return "catalog prefs missing query"
+    }
+    return ""
+}
+
+/// library-catalog.json 结构门（READER-008 T-01 冻结形态）。返回 "" = 合法。
+/// 顶层键恰为 version/groups/books/prefs（未知键拒绝、缺失拒绝、重复拒绝）；
+/// books/groups 数组逐条 + prefs 整体验证。
+pub fn valid_catalog(raw str) str {
+    let t str = raw.trim()
+    var i int = skip_ws(t, 0)
+    if i >= t.len() || t.substr(i, 1) != "{" {
+        return "catalog must be a JSON object"
+    }
+    i = skip_ws(t, i + 1)
+    var ver_ok int = 0
+    var groups_ok int = 0
+    var books_ok int = 0
+    var prefs_ok int = 0
+    var groups_start int = -1
+    var groups_end int = -1
+    var books_start int = -1
+    var books_end int = -1
+    var prefs_start int = -1
+    var prefs_end int = -1
+    var guard int = 0
+    while i < t.len() {
+        if guard > 4096 {
+            return "catalog object too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            i = skip_ws(t, i + 1)
+            if i != t.len() {
+                return "catalog has trailing content"
+            }
+            break
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            if i < t.len() {
+                if t.substr(i, 1) == "}" {
+                    return "catalog unexpected trailing comma"
+                }
+            }
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "catalog expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "catalog bad property name"
+        }
+        let key str = unquote(t.substr(i, ke - i))
+        i = skip_ws(t, ke)
+        if i >= t.len() || t.substr(i, 1) != ":" {
+            return "catalog expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_value_end(t, i, 0)
+        if ve < 0 {
+            return "catalog bad value"
+        }
+        let kind str = value_kind(t, i)
+        var dup int = 0
+        if key == "version" {
+            dup = ver_ok
+            ver_ok = 1
+            if kind != "num" {
+                return "catalog version must be a number"
+            }
+            let span str = t.substr(i, ve - i)
+            if span.find(".") >= 0 || span.find("e") >= 0 || span.find("E") >= 0 {
+                return "catalog version must be an integer"
+            }
+            let nv int = span.to_int()
+            if nv.to_string() != span {
+                return "catalog version must be the integer 1"
+            }
+            if nv != 1 {
+                return "catalog version must be the integer 1"
+            }
+        } else {
+            if key == "groups" {
+                dup = groups_ok
+                groups_ok = 1
+                if kind != "arr" {
+                    return "catalog groups must be an array"
+                }
+                groups_start = i
+                groups_end = ve
+            } else {
+                if key == "books" {
+                    dup = books_ok
+                    books_ok = 1
+                    if kind != "arr" {
+                        return "catalog books must be an array"
+                    }
+                    books_start = i
+                    books_end = ve
+                } else {
+                    if key == "prefs" {
+                        dup = prefs_ok
+                        prefs_ok = 1
+                        if kind != "obj" {
+                            return "catalog prefs must be an object"
+                        }
+                        prefs_start = i
+                        prefs_end = ve
+                    } else {
+                        return "catalog unknown key: " + key
+                    }
+                }
+            }
+        }
+        if dup == 1 {
+            return "catalog duplicate key: " + key
+        }
+        i = skip_ws(t, ve)
+    }
+    if ver_ok == 0 {
+        return "catalog missing version"
+    }
+    if groups_ok == 0 {
+        return "catalog missing groups"
+    }
+    if books_ok == 0 {
+        return "catalog missing books"
+    }
+    if prefs_ok == 0 {
+        return "catalog missing prefs"
+    }
+    var perr str = valid_catalog_prefs(t, prefs_start, prefs_end)
+    if perr != "" {
+        return perr
+    }
+    // groups 逐条
+    var j int = skip_ws(t, groups_start + 1)
+    var gguard int = 0
+    while j < groups_end {
+        if gguard > 100000 {
+            return "catalog groups too large"
+        }
+        gguard = gguard + 1
+        if t.substr(j, 1) == "]" {
+            break
+        }
+        if t.substr(j, 1) == "," {
+            j = skip_ws(t, j + 1)
+            continue
+        }
+        if t.substr(j, 1) != "{" {
+            return "catalog group must be an object"
+        }
+        let ge int = scan_value_end(t, j, 1)
+        if ge < 0 || ge > groups_end {
+            return "catalog bad group record"
+        }
+        let gerr str = valid_catalog_group(t, j, ge)
+        if gerr != "" {
+            return gerr
+        }
+        j = skip_ws(t, ge)
+    }
+    // books 逐条
+    var k int = skip_ws(t, books_start + 1)
+    var bguard int = 0
+    while k < books_end {
+        if bguard > 100000 {
+            return "catalog books too large"
+        }
+        bguard = bguard + 1
+        if t.substr(k, 1) == "]" {
+            break
+        }
+        if t.substr(k, 1) == "," {
+            k = skip_ws(t, k + 1)
+            continue
+        }
+        if t.substr(k, 1) != "{" {
+            return "catalog book record must be an object"
+        }
+        let be int = scan_value_end(t, k, 1)
+        if be < 0 || be > books_end {
+            return "catalog bad book record"
+        }
+        let berr str = valid_catalog_entry(t, k, be)
+        if berr != "" {
+            return berr
+        }
+        k = skip_ws(t, be)
+    }
+    return ""
+}
+
+#[test]
+fn t_valid_catalog() {
+    let base str = "{\"version\":1,\"groups\":[{\"group_id\":\"g1\",\"name\":\"未分组\",\"created_at\":1}],\"books\":[{\"book_id\":\"b1\",\"cover\":\"\",\"cover_source\":\"\",\"title_override\":\"\",\"author_override\":\"\",\"tags\":[\"t1\"],\"group_ids\":[\"g1\"],\"status\":\"unread\",\"last_opened_at\":0,\"added_order\":1}],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}"
+    expect(valid_catalog(base) == "")
+    // 空集合合法
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{\"view_mode\":\"list\",\"sort_by\":\"recent\",\"sort_asc\":false,\"filter_status\":\"reading\",\"filter_format\":\"epub\",\"filter_group\":\"g\",\"query\":\"q\"}}") == "")
+    // 顶层未知键/缺失/重复/坏 version
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{},\"extra\":1}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[]}") != "")
+    expect(valid_catalog("{\"groups\":[],\"books\":[],\"prefs\":{}}") != "")
+    expect(valid_catalog("{\"version\":2,\"groups\":[],\"books\":[],\"prefs\":{}}") != "")
+    expect(valid_catalog("{\"version\":1,\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{}}") != "")
+    expect(valid_catalog("[]") != "")
+    // prefs 枚举/缺失/未知键
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{\"view_mode\":\"bad\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":\"yes\",\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\",\"x\":1}}") != "")
+    // books 条目：缺字段 / status 枚举 / tags 非串元素 / 未知键 / 重复键
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[{\"book_id\":\"b1\"}],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[{\"book_id\":\"b1\",\"cover\":\"\",\"cover_source\":\"\",\"title_override\":\"\",\"author_override\":\"\",\"tags\":[],\"group_ids\":[],\"status\":\"done\",\"last_opened_at\":0,\"added_order\":1}],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[{\"book_id\":\"b1\",\"cover\":\"\",\"cover_source\":\"\",\"title_override\":\"\",\"author_override\":\"\",\"tags\":[5],\"group_ids\":[],\"status\":\"unread\",\"last_opened_at\":0,\"added_order\":1}],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[],\"books\":[{\"book_id\":\"b1\",\"zzz\":\"\",\"cover\":\"\",\"cover_source\":\"\",\"title_override\":\"\",\"author_override\":\"\",\"tags\":[],\"group_ids\":[],\"status\":\"unread\",\"last_opened_at\":0,\"added_order\":1}],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    // groups 条目：未知键 / 缺字段
+    expect(valid_catalog("{\"version\":1,\"groups\":[{\"group_id\":\"g1\",\"name\":\"n\",\"created_at\":0,\"x\":1}],\"books\":[],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":[{\"group_id\":\"g1\"}],\"books\":[],\"prefs\":{\"view_mode\":\"grid\",\"sort_by\":\"title\",\"sort_asc\":true,\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"query\":\"\"}}") != "")
+    // 结构坏 / 尾随内容
+    expect(valid_catalog("") != "")
+    expect(valid_catalog("{\"version\":1,\"groups\":{},\"books\":[],\"prefs\":{}}") != "")
+}
