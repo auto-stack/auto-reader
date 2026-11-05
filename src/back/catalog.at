@@ -19,7 +19,7 @@
 //   损坏/坏键 = 具名错误 + 原件保留 + 服务拒绝（不空数组回落、不覆盖）。
 //   未知键 = 拒绝（version:1 冻结面；扩展必须 bump version）。
 
-use pathx: join, mkdirs, json_escape, normalize
+use pathx: join, mkdirs, json_escape, normalize, stem_of
 use library: data_dir, book_json, books_json, write_with_backup, write_library_file, import_book_json
 use jsonx: valid_catalog, valid_index
 use epub: epub_img_type_of, epub_import_json, epub_cover_extract
@@ -1359,14 +1359,14 @@ pub fn catalog_after_import_json(bid str) str {
 }
 
 /// POST /api/library/import-bytes —— vue 轨 web 文件选择配套（**文本格式**）。
-/// {name, bytes_b64, author, force}：b64 解码 → imports/ 暂存 → 既有导入
-/// 事务 → original_path 规范化为 file:<name> → 删暂存。
-/// **能力边界（T-02 实测，owner: auto-lang）**：VM str 为 UTF-8 强制——
-/// 二进制（EPUB）经 b64→str 实测损坏（1024→2048 探针）；VM 无可从动态
-/// 数据构造的字节列表（json 数组与 List<int>.new+push 均被 write_bytes
-/// 拒绝："Invalid list ID"）→ 字节通道仅承载 TXT/MD；EPUB 经 web picker
-/// 的字节导入具名拒绝（unsupported_bytes_epub），路径导入不受限。
-pub fn import_bytes_json(name str, bytes_b64 str, author str, force bool) str {
+/// {name, content_text, author, force}：内容为 UTF-8 文本（客户端以
+/// TextDecoder fatal:true 严格解码——无效 UTF-8 客户端即拒）→ imports/
+/// 暂存 → 既有导入事务 → original_path 规范化为 file:<name> → 删暂存。
+/// **能力边界（T-02 实测，owner: auto-lang）**：VM str 为 UTF-8 强制且无
+/// 可从动态数据构造的字节列表（read_bytes/write_bytes 同源 list 之外全拒）
+/// ——二进制（EPUB）web 导入通道不可建，具名拒绝 unsupported_bytes_epub；
+/// 路径导入不受限。
+pub fn import_bytes_json(name str, content_text str, author str, force bool) str {
     let nm str = name.trim()
     if nm == "" {
         return "{\"code\":\"invalid_path\",\"message\":\"文件名为空\",\"book_id\":\"\",\"existing_id\":\"\"}"
@@ -1396,9 +1396,9 @@ pub fn import_bytes_json(name str, bytes_b64 str, author str, force bool) str {
         if is_epub == 0 {
             return "{\"code\":\"unsupported\",\"message\":\"仅支持 TXT/Markdown/EPUB\",\"book_id\":\"\",\"existing_id\":\"\"}"
         }
-        return "{\"code\":\"unsupported_bytes_epub\",\"message\":\"EPUB 字节导入待框架字节通道（VM str UTF-8 边界，owner: auto-lang）——请暂经路径导入\",\"book_id\":\"\",\"existing_id\":\"\"}"
+        return "{\"code\":\"unsupported_bytes_epub\",\"message\":\"EPUB web 导入待框架字节通道（VM str UTF-8 边界，owner: auto-lang）——请暂经路径导入\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
-    if bytes_b64 == "" {
+    if content_text == "" {
         return "{\"code\":\"empty_file\",\"message\":\"内容为空\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
     let dd str = data_dir()
@@ -1407,16 +1407,12 @@ pub fn import_bytes_json(name str, bytes_b64 str, author str, force bool) str {
     if mrc != 0 {
         return "{\"code\":\"io_error\",\"message\":\"imports 目录创建失败\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
-    let decoded str = decode(bytes_b64)
-    if decoded == "" {
-        return "{\"code\":\"decode_error\",\"message\":\"base64 解码失败\",\"book_id\":\"\",\"existing_id\":\"\"}"
-    }
     var tmpn str = "u-"
     tmpn = tmpn + str.uuid()
     tmpn = tmpn + "-"
     tmpn = tmpn + nm
     let tmp str = join(imp_dir, tmpn)
-    let wrc int = fs.write_text(tmp, decoded)
+    let wrc int = fs.write_text(tmp, content_text)
     if wrc != 0 {
         return "{\"code\":\"io_error\",\"message\":\"暂存写入失败\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
@@ -1433,6 +1429,13 @@ pub fn import_bytes_json(name str, bytes_b64 str, author str, force bool) str {
     }
     let bid str = "" + r.book_id
     let perr str = original_path_set(bid, "file:" + nm)
+    // 题名规范化：导入核心取的是暂存文件名 stem（u-<uuid>-<name>）——
+    // bytes 导入的真实题名 = 用户文件名 stem
+    let terr str = title_set(bid, stem_of(nm))
+    let ig2 int = 0
+    if terr != "" {
+        let ig3 = 0
+    }
     if perr != "" {
         var out str = "{\"code\":\"ok\",\"message\":\"导入成功（原路径登记失败: "
         out = out + json_escape(perr)
@@ -1442,6 +1445,53 @@ pub fn import_bytes_json(name str, bytes_b64 str, author str, force bool) str {
         return out
     }
     return rj
+}
+
+/// bytes 导入后 title 规范化（同 original_path_set 的重建模式）。
+fn title_set(bid str, title str) str {
+    let cur str = books_json()
+    if cur == "" {
+        return "书库索引不可读"
+    }
+    let parsed = json.parse(cur)
+    let books = parsed.books
+    var payload str = "{\"version\":1,\"books\":["
+    var i int = 0
+    for b in books {
+        if i > 0 {
+            payload = payload + ","
+        }
+        let v1 str = "" + b.book_id
+        var v3 str = "" + b.title
+        if v1 == bid {
+            v3 = title
+        }
+        let v2 str = "" + b.source_hash
+        let v4 str = "" + b.author
+        let v5 str = "" + b.format
+        let v6 str = "" + b.original_path
+        let v7 str = "" + b.managed_path
+        let n1 int = b.size
+        let n2 int = b.chapter_count
+        let n3 int = b.import_version
+        let n4 int = b.created_at
+        payload = payload + rec_json(v1, v2, v3, v4, v5, v6, v7, n1, n2, n3, n4)
+        i = i + 1
+    }
+    payload = payload + "]}"
+    let verr str = valid_index(payload)
+    if verr != "" {
+        var m str = "索引重建门失败: "
+        m = m + verr
+        return m
+    }
+    let src int = write_library_file(payload)
+    if src != 0 {
+        var m2 str = "书库索引写入失败 rc="
+        m2 = m2 + src.to_string()
+        return m2
+    }
+    return ""
 }
 
 /// 导入后 original_path 规范化（bytes 导入诚实登记）。

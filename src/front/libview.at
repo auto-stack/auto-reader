@@ -1,0 +1,665 @@
+// libview.at — READER-008 T-03 书库视图纯计算（排序键/归并排序/过滤键）。
+// 仅标量 fn（dynamic 不跨函数边界，T-02 实测）；全部双轨可编译。
+//
+// 排序设计（F-8：json.parse 数组不可索引——集合一律以 "\n" 连接的复合行
+// 文本承载：`sort_key \t book_id \t payload_json`）：
+// - 键 = nat_pad(题名)/补零数字(最近/导入序)；book_id = 唯一 tie-break；
+//   payload 为卡片 JSON（json_escape 后无裸 \t/\n）。
+// - 行比较 line_lt：只比 键 段（逐字符，单字符 < 无边界问题；前缀短者在前），
+//   键相等比 bid 段（同法）——不比 payload（\t=0x09 低于一切可打印字符，
+//   键内不可能出现 \t：nat_pad 输出只含小写字母/数字/原文字符，题名经
+//   json_escape 且查询/覆盖输入在侧车层拒 \t——双保险）。
+// - nat_pad：数字段补零至 9 位 → 键字典序即自然数序（经典技巧）。
+// - msort：自底向上归并（无递归），split-list 索引读（split 结果可索引，
+//   library.at 1266/1521 同源先例）；str `<` 由 a2r 转译=Rust 字典序，
+//   VM 轨同算子（W-04 门实证）。
+
+/// 单字符小于（等长安全；多字节字符 substr(…,1) 按 UTF-8 码点）。
+fn ch_lt(a str, b str) bool {
+    return a < b
+}
+
+/// 复合行小于：键段字典序（前缀短者在前）→ bid 段。
+fn line_lt(a str, b str) bool {
+    let sa int = a.find("\t")
+    let sb int = b.find("\t")
+    if sa < 0 || sb < 0 {
+        return a < b
+    }
+    let ka str = a.substr(0, sa)
+    let kb str = b.substr(0, sb)
+    if ka == kb {
+        let ta str = a.substr(sa + 1, a.len() - sa - 1)
+        let tb str = b.substr(sb + 1, b.len() - sb - 1)
+        let ra int = ta.find("\t")
+        let rb int = tb.find("\t")
+        var bida str = ta
+        var bidb str = tb
+        if ra >= 0 {
+            bida = ta.substr(0, ra)
+        }
+        if rb >= 0 {
+            bidb = tb.substr(0, rb)
+        }
+        return bida < bidb
+    }
+    let la int = ka.len()
+    let lb int = kb.len()
+    var mn int = la
+    if lb < mn {
+        mn = lb
+    }
+    var i int = 0
+    while i < mn {
+        let ca str = ka.substr(i, 1)
+        let cb str = kb.substr(i, 1)
+        if ca != cb {
+            return ch_lt(ca, cb)
+        }
+        i = i + 1
+    }
+    if la < lb {
+        return true
+    }
+    return false
+}
+
+/// ASCII 小写折叠（vue 轨 codegen 未映射 to_lowercase——T-03 实测直通
+/// 原样发射；find/substr 已映射。CJK 无大小写，ASCII 折叠足够排序键用）。
+fn lower_ascii(s str) str {
+    var out str = ""
+    var i int = 0
+    let n int = s.len()
+    let up str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    let lo str = "abcdefghijklmnopqrstuvwxyz"
+    while i < n {
+        let c str = s.substr(i, 1)
+        let k int = up.find(c)
+        if k >= 0 {
+            out = out + lo.substr(k, 1)
+        } else {
+            out = out + c
+        }
+        i = i + 1
+    }
+    return out
+}
+
+/// 数字段补零至 9 位 + 小写（自然序键基底）。
+fn nat_pad(s str) str {
+    let low str = lower_ascii(s)
+    var out str = ""
+    var i int = 0
+    let n int = low.len()
+    while i < n {
+        let c str = low.substr(i, 1)
+        if c.is_digit() {
+            var j int = i
+            var run_len int = 0
+            while j < n {
+                let cj str = low.substr(j, 1)
+                if cj.is_digit() {
+                    j = j + 1
+                    run_len = run_len + 1
+                } else {
+                    j = n
+                }
+            }
+            var k int = run_len
+            while k < 9 {
+                out = out + "0"
+                k = k + 1
+            }
+            out = out + low.substr(i, run_len)
+            i = i + run_len
+        } else {
+            out = out + c
+            i = i + 1
+        }
+    }
+    return out
+}
+
+/// 十进制非负整数补零至 19 位（时间戳/序号键）。
+fn num_pad(v int) str {
+    var s str = v.to_string()
+    var out str = ""
+    while s.len() < 19 {
+        out = out + "0"
+        s = "0" + s
+    }
+    return out + s
+}
+
+/// 两有序复合行文本归并。
+fn merge_texts(a str, b str) str {
+    if a == "" {
+        return b
+    }
+    if b == "" {
+        return a
+    }
+    let la = a.split("\n")
+    let lb = b.split("\n")
+    let na int = la.len()
+    let nb int = lb.len()
+    var out str = ""
+    var i int = 0
+    var j int = 0
+    var first int = 1
+    while i < na || j < nb {
+        var take_a int = 0
+        if i < na {
+            take_a = 1
+            if j < nb {
+                let sa str = "" + la[i]
+                let sb str = "" + lb[j]
+                if line_lt(sb, sa) {
+                    take_a = 0
+                }
+            }
+        }
+        if first == 0 {
+            out = out + "\n"
+        }
+        if take_a == 1 {
+            out = out + ("" + la[i])
+            i = i + 1
+        } else {
+            out = out + ("" + lb[j])
+            j = j + 1
+        }
+        first = 0
+    }
+    return out
+}
+
+/// 自底向上归并排序（复合行 "\n" 文本；升序）。
+fn msort(text str) str {
+    if text == "" {
+        return ""
+    }
+    let lines = text.split("\n")
+    let n int = lines.len()
+    var width int = 1
+    while width < n {
+        var out str = ""
+        var i int = 0
+        var first int = 1
+        while i < n {
+            var mid int = i + width
+            var hi int = i + width * 2
+            if mid > n {
+                mid = n
+            }
+            if hi > n {
+                hi = n
+            }
+            var ta str = ""
+            var k int = i
+            while k < mid {
+                if k > i {
+                    ta = ta + "\n"
+                }
+                ta = ta + ("" + lines[k])
+                k = k + 1
+            }
+            var tb str = ""
+            var m int = mid
+            while m < hi {
+                if m > mid {
+                    tb = tb + "\n"
+                }
+                tb = tb + ("" + lines[m])
+                m = m + 1
+            }
+            let merged str = merge_texts(ta, tb)
+            if first == 0 {
+                out = out + "\n"
+            }
+            out = out + merged
+            first = 0
+            i = i + width * 2
+        }
+        text = out
+        width = width * 2
+    }
+    return text
+}
+
+/// 文本行序反转（降序面：升序排序后反转）。
+fn reverse_lines(text str) str {
+    if text == "" {
+        return ""
+    }
+    let lines = text.split("\n")
+    let n int = lines.len()
+    var out str = ""
+    var i int = n - 1
+    while i >= 0 {
+        out = out + ("" + lines[i])
+        if i > 0 {
+            out = out + "\n"
+        }
+        i = i - 1
+    }
+    return out
+}
+
+/// 查询包含判定（题名/作者/标签三面任一命中；大小写不敏感）。
+fn query_hit(qx str, title str, author str, tags_line str) bool {
+    let q str = lower_ascii(qx)
+    if q == "" {
+        return true
+    }
+    if lower_ascii(title).find(q) >= 0 {
+        return true
+    }
+    if lower_ascii(author).find(q) >= 0 {
+        return true
+    }
+    if lower_ascii(tags_line).find(q) >= 0 {
+        return true
+    }
+    return false
+}
+
+#[test]
+fn t_nat_pad() {
+    expect(nat_pad("第2章") == "第000000002章")
+    expect(nat_pad("第10章") == "第000000010章")
+    expect(nat_pad("ABC") == "abc")
+    expect(nat_pad("a1b") == "a000000001b")
+    expect(nat_pad("") == "")
+    expect(nat_pad("第999999999章") == "第999999999章")
+    expect(nat_pad("第1000000000章") == "第1000000000章")
+}
+
+#[test]
+fn t_num_pad() {
+    expect(num_pad(0) == "0000000000000000000")
+    expect(num_pad(42) == "0000000000000000042")
+}
+
+#[test]
+fn t_line_lt() {
+    // 键段优先；键同比 bid；前缀短键在前
+    expect(line_lt("a\tb1\tp1", "b\tb2\tp2"))
+    expect(!line_lt("b\tb2\tp2", "a\tb1\tp1"))
+    expect(line_lt("山月\tid-a\tp", "山月\tid-b\tp"))
+    expect(!line_lt("山月\tid-b\tp", "山月\tid-a\tp"))
+    expect(line_lt("abc\tid-1\tp", "abcd\tid-2\tp"))
+    expect(!line_lt("abcd\tid-2\tp", "abc\tid-1\tp"))
+    // 键同、bid 前缀交叉不受 payload 影响
+    expect(line_lt("k\tx\tpzzz", "k\ty\tpaaa"))
+}
+
+#[test]
+fn t_merge_msort() {
+    let a str = "b\tb2\tp1\nx\tx\tp2"
+    let b str = "c\tc3\tp3"
+    expect(merge_texts(a, b) == "b\tb2\tp1\nc\tc3\tp3\nx\tx\tp2")
+    expect(msort("z\tz\tp1\na\ta\tp2\nm\tm\tp3\nb\tb\tp4") == "a\ta\tp2\nb\tb\tp4\nm\tm\tp3\nz\tz\tp1")
+    expect(msort("") == "")
+    expect(msort("solo\ts\tp1") == "solo\ts\tp1")
+    expect(reverse_lines("a\ta\tp1\nb\tb\tp2") == "b\tb\tp2\na\ta\tp1")
+    // 自然序：第2话 < 第10话
+    expect(msort("第000000010话\tb\tp\n第000000002话\ta\tp") == "第000000002话\ta\tp\n第000000010话\tb\tp")
+}
+
+#[test]
+fn t_query_hit() {
+    expect(query_hit("", "任意", "任意", "任意"))
+    expect(query_hit("月", "山月", "x", "y"))
+    expect(query_hit("AB", "xabc", "y", "z"))
+    expect(query_hit("tag1", "t", "a", "x,tag1,tag2"))
+    expect(!query_hit("缺", "山月", "x", "y"))
+}
+
+// ═══════════════════════════════════════════════════════════
+// 视图管线（纯计算；Http 由 store handler 承担——文件级 fn 不含 await
+// （codegen 不为普通 fn 生成 async，T-03 实测）；形参名避开 store 模型
+// 字段（同名标识符在普通 fn 内被误加 .value，T-03 实测）。
+// ═══════════════════════════════════════════════════════════
+
+/// 响应文本幂等解包（VM HTTP 对 str 返回双层编码；解析一次仍为字符串 →
+/// 再解一次；对象输入直接用——库/目录两类端点形态统一容忍）。
+fn unwrap_resp(raw str) str {
+    var out str = raw
+    try {
+        let p1 = json.parse(raw)
+        let p2 = json.parse("" + p1)
+        if p2 != null {
+            out = "" + p1
+        }
+    } catch {
+        out = raw
+    }
+    return out
+}
+
+/// 单信封编排：{"books":[卡片…按序],"n":可见,"total":全库,"catalog_err":…,
+/// "groups":[…],"books_resp":原始书目响应}
+fn rebuild_pipeline(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fst str, fft str, fg str) str {
+    var out str = build_visible(books_resp, catalog_resp, qx, sb, asc_s, fst, fft, fg)
+    // build_visible 已闭合 "}"——剥离后接续信封附加字段（多数据/多一层 "}" = T-03 实测 Extra data @701）
+    out = out.substr(0, out.len() - 1)
+    var cerr str = ""
+    var groups_json str = "[]"
+    var catalog_obj str = unwrap_resp(catalog_resp)
+    try {
+        let c1 = json.parse(catalog_obj)
+        if c1.ok == false {
+            cerr = "" + c1.error
+        } else {
+            groups_json = json_text_of(c1.catalog.groups)
+        }
+    } catch {
+        cerr = "catalog 读取失败"
+    }
+    out = out + ",\"catalog_err\":"
+    out = out + json_str_text(cerr)
+    out = out + ",\"groups\":"
+    out = out + groups_json
+    out = out + "}"
+    return out
+}
+
+/// 动态分组数组 → JSON 文本（手工重建；VM 轨 json.encode 对动态容器只回
+/// 内部句柄，library.at 头注实测）。
+fn json_text_of(arr dynamic) str {
+    var out str = "["
+    var n int = 0
+    for g in arr {
+        if n > 0 {
+            out = out + ","
+        }
+        out = out + "{\"group_id\":\""
+        out = out + esc_json("" + g.group_id)
+        out = out + "\",\"name\":\""
+        out = out + esc_json("" + g.name)
+        out = out + "\",\"created_at\":"
+        out = out + ("" + g.created_at)
+        out = out + "}"
+        n = n + 1
+    }
+    out = out + "]"
+    return out
+}
+
+/// 字符串 → JSON 字符串字面量文本（含引号）。
+fn json_str_text(s str) str {
+    var out str = "\""
+    out = out + esc_json(s)
+    out = out + "\""
+    return out
+}
+
+/// JSON 字符串转义（引号/反斜杠/换行/制表/回车）。
+fn esc_json(s str) str {
+    var out str = ""
+    var i int = 0
+    let n int = s.len()
+    while i < n {
+        let c str = s.substr(i, 1)
+        if c == "\"" {
+            out = out + "\\\""
+        } else {
+            if c == "\\" {
+                out = out + "\\\\"
+            } else {
+                if c == "\n" {
+                    out = out + "\n"
+                } else {
+                    if c == "\t" {
+                        out = out + "\t"
+                    } else {
+                        if c == "\r" {
+                            out = out + "\r"
+                        } else {
+                            out = out + c
+                        }
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return out
+}
+
+/// 视图管线（纯计算；books_resp 双层编码，catalog_resp 单层）。
+/// 返回 {"books":[卡片…按序],"n":可见数,"total":全库数}。
+fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fst str, fft str, fg str) str {
+    var books = []
+    try {
+        let b1 = json.parse(books_resp)
+        books = b1.books
+    } catch {
+        books = []
+    }
+    var centries = []
+    var catalog_obj str = unwrap_resp(catalog_resp)
+    try {
+        let c1 = json.parse(catalog_obj)
+        centries = c1.catalog.books
+    } catch {
+        centries = []
+    }
+    var lookup str = ""
+    for e in centries {
+        var line str = "\n"
+        line = line + ("" + e.book_id)
+        line = line + "\t"
+        line = line + ("" + e.cover)
+        line = line + "\t"
+        line = line + ("" + e.title_override)
+        line = line + "\t"
+        line = line + ("" + e.author_override)
+        line = line + "\t"
+        var tl str = ""
+        for t in e.tags {
+            if tl != "" {
+                tl = tl + ","
+            }
+            tl = tl + ("" + t)
+        }
+        line = line + tl
+        line = line + "\t"
+        var gl str = ""
+        for g in e.group_ids {
+            if gl != "" {
+                gl = gl + ","
+            }
+            gl = gl + ("" + g)
+        }
+        line = line + gl
+        line = line + "\t"
+        line = line + ("" + e.status)
+        line = line + "\t"
+        line = line + ("" + e.last_opened_at)
+        line = line + "\t"
+        line = line + ("" + e.added_order)
+        lookup = lookup + line
+    }
+    var lines str = ""
+    var total int = 0
+    var kept int = 0
+    for b in books {
+        let bid str = "" + b.book_id
+        if bid != "" {
+            total = total + 1
+            var fields str = extract_entry(lookup, bid)
+            var cov str = ""
+            var tovr str = ""
+            var aovr str = ""
+            var tags str = ""
+            var gids str = ""
+            var status str = "unread"
+            var opened int = 0
+            var order int = 0
+            var p1 int = fields.find("\t")
+            if p1 >= 0 {
+                cov = fields.substr(0, p1)
+                var r2 str = fields.substr(p1 + 1, fields.len() - p1 - 1)
+                var p2 int = r2.find("\t")
+                if p2 >= 0 {
+                    tovr = r2.substr(0, p2)
+                    var r3 str = r2.substr(p2 + 1, r2.len() - p2 - 1)
+                    var p3 int = r3.find("\t")
+                    if p3 >= 0 {
+                        aovr = r3.substr(0, p3)
+                        var r4 str = r3.substr(p3 + 1, r3.len() - p3 - 1)
+                        var p4 int = r4.find("\t")
+                        if p4 >= 0 {
+                            tags = r4.substr(0, p4)
+                            var r5 str = r4.substr(p4 + 1, r4.len() - p4 - 1)
+                            var p5 int = r5.find("\t")
+                            if p5 >= 0 {
+                                gids = r5.substr(0, p5)
+                                var r6 str = r5.substr(p5 + 1, r5.len() - p5 - 1)
+                                var p6 int = r6.find("\t")
+                                if p6 >= 0 {
+                                    status = r6.substr(0, p6)
+                                    var r7 str = r6.substr(p6 + 1, r6.len() - p6 - 1)
+                                    var p7 int = r7.find("\t")
+                                    if p7 >= 0 {
+                                        opened = r7.substr(0, p7).to_int()
+                                        order = r7.substr(p7 + 1, r7.len() - p7 - 1).to_int()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            var eff_title str = "" + b.title
+            if tovr != "" {
+                eff_title = tovr
+            }
+            var eff_author str = "" + b.author
+            if aovr != "" {
+                eff_author = aovr
+            }
+            let fmt str = "" + b.format
+            var keep int = 1
+            if !query_hit(qx, eff_title, eff_author, tags) {
+                keep = 0
+            }
+            if keep == 1 {
+                if fst != "all" {
+                    if status != fst {
+                        keep = 0
+                    }
+                }
+            }
+            if keep == 1 {
+                if fft != "all" {
+                    if fmt != fft {
+                        keep = 0
+                    }
+                }
+            }
+            if keep == 1 {
+                if fg != "" {
+                    if gids.find(fg) < 0 {
+                        keep = 0
+                    }
+                }
+            }
+            if keep == 1 {
+                kept = kept + 1
+                var key str = ""
+                if sb == "recent" {
+                    key = num_pad(opened)
+                } else {
+                    if sb == "imported" {
+                        key = num_pad(order)
+                    } else {
+                        key = nat_pad(eff_title)
+                    }
+                }
+                var cover_uri str = ""
+                if cov != "" {
+                    cover_uri = "/api/library/cover/"
+                    cover_uri = cover_uri + bid
+                }
+                var card str = "{\"book_id\":"
+                card = card + json_str_text(bid)
+                card = card + ",\"title\":"
+                card = card + json_str_text(eff_title)
+                card = card + ",\"author\":"
+                card = card + json_str_text(eff_author)
+                card = card + ",\"format\":"
+                card = card + json_str_text(fmt)
+                card = card + ",\"cover_uri\":"
+                card = card + json_str_text(cover_uri)
+                card = card + ",\"status\":"
+                card = card + json_str_text(status)
+                var cc_str str = "0"
+                try {
+                    cc_str = "" + b.chapter_count
+                } catch {
+                    cc_str = "0"
+                }
+                card = card + ",\"chapter_count\":"
+                card = card + cc_str
+                card = card + "}"
+                var line str = key
+                line = line + "\t"
+                line = line + bid
+                line = line + "\t"
+                line = line + card
+                if lines != "" {
+                    lines = lines + "\n"
+                }
+                lines = lines + line
+            }
+        }
+    }
+    var sorted str = msort(lines)
+    if asc_s == "false" {
+        sorted = reverse_lines(sorted)
+    }
+    var out str = "{\"books\":["
+    if sorted != "" {
+        let sl = sorted.split("\n")
+        var i int = 0
+        let sn int = sl.len()
+        while i < sn {
+            if i > 0 {
+                out = out + ","
+            }
+            var ln str = "" + sl[i]
+            var t1 int = ln.find("\t")
+            var rest str = ln.substr(t1 + 1, ln.len() - t1 - 1)
+            var t2 int = rest.find("\t")
+            out = out + rest.substr(t2 + 1, rest.len() - t2 - 1)
+            i = i + 1
+        }
+    }
+    out = out + "],\"n\":"
+    out = out + kept.to_string()
+    out = out + ",\"total\":"
+    out = out + total.to_string()
+    out = out + "}"
+    return out
+}
+
+/// 目录条目字段抽取（行首锚；有界切片 512）。
+fn extract_entry(lookup str, bid str) str {
+    var probe str = "\n"
+    probe = probe + bid
+    probe = probe + "\t"
+    let pos int = lookup.find(probe)
+    if pos < 0 {
+        return ""
+    }
+    let base int = pos + probe.len()
+    let slice str = lookup.substr(base, 512)
+    let lend int = slice.find("\n")
+    if lend < 0 {
+        return slice
+    }
+    return slice.substr(0, lend)
+}

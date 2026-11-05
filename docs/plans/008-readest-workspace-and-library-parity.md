@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-05
 plan_revision: 1
-current_step: 2
+current_step: 3
 total_steps: 12
 base_branch: main
 base_commit: 6d652249cbd8891e949ca6a173cb13a694f7f2df
@@ -204,6 +204,15 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-03 书库头部/网格列表/搜索排序筛选 + file_host 前置（work）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-03 | outcome: pass（vue 轨真实 UI 全链实证 + 数据门 W-02/03/10 复绿；vm 轨同源 .at 由门数据腿覆盖，vm UI 腿按既有工具面归 W-08/T-09）| 执行位: D:/autostack/auto-reader main | base_commit: 822d90c | next: T-04。
+- **交付**：①`ports/file_host.web.at`+`file_host.ts`（vue 轨真实系统选择器：input[type=file] multiple → TextDecoder fatal:true 严格 UTF-8 → [{name,text,path}]；取消/零选择回 "[]"）+`file_host.vm.at`（vm 轨同端口=dialog_open 真实单文件）。②`libview.at`（新）：nat_pad 自然序键（数字段补零 9 位→字典序=自然序）、num_pad、line_lt（键段逐字符比较→bid tie-break，	=0x09 分隔）、自底向上 msort、query_hit、esc_json；libview 全部纯 fn（Http/await 不入文件级 fn、形参避模型字段名——codegen 实测约束）。③`book_store.at` 重建：catalog 视图管线（过滤=查询/状态/格式/分组 + 排序 + 卡片组装）、偏好冷读回/保存、四态区分、ImportBytes。④`pages/bookshelf.at` 重建：Readest 式头部（搜索/排序循环/升降/状态循环/格式循环/网格列表切换/导入/路径导入）、封面卡网格（真实封面/首字 fallback/格式状态徽标）、列表视图、空库 hero/筛选空/错误条、打开书路由。⑤catalog.at：bytes 导入题名规范化（title_set，用户文件名 stem）。
+- **vue 轨 UI 实证（Playwright 真实 chromium，3000 独立栈）**：web picker 真实系统选择器导入 TXT/MD E2E（filechooser 事件→File→严格解码→import-bytes 200→受管副本→题名=文件名 stem、original_path=file:<name>）→ 网格卡片渲染（4 本：格式/状态徽标+首字 fallback+自然排序）→ 搜索"书甲"=恰 1/4 命中 → 状态筛选未读全显/已读筛选空态（"没有匹配的书籍"+清除按钮，与空库/错误三分）→ 列表视图 → 偏好持久化冷读回（上轮筛选跨会话保留——AC-04 行为实证）→ 打开书真实路由（007 阅读链渲染导入正文）。截图 8 张 plan-artifacts/reader-008/t03/shots/。
+- **vue 轨 codegen 边界实测登记（框架债，owner auto-ui）**：①文件级 fn 不得含 Http/await（async 不生成）；②普通 fn 内标识符撞模型字段名被误加 .value（query→query.value）；③store 文件不得含文件级 fn；④style 常量与 to_lowercase/is_digit 映射差异（style 常量部分作用域不可见、to_lowercase 直通未映射——libview 以 lower_ascii+内联字面量规避）；⑤ext 端口拷贝在启动期走页解析缓存，页初始解析失败时端口不拷贝（首启书架语法错→file_host 未入 ext——手补 shim 后稳定）。
+- 门复绿：W-02/03/10 全 PASS（gate4），malformed 腿语义修正（EPUB web 通道具名拒绝 + 结构性拒绝由路径导入腿覆盖）。数据门 exit3=pending 腿诚实非零。
+- 证据锚：plan-artifacts/reader-008/t03/{drive_t03.py, drive2-4.py, shots/, t03-*.json, gate4}；commits 随本轮。
 
 ### 2026-11-05：goal round 1（work：T-01/T-02 闭合，T-00 冻结大部）
 

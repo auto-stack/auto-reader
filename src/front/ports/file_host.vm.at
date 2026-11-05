@@ -1,0 +1,6 @@
+// ports/file_host.vm.at — READER-008 T-03 VM 轨 facade（同签名空实现）。
+// VM 轨真实文件选择 = dialog_open 原生单文件（书架页直接调用）；多选 =
+// auto-ui owner 前置（计划 §10.6）。本 facade 保持调用面双轨可解析。
+fn pickLocalFiles() str {
+    return "[]"
+}

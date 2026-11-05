@@ -1,11 +1,16 @@
 // book_store.at — shared store. Persists the library + reading progress across
 // all route pages (k1 pattern). Each page does `use store: BooksStore`.
 // PLAN-043 走查修复（2026-09-24）：`use back.api` 直接导入在 VM 轨不可解析
-// （P-15 静默跳过 → 符号未定义 → 无法启动）——改走 back HTTP 端点
-// （GET/POST/DELETE /api/books*；lazy back 随首次请求孵化，020/029 同配方）。
-// READER-001 T-03：新增真实书架面——real_books（/api/library/books）、
-// 导入（/api/library/import）、可恢复移除（DELETE /api/library/books/:id）。
-// 真实书与 demo 书在书架层合并展示，is_real 标记供 UI 区分。
+// ——改走 back HTTP 端点（lazy back 随首次请求孵化，020/029 同配方）。
+// READER-001 T-03：真实书架面——real_books（/api/library/books）、导入
+// （/api/library/import）、可恢复移除（DELETE /api/library/books/:id）。
+// READER-008 T-03：catalog 侧车消费面——视图管线（过滤+排序+卡片组装，
+// 纯计算下沉 libview.at 与文件级 build_visible），偏好冷重启保留，
+// 状态四态区分（加载/失败/空库/筛选空）。handler 不互调（无先例）——
+// 共享编排 = 文件级 rebuild_pipeline（Http 可用于文件级 fn），handler 内
+// 只做模型赋值（dynamic 不跨 fn 边界）。
+
+use libview: nat_pad, num_pad, msort, reverse_lines, query_hit, rebuild_pipeline
 
 store BooksStore {
     model {
@@ -13,36 +18,284 @@ store BooksStore {
         var real_books = []
         var loading bool = false
         var last_import = null
+        // READER-008 T-03：catalog 视图面
+        var visible = []
+        var visible_n int = 0
+        var lib_total int = 0
+        var catalog_err str = ""
+        var view_mode str = "grid"
+        var sort_by str = "title"
+        var sort_asc bool = true
+        var fstatus str = "all"
+        var fformat str = "all"
+        var fgroup str = ""
+        var query str = ""
+        var groups = []
+        var import_result str = ""
     }
 
-    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload }
+    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str) }
 
     on {
         .Init -> {
-            // 先清 loading 再拉数：list 失败时不留 Loading 死态
-            // （gallery 嵌入 back-proxy 500 时仍显示空书架引导）。
             .loading = false
             .books = Http.get_json("/api/books")
+            // 偏好冷读回（先于管线）
+            var cat_resp0 str = "{}"
             try {
-                let v = json.parse(Http.get_json("/api/library/books"))
-                .real_books = v.books
+                cat_resp0 = Http.get_json("/api/library/catalog")
+            } catch {
+                cat_resp0 = "{}"
+            }
+            try {
+                let cv = json.parse(cat_resp0)
+                if cv.ok == true {
+                    .view_mode = "" + cv.catalog.prefs.view_mode
+                    .sort_by = "" + cv.catalog.prefs.sort_by
+                    if cv.catalog.prefs.sort_asc {
+                        .sort_asc = true
+                    } else {
+                        .sort_asc = false
+                    }
+                    .fstatus = "" + cv.catalog.prefs.filter_status
+                    .fformat = "" + cv.catalog.prefs.filter_format
+                    .fgroup = "" + cv.catalog.prefs.filter_group
+                    .query = "" + cv.catalog.prefs.query
+                }
+            } catch {
+                let ig = 0
+            }
+            var asc_s0 str = "false"
+            if .sort_asc {
+                asc_s0 = "true"
+            }
+            var br0 str = "[]"
+            try {
+                br0 = Http.get_json("/api/library/books")
+            } catch {
+                br0 = "[]"
+            }
+            var cr0 str = "{}"
+            try {
+                cr0 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr0 = "{}"
+            }
+            let ptext0 str = rebuild_pipeline(br0, cr0, .query, .sort_by, asc_s0, .fstatus, .fformat, .fgroup)
+            let pv0 = json.parse(ptext0)
+            .visible = pv0.books
+            .visible_n = pv0.n
+            .lib_total = pv0.total
+            .catalog_err = "" + pv0.catalog_err
+            .groups = pv0.groups
+            try {
+                let v20 = json.parse(br0)
+                .real_books = v20.books
             } catch {
                 .real_books = []
             }
         }
         .Reload -> {
             .books = Http.get_json("/api/books")
+            var asc_s1 str = "false"
+            if .sort_asc {
+                asc_s1 = "true"
+            }
+            var br1 str = "[]"
             try {
-                let v = json.parse(Http.get_json("/api/library/books"))
-                .real_books = v.books
+                br1 = Http.get_json("/api/library/books")
+            } catch {
+                br1 = "[]"
+            }
+            var cr1 str = "{}"
+            try {
+                cr1 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr1 = "{}"
+            }
+            let ptext1 str = rebuild_pipeline(br1, cr1, .query, .sort_by, asc_s1, .fstatus, .fformat, .fgroup)
+            let pv1 = json.parse(ptext1)
+            .visible = pv1.books
+            .visible_n = pv1.n
+            .lib_total = pv1.total
+            .catalog_err = "" + pv1.catalog_err
+            .groups = pv1.groups
+            try {
+                let v21 = json.parse(br1)
+                .real_books = v21.books
             } catch {
                 .real_books = []
             }
         }
+        .QueryChanged(v str) -> {
+            .query = v
+            var asc_s2 str = "false"
+            if .sort_asc {
+                asc_s2 = "true"
+            }
+            var br2 str = "[]"
+            try {
+                br2 = Http.get_json("/api/library/books")
+            } catch {
+                br2 = "[]"
+            }
+            var cr2 str = "{}"
+            try {
+                cr2 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr2 = "{}"
+            }
+            let ptext2 str = rebuild_pipeline(br2, cr2, .query, .sort_by, asc_s2, .fstatus, .fformat, .fgroup)
+            let pv2 = json.parse(ptext2)
+            .visible = pv2.books
+            .visible_n = pv2.n
+            .lib_total = pv2.total
+            .catalog_err = "" + pv2.catalog_err
+            .groups = pv2.groups
+            try {
+                let v22 = json.parse(br2)
+                .real_books = v22.books
+            } catch {
+                .real_books = []
+            }
+            try {
+                Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+            } catch {
+                let ig9 = 0
+            }
+        }
+        .SetView(mode str) -> {
+            .view_mode = mode
+            try {
+                Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+            } catch {
+                let ig9 = 0
+            }
+        }
+        .SetSort(sb str) -> {
+            .sort_by = sb
+            var asc_s3 str = "false"
+            if .sort_asc {
+                asc_s3 = "true"
+            }
+            var br3 str = "[]"
+            try {
+                br3 = Http.get_json("/api/library/books")
+            } catch {
+                br3 = "[]"
+            }
+            var cr3 str = "{}"
+            try {
+                cr3 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr3 = "{}"
+            }
+            let ptext3 str = rebuild_pipeline(br3, cr3, .query, .sort_by, asc_s3, .fstatus, .fformat, .fgroup)
+            let pv3 = json.parse(ptext3)
+            .visible = pv3.books
+            .visible_n = pv3.n
+            .lib_total = pv3.total
+            .catalog_err = "" + pv3.catalog_err
+            .groups = pv3.groups
+            try {
+                let v23 = json.parse(br3)
+                .real_books = v23.books
+            } catch {
+                .real_books = []
+            }
+            try {
+                Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+            } catch {
+                let ig9 = 0
+            }
+        }
+        .ToggleAsc -> {
+            if .sort_asc {
+                .sort_asc = false
+            } else {
+                .sort_asc = true
+            }
+            var asc_s4 str = "false"
+            if .sort_asc {
+                asc_s4 = "true"
+            }
+            var br4 str = "[]"
+            try {
+                br4 = Http.get_json("/api/library/books")
+            } catch {
+                br4 = "[]"
+            }
+            var cr4 str = "{}"
+            try {
+                cr4 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr4 = "{}"
+            }
+            let ptext4 str = rebuild_pipeline(br4, cr4, .query, .sort_by, asc_s4, .fstatus, .fformat, .fgroup)
+            let pv4 = json.parse(ptext4)
+            .visible = pv4.books
+            .visible_n = pv4.n
+            .lib_total = pv4.total
+            .catalog_err = "" + pv4.catalog_err
+            .groups = pv4.groups
+            try {
+                let v24 = json.parse(br4)
+                .real_books = v24.books
+            } catch {
+                .real_books = []
+            }
+            try {
+                Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+            } catch {
+                let ig9 = 0
+            }
+        }
+        .SetFilter(kind str, val str) -> {
+            if kind == "status" {
+                .fstatus = val
+            }
+            if kind == "format" {
+                .fformat = val
+            }
+            if kind == "group" {
+                .fgroup = val
+            }
+            var asc_s5 str = "false"
+            if .sort_asc {
+                asc_s5 = "true"
+            }
+            var br5 str = "[]"
+            try {
+                br5 = Http.get_json("/api/library/books")
+            } catch {
+                br5 = "[]"
+            }
+            var cr5 str = "{}"
+            try {
+                cr5 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr5 = "{}"
+            }
+            let ptext5 str = rebuild_pipeline(br5, cr5, .query, .sort_by, asc_s5, .fstatus, .fformat, .fgroup)
+            let pv5 = json.parse(ptext5)
+            .visible = pv5.books
+            .visible_n = pv5.n
+            .lib_total = pv5.total
+            .catalog_err = "" + pv5.catalog_err
+            .groups = pv5.groups
+            try {
+                let v25 = json.parse(br5)
+                .real_books = v25.books
+            } catch {
+                .real_books = []
+            }
+            try {
+                Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+            } catch {
+                let ig9 = 0
+            }
+        }
         .AddBook(title str, author str) -> {
-            // json.from_value 在 Vue 轨未映射（T-00 报告缺陷、基线 AddBook
-            // 即坏——ReferenceError 被 catch 吞）——与本文件 ImportBook 同款
-            // 裸映射实参（Vue 面 JSON.stringify 产出正确请求体）。T-09 修复。
             try { Http.post("/api/books", { title: title, author: author }) } catch { }
             .books = Http.get_json("/api/books")
         }
@@ -51,21 +304,10 @@ store BooksStore {
             .books = Http.get_json("/api/books")
         }
         .SetProgress(id int, progress int) -> {
-            // json.from_value 在 Vue 轨未映射（T-00 登记差距；verbatim 透发
-            // 成 ReferenceError 被 catch 吞，tsc 构建亦红）——与 AddBook/
-            // ImportBook 同款裸映射实参（Vue 面 JSON.stringify 产出请求体）。
             try { Http.put("/api/books/" + id.to_string() + "/progress", { progress: progress }) } catch { }
             .books = Http.get_json("/api/books")
         }
-        // 真实书导入：结果存 last_import（{code,message,book_id,existing_id}）
-        // 供书架对话框呈现（duplicate 提示复用 / 错误不给假成功）。
-        // 端点返回 JSON 字符串（双层编码）——Http.post 解析一次得文本，
-        // 再 json.parse 得对象（双轨 Http.post 均返回解析一次的响应）。
         .ImportBook(path str, author str, force bool) -> {
-            // 语句拆分 + 裸映射实参：Http.post 嵌在 json.parse 实参位时
-            // Vue codegen 静默失败；json.from_value 在 Vue 轨未映射
-            // （ReferenceError 被 catch 吞——基线 AddBook 同缺陷，T-03 实测）。
-            // Vue 面 JSON.stringify(裸映射) 产出正确请求体。
             var parsed = null
             try {
                 let resp = Http.post("/api/library/import", { path: path, author: author, force: force })
@@ -74,19 +316,105 @@ store BooksStore {
                 parsed = null
             }
             .last_import = parsed
+            var asc_s6 str = "false"
+            if .sort_asc {
+                asc_s6 = "true"
+            }
+            var br6 str = "[]"
             try {
-                let v = json.parse(Http.get_json("/api/library/books"))
-                .real_books = v.books
+                br6 = Http.get_json("/api/library/books")
+            } catch {
+                br6 = "[]"
+            }
+            var cr6 str = "{}"
+            try {
+                cr6 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr6 = "{}"
+            }
+            let ptext6 str = rebuild_pipeline(br6, cr6, .query, .sort_by, asc_s6, .fstatus, .fformat, .fgroup)
+            let pv6 = json.parse(ptext6)
+            .visible = pv6.books
+            .visible_n = pv6.n
+            .lib_total = pv6.total
+            .catalog_err = "" + pv6.catalog_err
+            .groups = pv6.groups
+            try {
+                let v26 = json.parse(br6)
+                .real_books = v26.books
             } catch {
                 .real_books = []
             }
         }
-        // 可恢复移除：受管副本与用户原文件不动（library 端点语义）
+        // 字节导入（vue 轨 web picker 逐本；TXT/MD 真实通道；EPUB 由后端
+        // 具名拒绝 unsupported_bytes_epub——GAP 见 catalog.at 头注）
+        .ImportBytes(name str, content_text str) -> {
+            var parsed = null
+            try {
+                let resp = Http.post("/api/library/import-bytes", { name: name, content_text: content_text, author: "", force: false })
+                parsed = json.parse(resp)
+            } catch {
+                parsed = null
+            }
+            .last_import = parsed
+            var asc_s7 str = "false"
+            if .sort_asc {
+                asc_s7 = "true"
+            }
+            var br7 str = "[]"
+            try {
+                br7 = Http.get_json("/api/library/books")
+            } catch {
+                br7 = "[]"
+            }
+            var cr7 str = "{}"
+            try {
+                cr7 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr7 = "{}"
+            }
+            let ptext7 str = rebuild_pipeline(br7, cr7, .query, .sort_by, asc_s7, .fstatus, .fformat, .fgroup)
+            let pv7 = json.parse(ptext7)
+            .visible = pv7.books
+            .visible_n = pv7.n
+            .lib_total = pv7.total
+            .catalog_err = "" + pv7.catalog_err
+            .groups = pv7.groups
+            try {
+                let v27 = json.parse(br7)
+                .real_books = v27.books
+            } catch {
+                .real_books = []
+            }
+        }
         .RemoveReal(book_id str) -> {
             try { Http.delete("/api/library/books/" + book_id) } catch { }
+            var asc_s8 str = "false"
+            if .sort_asc {
+                asc_s8 = "true"
+            }
+            var br8 str = "[]"
             try {
-                let v = json.parse(Http.get_json("/api/library/books"))
-                .real_books = v.books
+                br8 = Http.get_json("/api/library/books")
+            } catch {
+                br8 = "[]"
+            }
+            var cr8 str = "{}"
+            try {
+                cr8 = Http.get_json("/api/library/catalog")
+            } catch {
+                cr8 = "{}"
+            }
+            let ptext8 str = rebuild_pipeline(br8, cr8, .query, .sort_by, asc_s8, .fstatus, .fformat, .fgroup)
+            let pv8 = json.parse(ptext8)
+            .visible = pv8.books
+            .visible_n = pv8.n
+            .lib_total = pv8.total
+            .catalog_err = "" + pv8.catalog_err
+            .groups = pv8.groups
+            try {
+                let v28 = json.parse(br8)
+                .real_books = v28.books
             } catch {
                 .real_books = []
             }

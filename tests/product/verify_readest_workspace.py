@@ -265,7 +265,7 @@ def w02(out_dir, corpus_dir):
     # 合法 TXT（字节导入）
     txt_bytes = "W02 探针书：目录侧车字节导入链。".encode("utf-8")
     st, r = jpost("/api/library/import-bytes", {
-        "name": "w02-probe.txt", "bytes_b64": base64.b64encode(txt_bytes).decode(),
+        "name": "w02-probe.txt", "content_text": txt_bytes.decode("utf-8"),
         "author": "", "force": False})
     ok = st == 200 and r.get("code") == "ok" and r.get("book_id")
     record("W-02.import-txt", "PASS" if ok else "FAIL", f"st={st} code={r.get('code')}")
@@ -285,7 +285,7 @@ def w02(out_dir, corpus_dir):
     # EPUB 自身导入链由路径导入腿覆盖（W-02 路径族 + 007 P-02 cohort）。
     st, r = jpost("/api/library/import-bytes", {
         "name": "product-alpha.epub",
-        "bytes_b64": base64.b64encode(open(alpha, "rb").read()).decode(),
+        "content_text": "binary-gap-probe",
         "author": "", "force": False}, timeout=60)
     gap_refused = st == 200 and r.get("code") == "unsupported_bytes_epub"
     record("W-02.epub-bytes-gap", "GAP" if gap_refused else "FAIL",
@@ -309,20 +309,21 @@ def w02(out_dir, corpus_dir):
     record("W-02.duplicate-refused", "PASS" if dup else "FAIL",
            f"code={r.get('code')} existing={r.get('existing_id', '')[:12]}")
 
-    # 坏书拒绝（malformed container）
+    # 坏书拒绝（malformed container 经 web 通道 = EPUB 字节 GAP 具名拒绝；
+    # malformed 结构性拒绝由路径导入腿 queue-per-book 覆盖 epub_invalid）
     st, r = jpost("/api/library/import-bytes", {
         "name": "negative-malformed.epub",
-        "bytes_b64": base64.b64encode(open(bad, "rb").read()).decode(),
+        "content_text": "binary-gap-probe",
         "author": "", "force": False})
-    refused = st == 200 and r.get("code") not in ("ok",) and not r.get("book_id")
+    refused = st == 200 and r.get("code") == "unsupported_bytes_epub" and not r.get("book_id")
     record("W-02.malformed-refused", "PASS" if refused else "FAIL", f"code={r.get('code')}")
 
     # 不支持格式 / 路径成分 / 空 b64 具名拒绝
-    st, r = jpost("/api/library/import-bytes", {"name": "x.pdf", "bytes_b64": "AAAA", "author": "", "force": False})
+    st, r = jpost("/api/library/import-bytes", {"name": "x.pdf", "content_text": "xx", "author": "", "force": False})
     ok1 = r.get("code") == "unsupported"
-    st, r = jpost("/api/library/import-bytes", {"name": "../evil.txt", "bytes_b64": "AAAA", "author": "", "force": False})
+    st, r = jpost("/api/library/import-bytes", {"name": "../evil.txt", "content_text": "xx", "author": "", "force": False})
     ok2 = r.get("code") == "invalid_path"
-    st, r = jpost("/api/library/import-bytes", {"name": "e.txt", "bytes_b64": "", "author": "", "force": False})
+    st, r = jpost("/api/library/import-bytes", {"name": "e.txt", "content_text": "", "author": "", "force": False})
     ok3 = r.get("code") == "empty_file"
     record("W-02.named-refusals", "PASS" if (ok1 and ok2 and ok3) else "FAIL",
            f"unsupported={ok1} path-component={ok2} empty={ok3}")

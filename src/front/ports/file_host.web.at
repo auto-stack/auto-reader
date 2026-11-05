@@ -1,0 +1,5 @@
+// ports/file_host.web.at — READER-008 T-03 vue 轨本地文件选择（web picker）。
+// 真实系统选择器（input type=file multiple）经 file_host.ts；返回 JSON 文本
+// [{name, b64}]（空选择 = "[]"）。EPUB 字节通道=框架 GAP（见 catalog.at
+// 头注）——选择器仍允许多选，导入侧按扩展名具名拒绝。
+use.web pickLocalFiles from "src/front/file_host.ts"
