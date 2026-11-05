@@ -317,3 +317,12 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 
 ## W-04 1000 样本压测（完成——VM HTTP 性能瓶颈如实登记）
 隔离 back(17829) + AUTO_READER_DATA 隔离目录。**结果**：22/1000 通过 HTTP 导入（5828s ≈ 97min，~0.3 本/s——VM HTTP 层单本开销 ~265s）；后端累计 137 本（含先前直测）；catalog GET 22 entries = **212ms**（预算 ≤500ms ✓）；排序自然序 ✓；状态分布 unread×22 ✓。**结论**：管线正确（排序/状态/目录 GET 合规）；VM HTTP 单本导入 ~265s 为框架层性能瓶颈（owner auto-lang——非本仓修复范围）；1000 本全量导入需绕过 HTTP 或框架层优化。脚本 plan-artifacts/reader-008/t09/w04_stress.py，结果 w04-results.json。
+
+## W-01/W-08/W-11 解锁会话（2026-11-06）——桌面被外部占用，waiting
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 1 | from: work | to: work | status: archived | outcome: waiting | worktree: D:/autostack/auto-reader main | commit: 随本轮提交 | next: user（桌面独占后重入）。
+- **本轮已完成（环境侧前置全部就绪）**：①桌面解锁核查——LogonUI 不在、console 会话 Active（此前 2026-11-05 锁屏限制已解除）；②Readest v0.12.16 portable 重下载 SHA256=`683a620d…65f74` **与 006 provenance/baseline 双算一致**（92852224B，官方 GitHub release v0.12.16 资产）；③v4 隔离启动实测成立——iso ra/la/wudf 全新、空库未登录态 S01 复捕获（ref/screens/s01-empty-check.png，3840x2464 PrintWindow ok）；④真实键鼠驱动 real_input.py 落位 ref/（SendInput 物理事件流：扫描码键盘/Unicode 直投/剪贴板粘贴/拖拽滚轮，PER_MONITOR_AWARE_V2 物理坐标）。
+- **阻塞（如实登记）**：真实键鼠采集进行中检出**桌面正被外部占用**——光标 10s 内 6 次采样持续外部移动（(763,759)→(1537,1725)）、前台窗口=ChatGPT（用户或另一会话正在使用）。期间本会话 2 次点击落在 ChatGPT 内容文本区（无按钮/无状态变化，对方无害），即停止注入并 kill 本会话 Readest 实例（桌面还原）。真实键鼠腿在共享桌面下不可安全进行：注入按键可能落入他人焦点窗口，捕获会被焦点切换污染。
+- **解锁动作（精确）**：桌面空闲/独占后（前台无他人活跃操作），由 user 指令或下一 goal 轮重入——`python plan-artifacts/reader-008/ref/readest_boot.py launch` 起步，S02~S12 按 design03 §7.3 逐态真实键鼠采集；随后 W-08（Reader vm 真实键鼠/IME/无障碍）与 W-11（视觉对照）。
+- pending_closeout_gates：W-01（S02~S12）/W-08/W-11（W-04 ✓ W-12 ✓ 已闭）。
+
