@@ -170,6 +170,30 @@ def exercise(b):
     assert len(toc) == 3 and toc[0]["title"] == "第一章 山月", toc
     chapter = r("Chinese chapter", "GET", f"/api/library/chapter?book_id={bid}&number=1")
     assert chapter["body"] == "山月不知心底事，水风空落眼前花。", chapter
+    anchored = {"book_id": bid, "chapter_number": 1, "paragraph_index": 0,
+                "para_hash": f"sig1:{len(chapter['body'])}:1", "font_size": "large",
+                "line_height": "comfy", "updated_at": 0}
+    saved = r("save paragraph anchor", "POST", "/api/library/progress",
+              {"book_id": bid, "payload": json.dumps(anchored, ensure_ascii=False),
+               "para_text": chapter["body"]})
+    assert saved.get("ok") is True, saved
+    restored = r("read paragraph anchor", "GET", f"/api/library/progress?book_id={bid}")
+    assert restored["paragraph_index"] == 0 and restored["para_text"] == chapter["body"], restored
+    astral = b.scope / "fixtures/astral.txt"
+    astral.write_bytes("第一章 星河\r\nA😀中\r\n".encode("utf-8"))
+    out = r("import emoji CRLF", "POST", "/api/library/import",
+            {"path": astral.as_posix(), "author": "", "force": False})
+    assert out.get("code") == "ok", out
+    astral_id = out["book_id"]
+    b.ids[astral_id] = "$BOOK4"
+    astral_chapter = r("emoji chapter", "GET", f"/api/library/chapter?book_id={astral_id}&number=1")
+    assert astral_chapter["body"] == "A😀中", astral_chapter
+    astral_state = dict(anchored, book_id=astral_id, para_hash="sig1:4:1")
+    saved = r("save emoji UTF16 anchor", "POST", "/api/library/progress",
+              {"book_id": astral_id, "payload": json.dumps(astral_state, ensure_ascii=False), "para_text": "A😀中"})
+    assert saved.get("ok") is True, saved
+    restored = r("read emoji anchor", "GET", f"/api/library/progress?book_id={astral_id}")
+    assert restored["para_text"] == "A😀中", restored
     state = {"book_id": bid, "chapter_number": 1, "paragraph_index": -1,
              "para_hash": "sig1:0:1", "font_size": "large", "line_height": "comfy", "updated_at": 0}
     saved = r("save progress", "POST", "/api/library/progress",
