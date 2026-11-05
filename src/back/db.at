@@ -350,8 +350,8 @@ pub fn catalog_cover_file(bid str) FileResponse {
     return cover_response(bid)
 }
 
-pub fn library_import_bytes(name str, bytes_b64 str, author str, force bool) str {
-    let rj str = import_bytes_json(name, bytes_b64, author, force)
+pub fn library_import_bytes(name str, content_text str, author str, force bool) str {
+    let rj str = import_bytes_json(name, content_text, author, force)
     if rj == "" {
         return rj
     }

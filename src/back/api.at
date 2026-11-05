@@ -361,9 +361,10 @@ pub fn library_cover(bid str) FileResponse {
     return db.catalog_cover_file(bid)
 }
 
-/// POST /api/library/import-bytes — vue 轨 web 文件选择配套（**文本格式** b64
-/// 导入；EPUB 字节通道=框架边界 GAP 具名拒绝；original_path=file:<name>）。
+/// POST /api/library/import-bytes — vue 轨 web 文件选择配套（**文本格式**
+/// content_text 导入；EPUB web 通道=框架边界 GAP 具名拒绝；
+/// original_path=file:<name> 诚实登记）。
 #[api(method = "POST", path = "/api/library/import-bytes")]
-pub fn library_import_bytes(name str, bytes_b64 str, author str, force bool) str {
-    return db.library_import_bytes(name, bytes_b64, author, force)
+pub fn library_import_bytes(name str, content_text str, author str, force bool) str {
+    return db.library_import_bytes(name, content_text, author, force)
 }
