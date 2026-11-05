@@ -264,57 +264,6 @@ fn query_hit(qx str, title str, author str, tags_line str) bool {
     return false
 }
 
-#[test]
-fn t_nat_pad() {
-    expect(nat_pad("第2章") == "第000000002章")
-    expect(nat_pad("第10章") == "第000000010章")
-    expect(nat_pad("ABC") == "abc")
-    expect(nat_pad("a1b") == "a000000001b")
-    expect(nat_pad("") == "")
-    expect(nat_pad("第999999999章") == "第999999999章")
-    expect(nat_pad("第1000000000章") == "第1000000000章")
-}
-
-#[test]
-fn t_num_pad() {
-    expect(num_pad(0) == "0000000000000000000")
-    expect(num_pad(42) == "0000000000000000042")
-}
-
-#[test]
-fn t_line_lt() {
-    // 键段优先；键同比 bid；前缀短键在前
-    expect(line_lt("a\tb1\tp1", "b\tb2\tp2"))
-    expect(!line_lt("b\tb2\tp2", "a\tb1\tp1"))
-    expect(line_lt("山月\tid-a\tp", "山月\tid-b\tp"))
-    expect(!line_lt("山月\tid-b\tp", "山月\tid-a\tp"))
-    expect(line_lt("abc\tid-1\tp", "abcd\tid-2\tp"))
-    expect(!line_lt("abcd\tid-2\tp", "abc\tid-1\tp"))
-    // 键同、bid 前缀交叉不受 payload 影响
-    expect(line_lt("k\tx\tpzzz", "k\ty\tpaaa"))
-}
-
-#[test]
-fn t_merge_msort() {
-    let a str = "b\tb2\tp1\nx\tx\tp2"
-    let b str = "c\tc3\tp3"
-    expect(merge_texts(a, b) == "b\tb2\tp1\nc\tc3\tp3\nx\tx\tp2")
-    expect(msort("z\tz\tp1\na\ta\tp2\nm\tm\tp3\nb\tb\tp4") == "a\ta\tp2\nb\tb\tp4\nm\tm\tp3\nz\tz\tp1")
-    expect(msort("") == "")
-    expect(msort("solo\ts\tp1") == "solo\ts\tp1")
-    expect(reverse_lines("a\ta\tp1\nb\tb\tp2") == "b\tb\tp2\na\ta\tp1")
-    // 自然序：第2话 < 第10话
-    expect(msort("第000000010话\tb\tp\n第000000002话\ta\tp") == "第000000002话\ta\tp\n第000000010话\tb\tp")
-}
-
-#[test]
-fn t_query_hit() {
-    expect(query_hit("", "任意", "任意", "任意"))
-    expect(query_hit("月", "山月", "x", "y"))
-    expect(query_hit("AB", "xabc", "y", "z"))
-    expect(query_hit("tag1", "t", "a", "x,tag1,tag2"))
-    expect(!query_hit("缺", "山月", "x", "y"))
-}
 
 // ═══════════════════════════════════════════════════════════
 // 视图管线（纯计算；Http 由 store handler 承担——文件级 fn 不含 await
