@@ -205,6 +205,12 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
 
+### 2026-11-05：goal round 1（work：T-01/T-02 闭合，T-00 冻结大部）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 1 | from: work | to: work | status: executing | outcome: pass | worktree: D:/autostack/auto-reader main（本计划 main 为唯一实现位） | commit: 822d90c | next: work（T-03 书库 UI）。
+- 本轮闭合：T-01（design03 §8 冻结）、T-02（catalog 后端+新门 W-02/03/10 全绿）。T-00 冻结交付约 90%（S02～S12 交互参考态采集待桌面解锁，驱动脚本就绪）。3 commits：b658d43（冻结）、822d90c（T-02）。
+- 待解锁会话登记见 §10.5；vm 多选 owner 前置见 §10.6；EPUB web-picker 字节通道 owner 前置（auto-lang）见 T-02 回执。
+
 ### 2026-11-05：T-02 catalog后端/受管封面/导入链 + 新门建立（work）
 
 - stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-02 | outcome: pass（数据/API 腿全绿；EPUB web-picker 字节通道=框架 GAP 具名登记；UI 腿按计划由 T-03+ 闭合，门 exit3=pending 腿诚实非零）| 执行位: D:/autostack/auto-reader main | base_commit: b658d43 | code_commit: 随本轮提交 | next: T-03。
