@@ -311,3 +311,9 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 4. 多格式/完整阅读设置/辅助阅读/同步仍在里程碑路线，008不私自排除任何基准功能或宣布多数已达成。里程碑终验按固定功能清单与主要页面/用户任务分别核查，不按计划数代替覆盖。
 5. **桌面锁屏（2026-11-05 工作时段实测）**：真实键鼠输入族全部暂停——Readest 交互参考态 S02～S12 采集、Reader 真实键鼠腿（W-07/W-08）需解锁会话；驱动脚本已就绪，解锁后即刻可跑。不阻塞 catalog/后端/vue 轨 Playwright 链实现。
 6. **vm 轨多选 owner 前置（auto-ui 仓）**：DialogHostProvider 需暴露 rfd pick_files（+native+生成映射）；未交付前 vm 多文件选择实现不启动（§5.3 条款），AC-02 vm 多选腿=前置登记非缺陷。vue 轨多选经本仓 file_host.web.at+import-bytes 交付，不受此前置影响。
+
+## W-12 变异→还原 ✓（2026-11-05 补录，plan-artifacts/reader-008/t09/w12-results.json）
+API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误（"catalog bad property name"）+ 原件逐字保留 ✓ → 恢复合法文件 → 服务恢复 ✓ → 恢复后写操作（touch_opened）✓。
+
+## W-04 1000 样本压测（进行中——VM HTTP ~9 本/分钟，后台运行）
+隔离 back(17829) + AUTO_READER_DATA 隔离目录。137/1000 已导入（截稿时）。脚本 plan-artifacts/reader-008/t09/w04_stress.py。
