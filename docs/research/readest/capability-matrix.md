@@ -514,7 +514,7 @@ Readest 无此域；本行是 AutoReader 侧的输出面对照，**不计入发�
 
 ## 13. READER-008 第一期覆盖目标（T-00 冻结 2026-11-05）
 
-本期（[READER-008](../../plans/008-readest-workspace-and-library-parity.md)）矩阵子范围目标行——实施后**仅更新这些行的「AutoReader 现状/差距」列**，未到行保持原状，不以本期范围改写 §11 分母或历史分布：
+本期（[READER-008](../../plans/archived/008-readest-workspace-and-library-parity.md)）矩阵子范围目标行——实施后**仅更新这些行的「AutoReader 现状/差距」列**，未到行保持原状，不以本期范围改写 §11 分母或历史分布：
 
 | 期目标域 | 目标行 | 对应 AC | 具名例外（仍不据本期计完整） |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 # Readest式工作区与书库日用设计
 
-状态：frozen（T-00/T-01 冻结，2026-11-05）；日期：2026-11-05；对应[READER-008](../plans/008-readest-workspace-and-library-parity.md)。本文件是实施前目标，不是已交付界面或运行截图。现实现以Spec/007归档为准。
+状态：frozen（T-00/T-01 冻结，2026-11-05）；日期：2026-11-05；对应[READER-008](../plans/archived/008-readest-workspace-and-library-parity.md)。本文件含008实施前目标与后附冻结协议；已有实现不等于全部验收通过。当前差距及后继见[04批次设计](04-readest-follow-on-program.md)，现实现以Spec/代码和具体回执区分。
 
 ## 1. 本里程碑目标
 

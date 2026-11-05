@@ -1,0 +1,139 @@
+---
+plan_id: READER-009
+status: drafting
+feature_name: 书库交付验收与文件导入接缝收口
+author: [Codex]
+created_at: 2026-11-05
+updated_at: 2026-11-05
+plan_revision: 1
+current_step: 0
+total_steps: 8
+base_branch: main
+base_commit: 3bd4b420317194975b81837a4740bab77abe0345
+depends_on: [READER-008]
+supersedes_spec_components: [docs/specs/reader/library-workspace.md, docs/specs/reader/readest-interface-parity.md, docs/specs/reader/standalone-reading.md]
+new_spec_components: []
+touched_goals: []
+---
+
+# READER-009：书库交付验收与文件导入接缝收口
+
+## 0. 变更摘要
+
+承接008已经落地的书库/工作区，完成真实多文件导入、二进制传输及双端全量验收。008归档存在不等于原合同全门通过；本计划不降低008标准，也不重复实现已交付功能。 当前drafting/r1、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+
+## 1. 目标
+
+将008的原生多选、EPUB web字节与封面文件选择链、W-01～12完整双端任务和独立复审闭合；把实际成绩与未完成项准确写回当前Spec及路线。
+
+非目标：不增加高级书架/更多格式/排版/同步，不整仓优化语言或UI，不把未测问题一概归为环境或框架。
+
+## 2. 架构方案
+
+主导仓auto-reader，唯一预定实施/内检/顺序复审位为D:/autostack/auto-reader独立clone、main；沿app规约不另建worktree/共享Git目录，不在OS apps子模块开发。一app一写入者，先交接再写；当前未跟踪a2r assembly是既有材料，不接管。
+
+用户真实选择 → 授权文件/字节句柄 → 本仓file_host平台适配 → catalog/import既有逐书事务 → 受管原件/封面 → 书卡与逐书结果。JS/TS只作浏览器文件及传输适配，业务与持久化仍归.at；不把File.name当路径、不把任意二进制转UTF-8文本。
+
+UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；本计划只修改Reader，若缺必要接口，T-00/01明确最小owner前置及交付提交，不能在本合同中默许改他仓源码。框架候选计划先核现有匹配避免重复取号。跨仓环境覆盖→兄弟clone→主检出，不建junction/symlink。OS装配另做精确pin交付。
+
+## 3. 技术栈
+
+.at业务、AutoUI双profile、既有VM HTTP/受管资产/JSON持久化、doc-surface与固定引擎桥；平台JS/TS只在既有端口/引擎适配边界。沿官方vendor/themes与宿主family+mode，正文偏好与壳主题分层，不手改生成Rust/Vue或主题快照。非框架改动不跑auto-lang cargo/docs_gen。
+
+## 4. 需求分析与背景调查
+
+2026-11-05用户授权：008几乎做完，规划后续几个计划；延续复刻Readest大多数能力和界面目标。本轮可写计划/目标设计/路线/导航及本地文档提交，不启动应用/实现/新代理/chat，不虚构预算、模型角色或实施授权。
+
+起草base=3bd4b420317194975b81837a4740bab77abe0345，当前main；代码/Specs为起草观察，实施时重新冻结交付cohort。008位于[归档](archived/008-readest-workspace-and-library-parity.md)，但同会话review、未完整双端门、原生多选/二进制通道等仍有缺口。后续是否就绪看实际验收及精确交付，不按archive/计数判定。当前[书库Spec](../specs/reader/library-workspace.md)和[界面Spec](../specs/reader/readest-interface-parity.md)含delivered+pending口径，009负责据实校正；本轮不改canonical Spec。
+
+008归档头部archived/9-of-12；T-10明确同会话自审，非独立角色；聚合门21 PASS+1 GAP、9个not_run、exit3。后补W-12仅API变异5/5，不能覆盖其全部原必需腿。W-04仅22/1000经HTTP、累计137本，212ms是22条catalog，不是1000条成功证据。file_host.ts实际逐文件fatal UTF-8解码，异常后写空text；VM facade返回[]，真实dialog_open目前为单文件。上述均为静态/回执观察，本轮未重跑。
+
+Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/code-map.md)、[矩阵](../research/readest/capability-matrix.md)与[UI研究](../research/readest/ui-study.md)；是固定版本证据，不宣称最新。研究检出D:/autostack/readest只读；原始006工件已清理。执行参考先证独立未登录、真实profile/cookies零接触，沿008 v4隔离与断网，不运行用户云会话。
+
+| 真实起草源 | SHA256 |
+|---|---|
+| src/front/file_host.ts | 0688f3f4ffb42f5e28535768693d5d0d932091394c7409e7ee023814271349ee |
+| src/front/ports/file_host.vm.at | cb97e98729af247c7a7c95b6ca2a6b6700fd092afd6ab3ef5c332cc1d5874f6a |
+| tests/product/verify_readest_workspace.py | 3affb00e81f65d1786c3ca03567ef43c7272f78b18f2c81ff7afd4ee62ad0466 |
+| docs/specs/reader/library-workspace.md | 0511947d15008c8a3b4491f93b516ab2295bda6741434de664ee3701c1861753 |
+
+## 5. 详细设计
+
+1. T-00先与008最后写入者交接，逐项重建W-01～12×vue/vm的参考/UI/数据/负控证据；绑定具体提交，不能写HEAD冒充不可变版本。已关闭项复核后复用，未关闭项才修复；008仍在推进时不争抢同一app写入。若008后来全部闭合且无新增缺口，009进入needs_replan核实必要性，不能空跑宣布一份新交付。
+2. T-01端到端核实公开多选接口、浏览器二进制/授权、File.read_bytes/write_bytes与HTTP映射；单文件对话框不能算多选。先比较现有字节/分块/受管临时句柄机制，明确实际owner和最小前置；本轮不在UI/语言仓代取号或改代码。必要前置未交付时相关实现/验收保持blocked。
+3. 合法UTF-8文本和任意合法EPUB/PNG/JPEG/WebP字节分别传输并以独立hash核对；空文本、解码失败、取消、坏EPUB、超额不是同一结果。保原有30MiB出版物、8MiB用户封面边界，传输膨胀/分块/队列限额在T-01冻结，不降低既有支持范围。每书成功/重复/失败/取消可追踪，失败不落假书。
+4. 真正建立1000条合法隔离metadata/书籍索引样本：生成器可直接构造有效隔离夹具，避免把测试装载成本等同产品导入能力；查询/自然序/过滤结果有全库独立oracle，UI显示数量及分页正确。另测真实小批导入时延并按复现定责，不把22条结果外推至1000条，也不把原始日志中5828s/22的吞吐表述照抄为已校准指标。
+5. 完成S01～S12/窄屏参考与Reader双端任务、W-07编辑删除回访/再选择、W-08键盘IME系统无障碍、W-09宿主题、W-11视觉和W-12完整聚合。沿008既定±10%区域判据；新环境仍不可用就记录具体阻塞，不以同会话自审替代独立复审。Readest参考隔离必须先验证未登录/真实profile零读写，使用008 v4与断网策略；不得再读取用户cookies或同步其云书。
+
+共同约束：book_id/source_hash、受管原件与annotation_id保持；坏文件/未知版本/写失败要具名并保原件/备份，不空数组回落。写协议按已证明能力，不冒充断电原子性。发布/数据机制不确定先做T-00/01有界核查和决策，再实施；不能为过门降阈值、删必需case或将具名GAP计PASS。
+
+### 规范增量
+
+| delta_id | add/modify/retire | docs/specs/... target | before/after rule | rationale | acceptance IDs |
+|---|---|---|---|---|---|
+| SD-01 | modify | docs/specs/reader/library-workspace.md | 文本字节/原生单选局限 → 真多选与受管字节传输、逐书错误/取消边界 | 使功能/数据与证据一致 | AC-02/05 |
+| SD-02 | modify | docs/specs/reader/readest-interface-parity.md | delivered含pending → 参考状态与双端逐腿实证、千条规模和剩余边界 | 使功能/数据与证据一致 | AC-03/04/06 |
+| SD-03 | modify | docs/specs/reader/standalone-reading.md | 历史门/同会话回执 → 当前cohort完整新旧门与独立review事实 | 使功能/数据与证据一致 | AC-04～06 |
+
+所有新增Spec/模块/测试路径为提案，T-01冻结并在work沉淀；本轮不写canonical Spec/旧ledger/生成index。设计导航见[后继批次设计](../design/04-readest-follow-on-program.md)，新增功能仅按本期RDT子范围更新矩阵，不把部分包装成整行完整。
+
+## 6. 测试设计
+
+现有 python tests/product/verify_readest_workspace.py --profile vue|vm --auto-bin <固定auto> --out-dir <隔离>，保留W-01～12语义并补齐真实UI腿；T-03使完整集可运行。不得删not_run或把一条数据PASS当整个W根已完成。
+
+| Case ID | owner_stage / AC | 输入、操作与实际路径 | 可观察oracle/关闭条件 |
+|---|---|---|---|
+| C-01 | work；AC-02/05 | 真多选与字节身份：TXT/MD/EPUB混合批、含重复/坏字节/取消；封面选择 | 浏览器与原生真实picker→逐书受管hash/格式和返回值一致；禁止路径/HTTP预写代替选择 |
+| C-02 | work；AC-03 | 千条查询及性能：1000合法索引/metadata，含同名/中文/自然数/组合过滤 | 全库book_id与稳定次序/总数一致；T-01冻结延迟预算，记录实际规模/冷热/机器，不用22样本顶替 |
+| C-03 | work；AC-04 | 工作区完整交互：S01～S12宽窄/明暗、编辑删除回访、保存后再选择 | 两端真UI结果+数据冷读回+视觉/几何逐项；IME/焦点/宿主族和无障碍直接证据 |
+| C-04 | work；AC-05/06 | 失败、隔离与证据门：传输中断/坏数据/占口/缺case/错cohort/变异→还原 | 原文件/catalog/注释hash保持；门必须真实非零→合法绿；Readest真实profile不接触 |
+
+实际生产者/消费者即第2节流向，work阶段的T-00/01记录接口/版本/支持与拒绝边界，T-02注册永久case及自制/可再分发语料。每case覆盖本表声明的所有腿；根ID有一条PASS不代表其他腿已关闭。UI必须真实输入→产品动作→独立API/文件读回，不能预写/直接JS设Range冒充选择或保存。两profile分别真实产品窗/页面，独立Rust实验窗不作替代。
+
+必需case缺失/重复/零选择/GAP/not_run/环境失败非零，全体真实PASS才exit0；对照任务/截图/几何/数据分账。工件使用自有隔离目录/自有进程，内容hash/命令/预期实际/退出码可追溯，清理前保耐久摘要，旧已删材料不当新证据。实际破坏性变异只进隔离数据，证明红→还原绿，不只测试mock或静态文字。
+
+实施者内检后，同clone暂停写入，由独立上下文final reviewer复演全部四组核心case中的高风险实际UI、冷读回、反例及视觉对照，绑定精确source/tool/engine/参考身份。用户未指定角色/模型，本轮不派代理；同会话自审不能记为独立终审。前置尚未通过时可以继续只读准备，不能抢写同一app或推进依赖实现。
+
+## 7. 验收标准
+
+| ID | owner_stage | 可观察标准与验证 |
+|---|---|---|
+| AC-01 | work | W-01～12逐腿事实/owner/提交与可执行命令明确；必要前置已核，不从归档推全PASS；验证见C-01～04及T-00～05 |
+| AC-02 | work | 两端真实多选、EPUB与封面字节授权/传输保真、逐书取消/重复/失败与冷读回成立；验证见C-01～04及T-00～05 |
+| AC-03 | work | 1000条全库检索/排序/过滤/分页独立oracle及冻结预算通过；真实导入时延分账；验证见C-01～04及T-00～05 |
+| AC-04 | work | 参考全状态与新旧工作区两端视觉/真实输入、IME/无障碍/宿主题均有直接证据；验证见C-01～04及T-00～05 |
+| AC-05 | work | 字节/坏数据/取消/写失败/隔离与完整聚合负控有区分力，恢复合法对照全绿；验证见C-01～04及T-00～05 |
+| AC-06 | work | Spec delivered/pending按实际证据校正；008全部原标准不降低，必需集完整全PASS/exit0才宣称收口；验证见C-01～04及T-00～05 |
+| AC-07 | review | 独立上下文按第6节复演，绑定精确revision/commit/cohort，AC-01～06全部通过才reviewed；否则needs_fix/needs_replan/具体阻塞 |
+| AC-08 | merge | 独立review pass后精确主干交付/canonical/导航/归档/计数、耐久回执与自有清理闭合，不碰其他WIP或OS pin |
+
+本期RDT子范围见[批次设计映射表](../design/04-readest-follow-on-program.md)；T-00逐行补参考状态、已到/未到与可查证据。服务/平台/未实现高级项不得悄自排除分母；不预报覆盖率。
+
+## 8. 执行步骤
+
+所有步骤未执行；依赖交付后的下一入口为T-00。预定clone/main在第2节，work重新核WIP/HEAD，不改动008他人持续写入。T-00/01是有界核查，未决机制必须产出可行/owner前置/needs_replan决定，不无期限试错。
+
+| ID | owner_stage | 依赖 | 真实改面/动作 | 关闭验证与预期 | AC |
+|---|---|---|---|---|---|
+| T-00 | work | 008原写入者交接 | 交接与差距冻结：核归档/Spec/真实门与不可变提交，输出W-01～12逐腿表及实际owner | 静态/整链决策摘要及参考状态表可复查，未验证保持具名 | AC-01 |
+| T-01 | work | T-00 | 多选/字节全链核查：核file_host/ports、catalog、HTTP与语言/宿主公开接口；冻结支持/限额和必要owner前置 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
+| T-02 | work | T-01且必要前置交付 | 补齐导入接缝：修file_host.ts、ports/file_host.*.at及catalog/api/db必要改面；正常/失败传输保真 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02 |
+| T-03 | work | T-02 | 完整工作区验收入口：补tests/product/verify_readest_workspace.py真实双profile、UI/数据全部必需腿及参考索引 | 本步相关用户任务真实UI腿通过；数据oracle只是独立读回 | AC-03/04 |
+| T-04 | work | T-03 | 千条与恢复反例：建立可再生成1000条夹具/查询oracle，小批导入分测；取消/拒写/损坏恢复和完整W-12 | 本步相关合法/失败/恢复逐腿成立，保身份与原文件 | AC-03/05 |
+| T-05 | work | T-04 | 双端复演及沉淀：完整W-01～12、新旧阅读/主题受影响门、真实红→还原绿；写Spec/矩阵/导航证据 | C-01～04及冻结旧门双端完整全PASS，反例真红→还原绿 | AC-02～06 |
+| T-06 | review | T-05 | 独立上下文同clone复演第6节，核Spec/范围/证据与视觉业务 | AC-01～06全PASS，精确reviewed_commit/revision；不得只写HEAD或同会话pass | AC-07 |
+| T-07 | merge | T-06 pass | 精确落地/canonical核验、归档导航/8-of-8与耐久摘要、自有scope清理 | 实际交付回执/归档一致，不动008旧历史标准、他人WIP或OS gitlink | AC-08 |
+
+## 9. 复审记录
+
+2026-11-05：stage: new；READER-009 r1；outcome: pass（草案可交接，T-00先核008最新交接；本轮未执行）；next: work T-00（另行启动后）。
+
+新建T-00～07、AC-01～08、C-01～04及上述SD增量。当前0/8，无新实现/应用运行/截图/测试成绩。该记录是草案交接，不是独立实施复审，也不代表008原欠项已经关闭。
+
+起草自检：本批12份Reader文档166个本地链接有效；四份计划0～10节、各8任务/8AC/4组用例完整，009～012唯一、下一号013；引用源hash与既有Spec路径已核，本轮改动范围的两仓diff --check通过。只说明合同结构/引用可交接，不是产品门已通过。
+
+## 10. 待澄清事项
+
+框架是否已有可用多选/字节接口由T-01实证；目前只确认单选及UTF-8文本面。解锁真实桌面和必要owner前置是验收条件，不是起草阻塞。008的持续收尾与009的实际写入须先交接。
+
+无阻塞规划的用户问题；实施前由上述任务核实。涉及改变目标/降低验收/扩大仓范围的实质变更另修revision并具体说明，不把合理实现选择变成重复请求用户许可。
