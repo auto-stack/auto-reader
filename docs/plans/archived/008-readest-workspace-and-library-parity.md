@@ -326,3 +326,12 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 - **解锁动作（精确）**：桌面空闲/独占后（前台无他人活跃操作），由 user 指令或下一 goal 轮重入——`python plan-artifacts/reader-008/ref/readest_boot.py launch` 起步，S02~S12 按 design03 §7.3 逐态真实键鼠采集；随后 W-08（Reader vm 真实键鼠/IME/无障碍）与 W-11（视觉对照）。
 - pending_closeout_gates：W-01（S02~S12）/W-08/W-11（W-04 ✓ W-12 ✓ 已闭）。
 
+### round 2（2026-11-06 00:49~01:05，仍 waiting）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 2 | from: work | to: work | status: archived | outcome: waiting | worktree: D:/autostack/auto-reader main | commit: 随本轮提交 | next: user（物理解锁桌面后重入）。
+- **进展**：①桌面独占空闲检测改用 `GetLastInputInfo` 全局输入空闲（人和其他注入均刷新）——轮询至空闲≥90s 判定独占，重入；②Readest v4 重启成功，S01 宽屏空库态 + **S01n 窄屏（480×900 逻辑）空库态** 已捕获（ref/screens/ref-S01-empty.png、ref-S01n-empty-narrow.png）；③真实键鼠驱动实测生效（SendInput 物理事件流——点击/粘贴/回车均到达前台窗口）；④006 ui-study 交互流复核：**「导入书籍」点击弹出 6 入口菜单（本地文件/文件夹/网页浏览器/网络小说/订阅源/在线书库），非直开对话框**——此前两次「对话框 MISSING」即菜单态误判，爆发脚本已按菜单流重写（burst1_import.py menu|import 两段）。
+- **再阻塞**：等待期间会话**再次锁屏**（前台=「Windows 默认锁屏界面」；本机无 InactivityTimeoutSecs/动态锁/屏保策略——锁为外部动作，疑为对方会话/用户主动锁机）；01:00 前后用户物理输入一次（疑似解锁尝试），LogonUI 出现又消失，锁屏应用窗口持续在前台；轮询 3 分钟未解锁。**锁屏转换期间本会话 Readest 实例死亡**（重入时 readest_boot.py launch 重建即可，零状态损失）。
+- **解锁动作（精确）**：用户物理解锁并保持桌面可用后，任一回执（如「继续 008」）触发重入——`readest_boot.py launch` → `burst1_import.py menu`（菜单捕获）→ `burst1_import.py import <本地文件x> <y>` → S08/S02，随后 S02n/S03~S07 爆发、S09~S12 阅读爆发、W-08 Reader 真实键鼠、W-11 对照、门复跑。
+- pending_closeout_gates：W-01（S02~S12；S01/S01n 本轮已获）/W-08/W-11（W-04 ✓ W-12 ✓ 已闭）。
+
+
