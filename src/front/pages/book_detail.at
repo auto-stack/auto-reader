@@ -51,6 +51,7 @@ widget book_detail {
         var chapters = []
         var loaded bool = false
         var progress_label str = ""
+        var chapters_label str = ""
         var real_format str = ""
         // T-04 catalog 面
         var eff_title str = ""
@@ -375,6 +376,7 @@ widget book_detail {
                 try {
                     let dv = json.parse(Http.get_json("/api/books/" + .book_id.to_string()))
                     .book = dv
+                    .chapters_label = f"共 ${dv.chapter_count} 章"
                     .has_book = true
                     .chapters = dv.chapters
                 } catch {

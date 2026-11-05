@@ -28,6 +28,12 @@ auto run --server=vm
 auto run -r vm --no-merge -B 17825
 ```
 
+`--no-merge` 不选择后端；Vue 缺省仍为 Rust。2026-11-06 复核 reader-008
+报告：`library.at` 首个被 A2R 拒绝的符号是 VM 专有 native `type_of`，
+并非 `json_escape` 等显式跨模块导入。现行二进制使用 `--server vm`
+可启动 Vue 与 42 路由的 VM 后端，不需要回退旧二进制或改写 back 模块导入。
+错误诊断补全由语言仓 PLAN-955 提供（符号名 + API 包装层模块名）。
+
 前端端口：`17824`（vite 监听 IPv6 回环 `localhost` 可达）。后端端口：`17825`。
 
 **运行依赖身份（READER-005 T-00 冻结，2026-10-31）**：`auto`
