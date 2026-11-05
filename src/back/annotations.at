@@ -1,3 +1,4 @@
+use auto.json: JsonValue
 // annotations.at — READER-002 阶段A：注释/书签/高亮存储、全文搜索与导出。
 // 职责：per-book 注释边车（<data>/annotations/<book_id>.json）、段粒度
 // 全文搜索、带完整出处的 Markdown 导出（T-01/T-03/T-05 数据面）。
@@ -87,7 +88,7 @@ fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, 
 }
 
 /// 记录 tags → 规范序列化（reemit/anchor 共用；原样保留既有元素）。
-fn tags_json_of(it) str {
+fn tags_json_of(it JsonValue) str {
     var tags str = "[]"
     var first bool = true
     for tg in it.tags {
@@ -113,7 +114,7 @@ fn tags_json_of(it) str {
 /// lj = 该记录的 canonical v2 锚（"" = 纯 v1）——重发不静默丢锚（方案甲：
 /// 白名单重建曾致 locator_id 引用静默丢失，方案乙否决理由；本形态由
 /// record_emit 强制 canonical 重发，不可重发即具名拒绝整笔写）。
-fn reemit(it, lj str) str {
+fn reemit(it JsonValue, lj str) str {
     let fid str = "" + it.annotation_id
     let fkind str = "" + it.kind
     let fch int = it.chapter_number
@@ -129,7 +130,7 @@ fn reemit(it, lj str) str {
 
 /// 单条记录 canonical 重发（重建/读回路共用）。v2 锚在场必须 canonical
 /// 可重发，否则返回 ""（调用方具名拒绝——不静默丢锚）。
-fn record_emit(it) str {
+fn record_emit(it JsonValue) str {
     var lj str = ""
     if has_locator(it) {
         let emitted str = locator_emit(it.locator)
@@ -246,7 +247,7 @@ fn v1_anchor_err(book_id str, kind str, ch int, pi int, quote str, occ int, has_
 /// locator v2 与记录 v1 锚的同一性核验（create/anchor 共用）：
 /// 同一 quote、同一章（resource.spine_index == chapter_number）——
 /// v1/v2 锚必须描述同一处选区，矛盾双锚具名拒绝。
-fn locator_cross_err(lobj, quote str, ch int) str {
+fn locator_cross_err(lobj JsonValue, quote str, ch int) str {
     var lq str = ""
     var lspine int = 0
     try {

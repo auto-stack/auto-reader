@@ -13,15 +13,40 @@
 // 实现注记：模数/乘数用字面量内联——模块级数值常量在 #[test] 上下文曾
 // 未初始化（除零），字面量规避（T-01 实测记录）。
 
+// PLAN-956：历史 VM int 在乘加处按有符号 32 位回绕，再做带符号余数。
+// ph1 已落库，不能改成 Rust i64 数学模结果。显式分解为不会溢出的运算，
+// 让两轨都复现既有 ph1；不更改通用 int 语义，也不迁移已有资产身份。
+fn add32(a int, b int) int {
+    if b > 0 {
+        if a > 2147483647 - b {
+            return (a - (2147483647 - b)) - 2147483647 - 2
+        }
+    }
+    if b < 0 {
+        if a < (-2147483647 - 1) - b {
+            return (a - ((-2147483647 - 1) - b)) + 2147483647 + 1
+        }
+    }
+    return a + b
+}
+
+fn fold_step(h int, term int) int {
+    var high int = ((h / 65536) * 131) % 65536
+    if high > 32767 { high = high - 65536 }
+    if high < -32768 { high = high + 65536 }
+    let product int = add32(high * 65536, (h % 65536) * 131)
+    return add32(product, term + 1) % 1000000007
+}
+
 /// 单行折叠：行字节长 + 前 64 字符码点。
 /// 码点经 for-in 迭代（VM 产出整数码点、a2r 产出 Rust chars——语义一致）；
 /// char_at 索引在 VM 轨仅首字符有效（索引 ≥1 恒 0，T-04 实测），不可用。
 fn fold_line(h int, line str) int {
-    var acc int = (h * 131 + line.len() + 1) % 1000000007
+    var acc int = fold_step(h, line.len())
     var i int = 0
     for c in line {
         let cp int = c as int
-        acc = (acc * 131 + cp + 1) % 1000000007
+        acc = fold_step(acc, cp)
         i = i + 1
         if i >= 64 {
             break
@@ -40,7 +65,7 @@ pub fn ph1(text str, size int) str {
         h = fold_line(h, lines[i])
         i = i + 1
     }
-    h = (h * 131 + size % 1000000007 + 1) % 1000000007
+    h = fold_step(h, size % 1000000007)
     return "ph1:" + size.to_string() + ":" + h.to_string()
 }
 

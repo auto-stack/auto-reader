@@ -1,3 +1,4 @@
+use auto.json: JsonValue
 // locator.at — READER-007 T-05：reader-locator v1 规范形态助手。
 // 契约：docs/design/02-epub-engine-reading.md §4/§5（方案甲冻结：
 // 同文件版本化；locator 对象 schema "reader-locator" version 1；
@@ -123,7 +124,7 @@ pub fn locator_canonical(kind str, book_id str, src_hash str, spine int, href st
 }
 
 /// 记录/状态对象是否携带 v2 锚（在场判别用 concat raise，不用 typed 强转）。
-pub fn has_locator(rec) bool {
+pub fn has_locator(rec JsonValue) bool {
     var hit bool = false
     try {
         let probe = rec.locator
@@ -138,7 +139,7 @@ pub fn has_locator(rec) bool {
 
 /// 已解析 locator 对象 → canonical JSON。缺必需键/类型不符/schema 不对
 /// → ""（调用方具名拒绝，不静默丢锚：写入路径遇 "" 必须拒绝整笔写）。
-pub fn locator_emit(loc) str {
+pub fn locator_emit(loc JsonValue) str {
     var schema str = ""
     var kind str = ""
     var bid str = ""

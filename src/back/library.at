@@ -1,3 +1,4 @@
+use auto.json: JsonValue
 // library.at — READER-001 真实书库存储、导入事务与位置恢复数据服务。
 // 职责：受管副本、library.json 索引、去重（source_hash）、可恢复移除。
 // 双轨纪律（T-00 能力报告）：只用 a2r 已映射 native——fs.exists/is_dir/
@@ -108,7 +109,7 @@ pub fn hash_dir_of(source_hash str) str {
 // ═══════════════════════════════════════════════════════════
 
 /// 单条记录 JSON（标量入参，步进构建）。
-fn record_json(v1 str, v2 str, v3 str, v4 str, v5 str, v6 str, v7 str, n1 int, n2 int, n3 int, n4 int) str {
+pub fn record_json(v1 str, v2 str, v3 str, v4 str, v5 str, v6 str, v7 str, n1 int, n2 int, n3 int, n4 int) str {
     var out str = "{\"book_id\":\""
     out = out + json_escape(v1)
     out = out + "\",\"source_hash\":\""
@@ -351,11 +352,11 @@ fn write_meta(book_id str, meta_json str) int {
 /// bool/null——浮点 0.0 与 int 0 可靠分离（r5 的字符串形态判别对 0.0
 /// 失真：其位模式恰为 0、两形同为 "0"；且该判别受池/槽混叠波及——
 /// 复审 r6 指令不再依赖"浮点两形必不一致"前提）。`> -1` 拒负值。
-fn num_domain_ok(x) bool {
+fn num_domain_ok(x JsonValue) bool {
     if type_of(x) != "int" {
         return false
     }
-    if !(x > -1) {
+    if !(json.as_int(x) > -1) {
         return false
     }
     return true
@@ -1806,7 +1807,7 @@ fn session_id_ok(sid str) bool {
     return true
 }
 
-fn session_reemit(s) str {
+fn session_reemit(s JsonValue) str {
     let fsid str = "" + s.session_id
     let fbid str = "" + s.book_id
     let fsh str = "" + s.source_hash
@@ -2110,7 +2111,7 @@ pub fn reader_command_put(session_id str, op str, index int, font_size str, layo
     return okr
 }
 
-fn reemit_cmd(c) str {
+fn reemit_cmd(c JsonValue) str {
     let cs int = c.seq
     let cop str = "" + c.op
     var out str = "{\"seq\":"
@@ -2132,7 +2133,7 @@ fn reemit_cmd(c) str {
 
 /// GET 输出形态：payload 还原为对象（adapter 直接读 payload.index 等字段）。
 /// 存储字段是字符串（reemit_cmd 持久化），此处拼接为 JSON 对象文本。
-fn reemit_cmd_out(c) str {
+fn reemit_cmd_out(c JsonValue) str {
     let cs int = c.seq
     let cop str = "" + c.op
     var out str = "{\"seq\":"

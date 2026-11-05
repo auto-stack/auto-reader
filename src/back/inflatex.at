@@ -32,7 +32,7 @@
 // （按 (len,symbol) 排序）@46..）。
 
 /// 长度码 257..285 基值表填充（RFC 1951 §3.2.5，29 项）。
-fn fill_len_base(t List<int>) {
+fn fill_len_base(mut t List<int>) {
     t.push(3)
     t.push(4)
     t.push(5)
@@ -65,7 +65,7 @@ fn fill_len_base(t List<int>) {
 }
 
 /// 长度码附加位数填充（29 项）。
-fn fill_len_extra(t List<int>) {
+fn fill_len_extra(mut t List<int>) {
     t.push(0)
     t.push(0)
     t.push(0)
@@ -98,7 +98,7 @@ fn fill_len_extra(t List<int>) {
 }
 
 /// 距离码 0..29 基值表填充（30 项）。
-fn fill_dist_base(t List<int>) {
+fn fill_dist_base(mut t List<int>) {
     t.push(1)
     t.push(2)
     t.push(3)
@@ -132,7 +132,7 @@ fn fill_dist_base(t List<int>) {
 }
 
 /// 距离码附加位数填充（30 项）。
-fn fill_dist_extra(t List<int>) {
+fn fill_dist_extra(mut t List<int>) {
     t.push(0)
     t.push(0)
     t.push(0)
@@ -166,7 +166,7 @@ fn fill_dist_extra(t List<int>) {
 }
 
 /// 码长字母表读取顺序填充（RFC 1951 §3.2.7，19 项）。
-fn fill_cl_order(t List<int>) {
+fn fill_cl_order(mut t List<int>) {
     t.push(16)
     t.push(17)
     t.push(18)
@@ -190,7 +190,7 @@ fn fill_cl_order(t List<int>) {
 
 /// 由码长表构建规范哈夫曼解码表（RFC 1951 §3.2.2，仅 push），追加到 ht
 /// （调用方以 new([0]) 种子）。过订阅返回 -5。
-pub fn build_huffman(lengths List<int>, base int, n int, ht List<int>) int {
+pub fn build_huffman(lengths List<int>, base int, n int, mut ht List<int>) int {
     // counts @1..15：逐位置扫描（禁索引赋值 → push 序）
     var len_i int = 1
     while len_i <= 15 {
@@ -244,11 +244,11 @@ pub fn build_huffman(lengths List<int>, base int, n int, ht List<int>) int {
 /// 位展开 + 字节落表（helper 帧）：读 FFI 字节并按 LSB-first 展开到 bits
 /// （种子后），原字节顺序落 raws（种子后）。N-003-4：FFI 产物只在本帧
 /// 索引，不跨 fn 传参。
-pub fn expand_stream(path str, in_off int, in_len int, bits List<int>, raws List<int>) int {
+pub fn expand_stream(path str, in_off int, in_len int, mut bits List<int>, mut raws List<int>) int {
     if in_len <= 0 {
         return -8
     }
-    let data []int = file.read_bytes(path)
+    let data List<int> = file.read_bytes(path)
     let in_end int = in_off + in_len
     var bi int = in_off
     while bi < in_end {
@@ -280,7 +280,7 @@ pub fn expand_stream(path str, in_off int, in_len int, bits List<int>, raws List
 ///   b) 解码：平面游标 bip 读 bits；哈夫曼 puff 形态（非命中 1 读/命中
 ///      2 读——t00_two 实证 ≤2 安全）。
 ///   c) 表按块在分支内新建；列表 var 禁别名+条件重赋值（t00_alias 形态2）。
-pub fn inflate_file(path str, in_off int, in_len int, max_out int, out List<int>) int {
+pub fn inflate_file(path str, in_off int, in_len int, max_out int, mut out List<int>) int {
     if in_off < 0 {
         return -1
     }

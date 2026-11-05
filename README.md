@@ -18,46 +18,39 @@ follow 宿主；阅读配色经 READER-007 引擎命令端口按"显式书级选
 
 ## 运行
 
-安装对应版本的 `auto` CLI 后，从本仓根执行（READER-001 Phase 2 起的可用入口，实测）：
+使用包含语言仓 PLAN-956 与配套 auto-web/auto-ui 修复的工具链，从本仓根执行：
 
 ```sh
-# Vue 前端 + AutoVM HTTP 后端（真实书库数据面）
+# 默认 Vue 前端 + 原生 Rust API（pac.at 声明 api: "rust"）
+auto run
+
+# 显式 VM HTTP 后端，用于诊断与行为对拍
 auto run --server=vm
 
-# VM 全轨（007 T-00核实的原生窗口+分离后端入口）
-auto run -r vm --no-merge -B 17825
+# 原生 VM 前端 + VM HTTP 后端
+auto run -r vm --server=vm --no-merge -B 17825
+
+# 严格前端生产构建
+auto build -r vue
 ```
 
-`--no-merge` 不选择后端；Vue 缺省仍为 Rust。2026-11-06 复核 reader-008
-报告：`library.at` 首个被 A2R 拒绝的符号是 VM 专有 native `type_of`，
-并非 `json_escape` 等显式跨模块导入。现行二进制使用 `--server vm`
-可启动 Vue 与 42 路由的 VM 后端，不需要回退旧二进制或改写 back 模块导入。
-错误诊断补全由语言仓 PLAN-955 提供（符号名 + API 包装层模块名）。
+Rust 路径执行转译后的真实业务；没有通过解释器桥接或空 API 脚手架替代后端。
+`--no-merge` 仅选择分离模式。PLAN-955 确认过的首个准入错误是 `type_of`，
+不是跨模块 `json_escape` 失效；PLAN-956 补齐类型谓词、动态 JSON、标准库映射、
+路径参数与返回/借用处理，并保留未知函数的具名拒绝。
 
 前端端口：`17824`（vite 监听 IPv6 回环 `localhost` 可达）。后端端口：`17825`。
 
-**运行依赖身份（READER-005 T-00 冻结，2026-10-31）**：`auto`
-`0.1.0+plan-890-verified-r7-t19-2-gbe740b6`（sha256 `e7dd7df1…dcf8`）与
-`auto-ui-tool`（sha256 `4d2198b8…b47d`）。工具发现序 = `AUTO_UI_TOOL_BIN`
-env 显式路径 → 已安装/配置 tool（协议核验）→ 开发解析（UI owner
-`target/{debug,release}`、与 CLI 邻接目录）；`AUTO_UI_TOOL_BIN` 指向缺失
-路径时启动即具名失败（exit 1，无静默回落——实测）。两个 profile 均不要求
-Rust 后端（`pac.at` 不声明 `api: "rust"`）。后端端口被占用时新实例在日志
-中具名报 bind 失败（os error 10048）但进程可能滞留——验收驱动以启动
-deadline 判失败并以非零码退出，既有实例不受影响（实测）。
+工具发现顺序为 `AUTO_UI_TOOL_BIN` 显式路径、安装/配置的工具、开发检出的
+`auto-ui/target/{debug,release}`。CLI 与工具需使用包含 PLAN-956 的配套构建；
+旧二进制不能消费新能力。显式工具路径缺失时应具名失败，不静默回落。
 
 数据目录：`AUTO_READER_DATA` 环境变量优先，缺省 `~/.autoreader`。测试/复现请用
 隔离目录：`bash tests/spec/run_fresh_server.sh`。
 
 **登记中的启动限制**（跨仓框架差距，见 `docs/research/20261005-t00-runtime-capability.md` §12，不以本仓修复顶替）：
 
-- 缺省 `auto run`（Vue 前端 + a2r Rust 后端）构建失败（动态 JSON 字段访问等
-  a2r 映射未落地），120s 内后端不就绪；`pac.at` 已按 014-weather 先例不声明
-  `api: "rust"`。
-- 裸 `auto run -r vm` 会进入 VM+VM **merged** 模式；本应用前端数据面走
-  HTTP（PLAN-043 裁定），merged 无 HTTP 服务器可达，需使用上列分离入口。
-  007 T-00实测 `--no-merge -B 17825` 可启动原生窗口；`--server=vm`组合
-  在该cohort仅启动后端，不能据此认定有原生窗口。
+- 原生 VM + HTTP 使用上列显式命令，避免误用 merged 形态；默认 Vue + Rust 不依赖该运行模式。
 - ≥1MiB 长文导入超 AutoVM 指令预算缺省上限——PLAN-781 交付宿主可配
   `AUTO_HTTP_STEP_BUDGET`（1..=4e9）后已解阻：`tests/spec/run_fresh_server.sh`
   统一注入 1e9 步 + `AUTO_HTTP_REQUEST_TIMEOUT_MS=300000`，10MiB 成功导入
@@ -112,3 +105,14 @@ AutoOS 通过 [`apps/auto-reader`](https://github.com/auto-stack/auto-os/tree/ma
 [总设计](docs/design/01-product-design.md) · [路线图](docs/roadmap-v0.6.md) · [规划入口](docs/README.md)。003旧frontmatter和002历史任务计数存在滞后，以实际交付回执及Spec区分范围，本轮不修改归档。
 
 开发/计划/顺序复审使用D:/autostack/auto-reader独立clone main、一app一写入者；OS apps/auto-reader仅保留组合pin。009～012本轮只规划，不修改产品源码/数据、canonical Spec或旧ledger；框架新增能力按实际owner另立最小前置，不切走或覆盖他人WIP。应用交付与OS装配分开，Linux仍有发行版前置。
+
+## Rust / VM 回归入口（PLAN-956）
+
+`tests/spec/backend_parity.py` 启动两套独立后端，使用相同夹具与请求序列，
+比较 HTTP 状态、业务 JSON 和持久化文件字节，并冷重启验证恢复。命令参数
+`--rust-command` / `--vm-command` 是真实可执行命令的 JSON 数组；
+`--generated-main` 指向实际生成的 Rust main.rs，用于核对 42 条正式路由；
+`--output` 必须是新的隔离目录。驱动不会改写生成代码或替换运行后端。
+只规范化生成 ID、明确的时钟字段、导出文件名和隔离数据根；source_hash、
+章节内容、状态及错误信息均参与比较。ph1 保持历史 signed-i32 回绕定义，
+原 Rust i64 数学结果不能拿来替换已存在的书库身份。
