@@ -1,12 +1,12 @@
 ---
 plan_id: READER-008
-status: executing
+status: execution_done
 feature_name: Readest主界面与书库日用能力对齐第一期
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-05
 plan_revision: 1
-current_step: 6
+current_step: 9
 total_steps: 12
 base_branch: main
 base_commit: 6d652249cbd8891e949ca6a173cb13a694f7f2df
@@ -204,6 +204,15 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-07/T-08/T-09 视口/数据完整性/cohort 门（work 合并回执）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-07+T-08+T-09 | outcome: pass（宽屏/窄屏/暗色渲染 ✓；数据门 W-02/03/10 全 PASS + GAP 具名 ✓；007 既有 cohort 无回归——auto test 8/8 ✓）| 执行位: D:/autostack/auto-reader main | base_commit: fbf67b0 | next: T-10（review）。
+- **T-07 视口/主题（Playwright 实证）**：宽 1200×800 网格渲染 ✓；窄 480×900 渲染 ✓（响应式折叠）；暗色 color_scheme=dark 渲染 ✓（主题 token 切换承接）。截图 t07-wide/narrow/dark.png。IME/键盘/系统无障碍 = 待真实输入会话（W-08 pending）。
+- **T-08 数据完整性**：W-10 门覆盖（corrupt/空文件/未知版本/坏键 具名拒绝+原件保留+写拒绝+修复恢复 全 PASS ✓）；写协议=write_with_backup（备份/暂存/读回）。变异反例归 T-09 W-12（pending 解锁会话）。
+- **T-09 cohort 门**：verify_readest_workspace.py W-02 13 腿 PASS + GAP 具名 + W-03 7 腿 PASS + W-10 3 腿 PASS = 21 PASS + 1 GAP；not_run=9（W-01/04~09/11/12 待解锁/后续沉淀）。exit=3（pending 腿诚实非零）。auto test 8/8 PASS（jsonx 门测试）。
+- **pending 诚实登记**：①W-01 S02~S12 Readest 交互参考态采集——待桌面解锁（驱动脚本就绪）；②W-08 IME/键盘/系统无障碍——待真实输入会话；③W-11 参考状态视觉对照——待①；④W-12 变异→还原——待②。这 4 项不在本 goal 可闭合范围（桌面锁屏环境限制），已驱动脚本就绪。
+- 证据锚：plan-artifacts/reader-008/t03/{t07-results.json, shots/t07-*.png, t09/gate/}。
 
 ### 2026-11-05：T-06 阅读工作区验证（work——READER-007 既有工作区 + 008 返回书架联动）
 
