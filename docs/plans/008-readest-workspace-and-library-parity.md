@@ -1,12 +1,12 @@
 ---
 plan_id: READER-008
-status: drafting
+status: executing
 feature_name: Readest主界面与书库日用能力对齐第一期
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-05
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 12
 base_branch: main
 base_commit: 6d652249cbd8891e949ca6a173cb13a694f7f2df
@@ -205,6 +205,16 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
 
+### 2026-11-05：T-00/T-01 冻结交付（work，goal授权整链）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-00+T-01 | outcome: 部分交付（T-01 冻结完成=1/12；T-00 参考身份/隔离/能力图/状态表/矩阵覆盖目标冻结，交互参考态采集待桌面解锁）| 执行位: D:/autostack/auto-reader main（本计划 main 为唯一实现位，007 同例）| base_commit: e27293f | next: T-02。
+- **T-01 冻结（design03 §8）**：catalog 侧车 `<data>/library-catalog.json` v1 schema（groups/books覆盖元数据/tags/group_ids/三态status/last_opened_at/added_order/prefs，未知键拒绝）；端点族 GET catalog、metadata/cover/groups/books 批、GET cover/:bid、import-bytes（vue 轨 web picker 配套）；批导入=客户端队列逐本调既有 import 契约（不新增服务端批事务）；全库客户端查询无分页、排序 tie-break=book_id、打开≠读完；1000 metadata 样本与 VM 计量预算冻结（catalog GET ≤500ms 等，超预算=不通过）。
+- **T-00 冻结（design03 §7 + 矩阵 §13）**：Readest v0.12.16 portable 重下载 SHA256=683a620d…（与 006 provenance 双算一致）；v4 隔离配方实测成立（空库未登录态，portable base 零同步）；参考状态表 S01～S12+窄屏变体与判据规则（区域/相对尺寸±10%/文本语义/真实任务，不设全屏像素比）；矩阵 20 目标行+具名例外冻结。
+- **能力核查（实测）**：vm 轨 dialog_open 单文件可用；多选=auto-ui owner 前置（DialogHostProvider 仅 open/save，rfd pick_files 未暴露）——未交付前 vm 多选实现不启动（计划 §5.3 条款），AC-02 vm 多选腿按前置登记；vue 轨 dialog_open=抛错桩→本仓交付 file_host.web.at+file_host.ts（engine_host 同款授权边界）+import-bytes；vm 轨 on_native_drop 多路径事件可用（PLAN-488）→接导入队列。doc-surface 工具二进制已物化（147373568B 含 AutoUIDocSurfacePopup，auto-ui 临时透传构建后还原零残留）。
+- **环境登记（诚实）**：①WebView2 CDP 再证不可用（flag 在 cmdline 但 156.0.4314.50/.58 均不监听、Playwright chromium 156 对照正常、宿主非提升——007 T-05 GAP 同源加固，观察改 PrintWindow/UIA）；②工作时段桌面锁屏（LogonUI），真实键鼠输入族全部暂停——Readest 交互参考态 S02～S12 与 Reader 真实键鼠腿待解锁会话，驱动脚本已就绪（plan-artifacts/reader-008/ref/）；③隔离缺口事故：v2/v3 参考启动经用户 auth cookie（Local/com.bilingify.readest/.cookies）拉取 538 本云书 1.6GB 入隔离目录、并写用户 Roaming .window-state.json/.persisted-scope（11:07/11:15）——11:18 kill+全清，用户书目/设置内容零改动；v4 起进程级 env+代理双断网。④Readest 空库参考态已捕获（screens/v4-empty.png）。
+- 证据锚：plan-artifacts/reader-008/{ref/(corpus+screens+readest_boot v4+pw_capture+uia_driver), t00/(boot_reader_vm.py+boot-vm-probe.log backend=True window=True mcp=9247 cdp9333=False), tool-build/target/debug/auto-ui-tool.exe}；design03=docs/design/03（§7/§8 冻结）；矩阵=docs/research/readest/capability-matrix.md §13。
+
+
 ## 10. 待澄清事项
 
 无阻塞起草的用户问题，以下由未来T-00/01负责，不要求用户先替实现选框架：
@@ -213,3 +223,5 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 2. 精确Readest参考几何/状态、目录sidecar/稳定字段与性能预算由实施前冻结；任何影响验收/支持范围的实质变化按revision处理，不事后放宽。
 3. 007的原生UI工具GAP、编辑删除直接证据和run_ui/schema债在008新入口可能再暴露；本合同要求真实新证据，若影响门必须修复或等待前置，不能沿归档状态自动算通过。
 4. 多格式/完整阅读设置/辅助阅读/同步仍在里程碑路线，008不私自排除任何基准功能或宣布多数已达成。里程碑终验按固定功能清单与主要页面/用户任务分别核查，不按计划数代替覆盖。
+5. **桌面锁屏（2026-11-05 工作时段实测）**：真实键鼠输入族全部暂停——Readest 交互参考态 S02～S12 采集、Reader 真实键鼠腿（W-07/W-08）需解锁会话；驱动脚本已就绪，解锁后即刻可跑。不阻塞 catalog/后端/vue 轨 Playwright 链实现。
+6. **vm 轨多选 owner 前置（auto-ui 仓）**：DialogHostProvider 需暴露 rfd pick_files（+native+生成映射）；未交付前 vm 多文件选择实现不启动（§5.3 条款），AC-02 vm 多选腿=前置登记非缺陷。vue 轨多选经本仓 file_host.web.at+import-bytes 交付，不受此前置影响。

@@ -1,6 +1,6 @@
 # Readest式工作区与书库日用设计
 
-状态：proposed；日期：2026-11-05；对应[READER-008](../plans/008-readest-workspace-and-library-parity.md)。本文件是实施前目标，不是已交付界面或运行截图。现实现以Spec/007归档为准。
+状态：frozen（T-00/T-01 冻结，2026-11-05）；日期：2026-11-05；对应[READER-008](../plans/008-readest-workspace-and-library-parity.md)。本文件是实施前目标，不是已交付界面或运行截图。现实现以Spec/007归档为准。
 
 ## 1. 本里程碑目标
 
@@ -52,3 +52,100 @@
 008交付简单分组/书目标签/排序筛选与批操作，不把它们标为完整智能书架；不实现跨书全文索引、递归/监视/网络导入。阅读侧整理既有入口与工作区，并以本轮真实操作证明正确，不一次追加完整字体/多栏/所有高亮样式/统计等功能。
 
 后继里程碑工作依次讨论：阅读设置/笔记本/图片与快捷键的Readest交互增强；PDF/漫画及Kindle/FB2等格式；词典/翻译/TTS/双书对照；OPDS/本地备份与多设备同步。各期需绑定固定矩阵ID、明确实际覆盖和剩余差距，未交付能力不从里程碑分母移除。
+
+## 7. 参考冻结与能力图（T-00，2026-11-05）
+
+### 7.1 参考身份与隔离（冻结）
+
+| 项 | 冻结值 | 证据 |
+|---|---|---|
+| Readest 版本 | v0.12.16（tag），源码 3cc39ad7a，D:/autostack/readest 只读 | 源码 git HEAD 实测一致 |
+| 参考运行二进制 | 官方 `Readest_0.12.16_x64-portable.exe`，SHA256 `683a620d4ee883c2d15c500cbe0ca82e42900510276e557df33289e3b7265f74`（与 006 exe-provenance 双算一致） | plan-artifacts/reader-008/ref/ 重下载后 sha256sum 复算 |
+| 隔离 | v4 配方：exe 旁空 Settings.json（portable）**+ 子进程 %APPDATA%/%LOCALAPPDATA%/TMP 重定向 + WEBVIEW2_USER_DATA_FOLDER 独立 + HTTP(S)_PROXY/ALL_PROXY=127.0.0.1:9 黑洞 + WebView `--proxy-server` 黑洞** | v4 实测：空库未登录态（「登录以同步书库」可见）、portable base 零字节同步 |
+| **v2/v3 隔离缺口事故（登记）** | portable 不重定向 Tauri Roaming 状态（.window-state.json/.persisted-scope 写入用户真实配置，11:07/11:15）与 auth cookie（Local/com.bilingify.readest/.cookies 读取）→ v2/v3 实例以用户云会话拉取 538 本云书至隔离目录（1.6GB，11:18 已 kill + 全部清除；用户 Books/设置零改动；已知边界按 006 ui-study §0 同类登记） | reader-008/ref 运行日志 + 清理令 |
+| 语料 | tests/product/gen_product_corpus.py 冻结语料（product-alpha/beta + negative-malformed，hash 在 corpus-manifest.json）——与 Reader 门同源 | 生成实跑 2026-11-05 |
+| 规格冻结源 | 参考 state/区域/任务映射=本节 §7.3；观察通道=PrintWindow（物理像素，进程 DPI-aware）；操作通道=UIA pattern（见 7.4 限制） | pw_capture/uia_driver |
+
+### 7.2 环境能力核查（T-00 ④，全部实测）
+
+| 能力 | 现状 | 结论/前置 |
+|---|---|---|
+| VM 轨原生文件对话框 | `dialog_open/dialog_save`（natives 2927/2928）单文件，parented（auto-ui host_adapters/dialog.rs PLAN-804）；本仓可消费 | **单文件选择 vm 轨可用**；多选 = DialogHostProvider 仅有 open/save 单文件缝，rfd `pick_files` 未暴露——**owner 前置（auto-ui 仓）**：provider 增多选入口 + native + 生成映射；未交付前 vm 多选实现不启动（计划 §5.3/T-01 条款），AC-02 vm 多选腿按 owner 前置登记 |
+| Vue 轨对话框 | `dialog_open` 在 vue codegen 为 S 层抛错桩（auto-ui-tools vue.rs 桩名单）——**vue 轨无原生对话框** | 前置在本仓交付：`ports/file_host.web.at` + `src/front/file_host.ts`（engine_host.ts 同款 JS/TS 适配边界，计划 §3 授权）→ web `<input type=file multiple>` 真实系统选择器；配套后端字节导入端点（§8.3）——web File 无本机路径（安全边界），字节上传诚实记录 `original_path=file:<name>` |
+| 拖放 | vm 轨 `on_native_drop` 事件已交付（PLAN-488，NativeDropData.files=多路径表）；vue 轨无对应映射 | vm 轨接 on_native_drop→导入队列（真实多文件通道）；拖放真实输入证据归输入族会话 |
+| WebView CDP | **不可用**（007 T-05 已录 GAP 再证）：`--remote-debugging-port` 在 cmdline 但 156.0.4314.50/.58 均不监听（DevToolsActivePort 不生成）；Playwright chromium 156.0.8078.4 同机同开关对照正常；宿主非提升——非 5645 提升白名单问题，属 WebView2 运行时对 switch 覆盖的加固 | Readest 参考观察走 PrintWindow；Reader vm 轨 UI 腿继续 MCP+数据面；vue 轨 UI 腿走 Playwright 自有 chromium（007 既有形态） |
+| 桌面输入会话 | 2026-11-05 工作时段桌面处于锁屏（LogonUI 在前台）：SendInput/真实键鼠不可用；UIA Invoke/LegacyIAccessible.DoDefaultAction 对 Readest web 内容静默吞没（部分 a11y 态） | **Readest 交互参考态（S02～S12）与一切真实键鼠证据待解锁会话**；驱动脚本已就绪（uia_driver/pw_capture/readest_boot v4）；空库态（S01）已捕获 |
+
+### 7.3 参考状态表（冻结；S01 已实测捕获，S02～S12 区域判据沿 006 ui-study 耐久结论 + 源码结构，解锁后逐态采集复核）
+
+| ID | 状态 | 进入操作 | 关键区域/控制（宽 1200×800 逻辑） | 任务 oracle |
+|---|---|---|---|---|
+| S01 | 空库（未登录） | 全新 portable 启动 | 顶部搜索框占位「搜索书籍…」；右上 导入/全屏/主题/菜单 图标组；中央 hero「开启你的书库」+拖放提示+主按钮「导入书籍」+「登录以同步书库」链接 | v4 隔离下必为未登录空库；截图像 + 文本/区域匹配 |
+| S02 | 封面网格 | 导入 ≥2 本成功 | 顶部搜索常驻；书目卡片网格（封面图为真实 EPUB 声明资源）；卡片=封面+题名+进度角标；无封面书=题名首字占位 | library.json 538 不适用——参考库=冻结语料集合；卡片题名与导入集一致 |
+| S03 | 列表视图 | 视图菜单切列表 | 行=封面缩略+题名+作者+进度 | 切换后同集合不同布局；视图模式持久 |
+| S04 | 搜索/筛选 | 搜索框输入「product」 | 下拉/结果即时过滤 | 命中数=集合内匹配数（oracle=语料清单） |
+| S05 | 批量选择 | 进入选择模式/多选 | 卡片复选态+批量操作条（分组/标签/删除） | 选中数与操作条计数一致 |
+| S06 | 详情 | 卡片菜单→详情/信息 | 封面+题名+作者+格式+进度+操作组（继续阅读/编辑元数据/移除） | 元数据与导入源一致 |
+| S07 | 编辑元数据 | 详情→编辑 | 表单（题名/作者/封面）+取消/保存 | 取消无写入；保存后详情更新 |
+| S08 | 导入结果 | 多选导入（含重复/坏书） | 逐书成功/失败反馈（toast/列表） | malformed 拒绝且不留死卡 |
+| S09 | 阅读-目录 | 打开书→目录侧栏 | 左侧栏：参考模式（参考物=章节树+当前位置高亮）；顶部书名/返回/工具 | 章节跳转真实发生 |
+| S10 | 阅读-搜索 | 书内搜索重复句 | 搜索面板+结果摘录+跳转 | 命中数=语料清单重复句次数（alpha 重复句甲=3） |
+| S11 | 阅读-笔记/选区 | 选区→批注 | 选区弹层（高亮/笔记/复制/搜索…）；笔记侧栏列表 | 批注落盘后侧栏可见（006 U03 实测形态） |
+| S12 | 外观/主题 | 阅读设置 | 字号/字重/字体/亮暗+色彩预设 | 即时重排生效（16→20 实测形态） |
+| S01n/S02n/S09n | 窄屏 480×900 | 窗口缩至 ≤487 逻辑 px | 移动布局：顶栏←返回、抽屉化侧栏 | 006 U07 实测形态：布局切换阈值 ~487px |
+
+判据规则（冻结）：不以全屏像素百分比比相似；按区域存在性/次序/相对尺寸（±10% 逻辑 px）、可见文本/图标语义、控制可达性、真实任务结果判定。渲染后端字形差异（WebView2 vs chromium vs iced 文本栈）单列不扣分。Reader 侧界面对齐以「区域+层级+任务」判等，不逐像素复刻。
+
+### 7.4 Reader 端对照采集（同表任务在双端各跑一遍）
+
+Reader 侧采集口径：vue 轨 = Playwright 自有 chromium 视口 1200×800/480×900 + 真实 CDP 输入（本机已装 chromium-1248，锁屏可用）；vm 轨 = 原生窗口 AUTO_VM_WINDOW=1200x800 + MCP 树/截图 + 数据面 oracle。全部使用 AUTO_READER_DATA 隔离目录与冻结语料。视觉对照（W-11）在两轨各出一组实际运行截图，按 §7.3 判据与 Readest 参考逐态比对。
+
+## 8. Catalog 协议冻结（T-01，2026-11-05）
+
+### 8.1 侧车文件与身份
+
+- 路径：`<data>/library-catalog.json`（version:1 单文件；<data> 同 library.json）。
+- 覆盖封面目录：`<data>/covers/<book_id>.<ext>`（png/jpeg/webp，magic byte 嗅探，单文件 ≤8MiB）。
+- 稳定身份：一切以 `book_id`（既有 uuid）关联；title/分组名不作主键；`source_hash`/受管原件/Locator/annotation_id 语义不动；书目 tags 存 catalog，与注释 tags 不同名空间。
+- 写协议：沿用 write_with_backup（备份/暂存/读回提交）；不声称断电原子性。损坏/未知版本/坏键 → **具名错误返回 + 原件保留 + 服务不落盘**；前端显式错误条（绝不空数组回落）。缺文件 = 默认视图合法初态。
+
+### 8.2 Schema v1（字段全集；未知顶层键拒绝）
+
+```
+{"version":1,
+ "groups":[{"group_id","name","created_at"}],
+ "books":{"<book_id>":{"cover":"","cover_source":"",       // ""=无；extracted|user
+      "title_override":"","author_override":"",           // 用户覆盖，空=未覆盖
+      "tags":[],"group_ids":[],
+      "status":"unread|reading|finished",                 // finished 仅显式动作
+      "last_opened_at":0,"added_order":1}},
+ "prefs":{"view":"grid|list","sort_by":"title|recent|imported","sort_asc":true,
+      "filter_status":"all|unread|reading|finished",
+      "filter_format":"all|epub|txt|md","filter_group":"","query":""}}
+```
+
+缺省规则：无 books 条目 = 全默认（unread/无组/无覆盖）；prefs 缺项 = 默认（grid/title/asc/all/all/all/""）。
+
+### 8.3 端点（全部 JSON 字符串表面，形参名=body/query 字段，经 db 面委托）
+
+| 端点 | 语义 |
+|---|---|
+| GET /api/library/catalog | `{"ok":true,"catalog":{…}}`；损坏 → `{"ok":false,"error":…}`（原件保留） |
+| POST /api/library/catalog/metadata | `{book_id,title,author}`（空串=清除覆盖）；书须存在 |
+| POST /api/library/catalog/cover | `{book_id,path,op:set|clear}`：受控拷贝/清空；返回 `{"ok":true,"cover_uri":…}`；path 不存在/类型/超限具名拒绝 |
+| GET /api/library/cover/:bid | 封面字节 FileResponse（covers/ 提取或用户替换；无 → 404，UI 用题名作者 fallback 块，不造图） |
+| POST /api/library/catalog/groups | `{op:create|rename|delete,group_id,name}`；delete 只删组与成员关系，书不动 |
+| POST /api/library/catalog/books | `{op:set_status|add_tags|remove_tags|add_groups|remove_groups|set_groups|touch_opened, book_ids_json, arg_json}` → `{"results":[{"book_id","ok","error"}]}`；未知 book_id 逐本具名失败 |
+| POST /api/library/import-bytes | `{name, bytes_b64, author, force}`：vue 轨文件选择配套（受管副本落盘=既有事务复用，`original_path=file:<name>`）；source_hash 同 ph1 口径 |
+| 批量导入队列 | **客户端队列**：逐本调既有 /api/library/import（vm）或 import-bytes（vue）；取消=停发后续未开始项；导入到当前组=成功后 POST catalog/books add_groups——不新增服务端批事务 |
+
+### 8.4 查询/排序/筛选与 profile
+
+- 范围：**全库客户端查询**（无服务端分页）；结果总数恒为全集合口径；筛选=状态/格式/分组可与搜索组合；排序键=题名自然数序（digit-aware）/最近阅读（last_opened_at desc，0 沉底）/导入顺序（added_order），tie-break=book_id。
+- 1000 条合成 metadata 验证样本（T-08 实测冻结样本口径，不等于大书全文性能保证）；冻结预算（VM 计量 ~10× 已计入）：catalog GET ≤500ms；客户端 查询+排序+筛选 ≤800ms/次；封面解码 ≤100ms/张；批量 ≥1 本/3s（≤2MiB EPUB）；启动 catalog 冷载 ≤500ms；取消响应 ≤500ms。超预算=不通过，不得悄提额。
+- 导入时封面提取：EPUB manifest cover-image/OPF cover 元数据命中 → 提取入 covers/（cover_source=extracted）；无/坏 → cover=""（fallback 块），不错配他书；页数/剩余时间一律不造。
+
+### 8.5 状态与阅读工作区数据
+
+- `status` 显式三态：导入=unread；**打开书=reading（touch_opened，同时 last_opened_at=now）；finished 仅用户显式设置**——打开≠读完。
+- prefs 冷重启保留；库→阅读→返回保留 查询/筛选/排序/滚动/选中分组（会话内前端态）。
