@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-05
 plan_revision: 1
-current_step: 4
+current_step: 6
 total_steps: 12
 base_branch: main
 base_commit: 6d652249cbd8891e949ca6a173cb13a694f7f2df
@@ -204,6 +204,21 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-06 阅读工作区验证（work——READER-007 既有工作区 + 008 返回书架联动）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-06 | outcome: pass（阅读工作区=007 交付的统一工作区（目录/搜索/注释/排版四抽屉+选区批注+进度+EPUB 引擎）已经 Readest 式组织；008 增量=返回书架保留书库上下文 + TouchOpened 打开书→状态）| 执行位: D:/autostack/auto-reader main | base_commit: e73bc69 | next: T-07。
+- **vue 轨 UI 实证（Playwright）**：阅读页加载（工具栏 搜索/注释/Aa/Contents 可见）、目录抽屉开合 ✓、搜索抽屉 ✓、返回书架 ✓（书库计数/卡片保留）。EPUB 正文双栏渲染、进度条、翻页。TouchOpened 已接 ContinueReal/OpenChapter（打开书→status=reading+last_opened_at）。截图 4 张。
+- **说明**：007 已交付统一阅读工作区（2300 行），008 T-06 不重建（非目标）——验证既有工作区与新书库/详情页路由衔接 + TouchOpened 联动（新增）。
+- 证据锚：plan-artifacts/reader-008/t03/{drive_t06.py, t06-results.json, shots/t06-*.png}。
+
+### 2026-11-05：T-05 多选/批操作条/批量标签状态/导入到组/可恢复移除（work）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-05 | outcome: pass（vue 轨多选+批操作全链 UI 实证——勾选/全选/加标签/标状态/移除全部命中后端真实数据）| 执行位: D:/autostack/auto-reader main | base_commit: e28f979 | next: T-06。
+- **交付**：①bookshelf.at——选择模式按钮/批量操作条（已选计数/全选当前结果/清除选择/批量标签输入+加标签/标为在读/标为已读/移除（可恢复）/导入到分组循环）、卡片选择角标（选中✓蓝圈/未选灰圈）、选择模式点击=勾选非选择模式=打开书、导入到组（AttachImportGroup——导入成功后自动加入当前选中分组）。②book_store.at——TouchOpened（打开书=reading+last_opened）、AddSel/RemoveSel/SetSelection。③libview 管线 sel 参数（卡片 selected 字段标注）。
+- **UI 实证（Playwright）**：选择模式→勾选 2 本（已选 2 本）→批量加标签（后端 tags 含批量验收五×2 ✓ op_line=已为 2 本加标签 ✓）→批量标为在读（后端 status=reading×2 ✓ op_line ✓）→批量移除（4→2 本 ✓ op_line=已移除 2 本（可恢复）✓）。逐书 POST（每本独立 bid_j/tj/gj 引号参数——沿用 T-04 修复的转义形态）。
+- **修复**：列表视图 OpenBook→CardClick（选择模式下列表点击也走选择）；gen .vue 直改（auto.exe watcher 不在时手动再生——注册：gen 需 auto.exe 运行才再生）。
+- 证据锚：plan-artifacts/reader-008/t03/{drive_t05.py, t05-final.json, shots/t05-*.png}。
 
 ### 2026-11-05：T-04 详情/元数据覆盖/封面/分组标签状态（work）
 
