@@ -311,7 +311,10 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 4. 多格式/完整阅读设置/辅助阅读/同步仍在里程碑路线，008不私自排除任何基准功能或宣布多数已达成。里程碑终验按固定功能清单与主要页面/用户任务分别核查，不按计划数代替覆盖。
 5. **桌面锁屏（2026-11-05 工作时段实测）**：真实键鼠输入族全部暂停——Readest 交互参考态 S02～S12 采集、Reader 真实键鼠腿（W-07/W-08）需解锁会话；驱动脚本已就绪，解锁后即刻可跑。不阻塞 catalog/后端/vue 轨 Playwright 链实现。
 6. **vm 轨多选 owner 前置（auto-ui 仓）**：DialogHostProvider 需暴露 rfd pick_files（+native+生成映射）；未交付前 vm 多文件选择实现不启动（§5.3 条款），AC-02 vm 多选腿=前置登记非缺陷。vue 轨多选经本仓 file_host.web.at+import-bytes 交付，不受此前置影响。
-7. **auto.exe 启动回归（2026-11-06 实测，owner auto-lang）**：22:35 重建的 auto.exe 使本仓产品**双轨均无法启动**（vm：`Undefined symbol: expect in module App`；vue：`library.at transpile undefined function`；008 同代码当日上午可启动）。W-08 键盘/IME/无障碍腿与 W-11 的 S11/S12 Reader 侧补采因此挂起。回归修复后：vm 轨按 t00/boot_reader_vm.py、vue 轨按 3000 栈重启即可按 w01_drive/burst 脚本同法补采。
+7. **auto.exe 启动回归（2026-11-06 实测，owner auto-lang）——已定位并拆分为两处**：
+   - **(a) VM 链接严格化（已修复 ✓ commit 1135851）**：22:35 重建的运行时将 `#[test]` 函数纳入模块链接且按模块严格解析符号——`src/front/libview.at` 五个 `#[test]` 自测函数跨模块调用 back 侧 `expect`（hashx/jsonx 各一份定义），App 链接即失败（`Undefined symbol: expect in module App`）。修复=摘除该五个测试函数（断言逻辑由 msort_test.mjs + 门 W-02 数据腿覆盖）；修复后 vm 轨 12s 启动、导入/UI/MCP 面全部正常。owner auto-lang 的正向功课：#[test] 的链接语义变化需要文档化并跑真实产品回归（008 同代码当日早间可启动）。
+   - **(b) vue API 组装转译拒绝（未解，owner auto-lang/auto-ui）**：`API assembly rejected back module library: Failed to transpile library.at: undefined function`——a2r 转译器对 library.at 报未定义函数但**不打印符号名**（诊断缺陷）；library.at 有大量跨模块调用（json_escape×55、verified_write、load_epub_meta…）。vue 轨因此无法构建 → W-11 的 S11 选区弹层/S12 排版抽屉 Reader 侧补采、vue 轨真实键鼠腿继续挂起。需 owner 给出转译器新约定（显式导入/限定）或恢复旧解析。
+8. **SendInput 注入对 WebView2 内容层与 iced vm 窗口均无效（实测登记）**：注入事件到达窗口框架（前台/光标/激活生效）但内容不响应；vm 轨可用的驱动面=产品自有 AutoUI MCP（autoui_snapshot/type/action/select_rect 等，端口见启动日志）+ 真实窗口几何操作（MoveWindow 两尺寸有效）。后续 vm 轨自动化请走 MCP 面，不要走 OS 注入。
 8. **SendInput 注入对 WebView2 内容层无效（实测登记）**：注入事件到达窗口框架（前台/光标/激活均生效）但网页内容不响应点击/扫描码键；参考态采集由用户物理输入驱动 + 程序化捕获完成。对后续自动化选型：WebView2 UI 驱动需真实输入会话或 CDP（当前 WebView2 CDP 不可用，见 §10.5 前登记）。
 
 ## W-12 变异→还原 ✓（2026-11-05 补录，plan-artifacts/reader-008/t09/w12-results.json）
@@ -359,6 +362,15 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 - **门复跑（gate-w08/ w08b）**：W-02（13 腿）/W-03（7 腿）/W-10（3 腿）数据腿全 PASS；GAP=已登记的 W-02.epub-bytes-gap（EPUB 字节通道 owner auto-lang，非新增）；exit 语义不变（pending 腿诚实非零）。
 - pending_closeout_gates（最终态）：W-01 ✓；W-04 ✓；W-12 ✓；W-11 = 11/13 判定一致 + 2 项 Reader 侧补采待 boot 修复；W-08 = blocked（auto-lang 启动回归，boot 修复后按 w01_drive/burst 脚本+用户协助法即可执行）。
 - 清理：Readest 实例与驱动脚本进程已终止，iso 隔离目录保留证据；用户真实 profile 零接触。
+
+## W-08 vm 轨证据 + 回归根因修复（2026-11-06 续）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 6 | from: work | to: work | status: archived | outcome: partial | worktree: D:/autostack/auto-reader main | commit: 1135851（libview 修复）+ 随本轮 docs | next: done（余项均挂 vue 转译回归，见 §10.7b）。
+- **回归根因（正向定位，用户授权）**：见 §10.7a——`#[test]` 跨模块 `expect` + 新运行时模块严格链接；产品侧最小修复=libview.at 摘除五个自测函数（-51 行，commit 1135851），vm 轨复活（boot 12s、UI/导入/MCP 全通）。vue 轨第二处回归（§10.7b）未解。
+- **W-08 vm 轨证据（本轮回执，ref/screens/w08-*.png + ref/w08/）**：①启动+2本书架（w08-01/w08-02 含 MCP 键盘腿「山月」入搜索框）；②真实窗口两尺寸 480×900/1200×800（w08-06/07，MoveWindow 物理 resize + 重排捕获——geometry 腿）；③无障碍=AutoUI MCP 全量语义树快照（w08/a11y-snapshot.txt 9.8KB，App 控件层次/onclick 动作面）；④阅读页打开（w08-03b 顶栏 ←/搜索/注释/Aa/Contents+Prev/Next——内容 Loading 为 vue 轨引擎范围，见 §10.7b）。
+- **诚实边界**：OS 级 SendInput 对 vm iced 窗口同样无效（§10.8）——vm 轨「真实键鼠/IME」腿需真实输入会话（用户物理操作）或 MCP 面替代，本轮以 MCP 面完成功能腿；IME 组词帧未采（无真实输入会话窗口）。vm 阅读内容/选区/排版为 vue 轨交付范围（007/008 交付拆分），对应证据继续挂 vue 转译回归。
+- pending_closeout_gates（更新）：W-01 ✓；W-04 ✓；W-12 ✓；W-11 = 11/13 + S11/S12 Reader 侧挂 §10.7b；W-08 = vm 轨功能面证据已获（两尺寸/geometry/无障碍快照/键盘功能腿）+ 真实键鼠/IME 腿挂真实输入会话 + vue 轨腿挂 §10.7b。
+
 
 
 
