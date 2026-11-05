@@ -342,5 +342,11 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 - **blocked 问题（精确）**：桌面处于锁屏（WTS SessionFlags=0），真实键鼠腿物理不可执行，仅 user 可解锁。**请解锁桌面并保持解锁状态**（若会自动回锁，请在采集期间保持一次活跃或暂缓手动锁机），解锁后回复「继续 008」即自动重入完成 W-01 → W-08 → W-11 → 门复跑 → 终回执。
 - pending_closeout_gates：W-01（S02~S12；S01/S01n 已获）/W-08/W-11（W-04 ✓ W-12 ✓ 已闭）。
 
+### round 4（2026-11-06 01:1x，锁未变——W-11 框架物化）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 4 | from: work | to: work | status: archived | outcome: blocked（锁未变，WTS 复查 SessionFlags=0）| worktree: D:/autostack/auto-reader main | commit: 随本轮提交 | next: user（物理解锁）。
+- 本轮不依赖桌面交付：**W-11 对照框架物化**（ref/w11_pair.py → w11/w11-checklist.md：S01~S12+窄屏 15 对判据行——区域±10%/文本语义/真实任务三列留待逐对判定；Reader 侧证据配对 T-03~T-07 既有截图，S11 选区弹层与 S12 排版抽屉标『待采』需解锁会话补采；现有 S01/S01n 对已出并排图版）。
+- 解锁后命令流不变：readest_boot.py launch → burst1 menu/import → w01_drive 逐态 → W-08 → w11_pair sheet 复跑出全表 → 门复跑 → 终回执。
+
 
 
