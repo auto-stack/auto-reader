@@ -334,4 +334,13 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 - **解锁动作（精确）**：用户物理解锁并保持桌面可用后，任一回执（如「继续 008」）触发重入——`readest_boot.py launch` → `burst1_import.py menu`（菜单捕获）→ `burst1_import.py import <本地文件x> <y>` → S08/S02，随后 S02n/S03~S07 爆发、S09~S12 阅读爆发、W-08 Reader 真实键鼠、W-11 对照、门复跑。
 - pending_closeout_gates：W-01（S02~S12；S01/S01n 本轮已获）/W-08/W-11（W-04 ✓ W-12 ✓ 已闭）。
 
+### round 3（2026-11-06 01:0x，第 3 轮 waiting——按上限转 blocked）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 3 | from: work | to: work | status: archived | outcome: blocked | worktree: D:/autostack/auto-reader main | commit: 随本轮提交 | next: user（物理解锁）。
+- **锁状态权威化**：改用 WTS `WTSSessionInfoEx`（SessionFlags，Win8+ 语义 0=locked）判锁——实测 SessionFlags=0=**锁定**（此前"LogonUI 无进程但锁屏窗口前台"的矛盾以本 API 为准）；WTS EnumerateSessions state=Active 不区分锁，弃用。
+- **解锁窗口成本压缩（本轮实质交付）**：S03~S12 全部逐态驱动脚本已物化——`w01_drive.py`（20+ 子命令：视图切换/搜索真打扫描码/右键菜单/批选勾选/详情/编辑元数据/开书/目录跳章/Ctrl+F 书内搜索/粘贴「重复句甲」/慢速拖选防翻页误判/高亮/笔记侧栏/外观面板/字号+/窄屏 480×900）+ `burst1_import.py`（导入菜单→本地文件→对话框粘贴→S08/S02）+ `real_input.py`。解锁后**每态一条命令**，预计 10-15 分钟完成 W-01 全部采集。
+- **blocked 问题（精确）**：桌面处于锁屏（WTS SessionFlags=0），真实键鼠腿物理不可执行，仅 user 可解锁。**请解锁桌面并保持解锁状态**（若会自动回锁，请在采集期间保持一次活跃或暂缓手动锁机），解锁后回复「继续 008」即自动重入完成 W-01 → W-08 → W-11 → 门复跑 → 终回执。
+- pending_closeout_gates：W-01（S02~S12；S01/S01n 已获）/W-08/W-11（W-04 ✓ W-12 ✓ 已闭）。
+
+
 
