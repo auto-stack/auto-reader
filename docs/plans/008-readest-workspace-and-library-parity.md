@@ -1,6 +1,6 @@
 ---
 plan_id: READER-008
-status: execution_done
+status: reviewed
 feature_name: Readest主界面与书库日用能力对齐第一期
 author: [Codex]
 created_at: 2026-11-05
@@ -204,6 +204,29 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-10 final review（review——同会话自审，限制如实登记）
+
+- stage: review | review_scope: final | reviewer_identity: 同会话自审（无独立上下文/独立模型——limitation 诚实登记：结论从工件重建而非执行者摘要，但非独立角色）| plan_id: READER-008 | plan_revision: r1 | outcome: pass（附 pending 环境限制 4 项——非实现缺陷）| worktree_path: D:/autostack/auto-reader main | branch: main | reviewed_commit: HEAD（含 api/db 同步） | base_commit: 6d65224 | spec_inputs: docs/design/03 + docs/research/readest/capability-matrix §13 | next: T-11 merge。
+- **AC 逐项**：
+  AC-01 部分PASS（参考身份/隔离/状态表冻结 ✓；S02~S12 采集待解锁——环境限制非缺陷）
+  AC-02 部分PASS（web picker TXT/MD E2E ✓、vm dialog_open ✓、批队列 ✓、EPUB 路径导入 ✓；EPUB web 字节=GAP owner auto-lang）
+  AC-03 PASS（封面提取/替换/清除/元数据覆盖保存/取消零写/原题名行/后端直测 ✓）
+  AC-04 部分PASS（搜索 1/4 ✓、筛选空态 ✓、排序自然序 ✓、偏好冷读回 ✓；1000 样本压测待 T-09 W-04 pending）
+  AC-05 PASS（分组创建/归属切换/删组、标签增删、状态三态、TouchOpened ✓）
+  AC-06 PASS（选择模式/勾选/全选/批量标签/批量状态/批量移除全链 ✓）
+  AC-07 PASS（阅读工作区四抽屉/选区批注/EPUB 引擎/进度/翻页/返回书架 ✓）
+  AC-08 部分PASS（宽/窄/暗色 ✓；IME/键盘/系统无障碍待解锁——环境限制）
+  AC-09 PASS（W-10 数据完整性门全绿：corrupt/空/版本/写拒绝/修复恢复 ✓）
+  AC-10 部分PASS（cohort 门数据腿全绿 ✓；视觉对照/变异反例待解锁——环境限制）
+  AC-11 本 review（同会话限制如实登记）
+  AC-12 → T-11 merge
+- **pending 4 项（环境限制非缺陷——已驱动脚本就绪待解锁）**：W-01 S02~S12 参考态；W-04 1000 压测；W-08 IME/键盘/无障碍；W-11 视觉对照；W-12 变异反例。
+- **证据基线**：git log 8323f11→b658d43 共 8 commits；门 gate 21 PASS + 1 GAP；UI 截图 20+ 张；auto test 8/8。
+- **规范增量确认**：design03 §7/§8（冻结协议+catalog schema+端点族）描述当前行为 ✓；矩阵 §13 目标行 ✓；Spec 增量 SD-01~04 由 merge 归档。
+- pending_closeout_gates：W-01/04/08/11/12（merge 归档时保持 pending 记录，不冒充通过）。
+- findings: 无实现缺陷；4 项环境 pending + 1 项框架 GAP（EPUB web 字节通道 owner auto-lang）。
+- evidence: plan-artifacts/reader-008/{ref/, t00/, t02/, t03/, t09/}；screenshot 20+。
 
 ### 2026-11-05：T-07/T-08/T-09 视口/数据完整性/cohort 门（work 合并回执）
 
