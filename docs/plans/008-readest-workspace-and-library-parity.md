@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-05
 plan_revision: 1
-current_step: 3
+current_step: 4
 total_steps: 12
 base_branch: main
 base_commit: 6d652249cbd8891e949ca6a173cb13a694f7f2df
@@ -204,6 +204,15 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 - 新建T-00～11、AC-01～12、W-01～12、SD-01～04；0/12。007终审/归档在案，原限制诚实保留，下一工作包转向里程碑主界面/日用能力，不继续把全部精力限在引擎探针。
 - 当前尚无新UI/参考截图/数据/测试结果，未修改canonical Spec或产品源码；Readest原始材料需重建。008在本仓主检出独占分配，UI不重复取号，user/app工作位规约保持。
 - 起草自检：7份Reader文档94个本地链接有效；0～10节、12任务/12AC/12用例/4条Spec增量完整，008唯一/下一号009，5份起草源hash一致；两仓git diff --check通过。UI README仅同步交付/分工指针，其既有其他计划和未跟踪目录不接管。仅证明合同结构与引用，不是新功能运行验收。
+
+### 2026-11-05：T-04 详情/元数据覆盖/封面/分组标签状态（work）
+
+- stage: work | plan_id: READER-008 | plan_revision: r1 | task: T-04 | outcome: pass（vue 轨详情页全功能 UI 实证；后端批操作直测绿；封面 web 字节通道=GAP 具名）| 执行位: D:/autostack/auto-reader main | base_commit: 2fcd234 | next: T-05。
+- **交付**：①`pages/book_detail.at` 重建——Readest 式详情（封面列=受管提取/用户替换/首字 fallback、覆盖元数据编辑对话框（取消零写入/保存失败具名+原题名行）、状态三态循环、标签增删 chips、分组创建/归属切换/删组、可恢复移除两段确认、操作结果条（成功/失败具名不假成功）、demo 只读基线保留）。②libview.`reload_detail`（纯 fn 详情信封：eff/cover/status/tags/member_line/groups_all/src_*）。③catalog.at bytes 导入题名规范化 title_set。
+- **vue 轨 UI 实证（Playwright，占位符定位）**：编辑覆盖保存→题名/作者/原题名行全更新+保存横幅；取消零写入（输入不落盘）；状态未读→在读；标签添加 chips 显示；分组创建→切换归属加入（所属：验收分组）→再切换移除→删组（4→3）。后端批操作直测（add_tags/add_groups 200+逐书结果）。
+- **框架/自伤缺陷修复登记**：①批量参数内引号缺失——`book_ids_json/arg` 的手工 JSON 装配 `["..."]` 内层引号曾被吞（uuid 被解析为 18e5 科学计数数字→500 number out of range）——6 处 book_ids_json + tj/gj 装配全部补 `\"` 转义；②libview reload_detail tags 数组漏闭合 `]`（Extra data @701）。
+- 待后继：封面 web 字节通道 GAP（§10.6）；分组行内改名/复选框样式（VM 视图方法调用恒假限制——现形态=member_line 文本+切换按钮，功能完备）。
+- 证据锚：plan-artifacts/reader-008/t03/{drive5.py, drive6.py, t04-results-v2.json, t04-group-results.json, shots/t04-*.png}。
 
 ### 2026-11-05：T-03 书库头部/网格列表/搜索排序筛选 + file_host 前置（work）
 

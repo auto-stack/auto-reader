@@ -1,33 +1,46 @@
-// book_detail.at — "/book/:id" 书籍详情 + 章节目录。
-// READER-001 T-03：真实书分支——/book/<uuid> 走 /api/library/*（详情/目录/
-// 进度），demo 书保持基线（/api/books/:id(/chapters)）。
-use fmt: pct1
+// book_detail.at — "/book/:id" 书籍详情（READER-008 T-04 Readest 式重建）。
+// 真实书：封面（受管提取/用户替换）、覆盖元数据（编辑取消零写入/保存失败
+// 具名）、阅读状态三态、书目标签、分组归属切换、可恢复移除；demo 书保持
+// 基线只读面。数据装配 = libview.reload_detail（纯 fn 信封，一次解析）；
+// 视图条件只用字段比较（VM 轨视图方法调用恒假——notes_store 在册实测）；
+// 归属展示 = member_line 预计算文本 + 每组「切换归属」按钮（handler 按
+// group_ids 判向）。widget 内局部 fn 不支持——纯计算全部下沉 libview。
+use libview: esc_json, reload_detail
+// READER-008 T-03/T-04：真实文件选择端口（封面替换用；分轨见 ports/file_host.*.at）。
+use.web pickLocalFiles from "src/front/ports/file_host.at"
 
-/// progress → 当前章（1-based）；与 bookshelf 的同名 fn 去重（T-15：重名定义毒化链接符号表）。
-fn detail_chapter_from_progress(progress int, chapter_count int) int {
-    if chapter_count <= 0 {
-        return 1
+/// 状态选择下一值。
+fn status_cyc(v str) str {
+    if v == "unread" {
+        return "reading"
     }
-    if progress <= 0 {
-        return 1
+    if v == "reading" {
+        return "finished"
     }
-    // 截断除法改为除法自由环（vue 轨文件级 fn 形参不进 int 证明集，
-    // `as int` 退化为 Number() 不截断——新 CLI 实测，codegen 债务登记计划 §10）
-    var computed int = 0
-    while ((computed + 1) * 100 <= progress * chapter_count) {
-        computed = computed + 1
+    return "unread"
+}
+
+/// 状态标签。
+fn status_txt(v str) str {
+    if v == "reading" {
+        return "在读"
     }
-    if computed < 1 {
-        return 1
+    if v == "finished" {
+        return "已读"
     }
-    if computed > chapter_count {
-        return chapter_count
+    return "未读"
+}
+
+/// 题名首字（fallback 封面）。
+fn det_first_char(s str) str {
+    if s == "" {
+        return "书"
     }
-    return computed
+    return s.substr(0, 1)
 }
 
 widget book_detail {
-    msg { Init, Back, ReadChapter(int), ContinueReading, OpenChapter(int), ContinueReal }
+    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook }
 
     model {
         var book_id int = 0
@@ -36,11 +49,28 @@ widget book_detail {
         var book = null
         var has_book bool = false
         var chapters = []
-        var chapters_label str = "0 entries"
         var loaded bool = false
-        var current_ch int = 1
         var progress_label str = ""
         var real_format str = ""
+        // T-04 catalog 面
+        var eff_title str = ""
+        var eff_author str = ""
+        var cover_uri str = ""
+        var status str = "unread"
+        var tags = []
+        var member_line str = ""
+        var groups_all = []
+        var group_ids str = ""
+        var src_title str = ""
+        var src_author str = ""
+        var op_result str = ""
+        var op_ok bool = true
+        var show_edit bool = false
+        var edit_title str = ""
+        var edit_author str = ""
+        var new_tag str = ""
+        var new_group str = ""
+        var confirm_remove bool = false
     }
 
     view {
@@ -49,49 +79,261 @@ widget book_detail {
             button {
                 onclick: .Back
                 style: "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit shrink-0"
-                text "← Library" {}
+                text "← 书库" {}
             }
             if .loaded {
                 if .has_book == false {
                     col {
                         style: "items-center justify-center py-20 gap-3 text-muted-foreground"
                         text "📖" { style: "text-5xl opacity-40" }
-                        text "Book not found" { style: "font-medium" }
+                        text "书目不存在" { style: "font-medium" }
                     }
                 } else {
-                    col {
-                        style: "gap-6"
+                    if .is_real {
                         col {
-                            style: "gap-2"
+                            style: "gap-6"
+                            if .op_result != "" {
+                                row {
+                                    style: if .op_ok {
+                                        "p-3 rounded-lg text-sm gap-2 items-center bg-primary/10 border border-primary/30 text-foreground"
+                                    } else {
+                                        "p-3 rounded-lg text-sm gap-2 items-center bg-destructive/10 border border-destructive/30 text-destructive"
+                                    }
+                                    text .op_result {}
+                                }
+                            }
                             row {
-                                style: "items-center gap-3"
-                                if .is_real {
+                                style: "gap-6 items-start"
+                                col {
+                                    style: "gap-2 shrink-0"
                                     col {
-                                        style: "px-2 py-0.5 rounded bg-primary/15 text-primary text-xs"
-                                        text "真实" {}
+                                        style: "h-64 w-44 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 items-center justify-center relative overflow-hidden shadow-md"
+                                        if .cover_uri != "" {
+                                            img {
+                                                src: .cover_uri
+                                                style: "w-full h-full object-cover"
+                                            }
+                                        } else {
+                                            text det_first_char(.eff_title) { style: "text-6xl text-white/85 font-bold" }
+                                        }
+                                    }
+                                    row {
+                                        style: "gap-2"
+                                        button {
+                                            onclick: .PickCover
+                                            style: "px-3 py-1.5 border border-border rounded-lg text-xs text-foreground hover:bg-accent"
+                                            text "替换封面" {}
+                                        }
+                                        if .cover_uri != "" {
+                                            button {
+                                                onclick: .ClearCover
+                                                style: "px-3 py-1.5 border border-border rounded-lg text-xs text-muted-foreground hover:bg-accent"
+                                                text "移除封面" {}
+                                            }
+                                        }
                                     }
                                 }
-                                text .book.title { style: "text-2xl font-bold text-foreground" }
-                            }
-                            text .book.author { style: "text-muted-foreground" }
-                            text .chapters_label { style: "text-xs text-muted-foreground" }
-                        }
-                        if .is_real {
-                            button {
-                                onclick: .ContinueReal
-                                style: "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 w-fit"
-                                text "继续阅读" {}
-                            }
-                        }
-                        // 章节目录（demo 与真实书同为 {number,title} 形）
-                        col {
-                            style: "gap-1"
-                            for ch in .chapters {
-                                button {
-                                    onclick: .OpenChapter(ch.number)
-                                    style: "w-full text-left px-3 py-2 rounded-md hover:bg-muted transition-colors cursor-pointer"
-                                    text ch.title { style: "text-sm text-foreground" }
+                                col {
+                                    style: "gap-3 flex-1 min-w-0"
+                                    row {
+                                        style: "items-center gap-3"
+                                        text .eff_title { style: "text-2xl font-bold text-foreground" }
+                                        col {
+                                            style: "px-2 py-0.5 rounded bg-primary/15 text-primary text-xs"
+                                            text .real_format {}
+                                        }
+                                        button {
+                                            onclick: .CycleStatus
+                                            style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs hover:bg-accent"
+                                            text status_txt(.status) {}
+                                        }
+                                    }
+                                    row {
+                                        style: "items-center gap-2"
+                                        text .eff_author { style: "text-muted-foreground" }
+                                        button {
+                                            onclick: .OpenEdit
+                                            style: "text-xs text-primary hover:underline"
+                                            text "编辑元数据" {}
+                                        }
+                                    }
+                                    if .eff_title != .src_title {
+                                        text f"原题名：${.src_title}" { style: "text-xs text-muted-foreground" }
+                                    }
+                                    text .progress_label { style: "text-xs text-muted-foreground" }
+                                    button {
+                                        onclick: .ContinueReal
+                                        style: "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 w-fit"
+                                        text "继续阅读" {}
+                                    }
+                                    col {
+                                        style: "gap-1.5"
+                                        text "标签" { style: "text-xs font-medium text-muted-foreground" }
+                                        row {
+                                            style: "items-center gap-1.5 flex-wrap"
+                                            for t in .tags {
+                                                row {
+                                                    style: "items-center gap-1 px-2 py-0.5 rounded bg-muted text-xs text-foreground"
+                                                    text t {}
+                                                    button {
+                                                        onclick: .RemoveTag(t)
+                                                        style: "text-muted-foreground hover:text-destructive text-xs"
+                                                        text "×" {}
+                                                    }
+                                                }
+                                            }
+                                            input {
+                                                value: .new_tag
+                                                oninput: .TagInput
+                                                placeholder: "添加标签"
+                                                style: "px-2 py-1 bg-background border border-border rounded text-xs text-foreground outline-none focus:border-primary w-28"
+                                            }
+                                            button {
+                                                onclick: .AddTag
+                                                style: "px-2 py-1 rounded bg-primary/15 text-primary text-xs hover:bg-primary/25"
+                                                text "＋" {}
+                                            }
+                                        }
+                                    }
+                                    col {
+                                        style: "gap-1.5"
+                                        text "分组" { style: "text-xs font-medium text-muted-foreground" }
+                                        if .member_line != "" {
+                                            text f"所属：${.member_line}" { style: "text-xs text-foreground" }
+                                        } else {
+                                            text "未加入任何分组" { style: "text-xs text-muted-foreground" }
+                                        }
+                                        col {
+                                            style: "gap-1"
+                                            for g in .groups_all {
+                                                row {
+                                                    style: "items-center gap-2"
+                                                    text g.name { style: "text-sm text-foreground" }
+                                                    button {
+                                                        onclick: .ToggleGroup(g.group_id)
+                                                        style: "text-xs text-primary hover:underline"
+                                                        text "切换归属" {}
+                                                    }
+                                                    button {
+                                                        onclick: .DeleteGroup(g.group_id)
+                                                        style: "text-xs text-muted-foreground hover:text-destructive"
+                                                        text "删组" {}
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        row {
+                                            style: "items-center gap-1.5"
+                                            input {
+                                                value: .new_group
+                                                oninput: .GroupInput
+                                                placeholder: "新建分组"
+                                                style: "px-2 py-1 bg-background border border-border rounded text-xs text-foreground outline-none focus:border-primary w-32"
+                                            }
+                                            button {
+                                                onclick: .CreateGroup
+                                                style: "px-2 py-1 rounded bg-primary/15 text-primary text-xs hover:bg-primary/25"
+                                                text "创建" {}
+                                            }
+                                        }
+                                    }
+                                    row {
+                                        style: "items-center gap-2 mt-2"
+                                        if .confirm_remove == false {
+                                            button {
+                                                onclick: .RemoveBook
+                                                style: "text-xs text-destructive hover:underline"
+                                                text "移除本书（可恢复）" {}
+                                            }
+                                        } else {
+                                            text "确认从书库移除？（受管副本可恢复，原文件不动）" { style: "text-xs text-destructive" }
+                                            button {
+                                                onclick: .ConfirmRemoveBook
+                                                style: "px-3 py-1.5 rounded-lg text-xs bg-destructive text-destructive-foreground"
+                                                text "确认移除" {}
+                                            }
+                                            button {
+                                                onclick: .CancelRemoveBook
+                                                style: "px-3 py-1.5 rounded-lg text-xs border border-border text-muted-foreground"
+                                                text "取消" {}
+                                            }
+                                        }
+                                    }
                                 }
+                            }
+                            col {
+                                style: "gap-1"
+                                text "目录" { style: "text-xs font-medium text-muted-foreground" }
+                                for ch in .chapters {
+                                    button {
+                                        onclick: .OpenChapter(ch.number)
+                                        style: "w-full text-left px-3 py-2 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                                        text ch.title { style: "text-sm text-foreground" }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        col {
+                            style: "gap-6"
+                            col {
+                                style: "gap-2"
+                                text .book.title { style: "text-2xl font-bold text-foreground" }
+                                text .book.author { style: "text-muted-foreground" }
+                                text .chapters_label { style: "text-xs text-muted-foreground" }
+                            }
+                            col {
+                                style: "gap-1"
+                                for ch in .chapters {
+                                    button {
+                                        onclick: .OpenChapter(ch.number)
+                                        style: "w-full text-left px-3 py-2 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                                        text ch.title { style: "text-sm text-foreground" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if .show_edit {
+                col {
+                    style: "absolute inset-0 bg-black/50 z-50 items-center justify-center p-4"
+                    onclick: .CancelEdit
+                    col {
+                        style: "w-full max-w-md p-6 gap-4 bg-card rounded-xl shadow-lg border border-border"
+                        text "编辑元数据" { style: "text-lg font-semibold text-foreground" }
+                        col {
+                            style: "gap-1.5"
+                            text "题名（留空=恢复原题名）" { style: "text-sm font-medium text-foreground" }
+                            input {
+                                value: .edit_title
+                                oninput: .EditTitleInput
+                                placeholder: "书名"
+                                style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
+                            }
+                        }
+                        col {
+                            style: "gap-1.5"
+                            text "作者（留空=恢复原作者）" { style: "text-sm font-medium text-foreground" }
+                            input {
+                                value: .edit_author
+                                oninput: .EditAuthorInput
+                                placeholder: "作者"
+                                style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
+                            }
+                        }
+                        row {
+                            style: "justify-end gap-2 mt-2"
+                            button {
+                                onclick: .CancelEdit
+                                style: "px-4 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
+                                text "取消" {}
+                            }
+                            button {
+                                onclick: .SaveEdit
+                                style: "px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90"
+                                text "保存" {}
                             }
                         }
                     }
@@ -104,104 +346,482 @@ widget book_detail {
         .Init -> {
             .route_id = router.param("id")
             .book_id = router.param("id").to_int()
-            // 真实书探测（/api/library/* 双层编码——parse_lib 二次解析）
-            var probe = null
+            var br str = ""
             try {
-                let pv = json.parse(Http.get_json("/api/library/books/" + .route_id))
-                if pv != null {
-                    if pv != "" {
-                        probe = pv
-                    }
-                }
+                br = Http.get_json("/api/library/books/" + .route_id)
             } catch {
-                probe = null
+                br = ""
             }
-            if probe != null {
-                let pb str = "" + probe.book_id
-                if pb != "" {
-                    if pb != "undefined" {
-                        .is_real = true
-                    }
-                }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
             }
-            if .is_real {
-                .book = probe
-                .has_book = true
-                .real_format = "" + probe.format
-                var toc = []
+            // 真实书探测（内层文本一次解析）
+            var probe = null
+            if br != "" {
                 try {
-                    let tv = json.parse(Http.get_json("/api/library/books/" + .route_id + "/toc"))
-                    if tv != null {
-                        if tv != "" {
-                            toc = tv
-                        }
+                    let pb = json.parse(br)
+                    if pb.book_id != null {
+                        probe = pb
                     }
                 } catch {
-                    toc = []
+                    probe = null
                 }
-                .chapters = toc
-                .chapters_label = toc.len().to_string() + " entries"
-                // 恢复进度（locator v1）
-                var pr = null
+            }
+            if probe == null {
+                .is_real = false
                 try {
-                    let pv2 = json.parse(Http.get_json("/api/library/progress?book_id=" + .route_id))
-                    if pv2 != null {
-                        if pv2 != "" {
-                            pr = pv2
-                        }
-                    }
-                } catch {
-                    pr = null
-                }
-                var pc int = 1
-                if pr != null {
-                    pc = pr.chapter_number
-                }
-                if pc < 1 {
-                    pc = 1
-                }
-                // F-05 同源：保存章节超范围（旧状态/外部损坏）→ 钳到最后一章，
-                // 继续阅读仍落到真实存在的章节
-                let tcount int = toc.len()
-                if tcount > 0 {
-                    if pc > tcount {
-                        pc = tcount
-                    }
-                }
-                .current_ch = pc
-                .progress_label = ""
-            } else {
-                try {
-                    .book = Http.get_json("/api/books/" + .book_id.to_string())
-                    .chapters = Http.get_json("/api/books/" + .book_id.to_string() + "/chapters")
+                    let dv = json.parse(Http.get_json("/api/books/" + .book_id.to_string()))
+                    .book = dv
                     .has_book = true
-                    .chapters_label = .chapters.len().to_string() + " entries"
+                    .chapters = dv.chapters
                 } catch {
                     .has_book = false
-                    .chapters = []
-                    .chapters_label = "0 entries"
                 }
-                if .has_book == true {
-                    .current_ch = detail_chapter_from_progress(.book.progress, .book.chapter_count)
-                    .progress_label = pct1(.book.progress) + "%"
-                }
+                .loaded = true
+                return
+            }
+            .is_real = true
+            .book = probe
+            .has_book = true
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .real_format = pv.format
+            .progress_label = f"共 ${pv.chapter_count} 章 · ${pv.format}"
+            try {
+                let tv = json.parse(Http.get_json("/api/library/books/" + .route_id + "/toc"))
+                .chapters = tv
+            } catch {
+                .chapters = []
             }
             .loaded = true
         }
-        .Back -> { router.push("/") }
-        // PLAN-712 r3：点章节 → 阅读页（路由 /book/:id/chapter/:ch）。
-        .OpenChapter(n int) -> {
-            router.push("/book/" + .route_id + "/chapter/" + n.to_string())
+        .Back -> {
+            router.push("/")
         }
         .ContinueReal -> {
-            router.push("/book/" + .route_id + "/chapter/" + .current_ch.to_string())
-        }
-        .ContinueReading -> {
-            var current int = 1
-            if .has_book == true {
-                current = detail_chapter_from_progress(.book.progress, .book.chapter_count)
+            try {
+                Http.post("/api/library/catalog/books", { op: "touch_opened", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: "" })
+            } catch {
+                let ig = 0
             }
-            router.push("/book/" + .route_id + "/chapter/" + current.to_string())
+            router.push("/book/" + .route_id + "/chapter/1")
+        }
+        .OpenChapter(n int) -> {
+            try {
+                Http.post("/api/library/catalog/books", { op: "touch_opened", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: "" })
+            } catch {
+                let ig = 0
+            }
+            router.push("/book/" + .route_id + "/chapter/" + n.to_string())
+        }
+        .OpenEdit -> {
+            .edit_title = .eff_title
+            .edit_author = .eff_author
+            .op_result = ""
+            .show_edit = true
+        }
+        .CancelEdit -> {
+            .show_edit = false
+        }
+        .EditTitleInput(v str) -> { .edit_title = v }
+        .EditAuthorInput(v str) -> { .edit_author = v }
+        .TagInput(v str) -> { .new_tag = v }
+        .GroupInput(v str) -> { .new_group = v }
+        .CancelRemoveBook -> { .confirm_remove = false }
+        .SaveEdit -> {
+            var ok bool = false
+            var msg str = ""
+            try {
+                let resp = Http.post("/api/library/catalog/metadata", { book_id: .route_id, title: .edit_title, author: .edit_author })
+                let r = json.parse(resp)
+                if r.ok == true {
+                    ok = true
+                } else {
+                    msg = "" + r.error
+                }
+            } catch {
+                msg = "保存请求失败"
+            }
+            .show_edit = false
+            if ok {
+                .op_ok = true
+                .op_result = "元数据已保存"
+            } else {
+                .op_ok = false
+                .op_result = "保存失败：" + msg
+            }
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .PickCover -> {
+            var files_json str = "[]"
+            try {
+                files_json = pickLocalFiles().await
+            } catch {
+                files_json = "[]"
+            }
+            let files = json.parse(files_json)
+            for f in files {
+                var pb str = "" + f.path
+                if pb != "" {
+                    var ok2 bool = false
+                    var msg2 str = ""
+                    try {
+                        let resp = Http.post("/api/library/catalog/cover", { book_id: .route_id, path: pb, op: "set" })
+                        let r = json.parse(resp)
+                        if r.ok == true {
+                            ok2 = true
+                        } else {
+                            msg2 = "" + r.error
+                        }
+                    } catch {
+                        msg2 = "封面请求失败"
+                    }
+                    if ok2 {
+                        .op_ok = true
+                        .op_result = "封面已更新"
+                    } else {
+                        .op_ok = false
+                        .op_result = "封面设置失败：" + msg2
+                    }
+                } else {
+                    .op_ok = false
+                    .op_result = "web 选取的图片为字节通道（框架 GAP）——请将图片放本机后经 vm 对话框/路径选取"
+                }
+            }
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .ClearCover -> {
+            var ok3 bool = false
+            var msg3 str = ""
+            try {
+                let resp = Http.post("/api/library/catalog/cover", { book_id: .route_id, path: "", op: "clear" })
+                let r = json.parse(resp)
+                if r.ok == true {
+                    ok3 = true
+                } else {
+                    msg3 = "" + r.error
+                }
+            } catch {
+                msg3 = "封面请求失败"
+            }
+            if ok3 {
+                .op_ok = true
+                .op_result = "封面已移除（显示 fallback 块）"
+            } else {
+                .op_ok = false
+                .op_result = "封面移除失败：" + msg3
+            }
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .CycleStatus -> {
+            try {
+                Http.post("/api/library/catalog/books", { op: "set_status", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: status_cyc(.status) })
+            } catch {
+                let ig = 0
+            }
+            .status = status_cyc(.status)
+        }
+        .AddTag -> {
+            let t str = .new_tag.trim()
+            if t != "" {
+                var tj str = "[\""
+                tj = tj + esc_json(t)
+                tj = tj + "\"]"
+                try {
+                    Http.post("/api/library/catalog/books", { op: "add_tags", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: tj })
+                } catch {
+                    let ig = 0
+                }
+            }
+            .new_tag = ""
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .RemoveTag(t str) -> {
+            var tj str = "[\""
+            tj = tj + esc_json(t)
+            tj = tj + "\"]"
+            try {
+                Http.post("/api/library/catalog/books", { op: "remove_tags", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: tj })
+            } catch {
+                let ig = 0
+            }
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .ToggleGroup(gid str) -> {
+            var op str = "add_groups"
+            if .group_ids != "" {
+                var probe str = ","
+                probe = probe + gid
+                probe = probe + ","
+                var fenced str = ","
+                fenced = fenced + .group_ids
+                fenced = fenced + ","
+                if fenced.find(probe) >= 0 {
+                    op = "remove_groups"
+                }
+            }
+            var gj str = "[\""
+            gj = gj + esc_json(gid)
+            gj = gj + "\"]"
+            try {
+                Http.post("/api/library/catalog/books", { op: op, book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: gj })
+            } catch {
+                let ig = 0
+            }
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .CreateGroup -> {
+            let nm str = .new_group.trim()
+            if nm != "" {
+                try {
+                    Http.post("/api/library/catalog/groups", { op: "create", group_id: "", name: nm })
+                } catch {
+                    let ig = 0
+                }
+            }
+            .new_group = ""
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .DeleteGroup(gid str) -> {
+            try {
+                Http.post("/api/library/catalog/groups", { op: "delete", group_id: gid, name: "" })
+            } catch {
+                let ig = 0
+            }
+var br str = ""
+            try {
+                br = Http.get_json("/api/library/books/" + .route_id)
+            } catch {
+                br = ""
+            }
+            var cr str = "{}"
+            try {
+                cr = Http.get_json("/api/library/catalog")
+            } catch {
+                cr = "{}"
+            }
+            let pv = json.parse(reload_detail(br, cr, .route_id))
+            .eff_title = pv.eff_title
+            .eff_author = pv.eff_author
+            .cover_uri = pv.cover_uri
+            .status = pv.status
+            .tags = pv.tags
+            .member_line = pv.member_line
+            .group_ids = pv.group_ids
+            .groups_all = pv.groups_all
+            .src_title = pv.src_title
+            .src_author = pv.src_author
+            .has_book = pv.has
+            .real_format = pv.format
+        }
+        .RemoveBook -> {
+            .confirm_remove = true
+            .op_result = ""
+        }
+        .CancelRemoveBook -> { .confirm_remove = false }
+        .ConfirmRemoveBook -> {
+            var ok4 bool = false
+            var msg4 str = ""
+            try {
+                let resp = Http.delete("/api/library/books/" + .route_id)
+                let r = json.parse(resp)
+                if r.ok == true {
+                    ok4 = true
+                } else {
+                    msg4 = "" + r.message
+                }
+            } catch {
+                msg4 = "移除请求失败"
+            }
+            if ok4 {
+                router.push("/")
+            } else {
+                .confirm_remove = false
+                .op_ok = false
+                .op_result = "移除失败：" + msg4
+            }
         }
     }
 }
+// T-04 reload_detail 闭合修复后强制再生（2026-11-05）。
+// T-04 编辑对话框占位符（驱动定位用，2026-11-05）。

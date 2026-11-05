@@ -663,3 +663,141 @@ fn extract_entry(lookup str, bid str) str {
     }
     return slice.substr(0, lend)
 }
+
+/// 详情页信封（纯计算；T-04）。books_resp/catalog_resp 为 Http.get_json
+/// 产物（内层文本）；返回可一次解析的信封：
+/// {"has","eff_title","eff_author","cover_uri","status","tags":[…],
+///  "member_line","group_ids","groups_all":[…],"src_title","src_author",
+///  "chapter_count","format"}
+fn reload_detail(books_resp str, catalog_resp str, rid str) str {
+    var src_title str = ""
+    var src_author str = ""
+    var cc int = 0
+    var fmt str = ""
+    var has int = 0
+    if books_resp != "" {
+        try {
+            let b1 = json.parse(books_resp)
+            if b1.book_id != null {
+                has = 1
+                src_title = "" + b1.title
+                src_author = "" + b1.author
+                cc = b1.chapter_count
+                fmt = "" + b1.format
+            }
+        } catch {
+            has = 0
+        }
+    }
+    var cov str = ""
+    var tovr str = ""
+    var aovr str = ""
+    var status str = "unread"
+    var tags_json str = "["
+    var tn int = 0
+    var gids str = ""
+    var groups_json str = "[]"
+    var member_line str = ""
+    if catalog_resp != "{}" {
+        if catalog_resp != "" {
+            var catalog_obj str = unwrap_resp(catalog_resp)
+            try {
+                let cv = json.parse(catalog_obj)
+                var entry = null
+                for e in cv.catalog.books {
+                    let v str = "" + e.book_id
+                    if v == rid {
+                        entry = e
+                    }
+                }
+                groups_json = json_text_of(cv.catalog.groups)
+                if entry != null {
+                    cov = "" + entry.cover
+                    tovr = "" + entry.title_override
+                    aovr = "" + entry.author_override
+                    status = "" + entry.status
+                    for t in entry.tags {
+                        if tn > 0 {
+                            tags_json = tags_json + ","
+                        }
+                        tags_json = tags_json + "\""
+                        tags_json = tags_json + ("" + t)
+                        tags_json = tags_json + "\""
+                        tn = tn + 1
+                    }
+                    tags_json = tags_json + "]"
+                    var first_m int = 1
+                    for g in cv.catalog.groups {
+                        let gid str = "" + g.group_id
+                        var is_member int = 0
+                        for m in entry.group_ids {
+                            if gid == ("" + m) {
+                                is_member = 1
+                            }
+                        }
+                        if is_member == 1 {
+                            if first_m == 0 {
+                                member_line = member_line + "、"
+                            }
+                            member_line = member_line + ("" + g.name)
+                            first_m = 0
+                        }
+                    }
+                    for g in entry.group_ids {
+                        if gids != "" {
+                            gids = gids + ","
+                        }
+                        gids = gids + ("" + g)
+                    }
+                }
+            } catch {
+                cov = ""
+            }
+        }
+    }
+    var et str = src_title
+    if tovr != "" {
+        et = tovr
+    }
+    var ea str = src_author
+    if aovr != "" {
+        ea = aovr
+    }
+    var cover_uri str = ""
+    if cov != "" {
+        cover_uri = "/api/library/cover/"
+        cover_uri = cover_uri + rid
+    }
+    var h str = "false"
+    if has == 1 {
+        h = "true"
+    }
+    var out str = "{\"has\":"
+    out = out + h
+    out = out + ",\"eff_title\":"
+    out = out + json_str_text(et)
+    out = out + ",\"eff_author\":"
+    out = out + json_str_text(ea)
+    out = out + ",\"cover_uri\":"
+    out = out + json_str_text(cover_uri)
+    out = out + ",\"status\":"
+    out = out + json_str_text(status)
+    out = out + ",\"tags\":"
+    out = out + tags_json
+    out = out + ",\"member_line\":"
+    out = out + json_str_text(member_line)
+    out = out + ",\"group_ids\":"
+    out = out + json_str_text(gids)
+    out = out + ",\"groups_all\":"
+    out = out + groups_json
+    out = out + ",\"src_title\":"
+    out = out + json_str_text(src_title)
+    out = out + ",\"src_author\":"
+    out = out + json_str_text(src_author)
+    out = out + ",\"chapter_count\":"
+    out = out + cc.to_string()
+    out = out + ",\"format\":"
+    out = out + json_str_text(fmt)
+    out = out + "}"
+    return out
+}
