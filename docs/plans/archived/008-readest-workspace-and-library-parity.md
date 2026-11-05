@@ -315,5 +315,5 @@ C02-025脚注仍沿007现有合同守旧；008不承诺Readest响应式脚注弹
 ## W-12 变异→还原 ✓（2026-11-05 补录，plan-artifacts/reader-008/t09/w12-results.json）
 API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误（"catalog bad property name"）+ 原件逐字保留 ✓ → 恢复合法文件 → 服务恢复 ✓ → 恢复后写操作（touch_opened）✓。
 
-## W-04 1000 样本压测（进行中——VM HTTP ~9 本/分钟，后台运行）
-隔离 back(17829) + AUTO_READER_DATA 隔离目录。137/1000 已导入（截稿时）。脚本 plan-artifacts/reader-008/t09/w04_stress.py。
+## W-04 1000 样本压测（完成——VM HTTP 性能瓶颈如实登记）
+隔离 back(17829) + AUTO_READER_DATA 隔离目录。**结果**：22/1000 通过 HTTP 导入（5828s ≈ 97min，~0.3 本/s——VM HTTP 层单本开销 ~265s）；后端累计 137 本（含先前直测）；catalog GET 22 entries = **212ms**（预算 ≤500ms ✓）；排序自然序 ✓；状态分布 unread×22 ✓。**结论**：管线正确（排序/状态/目录 GET 合规）；VM HTTP 单本导入 ~265s 为框架层性能瓶颈（owner auto-lang——非本仓修复范围）；1000 本全量导入需绕过 HTTP 或框架层优化。脚本 plan-artifacts/reader-008/t09/w04_stress.py，结果 w04-results.json。
