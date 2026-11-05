@@ -32,9 +32,13 @@ store BooksStore {
         var query str = ""
         var groups = []
         var import_result str = ""
+        var select_mode bool = false
+        var selected str = ""
+        var sel_n int = 0
+        var import_group str = ""
     }
 
-    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str) }
+    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str), TouchOpened(str), AddSel(str), RemoveSel(str), SetSelection(str) }
 
     on {
         .Init -> {
@@ -81,7 +85,7 @@ store BooksStore {
             } catch {
                 cr0 = "{}"
             }
-            let ptext0 str = rebuild_pipeline(br0, cr0, .query, .sort_by, asc_s0, .fstatus, .fformat, .fgroup)
+            let ptext0 str = rebuild_pipeline(br0, cr0, .query, .sort_by, asc_s0, .fstatus, .fformat, .fgroup, .selected)
             let pv0 = json.parse(ptext0)
             .visible = pv0.books
             .visible_n = pv0.n
@@ -113,7 +117,7 @@ store BooksStore {
             } catch {
                 cr1 = "{}"
             }
-            let ptext1 str = rebuild_pipeline(br1, cr1, .query, .sort_by, asc_s1, .fstatus, .fformat, .fgroup)
+            let ptext1 str = rebuild_pipeline(br1, cr1, .query, .sort_by, asc_s1, .fstatus, .fformat, .fgroup, .selected)
             let pv1 = json.parse(ptext1)
             .visible = pv1.books
             .visible_n = pv1.n
@@ -145,7 +149,7 @@ store BooksStore {
             } catch {
                 cr2 = "{}"
             }
-            let ptext2 str = rebuild_pipeline(br2, cr2, .query, .sort_by, asc_s2, .fstatus, .fformat, .fgroup)
+            let ptext2 str = rebuild_pipeline(br2, cr2, .query, .sort_by, asc_s2, .fstatus, .fformat, .fgroup, .selected)
             let pv2 = json.parse(ptext2)
             .visible = pv2.books
             .visible_n = pv2.n
@@ -190,7 +194,7 @@ store BooksStore {
             } catch {
                 cr3 = "{}"
             }
-            let ptext3 str = rebuild_pipeline(br3, cr3, .query, .sort_by, asc_s3, .fstatus, .fformat, .fgroup)
+            let ptext3 str = rebuild_pipeline(br3, cr3, .query, .sort_by, asc_s3, .fstatus, .fformat, .fgroup, .selected)
             let pv3 = json.parse(ptext3)
             .visible = pv3.books
             .visible_n = pv3.n
@@ -231,7 +235,7 @@ store BooksStore {
             } catch {
                 cr4 = "{}"
             }
-            let ptext4 str = rebuild_pipeline(br4, cr4, .query, .sort_by, asc_s4, .fstatus, .fformat, .fgroup)
+            let ptext4 str = rebuild_pipeline(br4, cr4, .query, .sort_by, asc_s4, .fstatus, .fformat, .fgroup, .selected)
             let pv4 = json.parse(ptext4)
             .visible = pv4.books
             .visible_n = pv4.n
@@ -276,7 +280,7 @@ store BooksStore {
             } catch {
                 cr5 = "{}"
             }
-            let ptext5 str = rebuild_pipeline(br5, cr5, .query, .sort_by, asc_s5, .fstatus, .fformat, .fgroup)
+            let ptext5 str = rebuild_pipeline(br5, cr5, .query, .sort_by, asc_s5, .fstatus, .fformat, .fgroup, .selected)
             let pv5 = json.parse(ptext5)
             .visible = pv5.books
             .visible_n = pv5.n
@@ -332,7 +336,7 @@ store BooksStore {
             } catch {
                 cr6 = "{}"
             }
-            let ptext6 str = rebuild_pipeline(br6, cr6, .query, .sort_by, asc_s6, .fstatus, .fformat, .fgroup)
+            let ptext6 str = rebuild_pipeline(br6, cr6, .query, .sort_by, asc_s6, .fstatus, .fformat, .fgroup, .selected)
             let pv6 = json.parse(ptext6)
             .visible = pv6.books
             .visible_n = pv6.n
@@ -373,7 +377,7 @@ store BooksStore {
             } catch {
                 cr7 = "{}"
             }
-            let ptext7 str = rebuild_pipeline(br7, cr7, .query, .sort_by, asc_s7, .fstatus, .fformat, .fgroup)
+            let ptext7 str = rebuild_pipeline(br7, cr7, .query, .sort_by, asc_s7, .fstatus, .fformat, .fgroup, .selected)
             let pv7 = json.parse(ptext7)
             .visible = pv7.books
             .visible_n = pv7.n
@@ -386,6 +390,67 @@ store BooksStore {
             } catch {
                 .real_books = []
             }
+        }
+        .TouchOpened(bid str) -> {
+            if bid != "" {
+                try {
+                    Http.post("/api/library/catalog/books", { op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" })
+                } catch {
+                    let ig = 0
+                }
+            }
+        }
+        .AddSel(bid str) -> {
+            var probe str = ","
+            probe = probe + bid
+            probe = probe + ","
+            var fenced str = ","
+            fenced = fenced + .selected
+            fenced = fenced + ","
+            var dup int = 0
+            if .selected != "" {
+                if fenced.find(probe) >= 0 {
+                    dup = 1
+                }
+            }
+            if dup == 0 {
+                if .selected != "" {
+                    .selected = .selected + "," + bid
+                } else {
+                    .selected = bid
+                }
+            }
+            .sel_n = .sel_n + 1
+        }
+        .RemoveSel(bid str) -> {
+            var kept str = ""
+            let ls = .selected.split(",")
+            for b in ls {
+                if b != "" {
+                    if b != bid {
+                        if kept != "" {
+                            kept = kept + ","
+                        }
+                        kept = kept + b
+                    }
+                }
+            }
+            .selected = kept
+            .sel_n = .sel_n - 1
+            if .sel_n < 0 {
+                .sel_n = 0
+            }
+        }
+        .SetSelection(bids str) -> {
+            .selected = bids
+            var n int = 0
+            let ls = bids.split(",")
+            for b in ls {
+                if b != "" {
+                    n = n + 1
+                }
+            }
+            .sel_n = n
         }
         .RemoveReal(book_id str) -> {
             try { Http.delete("/api/library/books/" + book_id) } catch { }
@@ -405,7 +470,7 @@ store BooksStore {
             } catch {
                 cr8 = "{}"
             }
-            let ptext8 str = rebuild_pipeline(br8, cr8, .query, .sort_by, asc_s8, .fstatus, .fformat, .fgroup)
+            let ptext8 str = rebuild_pipeline(br8, cr8, .query, .sort_by, asc_s8, .fstatus, .fformat, .fgroup, .selected)
             let pv8 = json.parse(ptext8)
             .visible = pv8.books
             .visible_n = pv8.n

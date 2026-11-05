@@ -340,8 +340,8 @@ fn unwrap_resp(raw str) str {
 
 /// 单信封编排：{"books":[卡片…按序],"n":可见,"total":全库,"catalog_err":…,
 /// "groups":[…],"books_resp":原始书目响应}
-fn rebuild_pipeline(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fst str, fft str, fg str) str {
-    var out str = build_visible(books_resp, catalog_resp, qx, sb, asc_s, fst, fft, fg)
+fn rebuild_pipeline(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fst str, fft str, fg str, sel str) str {
+    var out str = build_visible(books_resp, catalog_resp, qx, sb, asc_s, fst, fft, fg, sel)
     // build_visible 已闭合 "}"——剥离后接续信封附加字段（多数据/多一层 "}" = T-03 实测 Extra data @701）
     out = out.substr(0, out.len() - 1)
     var cerr str = ""
@@ -430,7 +430,7 @@ fn esc_json(s str) str {
 
 /// 视图管线（纯计算；books_resp 双层编码，catalog_resp 单层）。
 /// 返回 {"books":[卡片…按序],"n":可见数,"total":全库数}。
-fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fst str, fft str, fg str) str {
+fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fst str, fft str, fg str, sel str) str {
     var books = []
     try {
         let b1 = json.parse(books_resp)
@@ -604,6 +604,24 @@ fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fs
                 }
                 card = card + ",\"chapter_count\":"
                 card = card + cc_str
+                var sel_hit int = 0
+                if sel != "" {
+                    var probe_s str = ","
+                    probe_s = probe_s + bid
+                    probe_s = probe_s + ","
+                    var fenced_s str = ","
+                    fenced_s = fenced_s + sel
+                    fenced_s = fenced_s + ","
+                    if fenced_s.find(probe_s) >= 0 {
+                        sel_hit = 1
+                    }
+                }
+                var sel_s str = "false"
+                if sel_hit == 1 {
+                    sel_s = "true"
+                }
+                card = card + ",\"selected\":"
+                card = card + sel_s
                 card = card + "}"
                 var line str = key
                 line = line + "\t"

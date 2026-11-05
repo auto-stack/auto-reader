@@ -8,6 +8,7 @@
 // 多选/批操作条与分组管理 = T-05/T-04（store 端点已备）。
 use store: BooksStore
 use fmt: pct1
+use libview: esc_json
 // READER-008 T-03：真实文件选择端口（vue=web picker 多选；vm=dialog_open
 // 单文件——同端口分轨实现，见 ports/file_host.*.at）。
 use.web pickLocalFiles from "src/front/ports/file_host.at"
@@ -101,7 +102,7 @@ fn first_char(s str) str {
 }
 
 widget bookshelf {
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, ClearFilters, ContinueBook(str) }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
 
     model {
         var show_add bool = false
@@ -112,6 +113,11 @@ widget bookshelf {
         var import_author str = ""
         var import_force bool = false
         var import_result str = ""
+        var select_mode bool = false
+        var sel_n int = 0
+        var batch_tag str = ""
+        var import_group str = ""
+        var op_line str = ""
     }
 
     view {
@@ -178,6 +184,15 @@ widget bookshelf {
                     style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
                     text f"格式：${.store.fformat}" {}
                 }
+                button {
+                    onclick: .ToggleSelectMode
+                    style: "px-3 py-2 border border-border rounded-lg text-sm transition-colors whitespace-nowrap text-foreground hover:bg-accent"
+                    if .select_mode {
+                        text "退出选择" {}
+                    } else {
+                        text "选择" {}
+                    }
+                }
                 row {
                     style: "items-center gap-1 ml-auto"
                     button {
@@ -198,6 +213,64 @@ widget bookshelf {
                 row {
                     style: "p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm gap-2 items-center"
                     text f"书库目录读取失败：${.store.catalog_err}（已保留原文件；书目以默认视图显示）" {}
+                }
+            }
+
+            // ── 批量操作条（选择模式） ──
+            if .select_mode {
+                col {
+                    style: "p-3 rounded-lg border border-primary/30 bg-primary/5 gap-2"
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        text f"已选 ${.sel_n} 本" { style: "text-sm text-foreground font-medium" }
+                        button {
+                            onclick: .SelectAllFiltered
+                            style: "px-3 py-1.5 border border-border rounded-lg text-xs text-foreground hover:bg-accent"
+                            text "全选当前结果" {}
+                        }
+                        button {
+                            onclick: .ClearSelection
+                            style: "px-3 py-1.5 border border-border rounded-lg text-xs text-muted-foreground hover:bg-accent"
+                            text "清除选择" {}
+                        }
+                        button {
+                            onclick: .CycleImportGroup
+                            style: "px-3 py-1.5 border border-border rounded-lg text-xs text-foreground hover:bg-accent"
+                            text f"导入到分组：${.import_group}" {}
+                        }
+                    }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        input {
+                            value: .batch_tag
+                            oninput: .BatchTagInput
+                            placeholder: "批量标签"
+                            style: "px-2 py-1.5 bg-background border border-border rounded text-xs text-foreground outline-none focus:border-primary w-28"
+                        }
+                        button {
+                            onclick: .BatchAddTag
+                            style: "px-3 py-1.5 rounded text-xs bg-primary/15 text-primary hover:bg-primary/25"
+                            text "加标签" {}
+                        }
+                        button {
+                            onclick: .BatchStatusReading
+                            style: "px-3 py-1.5 rounded text-xs border border-border text-foreground hover:bg-accent"
+                            text "标为在读" {}
+                        }
+                        button {
+                            onclick: .BatchStatusFinished
+                            style: "px-3 py-1.5 rounded text-xs border border-border text-foreground hover:bg-accent"
+                            text "标为已读" {}
+                        }
+                        button {
+                            onclick: .BatchRemove
+                            style: "px-3 py-1.5 rounded text-xs bg-destructive/10 text-destructive hover:bg-destructive/20"
+                            text "移除（可恢复）" {}
+                        }
+                    }
+                    if .op_line != "" {
+                        text .op_line { style: "text-xs text-muted-foreground" }
+                    }
                 }
             }
 
@@ -234,7 +307,7 @@ widget bookshelf {
                         gap: 16
                         for book in .store.visible {
                             col {
-                                onclick: .OpenBook(book.book_id)
+                                onclick: .CardClick(book.book_id, book.selected)
                                 style: "cursor-pointer group"
                                 col {
                                     style: "h-52 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
@@ -249,6 +322,19 @@ widget bookshelf {
                                     col {
                                         style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
                                         text book.format {}
+                                    }
+                                    if .select_mode {
+                                        col {
+                                            style: "absolute top-2 right-2 h-6 w-6 rounded-full border-2 items-center justify-center"
+                                            style: if book.selected {
+                                                "absolute top-2 right-2 h-6 w-6 rounded-full border-2 items-center justify-center bg-primary border-primary text-primary-foreground text-xs"
+                                            } else {
+                                                "absolute top-2 right-2 h-6 w-6 rounded-full border-2 items-center justify-center bg-black/30 border-white text-white"
+                                            }
+                                            if book.selected {
+                                                text "✓" {}
+                                            }
+                                        }
                                     }
                                     if status_badge(book.status) != "" {
                                         col {
@@ -275,7 +361,7 @@ widget bookshelf {
                         style: "gap-2"
                         for book in .store.visible {
                             row {
-                                onclick: .OpenBook(book.book_id)
+                                onclick: .CardClick(book.book_id, book.selected)
                                 style: "cursor-pointer items-center gap-4 p-3 rounded-xl border border-border hover:bg-accent/50 transition-colors"
                                 col {
                                     style: "h-14 w-11 rounded-md bg-gradient-to-br from-emerald-400 to-teal-500 items-center justify-center overflow-hidden shrink-0"
@@ -487,6 +573,211 @@ widget bookshelf {
         // 真实文件选择：vue=web picker 多选；vm=dialog_open 单文件（同端口
         // 分轨实现）。逐本入队（bytes 对 TXT/MD 真实通道；EPUB 由后端具名
         // 拒绝——GAP 登记 catalog.at）。
+        .ToggleSelectMode -> {
+            if .select_mode {
+                .select_mode = false
+                .sel_n = 0
+                store.SetSelection("")
+            } else {
+                .select_mode = true
+            }
+            store.Reload()
+        }
+        .CardClick(bid str, selected bool) -> {
+            if .select_mode {
+                if selected {
+                    store.RemoveSel(bid)
+                } else {
+                    store.AddSel(bid)
+                }
+                .sel_n = store.sel_n
+            } else {
+                router.push("/book/" + bid + "/chapter/1")
+            }
+        }
+        .SelectAllFiltered -> {
+            var bids str = ""
+            for book in .store.visible {
+                var bid str = "" + book.book_id
+                if bids != "" {
+                    bids = bids + ","
+                }
+                bids = bids + bid
+            }
+            store.SetSelection(bids)
+            .sel_n = store.sel_n
+        }
+        .ClearSelection -> {
+            store.SetSelection("")
+            .sel_n = 0
+        }
+        .BatchTagInput(v str) -> {
+            .batch_tag = v
+        }
+        .BatchAddTag -> {
+            let t str = .batch_tag.trim()
+            if t == "" {
+                .op_line = "标签为空"
+                return
+            }
+            if .sel_n == 0 {
+                .op_line = "未选择书目"
+                return
+            }
+            var ok_n int = 0
+            let ls = store.selected.split(",")
+            for bid in ls {
+                if bid != "" {
+                    var tj str = "[\""
+                    tj = tj + esc_json(t)
+                    tj = tj + "\"]"
+                    var bid_j str = "[\""
+                    bid_j = bid_j + esc_json(bid)
+                    bid_j = bid_j + "\"]"
+                    try {
+                        Http.post("/api/library/catalog/books", { op: "add_tags", book_ids_json: bid_j, arg: tj })
+                        ok_n = ok_n + 1
+                    } catch {
+                        let ig = 0
+                    }
+                }
+            }
+            .op_line = f"已为 ${ok_n} 本加标签"
+            .batch_tag = ""
+            store.Reload()
+            .sel_n = store.sel_n
+        }
+        .BatchStatusReading -> {
+            if .sel_n == 0 {
+                .op_line = "未选择书目"
+                return
+            }
+            var ok_n int = 0
+            let ls = store.selected.split(",")
+            for bid in ls {
+                if bid != "" {
+                    var bid_j str = "[\""
+                    bid_j = bid_j + esc_json(bid)
+                    bid_j = bid_j + "\"]"
+                    try {
+                        Http.post("/api/library/catalog/books", { op: "set_status", book_ids_json: bid_j, arg: "reading" })
+                        ok_n = ok_n + 1
+                    } catch {
+                        let ig = 0
+                    }
+                }
+            }
+            .op_line = f"已将 ${ok_n} 本标为 reading"
+            store.Reload()
+            .sel_n = store.sel_n
+        }
+        .BatchStatusFinished -> {
+            if .sel_n == 0 {
+                .op_line = "未选择书目"
+                return
+            }
+            var ok_n int = 0
+            let ls = store.selected.split(",")
+            for bid in ls {
+                if bid != "" {
+                    var bid_j str = "[\""
+                    bid_j = bid_j + esc_json(bid)
+                    bid_j = bid_j + "\"]"
+                    try {
+                        Http.post("/api/library/catalog/books", { op: "set_status", book_ids_json: bid_j, arg: "finished" })
+                        ok_n = ok_n + 1
+                    } catch {
+                        let ig = 0
+                    }
+                }
+            }
+            .op_line = f"已将 ${ok_n} 本标为 finished"
+            store.Reload()
+            .sel_n = store.sel_n
+        }
+        .BatchMoveGroup(gid str) -> {
+            if .sel_n == 0 {
+                .op_line = "未选择书目"
+                return
+            }
+            var ok_n int = 0
+            let ls = store.selected.split(",")
+            for bid in ls {
+                if bid != "" {
+                    var bid_j str = "[\""
+                    bid_j = bid_j + esc_json(bid)
+                    bid_j = bid_j + "\"]"
+                    var gj str = "[\""
+                    gj = gj + esc_json(gid)
+                    gj = gj + "\"]"
+                    try {
+                        Http.post("/api/library/catalog/books", { op: "add_groups", book_ids_json: bid_j, arg: gj })
+                        ok_n = ok_n + 1
+                    } catch {
+                        let ig = 0
+                    }
+                }
+            }
+            .op_line = f"已将 ${ok_n} 本移入分组"
+            store.Reload()
+            .sel_n = store.sel_n
+        }
+        .BatchRemove -> {
+            if .sel_n == 0 {
+                .op_line = "未选择书目"
+                return
+            }
+            var ok_n int = 0
+            let ls = store.selected.split(",")
+            for bid in ls {
+                if bid != "" {
+                    try {
+                        Http.delete("/api/library/books/" + bid)
+                        ok_n = ok_n + 1
+                    } catch {
+                        let ig = 0
+                    }
+                }
+            }
+            .op_line = f"已移除 ${ok_n} 本（可恢复）"
+            store.SetSelection("")
+            .sel_n = 0
+            store.Reload()
+        }
+        .CycleImportGroup -> {
+            var names str = ""
+            for g in .store.groups {
+                if names != "" {
+                    names = names + ","
+                }
+                names = names + ("" + g.group_id)
+            }
+            if names == "" {
+                .import_group = ""
+                .op_line = "尚无分组（详情页可创建）"
+                return
+            }
+            if .import_group == "" {
+                let ls = names.split(",")
+                .import_group = ls[0]
+                return
+            }
+            let ls2 = names.split(",")
+            var ln int = ls2.len()
+            var idx int = 0
+            var found int = 0
+            while idx < ln {
+                if found == 1 {
+                    .import_group = ls2[idx]
+                    return
+                }
+                if ls2[idx] == .import_group {
+                    found = 1
+                }
+                idx = idx + 1
+            }
+            .import_group = ""
+        }
         .PickFiles -> {
             var files_json str = "[]"
             try {
@@ -501,9 +792,11 @@ widget bookshelf {
                 var txt str = "" + f.text
                 if pb != "" {
                     store.ImportBook(pb, "", false)
+                    .AttachImportGroup()
                 } else {
                     if txt != "" {
                         store.ImportBytes(nm, txt)
+                        .AttachImportGroup()
                     }
                 }
             }
@@ -559,6 +852,31 @@ widget bookshelf {
                 }
             }
         }
+        .AttachImportGroup -> {
+            if .import_group == "" {
+                return
+            }
+            let r = store.last_import
+            if r == null {
+                return
+            }
+            if r.code == "ok" {
+                var bid str = "" + r.book_id
+                if bid != "" {
+                    var bid_j str = "[\""
+                    bid_j = bid_j + esc_json(bid)
+                    bid_j = bid_j + "\"]"
+                    var gj str = "[\""
+                    gj = gj + esc_json(.import_group)
+                    gj = gj + "\"]"
+                    try {
+                        Http.post("/api/library/catalog/books", { op: "add_groups", book_ids_json: bid_j, arg: gj })
+                    } catch {
+                        let ig = 0
+                    }
+                }
+            }
+        }
         .DeleteBook(id int) -> {
             store.RemoveBook(id)
         }
@@ -567,3 +885,4 @@ widget bookshelf {
         }
     }
 }
+// T-05 列表视图选择模式点击修复（2026-11-05）。
