@@ -423,6 +423,7 @@ widget reading_page {
         // 非 EPUB 真实书保持既有 scroll-pane 文本行形态）
         var is_epub bool = false
         var surface_url str = ""
+        var surface_failed bool = false
         var engine_note str = ""
         var chapter_num int = 1
         var chapter = { book_id: 0, number: 1, title: "", body: "", word_count: 0 }
@@ -883,8 +884,12 @@ widget reading_page {
                                     text .sel_note { style: "text-xs text-muted-foreground" }
                                 }
                             }
+                            if .surface_failed {
+                                text "正文装载失败，请返回书库后重试" { style: "text-sm text-destructive" }
+                            }
                             if .surface_url != "" {
                                 doc-surface (url: .surface_url, height: 640) {
+                                    id: "epub-engine-host"
                                     style: "w-full h-full border border-border rounded-md bg-white overflow-hidden"
                                 }
                             } else {
@@ -1159,12 +1164,12 @@ widget reading_page {
 
     on {
         .Init -> {
-            store.Invalidate()
             // Route params are strings — coerce to int so arithmetic like
             // .chapter_num + 1 doesn't do string concat ("1" + 1 = "11").
             .route_id = router.param("id")
             .book_id = router.param("id").to_int()
             .chapter_num = router.param("ch").to_int()
+            store.Invalidate()
             // 真实书探测：/api/library/books/:id 命中（book_id 非空）即真实书
             let probe = parse_lib(Http.get_json("/api/library/books/" + .route_id))
             if probe != null {
@@ -1375,7 +1380,7 @@ widget reading_page {
                         }
                         if bh != "" {
                             shash = bh
-                            let sess2 = parse_lib(Http.post("/api/reader/session", { session_id: sid, book_id: .route_id, source_hash: shash, engine: "foliate-js@3d794195" }))
+                            let sess2 = parse_lib(Http.post("/api/reader/session", json.from_value({ session_id: sid, book_id: .route_id, source_hash: shash, engine: "foliate-js@3d794195" })))
                         }
                     }
                     var sres = parse_lib(Http.get_json("/api/reader/surface-url"))
@@ -1397,7 +1402,10 @@ widget reading_page {
                         .engine_note = "引擎表面已装载"
                         let mres str = mountProductEngine(sid, .route_id, shash).await
                         if mres != "ok" {
+                            .surface_failed = true
                             .engine_note = "引擎装载失败：" + mres
+                        } else {
+                            .surface_failed = false
                         }
                         // READER-007 T-07：冷恢复 v1/v2——阅读状态含 locator
                         // （EPUB v2 位次面）按其 spine 定位；否则按既有
@@ -1451,7 +1459,7 @@ widget reading_page {
                                     .chapter_src = craw
                                 }
                                 if .epub_sid != "" {
-                                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "goto", index: rest_ch - 1, font_size: "", layout: "", theme: "", flow_mode: "" })
+                                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: rest_ch - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                                 }
                                 .restored_note = "已恢复到上次位置（第 " + rest_ch.to_string() + " 章）"
                             }
@@ -1500,7 +1508,7 @@ widget reading_page {
             // 现按 SetTheme 同式经命令端口下发当前主题（含非 EPUB 面零副作用）。
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" })
+                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
                 }
             }
             if !.is_real {
@@ -1523,7 +1531,7 @@ widget reading_page {
                         tidx = 0
                     }
                     if .epub_sid != "" {
-                        Http.post("/api/reader/command", { session_id: .epub_sid, op: "goto", index: tidx, font_size: "", layout: "", theme: "", flow_mode: "" })
+                        Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: tidx, font_size: "", layout: "", theme: "", flow_mode: "" }))
                     }
                     var i int = 0
                     while i < .chapters.len() {
@@ -1560,7 +1568,7 @@ widget reading_page {
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                         var save_ok bool = false
                         try {
-                            let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: "" })
+                            let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
                             if resp.find("\"ok\":true") >= 0 {
                                 save_ok = true
                             }
@@ -1585,7 +1593,7 @@ widget reading_page {
                 // T-04：EPUB 引擎表面 prev 走 goto 命令（同 SelectChapter）
                 if .is_epub {
                     if .epub_sid != "" {
-                        Http.post("/api/reader/command", { session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" })
+                        Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                     }
                 } else {
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
@@ -1609,7 +1617,7 @@ widget reading_page {
                     let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                     var save_ok bool = false
                     try {
-                        let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: "" })
+                        let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
                         if resp.find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
@@ -1634,7 +1642,7 @@ widget reading_page {
                 // T-04：EPUB 引擎表面 next 走 goto 命令（同 SelectChapter）
                 if .is_epub {
                     if .epub_sid != "" {
-                        Http.post("/api/reader/command", { session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" })
+                        Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                     }
                 } else {
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
@@ -1658,7 +1666,7 @@ widget reading_page {
                     let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                     var save_ok bool = false
                     try {
-                        let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: "" })
+                        let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
                         if resp.find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
@@ -1695,7 +1703,7 @@ widget reading_page {
             let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
             var save_ok bool = false
             try {
-                let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: .cur_para_text })
+                let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                 if resp.find("\"ok\":true") >= 0 {
                     save_ok = true
                 }
@@ -1729,7 +1737,7 @@ widget reading_page {
             .search_note = "搜索中…"
             var resp str = ""
             try {
-                resp = Http.post("/api/library/search", { book_id: .route_id, query: .search_q })
+                resp = Http.post("/api/library/search", json.from_value({ book_id: .route_id, query: .search_q }))
             } catch {
                 resp = ""
             }
@@ -1798,7 +1806,7 @@ widget reading_page {
             // T-04：EPUB 引擎表面设置经命令通道应用（列宽重排）
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: .layout, theme: "", flow_mode: "" })
+                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: .layout, theme: "", flow_mode: "" }))
                 }
             }
             if .is_real {
@@ -1806,7 +1814,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: .cur_para_text })
+                    let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                     if resp.find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -1834,7 +1842,7 @@ widget reading_page {
             // T-04：EPUB 引擎表面主题经命令通道应用
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" })
+                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
                 }
             }
             if .is_real {
@@ -1842,7 +1850,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: .cur_para_text })
+                    let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                     if resp.find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -1867,7 +1875,7 @@ widget reading_page {
             storage.set("br-font-size", .font_size)
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "settings", index: 0, font_size: .font_size, layout: "", theme: "", flow_mode: "" })
+                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: .font_size, layout: "", theme: "", flow_mode: "" }))
                 }
             }
             if .is_real {
@@ -1875,7 +1883,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: .cur_para_text })
+                    let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                     if resp.find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -1895,7 +1903,7 @@ widget reading_page {
             }
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "flow", index: 0, font_size: "", layout: "", theme: "", flow_mode: .epub_flow })
+                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "flow", index: 0, font_size: "", layout: "", theme: "", flow_mode: .epub_flow }))
                 }
             }
         }
@@ -1932,7 +1940,7 @@ widget reading_page {
             // 第 1/2 处→章 1，第 3 处→章 2）。
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", { session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" })
+                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                 }
             }
             var found bool = false
@@ -1958,7 +1966,7 @@ widget reading_page {
                 let ph str = para_hash(.cur_para_text)
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 try {
-                    Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: .cur_para_text })
+                    Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                 } catch { }
             } else {
                 .restored_note = "目标段在本章不存在（内容可能已变化）"
@@ -2016,7 +2024,7 @@ widget reading_page {
                         let ph str = para_hash(.cur_para_text)
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                         try {
-                            Http.post("/api/library/progress", { book_id: .route_id, payload: pl, para_text: .cur_para_text })
+                            Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                         } catch { }
                     } else {
                         .restored_note = "链接目标段在本章不存在（内容可能已变化）"
@@ -2031,7 +2039,7 @@ widget reading_page {
         .AnnDelete(aid str) -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/library/annotations", { book_id: .route_id, op: "delete", annotation_id: aid, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" })
+                resp = Http.post("/api/library/annotations", json.from_value({ book_id: .route_id, op: "delete", annotation_id: aid, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" }))
             } catch {
                 resp = ""
             }
@@ -2168,7 +2176,7 @@ widget reading_page {
         .AnnRevisit(aid str) -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/library/locator/verify-ann", { book_id: .route_id, annotation_id: aid })
+                resp = Http.post("/api/library/locator/verify-ann", json.from_value({ book_id: .route_id, annotation_id: aid }))
             } catch {
                 resp = ""
             }
@@ -2193,7 +2201,7 @@ widget reading_page {
                         .chapter_num = spn
                         if .is_epub {
                             if .epub_sid != "" {
-                                Http.post("/api/reader/command", { session_id: .epub_sid, op: "goto", index: spn - 1, font_size: "", layout: "", theme: "", flow_mode: "" })
+                                Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spn - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                             }
                         }
                         // 文本章同步装载（回访后抽屉/段落语义可用）
@@ -2431,12 +2439,12 @@ widget reading_page {
                     if .is_epub {
                         if .ann_locator != "" {
                             if op == "create" {
-                                resp = Http.post("/api/library/annotations-v2", { book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: .ann_locator })
+                                resp = Http.post("/api/library/annotations-v2", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: .ann_locator }))
                             }
                         }
                     }
                     if resp == "" {
-                        resp = Http.post("/api/library/annotations", { book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote })
+                        resp = Http.post("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote }))
                     }
                 } catch {
                     resp = ""
@@ -2468,7 +2476,7 @@ widget reading_page {
             .ann_note = "导出中…"
             var resp str = ""
             try {
-                resp = Http.post("/api/library/export", { book_id: .route_id })
+                resp = Http.post("/api/library/export", json.from_value({ book_id: .route_id }))
             } catch {
                 resp = ""
             }

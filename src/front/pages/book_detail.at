@@ -342,9 +342,9 @@ widget book_detail {
 
     on {
         .Init -> {
-            store.Invalidate()
             .route_id = router.param("id")
             .book_id = router.param("id").to_int()
+            store.Invalidate()
             var br str = ""
             try {
                 br = Http.get_json("/api/library/books/" + .route_id)
@@ -413,7 +413,7 @@ widget book_detail {
         }
         .ContinueReal -> {
             try {
-                Http.post("/api/library/catalog/books", { op: "touch_opened", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: "" })
+                Http.post("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: "" }))
             } catch {
                 let ig = 0
             }
@@ -421,7 +421,7 @@ widget book_detail {
         }
         .OpenChapter(n int) -> {
             try {
-                Http.post("/api/library/catalog/books", { op: "touch_opened", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: "" })
+                Http.post("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: "" }))
             } catch {
                 let ig = 0
             }
@@ -445,7 +445,7 @@ widget book_detail {
             var ok bool = false
             var msg str = ""
             try {
-                let resp = Http.post("/api/library/catalog/metadata", { book_id: .route_id, title: .edit_title, author: .edit_author })
+                let resp = Http.post("/api/library/catalog/metadata", json.from_value({ book_id: .route_id, title: .edit_title, author: .edit_author }))
                 let r = json.parse(resp)
                 if r.ok == true {
                     ok = true
@@ -508,14 +508,14 @@ var br str = ""
                 try {
                     let path str = "" + f.path
                     if path != "" {
-                        response = Http.post("/api/library/catalog/cover", { book_id: .route_id, path: path, op: "set" })
+                        response = Http.post("/api/library/catalog/cover", json.from_value({ book_id: .route_id, path: path, op: "set" }))
                     } else {
                         let local_id str = "" + f.local_id
                         let transferred str = transferLocalFile(local_id, "cover").await
                         let transfer = json.parse(transferred)
                         if transfer.ok == true {
                             let handle str = "" + transfer.handle
-                            response = Http.post("/api/library/catalog/cover-upload", { handle: handle, book_id: .route_id })
+                            response = Http.post("/api/library/catalog/cover-upload", json.from_value({ handle: handle, book_id: .route_id }))
                         } else {
                             .op_ok = false
                             .op_result = "封面未更新：" + transfer.message
@@ -568,7 +568,7 @@ var br str = ""
             var ok3 bool = false
             var msg3 str = ""
             try {
-                let resp = Http.post("/api/library/catalog/cover", { book_id: .route_id, path: "", op: "clear" })
+                let resp = Http.post("/api/library/catalog/cover", json.from_value({ book_id: .route_id, path: "", op: "clear" }))
                 let r = json.parse(resp)
                 if r.ok == true {
                     ok3 = true
@@ -614,7 +614,7 @@ var br str = ""
         }
         .CycleStatus -> {
             try {
-                Http.post("/api/library/catalog/books", { op: "set_status", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: status_cyc(.status) })
+                Http.post("/api/library/catalog/books", json.from_value({ op: "set_status", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: status_cyc(.status) }))
             } catch {
                 let ig = 0
             }
@@ -627,7 +627,7 @@ var br str = ""
                 tj = tj + esc_json(t)
                 tj = tj + "\"]"
                 try {
-                    Http.post("/api/library/catalog/books", { op: "add_tags", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: tj })
+                    Http.post("/api/library/catalog/books", json.from_value({ op: "add_tags", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: tj }))
                 } catch {
                     let ig = 0
                 }
@@ -665,7 +665,7 @@ var br str = ""
             tj = tj + esc_json(t)
             tj = tj + "\"]"
             try {
-                Http.post("/api/library/catalog/books", { op: "remove_tags", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: tj })
+                Http.post("/api/library/catalog/books", json.from_value({ op: "remove_tags", book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: tj }))
             } catch {
                 let ig = 0
             }
@@ -713,7 +713,7 @@ var br str = ""
             gj = gj + esc_json(gid)
             gj = gj + "\"]"
             try {
-                Http.post("/api/library/catalog/books", { op: op, book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: gj })
+                Http.post("/api/library/catalog/books", json.from_value({ op: op, book_ids_json: "[\"" + esc_json(.route_id) + "\"]", arg: gj }))
             } catch {
                 let ig = 0
             }
@@ -748,7 +748,7 @@ var br str = ""
             let nm str = .new_group.trim()
             if nm != "" {
                 try {
-                    Http.post("/api/library/catalog/groups", { op: "create", group_id: "", name: nm })
+                    Http.post("/api/library/catalog/groups", json.from_value({ op: "create", group_id: "", name: nm }))
                 } catch {
                     let ig = 0
                 }
@@ -783,7 +783,7 @@ var br str = ""
         }
         .DeleteGroup(gid str) -> {
             try {
-                Http.post("/api/library/catalog/groups", { op: "delete", group_id: gid, name: "" })
+                Http.post("/api/library/catalog/groups", json.from_value({ op: "delete", group_id: gid, name: "" }))
             } catch {
                 let ig = 0
             }

@@ -179,7 +179,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
@@ -212,7 +212,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
@@ -232,7 +232,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
@@ -265,7 +265,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
@@ -298,7 +298,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
@@ -333,7 +333,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", { view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query })
+                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
@@ -344,7 +344,7 @@ store BooksStore {
             }
         }
         .AddBook(title str, author str) -> {
-            try { Http.post("/api/books", { title: title, author: author }) } catch { }
+            try { Http.post("/api/books", json.from_value({ title: title, author: author })) } catch { }
             .books = Http.get_json("/api/books")
         }
         .RemoveBook(id int) -> {
@@ -352,13 +352,13 @@ store BooksStore {
             .books = Http.get_json("/api/books")
         }
         .SetProgress(id int, progress int) -> {
-            try { Http.put("/api/books/" + id.to_string() + "/progress", { progress: progress }) } catch { }
+            try { Http.put("/api/books/" + id.to_string() + "/progress", json.from_value({ progress: progress })) } catch { }
             .books = Http.get_json("/api/books")
         }
         .ImportBook(path str, author str, force bool) -> {
             var parsed = null
             try {
-                let resp = Http.post("/api/library/import", { path: path, author: author, force: force })
+                let resp = Http.post("/api/library/import", json.from_value({ path: path, author: author, force: force }))
                 parsed = json.parse(resp)
             } catch {
                 parsed = null
@@ -418,7 +418,7 @@ store BooksStore {
         .ImportBytes(name str, content_text str) -> {
             var parsed = null
             try {
-                let resp = Http.post("/api/library/import-bytes", { name: name, content_text: content_text, author: "", force: false })
+                let resp = Http.post("/api/library/import-bytes", json.from_value({ name: name, content_text: content_text, author: "", force: false }))
                 parsed = json.parse(resp)
             } catch {
                 parsed = null
@@ -478,7 +478,7 @@ store BooksStore {
         .TouchOpened(bid str) -> {
             if bid != "" {
                 try {
-                    Http.post("/api/library/catalog/books", { op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" })
+                    Http.post("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" }))
                 } catch {
                     let ig = 0
                 }

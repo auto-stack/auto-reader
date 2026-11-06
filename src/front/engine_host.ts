@@ -4,7 +4,7 @@
 // vue 轨靠 Playwright 注入胶水；产品禁止驱动注入（计划 §2「浏览器侧不能只由
 // Playwright 注入实验 adapter 后宣称产品已接入」）。本模块是页面自身装载面：
 // reading_page.at 经 use.web 引入 mountProductEngine，在 Init 时调用——它
-// querySelector 找 doc-surface 透传容器，import 应用自有固定资产
+// 按 .at 声明的稳定 id 找 doc-surface 容器，import 应用自有固定资产
 // engine-adapter.js，并 mountProbe 到该容器。事件回传（locator）由 adapter
 // 直接 fetch /api/reader/locator（T-05 接入数据层，本阶段回传校验面就绪）。
 //
@@ -23,7 +23,7 @@ export async function mountProductEngine(
   // 渲染入树——轮询等宿主容器出现（100ms × 50 = 5s 上限），避免 no-host。
   let host: Element | null = null
   for (let i = 0; i < 50 && !host; i++) {
-    host = document.querySelector('[data-auto-tag="doc-surface"]')
+    host = document.getElementById('epub-engine-host')
     if (!host) await new Promise(r => setTimeout(r, 100))
   }
   if (!host) return 'no-host'
@@ -43,7 +43,7 @@ export async function mountProductEngine(
       sessionId,
       bookId,
       sourceHash,
-      onStatus: (msg: string) => { document.title = 'r:' + msg },
+      onStatus: (msg: string) => { host?.setAttribute('data-reader-engine-status', msg) },
     })
     return 'ok'
   } catch (e) {

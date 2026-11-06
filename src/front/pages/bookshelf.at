@@ -845,7 +845,7 @@ widget bookshelf {
             } else {
                 try {
                     let body_ids str = selected_ids_json(request_ids)
-                    let response = Http.post("/api/library/catalog/books", { op: request_op, book_ids_json: body_ids, arg: request_arg })
+                    let response = Http.post("/api/library/catalog/books", json.from_value({ op: request_op, book_ids_json: body_ids, arg: request_arg }))
                     .op_line = bulk_summary(response, request_ids, request_total)
                 } catch { .op_line = "批量请求失败，请重新加载书库确认" }
             }
@@ -919,7 +919,7 @@ widget bookshelf {
                     } else {
                         try {
                             if path != "" {
-                                response = Http.post("/api/library/import", { path: path, author: "", force: false })
+                                response = Http.post("/api/library/import", json.from_value({ path: path, author: "", force: false }))
                             } else {
                                 if local_id != "" {
                                     let transferred str = transferLocalFile(local_id, "book").await
@@ -927,10 +927,10 @@ widget bookshelf {
                                     if transfer.ok == true {
                                         let handle str = "" + transfer.handle
                                         if .cancel_import {
-                                            Http.post("/api/library/uploads/cancel", { handle: handle })
+                                            Http.post("/api/library/uploads/cancel", json.from_value({ handle: handle }))
                                             label = "已取消"
                                         } else {
-                                            response = Http.post("/api/library/import-upload", { handle: handle, author: "", force: false })
+                                            response = Http.post("/api/library/import-upload", json.from_value({ handle: handle, author: "", force: false }))
                                         }
                                     } else {
                                         label = "" + transfer.message
@@ -950,7 +950,7 @@ widget bookshelf {
                                         bids = bids + "\"]"
                                         var groups str = "[\"" + esc_json(.import_group)
                                         groups = groups + "\"]"
-                                        Http.post("/api/library/catalog/books", { op: "add_groups", book_ids_json: bids, arg: groups })
+                                        Http.post("/api/library/catalog/books", json.from_value({ op: "add_groups", book_ids_json: bids, arg: groups }))
                                     }
                                 } else {
                                     if code == "duplicate" {
@@ -1043,7 +1043,7 @@ widget bookshelf {
                     gj = gj + esc_json(.import_group)
                     gj = gj + "\"]"
                     try {
-                        Http.post("/api/library/catalog/books", { op: "add_groups", book_ids_json: bid_j, arg: gj })
+                        Http.post("/api/library/catalog/books", json.from_value({ op: "add_groups", book_ids_json: bid_j, arg: gj }))
                     } catch {
                         let ig = 0
                     }
