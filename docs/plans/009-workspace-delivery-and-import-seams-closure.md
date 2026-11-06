@@ -370,3 +370,5 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - stage:new | plan_id:READER-009 | plan_revision:r3 | outcome:pass | changed:§0/2/4/8/10及depends_on（auto-ui/PLAN-068） | task_count:仍2/8 | evidence:a78c5cf + vm-ui-04原错误/只读状态/真实系统树 | next:UI068 work T00/T02。保留AC01～08/C01～04/W01～12、30MiB/8MiB、双profile与独立终审原标准。
 - 新框架Plan为D:/autostack/auto-ui/docs/plans/068-reader-native-async-routing-and-system-accessibility.md，r1/drafting/0-of-8；已核UI主干与009pin的vm_bridge/dynamic raw hash相同，不能用最新Vue057已交付替代原生修复。UI060范围不同不接管。原始009材料和活动消费者会话不交给框架scope删除。
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:5 | from:new | to:work | status:executing | outcome:pass | worktree:D:/autostack/.wt/reader-009/auto-reader | commit:a78c5cf291a638c7f1653ce5e4b2cf3aeebc7cb7 | next:auto-ui/PLAN-068 work；其独立交付后继续009。host goal active，未创建第二goal，未标complete/blocked。
+
+- 068草案交接自检发现r1把进行中的消费基线009误列为交付依赖，已在实施前以r2移除该环；只依已交付988，T00～07/8AC/V01～05不变。当前框架前置为**auto-ui/PLAN-068 r2**（UI docs提交见其主干），不是等待009完成才开工；本计划r3不再追加语义变更。
