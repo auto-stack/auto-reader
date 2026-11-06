@@ -150,9 +150,11 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 当前无待答范围授权。原“置前/选择三本”问题已由用户手工完成并有实际200/3本/完整字节冷读回，不再作为当前待答。先前这些阻挡的r2原文保留于Git及§11历史回执，不能据旧pending再索取相同授权。
 
-2026-11-07 round9：host goal进入blocked（同一取消输入连续三轮未完成）。精确解除动作仅为当前“图书阅读器”08/窗口26412464的“打开”框点“取消”并回报；完成后恢复goal，沿已有ca4c8acd修复/精确工具继续真实验收。无需重选四文件、重选正文或重新授权范围。
+2026-11-07 round10：round9的blocked已解除——tasklist核实08会话全部进程（CLI3660/conhost44252/UI20528/exec24540/exec55280）不存在、窗口26412464消失，旧“点取消”问题moot；用户以“继续完成计划009”恢复。同轮以同源冻结pin完成封顶修复真实消费者消费（真实四文件→三通道可见→数据hash不变→q exit0），细节与hash见068共享Plan §9及本Plan§9 round10收据。当前无待答输入或范围授权。
 
-当前前置：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。原生路由/真实carrier、批注保存与系统编辑落盘已取得限定实证；正文卸载像素已通过，系统树滞后仍未闭。封顶结果外壳的零高根因已定向修复并完成3结果+4旧布局控制，新工具已构建，真实Reader消费仍待。不得把MCP/机制绿冒充真实UI和系统树。当前唯一输入请求是068/08窗口26412464的“打开”框点取消并回复，旧四文件与解锁均已答，不重复索取。其独立交付后本计划消费精确pin，再继续T02～05；参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
+当前前置：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。剩余执行项：系统树focus/操作腿、V05定向受影响并集（归merge冻结）、autoui_state通道脱同步与关闭端口timeout两项具名观察；其独立终审/交付后本计划消费精确pin，再继续T02～05。参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
+
+当前前置（round10前历史，已被上条取代）：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。原生路由/真实carrier、批注保存与系统编辑落盘已取得限定实证；正文卸载像素已通过，系统树滞后仍未闭。封顶结果外壳的零高根因已定向修复并完成3结果+4旧布局控制，新工具已构建，真实Reader消费仍待。不得把MCP/机制绿冒充真实UI和系统树。当前唯一输入请求是068/08窗口26412464的“打开”框点取消并回复，旧四文件与解锁均已答，不重复索取。其独立交付后本计划消费精确pin，再继续T02～05；参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
 
 原独立Chrome启动曾被自动审批以blocked by policy拒绝，不绕过；已可用IAB继续网页工作。Sky物理输入未达仍须与产品问题分开诊断，不能因此降低原生/IME标准。PLAN-988的第4轮授权及交付已经结束，不是当前权限阻挡。
 
@@ -410,3 +412,5 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:6 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置D:/autostack/.wt/ui-068/auto-ui（9aa7ab73 clean） | commit:595eb627e55226adcb3e4ac3404e403cff358191 | next:user四文件真实选择→068 work。本轮已实际推进：原生批注创建/系统编辑落盘、真实选区/冷重开/异步回访系统更新；前置新增旧owner拒绝、无变化停刷新、正文卸载隐藏和永久2+11机制控制。细节/hash在068共享Plan末尾；并非009全门或独立终审通过。新待答仅本068/06 picker 3重复+1坏书，旧选区/计数请求均已答且不重问；等待轮计数从本次起1，host goal仍active，未complete/paused/blocked。
 
 - 2026-11-07 round6待答已解除：用户明确“已选四个”，真实原生trace已核3重复+1epub_invalid、书库仍3本且原件完整。输入来自009自有fixtures，与068/06四副本逐字节相同；没有要求重选。四行rendered结果正确但实际像素仍不显示，正文popup残留修复fbb65dc2已提交待消费；新增系统Checkbox/Multiline/Disabled和两次实际SetValue正控已通过。当前继续068 work，等待计数清零、goal active，无范围/输入问题待答；T03/04/full009与终审仍未完成。证据/hash和探针界限见068共享Plan最新§9，不能把API/MCP正确当全部真实UI通过。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 10 | from: work | to: work | status: executing | outcome: pass | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置 D:/autostack/.wt/ui-068/auto-ui（ca4c8acd clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: 068 work继续T03/T04收口，其独立交付后回009消费pin。round9的“08打开框取消”阻挡经tasklist核销（CLI3660/UI20528/exec24540/55280全部不存在、窗口26412464消失），问题moot；用户以“继续完成计划009”恢复goal。本轮以冻结同源pin（reader595eb627+UI ca4c8acd+tool 6ce87feb）新建10会话：真实OS picker四文件（3重复+坏EPUB，与原红同输入）→4次真实POST全200→封顶结果区在真实像素/渲染树/Windows系统树三通道可见（原06/08红转绿），库页系统树52元素首次实测可见；library.json/catalog hash前后全等，q正常exit0/0.37s，三PID消失、端口无监听。新具名观察：autoui_state MCP通道在picker park后与live state脱同步（证据互证规则已记068§9）；关闭端口timeout非refused沿用07同名观察。009仍2/8，068仍3/8；未动终审/merge，无待答授权。
