@@ -5,12 +5,12 @@ feature_name: 书库交付验收与文件导入接缝收口
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-06
-plan_revision: 2
+plan_revision: 3
 current_step: 2
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
-depends_on: [READER-008, PLAN-988]
+depends_on: [READER-008, PLAN-988, auto-ui/PLAN-068]
 supersedes_spec_components: [docs/specs/reader/library-workspace.md, docs/specs/reader/readest-interface-parity.md, docs/specs/reader/standalone-reading.md]
 new_spec_components: []
 touched_goals: []
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-承接008已经落地的书库/工作区，完成真实多文件导入、二进制传输及双端全量验收。008归档存在不等于原合同全门通过；本计划不降低008标准，也不重复实现已交付功能。 当前drafting/r1、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+承接008已经落地的书库/工作区，完成真实多文件导入、二进制传输及双端全量验收。008归档存在不等于原合同全门通过；本计划不降低008标准，也不重复实现已交付功能。 当前executing/r3、2/8；T02及后续验收执行中，新增原生宿主前置由auto-ui/PLAN-068承接。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -34,13 +34,15 @@ touched_goals: []
 
 用户真实选择 → 授权文件/字节句柄 → 本仓file_host平台适配 → catalog/import既有逐书事务 → 受管原件/封面 → 书卡与逐书结果。JS/TS只作浏览器文件及传输适配，业务与持久化仍归.at；不把File.name当路径、不把任意二进制转UTF-8文本。
 
-UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；009产品改动归Reader。用户于2026-11-06明确授权auto-lang/auto-ui独立工作树内最小跨仓修复；框架前置由PLAN-988独立承担公开原生多选、动态字节传输/写入保真及验证，完成后009消费精确交付。其余仓范围不变。跨仓环境覆盖→兄弟检出→主检出，不建junction/symlink。OS装配另做精确pin交付。
+UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；009产品改动归Reader。用户于2026-11-06先授权auto-lang/auto-ui独立工作树内最小多选/字节前置，PLAN-988已交付；随后明确授权另建框架前置计划，定位并完成原生路由状态、结果显示和系统无障碍的最小修复，经独立复审交付后继续009。新前置由auto-ui/PLAN-068主导，auto-lang仅确有必要时涉及独立工作树；009本仓消费精确pin，原验收标准不变。其余仓范围不变。跨仓环境覆盖→兄弟检出→主检出，不建junction/symlink。OS装配另做精确pin交付。
 
 ## 3. 技术栈
 
 .at业务、AutoUI双profile、既有VM HTTP/受管资产/JSON持久化、doc-surface与固定引擎桥；平台JS/TS只在既有端口/引擎适配边界。沿官方vendor/themes与宿主family+mode，正文偏好与壳主题分层，不手改生成Rust/Vue或主题快照。非框架改动不跑auto-lang cargo/docs_gen。
 
 ## 4. 需求分析与背景调查
+
+2026-11-06 r3续行授权：用户选择“授权最小原生宿主修复并继续”，新增auto-ui/PLAN-068原生路由异步状态/结果投影/系统无障碍前置（仅必要时改auto-lang）；独立复审交付后继续本计划。r3只改授权范围/前置与依赖入口，保留已完成T00/T01及实际导入/千条/批注证据，全部AC/C/W标准与8个任务分母不变。
 
 2026-11-06续行授权：用户先选择“按计划009完成收尾”，继而选择“授权最小跨仓修复并继续”。r2仅调整实施位与已授权框架前置依赖PLAN-988；目标、AC-01～08、W-01～12、30MiB/8MiB边界、全量两端与独立复审不变。r1“只规划”叙述为历史，当前进入执行。前置未交付不推进T-02依赖实现。
 
@@ -113,13 +115,13 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 ## 8. 执行步骤
 
-所有步骤未执行；依赖交付后的下一入口为T-00。预定clone/main在第2节，work重新核WIP/HEAD，不改动008他人持续写入。T-00/01是有界核查，未决机制必须产出可行/owner前置/needs_replan决定，不无期限试错。
+当前T00/T01已闭合，T02部分实现与双端实证已完成，T03～05仍有待验收项，终审/交付未开始。先完成已授权auto-ui/PLAN-068前置与009集成，再续各未闭合腿；不重做无影响已验证单元，不降低分母。work按第2节核权威树/WIP/HEAD；当前scope决策已给，无重复待批。
 
 | ID | owner_stage | 依赖 | 真实改面/动作 | 关闭验证与预期 | AC |
 |---|---|---|---|---|---|
 | T-00 [x] | work | 008原写入者交接 | 交接与差距冻结：核归档/Spec/真实门与不可变提交，输出W-01～12逐腿表及实际owner | 静态/整链决策摘要及参考状态表可复查，未验证保持具名 | AC-01 |
 | T-01 [x] | work | T-00 | 多选/字节全链核查：核file_host/ports、catalog、HTTP与语言/宿主公开接口；冻结支持/限额和必要owner前置 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
-| T-02 | work | T-01且必要前置交付 | 补齐导入接缝：修file_host.ts、ports/file_host.*.at及catalog/api/db必要改面；正常/失败传输保真 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02 |
+| T-02 | work | T-01且必要前置交付（988已交付；UI068待交付） | 补齐导入接缝：修file_host.ts、ports/file_host.*.at及catalog/api/db必要改面；正常/失败传输保真 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02 |
 | T-03 | work | T-02 | 完整工作区验收入口：补tests/product/verify_readest_workspace.py真实双profile、UI/数据全部必需腿及参考索引 | 本步相关用户任务真实UI腿通过；数据oracle只是独立读回 | AC-03/04 |
 | T-04 | work | T-03 | 千条与恢复反例：建立可再生成1000条夹具/查询oracle，小批导入分测；取消/拒写/损坏恢复和完整W-12 | 本步相关合法/失败/恢复逐腿成立，保身份与原文件 | AC-03/05 |
 | T-05 | work | T-04 | 双端复演及沉淀：完整W-01～12、新旧阅读/主题受影响门、真实红→还原绿；写Spec/矩阵/导航证据 | C-01～04及冻结旧门双端完整全PASS，反例真红→还原绿 | AC-02～06 |
@@ -140,17 +142,11 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 ## 10. 待澄清事项
 
-### 2026-11-06 执行前置：需框架 owner 交付
+当前无待答范围授权。原“置前/选择三本”问题已由用户手工完成并有实际200/3本/完整字节冷读回，不再作为当前待答。先前这些阻挡的r2原文保留于Git及§11历史回执，不能据旧pending再索取相同授权。
 
-用户已明确选择“按计划 009 完成收尾”，授权本计划实现、验收、独立复审和交付；该授权承接“继续完成计划008”目标。T-00 已完成静态交接，T-01 已得到下述有界结论，但双端协议/资源预算尚未全部冻结，故仍未完成；T-02～07 不提前通过。
+当前前置：auto-ui/PLAN-068（r1，已授权）。真实原生阅读页在HTTP续体router.push处报Field '__current_route' not found on reading_page_State；逐书结果状态有三行但实际投影缺失；系统树仍缺壳产品控件。不得用新增模型隐藏槽、强制恒真guard、MCP语义树或同会话自审掩盖。UI068定位/最小修复/系统树直接实证/独立review交付后，本计划消费精确pin，再继续T02～05。参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
 
-当前必要前置：auto-lang/auto-ui 提供公开的原生多文件选择接口（多路径返回、取消、父窗/焦点、VM 与生成映射），并提供可从传输数据构造且保留 0/128/255 的字节写入通道。不得以多次单选、拖放或路径导入顶替 AC-02。009 只授权修改 Reader；跨仓最小前置需用户另行授权，或等待对应 owner 交付。两仓既有 WIP 不接管。
-
-### 2026-11-06 当前执行阻挡：原生窗口无法激活
-
-PLAN-988前置和用户追加第4轮授权已完成交付，非当前待批事项。当前需要用户将本轮新开的“图书阅读器”从任务栏置前并回复“已置前”；Sky对唯一owned新UI-tool窗口首次激活失败，重新列窗/绑定后的唯一重试也失败，实际错误`failed to activate captured window`，LockApp库存为false。未向产品发送输入，也未触碰用户现有Readest/其他计划窗口。异步问题已发，尚未收到回复；不是再次索取跨仓/实施权限。
-
-独立准备已继续完成：真实浏览器导入与封面冷读回、汇总门修复、1000有效夹具与两服务26项索引控制。后续依赖真实原生/系统取消、计时及双端完整工作区复演，当前T02仍partial、2/8，不降低分母或交独立终审。独立Chrome测试窗口启动另被自动审批以`blocked by policy`拦截，未给更详细原因，不绕过；不将IAB空文件数组拒绝/刷新记成系统取消。
+原独立Chrome启动曾被自动审批以blocked by policy拒绝，不绕过；已可用IAB继续网页工作。Sky物理输入未达仍须与产品问题分开诊断，不能因此降低原生/IME标准。PLAN-988的第4轮授权及交付已经结束，不是当前权限阻挡。
 
 ## 11. 2026-11-06 续行证据（§9 补充，保持历史不改写）
 
@@ -366,3 +362,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 诊断scratch native-status-probe-01：root widget Init真实HTTP await后，direct与if result!=空分支在rendered快照都正确显示AFTER_HTTP，合法对照否定“所有VM字符串guard都坏”的过宽归因。routed prototype02目前在UI启动parse_event报expected arrow/colon/question，merged及实际split两模式均未进入页面，尚不是路由投影反例；不把该解析失败归因为Reader缺陷或充分框架前置。scope内prototype01 CLI11752仍owned运行，02三次失败进程已退，源码/日志保留供定向诊断，未碰其他窗口。
 - 实现单元 **a78c5cf**仅修永久工作区runner的真实入口：强制--profile vue|vm、各自Rust/VM后端可显式覆盖、动态或显式端口/占口前置拒绝、新鲜数据目录/各profile分账、固定只读依赖根与受管引擎/public base，移除历史300s/十亿步覆盖。record附真实profile，按精确manifest给所有未执行叶逐一not_run并写results.json，不能用根pending或API子项补整根。当前仍明确data-only producer，未宣称全UI编排已完成。
 - 定向gate控制扩为**10/10实际unit PASS、exit0**（0.453s）：原8项严格负控+两个profile在真实已占socket立即非零且未创建目录/未启动子进程、缺profile argparse exit2；实际--help公开vue/vm与server/port。仅证明入口/准入，不计产品W12占口及完整workspace绿，后续冻结后实际两服务全门仍pending。当前代码树clean；009执行2/8，独立review/merge仍未开始。
+
+
+### 2026-11-06 r3授权与auto-ui/PLAN-068前置交接
+
+- 用户明确选择“授权最小原生宿主修复并继续”，当前无待答权限问题。实施树a78c5cf291a638c7f1653ce5e4b2cf3aeebc7cb7 clean，原生04实际阅读失败日志与结果投影反例已保留；一次未验证的“常挂结果label”页面尝试已精确撤回，未提交、未算修复。root合法probe01 CLI11752已按owned命令核后清自有树；routed probe02最后split CLI43040也已报UI失败退出，parse_event错误仍仅探针错误，不当原生路由充分反例。
+- stage:new | plan_id:READER-009 | plan_revision:r3 | outcome:pass | changed:§0/2/4/8/10及depends_on（auto-ui/PLAN-068） | task_count:仍2/8 | evidence:a78c5cf + vm-ui-04原错误/只读状态/真实系统树 | next:UI068 work T00/T02。保留AC01～08/C01～04/W01～12、30MiB/8MiB、双profile与独立终审原标准。
+- 新框架Plan为D:/autostack/auto-ui/docs/plans/068-reader-native-async-routing-and-system-accessibility.md，r1/drafting/0-of-8；已核UI主干与009pin的vm_bridge/dynamic raw hash相同，不能用最新Vue057已交付替代原生修复。UI060范围不同不接管。原始009材料和活动消费者会话不交给框架scope删除。
+- stage:goal | plan_id:READER-009 | plan_revision:r3 | round:5 | from:new | to:work | status:executing | outcome:pass | worktree:D:/autostack/.wt/reader-009/auto-reader | commit:a78c5cf291a638c7f1653ce5e4b2cf3aeebc7cb7 | next:auto-ui/PLAN-068 work；其独立交付后继续009。host goal active，未创建第二goal，未标complete/blocked。
