@@ -110,6 +110,8 @@ class Backend:
         if isinstance(value, dict):
             for key in CLOCKS & value.keys():
                 assert type(value[key]) is int and value[key] >= 0, (key, value[key])
+                if key == "created_at":
+                    assert value[key] > 0, "fresh fixtures must have real creation timestamps"
             return {k: "$CLOCK" if k in CLOCKS else self.normalize(v) for k, v in value.items()}
         if isinstance(value, list):
             return [self.normalize(v) for v in value]

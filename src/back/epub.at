@@ -471,12 +471,12 @@ pub fn epub_import_json(path str, author str, force bool) str {
     if mwrc != 0 {
         return epub_err("io_error", "EPUB 索引写入失败 rc=" + mwrc.to_string())
     }
-    // 库记录（format "epub"；created_at 恒 0——a2r_std 无 time，框架债）
+    // 库记录：新导入使用双轨已有的 epoch 秒，旧记录时间保持。
     var who str = author
     if who.trim() == "" {
         who = "未知"
     }
-    let nrj str = record_json(bid, source_hash, title, who, "epub", path, managed, size, spine_n, 1, 0)
+    let nrj str = record_json(bid, source_hash, title, who, "epub", path, managed, size, spine_n, 1, time.now_sec())
     var payload str = "{\"version\":1,\"books\":["
     var i int = 0
     for b in books {
