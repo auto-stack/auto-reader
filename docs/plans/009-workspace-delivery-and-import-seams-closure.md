@@ -5,12 +5,12 @@ feature_name: 书库交付验收与文件导入接缝收口
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-06
-plan_revision: 1
+plan_revision: 2
 current_step: 1
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
-depends_on: [READER-008]
+depends_on: [READER-008, PLAN-988]
 supersedes_spec_components: [docs/specs/reader/library-workspace.md, docs/specs/reader/readest-interface-parity.md, docs/specs/reader/standalone-reading.md]
 new_spec_components: []
 touched_goals: []
@@ -30,17 +30,19 @@ touched_goals: []
 
 ## 2. 架构方案
 
-主导仓auto-reader，唯一预定实施/内检/顺序复审位为D:/autostack/auto-reader独立clone、main；沿app规约不另建worktree/共享Git目录，不在OS apps子模块开发。一app一写入者，先交接再写；当前未跟踪a2r assembly是既有材料，不接管。
+主导仓auto-reader；实现/内检/顺序复审使用 D:/autostack/.wt/reader-009/auto-reader，分支 codex/reader-009-dev，共用唯一权威工作树。计划簿记留主检出。按当前work技能保持主干零WIP代码；不在OS apps子模块开发。一app一写入者，先交接再写；当前未跟踪a2r assembly是既有材料，不接管。
 
 用户真实选择 → 授权文件/字节句柄 → 本仓file_host平台适配 → catalog/import既有逐书事务 → 受管原件/封面 → 书卡与逐书结果。JS/TS只作浏览器文件及传输适配，业务与持久化仍归.at；不把File.name当路径、不把任意二进制转UTF-8文本。
 
-UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；本计划只修改Reader，若缺必要接口，T-00/01明确最小owner前置及交付提交，不能在本合同中默许改他仓源码。框架候选计划先核现有匹配避免重复取号。跨仓环境覆盖→兄弟clone→主检出，不建junction/symlink。OS装配另做精确pin交付。
+UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；009产品改动归Reader。用户于2026-11-06明确授权auto-lang/auto-ui独立工作树内最小跨仓修复；框架前置由PLAN-988独立承担公开原生多选、动态字节传输/写入保真及验证，完成后009消费精确交付。其余仓范围不变。跨仓环境覆盖→兄弟检出→主检出，不建junction/symlink。OS装配另做精确pin交付。
 
 ## 3. 技术栈
 
 .at业务、AutoUI双profile、既有VM HTTP/受管资产/JSON持久化、doc-surface与固定引擎桥；平台JS/TS只在既有端口/引擎适配边界。沿官方vendor/themes与宿主family+mode，正文偏好与壳主题分层，不手改生成Rust/Vue或主题快照。非框架改动不跑auto-lang cargo/docs_gen。
 
 ## 4. 需求分析与背景调查
+
+2026-11-06续行授权：用户先选择“按计划009完成收尾”，继而选择“授权最小跨仓修复并继续”。r2仅调整实施位与已授权框架前置依赖PLAN-988；目标、AC-01～08、W-01～12、30MiB/8MiB边界、全量两端与独立复审不变。r1“只规划”叙述为历史，当前进入执行。前置未交付不推进T-02依赖实现。
 
 2026-11-05用户授权：008几乎做完，规划后续几个计划；延续复刻Readest大多数能力和界面目标。本轮可写计划/目标设计/路线/导航及本地文档提交，不启动应用/实现/新代理/chat，不虚构预算、模型角色或实施授权。
 
@@ -125,6 +127,10 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 | T-07 | merge | T-06 pass | 精确落地/canonical核验、归档导航/8-of-8与耐久摘要、自有scope清理 | 实际交付回执/归档一致，不动008旧历史标准、他人WIP或OS gitlink | AC-08 |
 
 ## 9. 复审记录
+
+2026-11-06：stage:new | READER-009 r2 | outcome:pass | changed: §2/§4、PLAN-988依赖 | next: PLAN-988 work，然后009 T-01冻结/闭合。用户已批准最小跨仓前置，无待答授权；T-00既有交接证据保留，T-01动态字节红/读回控制绿不当产品验收通过。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r2 | round: 2 | from: new | to: work | status: executing | outcome: pass | worktree: pending creation | commit: 2ee95c7 | next: PLAN-988 work T-00。
 
 2026-11-05：stage: new；READER-009 r1；outcome: pass（草案可交接，T-00先核008最新交接；本轮未执行）；next: work T-00（另行启动后）。
 
