@@ -142,6 +142,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:7 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置D:/autostack/.wt/ui-068/auto-ui（ca4c8acd clean） | commit:595eb627e55226adcb3e4ac3404e403cff358191 | next:user取消08真实picker→068 work。上一四文件/解锁请求均已答；本轮正文卸载真实像素已绿、正常q退出/端口可重绑已证，新增封顶结果外壳被长书目挤成零高的实际红绿（最终3结果case+4原布局控制全部通过），新精确tool已构建并备09启动脚本。068系统树/consumer与完整NVM门仍pending，未进终审；0092/8及原双端48状态/完整验收标准不变。新待答仅08取消输入，工具cached app state失败且焦点未确认，不盲输。连续等待轮计数1；host goal仍active，未complete/paused/blocked。全部hash/源/二进制及剩余项见068共享Plan末尾。
 
+- stage:goal | plan_id:READER-009 | plan_revision:r3 | round:8 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader；前置D:/autostack/.wt/ui-068/auto-ui | commit:595eb627e55226adcb3e4ac3404e403cff358191 / UI ca4c8acd6bee902b050e863e926d160826d535b0 | next:user取消08真实picker→068 work。上一goal turn分类为progress（实际提交封顶外壳修复、新工具构建及原红转绿），本轮为verified wait：重新读取两Plan的§9/10，未收到取消答复；只读核CLI3660/UI20528/exec24540的完整路径/创建时间与既有记录相符，管理exec55280空stdin轮询5s返回同一running session、无退出输出。没有重启、输入窗口或重复产品测试；UI权威树clean。相同手动取消阻挡连续等待计数2，尚未达到host blocked阈值，goal保持active、0092/8及0683/8不变。
+
 ## 10. 待澄清事项
 
 当前无待答范围授权。原“置前/选择三本”问题已由用户手工完成并有实际200/3本/完整字节冷读回，不再作为当前待答。先前这些阻挡的r2原文保留于Git及§11历史回执，不能据旧pending再索取相同授权。
