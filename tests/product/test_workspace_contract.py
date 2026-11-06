@@ -1,8 +1,37 @@
 """Controlled gate mutations, not product acceptance results."""
 import copy
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from workspace_contract import COHORT_FIELDS, REQUIRED_LEAVES, validate_report
+
+
+class WorkspaceInvocation(unittest.TestCase):
+    def test_explicit_occupied_port_never_launches_or_creates_data(self):
+        entry = Path(__file__).with_name('verify_readest_workspace.py')
+        with tempfile.TemporaryDirectory() as scratch, socket.socket() as listener:
+            listener.bind(('127.0.0.1', 0))
+            listener.listen()
+            port = listener.getsockname()[1]
+            for profile in ['vue', 'vm']:
+                out = Path(scratch)/profile
+                run = subprocess.run([sys.executable, str(entry), '--profile', profile,
+                    '--auto-bin', str(Path(scratch)/'must-not-launch.exe'),
+                    '--port', str(port), '--out-dir', str(out)], capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(run.returncode, 0)
+                self.assertIn('port_check.bind', run.stderr)
+                self.assertFalse(out.exists())
+
+    def test_profile_is_required(self):
+        entry = Path(__file__).with_name('verify_readest_workspace.py')
+        run = subprocess.run([sys.executable, str(entry), '--out-dir', 'must-not-create'],
+                             capture_output=True, text=True, timeout=10)
+        self.assertEqual(run.returncode, 2)
+        self.assertIn('--profile', run.stderr)
 
 
 class WorkspaceAdmission(unittest.TestCase):

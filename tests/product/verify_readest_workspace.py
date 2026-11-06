@@ -4,7 +4,7 @@
 统一入口（计划 §6，W-01～12 必需集）：
 
     python tests/product/verify_readest_workspace.py \\
-        --auto-bin <固定 auto.exe> --out-dir <自有隔离> [--keep]
+        --profile vue|vm --auto-bin <固定 auto.exe> --out-dir <全新自有隔离> [--server rust|vm] [--port N] [--keep]
 
 - W-01～12 在 REQUIRED 清单注册唯一 ID；0 选择/缺项/重复/GAP/FAIL/not_run
   一律非零；完整真实集合全 PASS 才 exit0。
@@ -12,7 +12,8 @@
   （字节 sha256 一致）、catalog 读写回环、坏数据具名拒绝 + 原件保留。
 - UI 腿（T-03/04/06/07 闭合）：未闭合前诚实 not_run（exit 3）。
 - 语料 = tests/product/gen_product_corpus.py 冻结语料（hash 可重算）。
-- 后端 = `auto service --server vm -B 17827`（隔离 AUTO_READER_DATA）。
+- 当前生产者仍为数据/API腿；profile分别选取Rust/VM后端，UI必需叶继续not_run。
+- 端口默认动态选择；显式占口立即非零，不接管他人实例。数据目录按profile独立。
 
 退出码：0=全部必需用例通过；1=FAIL/GAP/缺项/重复；2=环境不可用；
        3=有用例 not_run（功能未闭合，不得冒充通过）。
@@ -23,6 +24,7 @@ import hashlib
 import json
 import os
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -30,19 +32,20 @@ import time
 import urllib.request
 import zlib
 
-from workspace_contract import validate_cases
+from workspace_contract import REQUIRED_LEAVES, validate_cases
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PORT = 17827
 BASE = f"http://127.0.0.1:{PORT}"
+PROFILE = None
 
 RECORDS = []
 
 
 def record(case, outcome, detail=""):
     """outcome ∈ PASS | FAIL | GAP | not_run（计划 §6 四态）。"""
-    RECORDS.append({"case": case, "outcome": outcome, "detail": str(detail)[:240]})
+    RECORDS.append({"case": case, "profile": PROFILE, "outcome": outcome, "detail": str(detail)[:240]})
     print(f"{outcome:8s} {case}" + (f" :: {str(detail)[:180]}" if detail else ""))
 
 
@@ -396,7 +399,7 @@ def w03(out_dir, corpus_dir, bids):
 # ─────────────────────── W-10（catalog 数据腿：坏数据/兼容） ───────────────────────
 
 def w10(out_dir):
-    data_dir = os.path.join(out_dir, "reader-data-vm")
+    data_dir = os.path.join(out_dir, "reader-data-" + PROFILE)
     cp = os.path.join(data_dir, "library-catalog.json")
     # 未知版本/坏 JSON 具名拒绝 + 原件保留 + 服务不写
     st, r = jget("/api/library/catalog")
@@ -431,31 +434,48 @@ def w10(out_dir):
 # ─────────────────────── 主流程 ───────────────────────
 
 def main():
+    global PORT, BASE, PROFILE
     ap = argparse.ArgumentParser()
+    ap.add_argument("--profile", choices=("vue", "vm"), required=True)
+    ap.add_argument("--server", choices=("rust", "vm"), help="default: rust for vue, vm for vm")
+    ap.add_argument("--port", type=int, default=0, help="0 selects an unused local port; occupied explicit ports fail")
     ap.add_argument("--auto-bin", default="D:/autostack/auto-man/target/debug/auto.exe")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
+    PROFILE = args.profile
+    server = args.server or ("rust" if PROFILE == "vue" else "vm")
+    if not 0 <= args.port <= 65535:
+        ap.error("--port must be between 0 and 65535")
+    # Fail before starting a child, rather than contacting another instance or
+    # silently falling back to a different acceptance endpoint.
+    with socket.socket() as port_check:
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            port_check.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        port_check.bind(('127.0.0.1', args.port))
+        PORT = port_check.getsockname()[1]
+    BASE = f"http://127.0.0.1:{PORT}"
     out_dir = os.path.abspath(args.out_dir)
-    os.makedirs(out_dir, exist_ok=True)
-    data_dir = os.path.join(out_dir, "reader-data-vm")
-    os.makedirs(data_dir, exist_ok=True)
+    os.makedirs(out_dir, exist_ok=False)
+    data_dir = os.path.join(out_dir, "reader-data-" + PROFILE)
+    os.makedirs(data_dir)
+    tmp = os.path.join(out_dir, 'TMP')
+    os.makedirs(tmp)
     corpus_dir = ensure_corpus(out_dir)
 
-    env = dict(os.environ,
-               AUTO_READER_DATA=data_dir,
-               AUTO_HTTP_STEP_BUDGET="1000000000",
-               AUTO_HTTP_REQUEST_TIMEOUT_MS="300000")
-    # 端口释放等待（连续门跑时上一实例 TREE-KILL 后 TIME_WAIT/子进程滞后）
-    t0 = time.monotonic()
-    while time.monotonic() - t0 < 30:
-        r = subprocess.run(["netstat", "-ano"], capture_output=True, encoding="utf-8", errors="replace")
-        if f":{PORT} " not in (r.stdout or ""):
-            break
-        time.sleep(1.5)
+    env = dict(os.environ, AUTO_READER_DATA=data_dir, TEMP=tmp.upper(), TMP=tmp.upper(),
+               AUTO_READER_ENGINE_ASSETS=os.path.join(ROOT, 'src/assets/engine-assets'),
+               AUTO_READER_PUBLIC_BASE=BASE)
+    for name in ('lang', 'ui', 'man', 'down', 'web'):
+        env['AUTO_'+name.upper()+'_ROOT'] = os.path.join(os.path.dirname(ROOT), 'auto-'+name)
+    # Use the delivered limits. Historical 300s/billion-step overrides cannot
+    # turn a timeout into an accepted product result.
+    env.pop('AUTO_HTTP_STEP_BUDGET', None)
+    env.pop('AUTO_HTTP_REQUEST_TIMEOUT_MS', None)
     logf = open(os.path.join(out_dir, "service.log"), "w", encoding="utf-8", errors="replace")
-    proc = subprocess.Popen([args.auto_bin, "service", "--server", "vm", "-B", str(PORT)],
-                            cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen([args.auto_bin, "service", "--server", server, "-B", str(PORT)],
+                            cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
     try:
         up = wait(lambda: jget("/api/library/books")[0] == 200, 90)
         if not up:
@@ -470,15 +490,18 @@ def main():
     finally:
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
         proc.wait()
-        time.sleep(2)
         logf.close()
 
-    # W-01/W-04～W-09/W-11/W-12：未闭合腿诚实 not_run（T-03 起逐轮闭合）
-    for w in ("W-01", "W-04", "W-05", "W-06", "W-07", "W-08", "W-09", "W-11", "W-12"):
-        if not any(parent_of(r["case"]) == w for r in RECORDS):
-            record(f"{w}.pending", "not_run", REQUIRED[w]["desc"])
+    # A successful API child never closes its unexecuted UI siblings. Keep the
+    # exact leaves visible until their real producers are attached.
+    present = {r['case'] for r in RECORDS}
+    for case in sorted(REQUIRED_LEAVES - present):
+        record(case, "not_run", "required producer not executed in this run")
 
-    ok, findings, not_run = aggregate("data")
+    ok, findings, not_run = aggregate(PROFILE)
+    with open(os.path.join(out_dir, 'results.json'), 'w', encoding='utf-8') as report:
+        json.dump(dict(profile=PROFILE, backend=server, port=PORT, records=RECORDS,
+                       ok=ok, findings=findings, not_run=not_run), report, ensure_ascii=False, indent=2)
     print(f"\naggregate: ok={ok} findings={len(findings)} not_run={not_run}")
     for f in findings:
         print("  finding:", f)
