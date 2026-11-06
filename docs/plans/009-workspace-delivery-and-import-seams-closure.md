@@ -145,6 +145,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:8 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader；前置D:/autostack/.wt/ui-068/auto-ui | commit:595eb627e55226adcb3e4ac3404e403cff358191 / UI ca4c8acd6bee902b050e863e926d160826d535b0 | next:user取消08真实picker→068 work。上一goal turn分类为progress（实际提交封顶外壳修复、新工具构建及原红转绿），本轮为verified wait：重新读取两Plan的§9/10，未收到取消答复；只读核CLI3660/UI20528/exec24540的完整路径/创建时间与既有记录相符，管理exec55280空stdin轮询5s返回同一running session、无退出输出。没有重启、输入窗口或重复产品测试；UI权威树clean。相同手动取消阻挡连续等待计数2，尚未达到host blocked阈值，goal保持active、0092/8及0683/8不变。
 
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:9 | from:work | to:user | status:executing | outcome:blocked | worktree:D:/autostack/.wt/reader-009/auto-reader；前置D:/autostack/.wt/ui-068/auto-ui | commit:595eb627e55226adcb3e4ac3404e403cff358191 / UI ca4c8acd6bee902b050e863e926d160826d535b0 | next:user取消当前08“打开”框并回复后恢复goal。上一turn为verified wait；本轮再次读取两Plan，当前无取消答复，exec55280空stdin轮询5s仍返回同一running session；CLI3660/UI20528/exec24540路径/创建时间未变。新Sky窗口清单/真实截图及AX共同确认窗口26412464的“打开”框仍在，未对菜单/文件名/其它窗口发输入。取消同一阻挡已连续三轮，达到host blocked审计阈值；实现、新工具与09脚本均已完成当前独立可执行单元，真实consumer/系统树腿需实际输入，依赖它们的终审/merge不得抢跑。保留进程/窗口/全部证据，0092/8、0683/8和全目标不变；将host goal标blocked而非complete或paused。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 13 | from: merge | to: work | status: executing（前置068已交付归档） | outcome: pass | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；本组auto-ui兄弟检出已更新02316271→0b3ee62d（clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: 009自身work续T02～05。本轮完成068 T06/T07 merge：master ff-only落地0b3ee62d（range-diff记录11提交等价+2冲突重写偏差：PLAN-060已把split_scroll_visual_classes移至ui/view.rs且无封顶修复，冲突解决把最终封顶语义落至view.rs:5547-5596）；成对交付auto-lang 37350656→92bbf298（master代码需current_spec等新API）；刷新冻结并集+r748布局=76/76 PASS全exit0（delivery-*.log）；canonical四Spec落地hash记录；归档8/8至archived/（cbeb65c5+cleaned提交）；wt-guard五树clean后删组目录/分支/scope，registry改deleted_at_merge；交接plan-009/t02/ui-068-handoff/（reader-ui-tool-0b3ee62d.exe=18194b40交付源构建、reader-p068-ui.exe=6ce87feb行为cohort、lock f8e51e1c）。068 archived 8/8；009仍2/8，自本轮起恢复自身实施。
+
 
 ## 10. 待澄清事项
 
@@ -152,7 +154,7 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 2026-11-07 round10：round9的blocked已解除——tasklist核实08会话全部进程（CLI3660/conhost44252/UI20528/exec24540/exec55280）不存在、窗口26412464消失，旧“点取消”问题moot；用户以“继续完成计划009”恢复。同轮以同源冻结pin完成封顶修复真实消费者消费（真实四文件→三通道可见→数据hash不变→q exit0），细节与hash见068共享Plan §9及本Plan§9 round10收据。当前无待答输入或范围授权。
 
-当前前置：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。剩余执行项：系统树focus/操作腿、V05定向受影响并集（归merge冻结）、autoui_state通道脱同步与关闭端口timeout两项具名观察；其独立终审/交付后本计划消费精确pin，再继续T02～05。参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
+2026-11-07 round13起前置已交付：auto-ui/PLAN-068 archived 8/8，master 0b3ee62d（成对auto-lang 92bbf298）；本组auto-ui检出=0b3ee62d，工具plan-009/t02/ui-068-handoff/reader-ui-tool-0b3ee62d.exe（18194b40）。009续T02～05时原生/系统树相关消费固定用此pin与工具；autoui_state脱同步与关闭端口timeout两项具名观察继续有效（跨通道互证）。参考隔离、IME/系统AX与48状态/完整门仍具名pending。
 
 当前前置（round10前历史，已被上条取代）：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。原生路由/真实carrier、批注保存与系统编辑落盘已取得限定实证；正文卸载像素已通过，系统树滞后仍未闭。封顶结果外壳的零高根因已定向修复并完成3结果+4旧布局控制，新工具已构建，真实Reader消费仍待。不得把MCP/机制绿冒充真实UI和系统树。当前唯一输入请求是068/08窗口26412464的“打开”框点取消并回复，旧四文件与解锁均已答，不重复索取。其独立交付后本计划消费精确pin，再继续T02～05；参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
 
