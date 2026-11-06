@@ -224,10 +224,32 @@ fn enrich_ann(ann_src str, body str, ch int) List {
         let q str = "" + a.quote
         let aocc int = a.occurrence
         let acm str = "" + a.comment
+        var tag_text str = ""
+        var tag_json str = "["
+        var tag_n int = 0
+        for stored_tag in a.tags {
+            let tag_value str = "" + stored_tag
+            if tag_n > 0 {
+                tag_text = tag_text + ","
+                tag_json = tag_json + ","
+            }
+            tag_text = tag_text + tag_value
+            tag_json = tag_json + json.stringify(tag_value, null, 0)
+            tag_n = tag_n + 1
+        }
+        tag_json = tag_json + "]"
+        // Engine ranges use CFI/quote validation in AnnRevisit, not legacy ¶-1.
+        var engine_range int = 0
+        try {
+            let loc = a.locator
+            if loc != null {
+                if loc.schema == "reader-locator" { engine_range = 1 }
+            }
+        } catch { }
         var badv int = 0
-        if ach == ch {
+        if ach == ch && engine_range == 0 {
             if q != "" {
-                if apx < lines.len() {
+                if apx >= 0 && apx < lines.len() {
                     let ln str = ("" + lines[apx]).trim()
                     if count_sub(ln, q) < aocc {
                         badv = 1
@@ -237,7 +259,7 @@ fn enrich_ann(ann_src str, body str, ch int) List {
                 }
             }
         }
-        out.push({ annotation_id: aid, kind: akind, chapter_number: ach, para_idx: apx, quote: q, occurrence: aocc, comment: acm, bad: badv })
+        out.push({ annotation_id: aid, kind: akind, chapter_number: ach, para_idx: apx, quote: q, occurrence: aocc, comment: acm, bad: badv, engine_range: engine_range, tags_text: tag_text, tags_json: tag_json })
     }
     return out
 }
@@ -388,28 +410,23 @@ fn count_sub(hay str, needle str) int {
 /// 标签输入消毒 + 规范 JSON 数组（"a, b" → ["a","b"]；空 → "[]"）。
 /// 引号/反斜杠剥除（防 JSON 注入——服务端词法门兜底拒绝）。
 fn tags_json_of(input str) str {
-    let parts = input.split(",")
     var out str = "["
-    var n int = 0
-    while n < parts.len() {
-        let raw str = ("" + parts[n]).trim()
-        if raw != "" {
-            let s str = raw.replace("\"", "").replace("\\", "")
-            if s != "" {
-                if n > 0 {
-                    if out.len() > 1 {
-                        out = out + ","
-                    }
-                }
-                out = out + "\""
-                out = out + s
-                out = out + "\""
-            }
+    var count int = 0
+    for part in input.split(",") {
+        let value str = ("" + part).trim()
+        if value != "" {
+            if count > 0 { out = out + "," }
+            out = out + json.stringify(value, null, 0)
+            count = count + 1
         }
-        n = n + 1
     }
-    out = out + "]"
-    return out
+    return out + "]"
+}
+
+// Unchanged editor text preserves even a stored tag containing a comma.
+fn editor_tags_json(current str, initial str, original str, editing bool) str {
+    if editing && current == initial { return original }
+    return tags_json_of(current)
 }
 
 widget reading_page {
@@ -476,6 +493,8 @@ widget reading_page {
         var ann_occ_str str = "1"
         var ann_comment str = ""
         var ann_tags str = ""
+        var ann_initial_tags str = ""
+        var ann_original_tags_json str = "[]"
         var ann_dlg_note str = ""
         // ── 排版抽屉 ──
         var show_style bool = false
@@ -689,7 +708,11 @@ widget reading_page {
                                         onclick: .JumpTo(a.chapter_number, a.para_idx)
                                         style: "items-center gap-2 cursor-pointer w-full"
                                         text a.kind { style: "text-xs font-mono text-primary shrink-0" }
-                                        text f"第 ${a.chapter_number} 章 · ¶${a.para_idx}" { style: "text-xs text-muted-foreground font-mono flex-1" }
+                                        if a.engine_range == 1 {
+                                            text f"第 ${a.chapter_number} 章 · 引擎选区" { style: "text-xs text-muted-foreground font-mono flex-1" }
+                                        } else {
+                                            text f"第 ${a.chapter_number} 章 · ¶${a.para_idx}" { style: "text-xs text-muted-foreground font-mono flex-1" }
+                                        }
                                         if a.bad == 1 {
                                             text "需重定位" { style: "text-xs text-destructive shrink-0" }
                                         }
@@ -2098,11 +2121,13 @@ widget reading_page {
                     .ann_occ_str = "" + a.occurrence
                     .ann_comment = "" + a.comment
                     .ann_kind = "" + a.kind
+                    .ann_tags = "" + a.tags_text
+                    .ann_initial_tags = .ann_tags
+                    .ann_original_tags_json = "" + a.tags_json
                     i = .anns.len()
                 }
                 i = i + 1
             }
-            .ann_tags = ""
             .ann_dlg_note = ""
         }
         .AnnKind(k str) -> {
@@ -2426,7 +2451,7 @@ widget reading_page {
                 }
             }
             if pre_ok {
-                let tj str = tags_json_of(.ann_tags)
+                let tj str = editor_tags_json(.ann_tags, .ann_initial_tags, .ann_original_tags_json, .ann_edit_id != "")
                 var op str = "create"
                 if .ann_edit_id != "" {
                     op = "update"
