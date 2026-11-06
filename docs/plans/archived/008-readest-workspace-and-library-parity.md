@@ -371,6 +371,12 @@ API 实证全链 5/5 PASS：正常读取 ✓ → 注入坏 JSON → 具名错误
 - **诚实边界**：OS 级 SendInput 对 vm iced 窗口同样无效（§10.8）——vm 轨「真实键鼠/IME」腿需真实输入会话（用户物理操作）或 MCP 面替代，本轮以 MCP 面完成功能腿；IME 组词帧未采（无真实输入会话窗口）。vm 阅读内容/选区/排版为 vue 轨交付范围（007/008 交付拆分），对应证据继续挂 vue 转译回归。
 - pending_closeout_gates（更新）：W-01 ✓；W-04 ✓；W-12 ✓；W-11 = 11/13 + S11/S12 Reader 侧挂 §10.7b；W-08 = vm 轨功能面证据已获（两尺寸/geometry/无障碍快照/键盘功能腿）+ 真实键鼠/IME 腿挂真实输入会话 + vue 轨腿挂 §10.7b。
 
+### round 7（2026-11-07，archived 复核——done 判定落账）
+
+- stage: goal | plan_id: READER-008 | plan_revision: r1 | round: 7 | from: done | to: done | status: archived | outcome: pass | worktree: D:/autostack/auto-reader main | commit: 随本轮 docs | next: done（008 目标闭环；后续验收腿归 PLAN-009）。
+- **done 判据逐项复核（仅验证，零实施写入）**：①merge pass 绑定 r1——§9 merge 回执 outcome: pass，merge commit 1e021ad 为 main 祖先（fast-forward 历史完整，实测 `git merge-base --is-ancestor` ✓）；②canonical Specs 落地 commit 实测 `git ls-tree 1e021ad` 含 docs/specs/reader/{library-workspace,readest-interface-parity}.md，当前 main 两文件在位 ✓；③归档——docs/plans/archived/008-… frontmatter status: archived 且已提交 ✓；④worktree/branch 清理——N/A（本仓 008=main 唯一实现位，007 同例；`git worktree list` 无 008 树，无 008 命名分支残留）✓；⑤主检出净——0 个已跟踪文件改动；仅 2 个未跟踪 a2r assembly JSON（既有材料，[009](../009-workspace-delivery-and-import-seams-closure.md) §2 明文「不接管」）；landing checks 已录（round 6：vm 轨 boot 12s、UI/导入/MCP 全通）✓。
+- **收尾腿归属（routing）**：W-11 S11/S12 Reader 侧补采、W-08 真实键鼠/IME 与 vue 轨腿、W-02 EPUB 字节通道 GAP，均已由用户授权的 [PLAN-009](../009-workspace-delivery-and-import-seams-closure.md)（executing/r3、2/8）合同承接（「008归档存在不等于原合同全门通过…W-01～12完整双端任务和独立复审闭合」）；009 当前推进其原生宿主前置 auto-ui/PLAN-068 线。008 本 goal 不重开、不双写。
+
 
 
 
