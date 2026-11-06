@@ -116,3 +116,7 @@ AutoOS 通过 [`apps/auto-reader`](https://github.com/auto-stack/auto-os/tree/ma
 只规范化生成 ID、明确的时钟字段、导出文件名和隔离数据根；source_hash、
 章节内容、状态及错误信息均参与比较。ph1 保持历史 signed-i32 回绕定义，
 原 Rust i64 数学结果不能拿来替换已存在的书库身份。
+
+默认 CLI 冷启动与页面验收：
+`python tests/spec/vue_rust_default.py --tool-bin <配套auto-ui-tool.exe> --output <新隔离目录> --browser`。
+该入口保留默认 Rust 选择，使用新构建缓存，验证真实监听进程、引擎资源与中文阅读页。

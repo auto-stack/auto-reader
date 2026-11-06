@@ -358,3 +358,10 @@ pub/use 明示，修改调用方列表的参数以 mut 明示。inflatex 参考�
 无 API 重试/后端替换，比较响应状态/业务 JSON、落盘字节与冷重启恢复。
 仅规范化生成 ID、导出文件名、具名时钟字段与数据根；不得抹平 source_hash、
 错误、章节或状态差异。--generated-main 核验全部 42 条正式路由。
+
+默认 CLI 冷启动门为 `tests/spec/vue_rust_default.py --tool-bin <配套工具> --output
+<新隔离目录> [--browser]`（Windows，Python 3.12+）。复制并校验产品输入，
+使用全新 Cargo 目标根，实际执行不带 server 覆盖的 auto run；验证 Vite proxy、
+原生 Rust 监听进程、相对引擎资源原字节及中文章节。--browser 增加真实书架与
+阅读页断言，使用 tests/package.json 的 Playwright。该门覆盖构建时间不得误算
+成服务 ready 时间的冷构建路径，产物与数据只写 --output。
