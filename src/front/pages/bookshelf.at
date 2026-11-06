@@ -98,7 +98,7 @@ fn status_badge(v str) str {
 /// 题名首字（封面 fallback 块）。
 
 widget bookshelf {
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
 
     model {
         var show_add bool = false
@@ -223,6 +223,25 @@ widget bookshelf {
                 }
             }
 
+            if .store.cache_ready {
+                row {
+                    style: "items-center gap-2 flex-wrap shrink-0 text-sm"
+                    text "分组：" { style: "text-muted-foreground" }
+                    button {
+                        onclick: .FilterGroup("")
+                        style: if .store.fgroup == "" { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                        text "全部分组" {}
+                    }
+                    for group in .store.groups {
+                        button {
+                            onclick: .FilterGroup(group.group_id)
+                            style: if .store.fgroup == group.group_id { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                            text group.name {}
+                        }
+                    }
+                }
+            }
+
             // ── catalog 错误条（具名错误 + 原件保留语义；不冒充空库） ──
             if .store.catalog_err != "" {
                 row {
@@ -310,6 +329,16 @@ widget bookshelf {
                             onclick: .BatchRemove
                             style: "px-3 py-1.5 rounded text-xs bg-destructive/10 text-destructive hover:bg-destructive/20"
                             text "移除（可恢复）" {}
+                        }
+                    }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        for group in .store.groups {
+                            button {
+                                onclick: .BatchMoveGroup(group.group_id)
+                                style: "px-3 py-1.5 rounded text-xs border border-border text-foreground hover:bg-accent"
+                                text f"加入分组：${group.name}" {}
+                            }
                         }
                     }
                     if .op_line != "" {
@@ -426,6 +455,13 @@ widget bookshelf {
                                     style: "flex-1 min-w-0 gap-0.5"
                                     text book.title { style: "font-medium text-foreground truncate" }
                                     text book.author { style: "text-sm text-muted-foreground truncate" }
+                                }
+                                if .select_mode {
+                                    if book.selected {
+                                        text "✓" { style: "text-primary font-bold" }
+                                    } else {
+                                        text "○" { style: "text-muted-foreground" }
+                                    }
                                 }
                                 text book.format { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" }
                                 if status_badge(book.status) != "" {
@@ -600,6 +636,7 @@ widget bookshelf {
         .ToggleAsc -> {
             store.ToggleAsc()
         }
+        .FilterGroup(gid str) -> { store.SetFilter("group", gid) }
         .CycleStatus -> {
             store.SetFilter("status", status_next(.store.fstatus))
         }
