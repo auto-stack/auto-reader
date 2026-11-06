@@ -53,6 +53,9 @@ def main():
     assert sys.platform == "win32", "listener identity check currently requires Windows"
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
+    # Explicit managed roots must already exist; both remain completely empty.
+    (out / "workspace").mkdir()
+    (out / "target").mkdir()
     app = out / "app"
     app.mkdir()
     for name in ("src", "vendor"):
