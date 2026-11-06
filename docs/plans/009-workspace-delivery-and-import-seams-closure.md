@@ -1,12 +1,12 @@
 ---
 plan_id: READER-009
-status: drafting
+status: executing
 feature_name: 书库交付验收与文件导入接缝收口
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-11-05
+updated_at: 2026-11-06
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -133,6 +133,43 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 起草自检：本批12份Reader文档166个本地链接有效；四份计划0～10节、各8任务/8AC/4组用例完整，009～012唯一、下一号013；引用源hash与既有Spec路径已核，本轮改动范围的两仓diff --check通过。只说明合同结构/引用可交接，不是产品门已通过。
 
 ## 10. 待澄清事项
+
+### 2026-11-06 执行前置：需框架 owner 交付
+
+用户已明确选择“按计划 009 完成收尾”，授权本计划实现、验收、独立复审和交付；该授权承接“继续完成计划008”目标。T-00 已完成静态交接，T-01 已得到下述有界结论，但双端协议/资源预算尚未全部冻结，故仍未完成；T-02～07 不提前通过。
+
+当前必要前置：auto-lang/auto-ui 提供公开的原生多文件选择接口（多路径返回、取消、父窗/焦点、VM 与生成映射），并提供可从传输数据构造且保留 0/128/255 的字节写入通道。不得以多次单选、拖放或路径导入顶替 AC-02。009 只授权修改 Reader；跨仓最小前置需用户另行授权，或等待对应 owner 交付。两仓既有 WIP 不接管。
+
+## 11. 2026-11-06 续行证据（§9 补充，保持历史不改写）
+
+- stage: work | plan_id: READER-009 | plan_revision: r1 | outcome: blocked | task_ids: T-00 complete; T-01 partial | source: D:/autostack/auto-reader main | code_commit: 64ff06503d359de0b730f4cfbddaf5affe3d0bf8 | next: framework prerequisites / user scope decision。
+- 尚未编辑实现或创建开发树；本轮仅只读源核查、隔离探针和共享 Plan 记账。主目录两个未跟踪 assembly.json 原样保留；lang-955 的 Reader 树归其他计划，不接管。后续实现按当前 work 技能使用专属工作树，起草时 main 直写安排不作为绕过现行零 WIP 规则的理由。
+- T-00：008 archived 不等于全部通过；旧同会话 review 没有独立终审效力。PLAN-956 的冷启动/页面修复已有精确交付记录，但不自动覆盖导入、IME、视觉或 008 新 UI 验收。本次未重跑产品，未宣称当前新全绿。
+
+| 008 case | 本轮核对后的状态 / 所需证据 |
+|---|---|
+| W-01 | 008 后补 23 张参考采集在案；后续绑定本 cohort 核验，不能当 Reader UI 证据 |
+| W-02 | 未闭：Vue 解码全部文件为 UTF-8；EPUB 后端明确拒绝；VM facade 返回 []，宿主仅单选 |
+| W-03 | 历史路径封面/覆盖数据面证据；真实浏览器封面二进制选择和身份仍待补 |
+| W-04 | 未闭：22/1000 不是千条通过；须合法 1000 metadata 全库 oracle |
+| W-05 | 历史组织关系 UI/数据证据可核对复用；完整冷重启/双端仍需绑定 |
+| W-06 | 历史批量操作证据；取消/失败保留/恢复/完整两端作用域仍需覆盖 |
+| W-07 | 抽屉/返回证据不足以证明新 UI 编辑删除回访与再次选择全部通过 |
+| W-08 | 未闭：MCP 语义树和输入不是系统无障碍/真实 IME 组词证据 |
+| W-09 | 宽窄暗色历史截图不足以关闭宿主 family+mode 往返全集 |
+| W-10 | 历史 catalog 数据拒绝对照；后续字节传输失败须追加原件保护验证 |
+| W-11 | 旧 11/13 判定；S11/S12 Reader 侧仍待补且双端不得省略 |
+| W-12 | API 变异 5/5 不是完整双端新旧聚合；永久入口仍有 9 个 not_run |
+
+T-01 源核查：auto-lang `de2b606aed298df0f0b342c72d209af990d6d4e2` 的 `DialogHostProvider` 仅 open/save；auto-ui `22a925c72d7620b929c947ff2bbddead13fda783` 的 `host_adapters/dialog.rs::os_open` 使用 rfd.pick_file，未发现 pick_files 公开链。Reader `file_host.ts` fatal UTF-8 解码失败写空 text；catalog.import_bytes_json 拒绝 EPUB。问题有实际源码依据，不能笼统归因于旧启动回归。
+
+T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
+
+- 工具：`D:/autostack/auto-man/target/debug/auto.exe` SHA256 `54124fd43afc76f3cf41268a57c6cb3defd6b008433390a5f0992166a12871bd`；UI 工具 SHA256 `580294fa64a1bd83c05e7b19990714b01c87822ec53598c68d9734cfc2261048`，与 956 默认工具收据一致。
+- 命令：`auto.exe D:/autostack/plan-artifacts/plan-009/t01/byte-probe.as`；动态 `List<int>.new([])` 逐次 push 0/127/128/255 后 file.write_bytes，exit 1，`RuntimeError("Invalid list ID: 4000001") at line 8`，无输出文件。脚本 SHA256 `fd7725b6a022e266d002f6429c2a44fc343d6b39e9be6d4e0c1011c4111f0f83`。
+- 对照命令：`auto.exe D:/autostack/plan-artifacts/plan-009/t01/control.as`；读取同四字节再写回，exit 0、write 返回 0，input/control SHA256 均为 `89273d2f70b93285bb7ddb4bcee86a5347ca7159352e3cbdd20c23e9d1e507d3`。脚本 SHA256 `870f6833dc2f0fa5569e71842e71b4ca4b6e18cf3b403e8f6970e85e324962b1`。
+- 结论限于当前安装 VM 的动态 list → native write 边界；文件复制控制成功，不能外推为磁盘权限问题，也不宣称已排除其他可行公共字节 API。默认 Rust 后端支持不替代 VM 必需腿。
+- stage: goal | plan_id: READER-009 | plan_revision: r1 | round: 1 | from: work | to: work | status: executing | outcome: blocked | worktree: not created (prerequisite audit only) | commit: 64ff06503d359de0b730f4cfbddaf5affe3d0bf8 | next: user/framework prerequisites。
 
 框架是否已有可用多选/字节接口由T-01实证；目前只确认单选及UTF-8文本面。解锁真实桌面和必要owner前置是验收条件，不是起草阻塞。008的持续收尾与009的实际写入须先交接。
 
