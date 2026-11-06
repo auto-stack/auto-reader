@@ -54,7 +54,9 @@ def main():
     args = parser.parse_args()
     assert sys.platform == "win32", "listener identity check currently requires Windows"
     if args.browser:
-        subprocess.run(["node", "-e", "require.resolve('@playwright/test', {paths:[process.argv[1]]})",
+        subprocess.run(["node", "-e",
+                        "const {chromium}=require(require.resolve('@playwright/test', {paths:[process.argv[1]]}));"
+                        "chromium.launch({headless:true}).then(b=>b.close()).catch(e=>{console.error(e);process.exit(1)})",
                         str(args.browser_module_root.resolve())], check=True)
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)

@@ -370,3 +370,5 @@ native 结果先绑定局部变量再传入多参数 helper；当前 VM 在嵌�
 原生 Rust 监听进程、相对引擎资源原字节及中文章节。--browser 增加真实书架与
 阅读页断言，使用 tests/package.json 的 Playwright。该门覆盖构建时间不得误算
 成服务 ready 时间的冷构建路径，产物与数据只写 --output。
+浏览器依赖可安装在工作树外，以 --browser-module-root 指定；该门在启动前
+预检 Playwright 与浏览器可运行性，缺依赖不能计页面验证通过。
