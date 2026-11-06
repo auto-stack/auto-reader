@@ -390,3 +390,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 自有浏览器wrapper缺失doc负控实际显示“正文装载失败”标题与可读提示；只证明wrapper失败路径，未冒充Windows系统失败证据。新的真实native正控/失败对照须随新068工具继续核查。
 - 068解析修复272c0e1b的14路由/9系统机制/11旧路径目标集均exit0；旧Reader02进程已按完整exe与自有WebView profile停止，CLI随断流退出，原真选区/定位材料保留。重建新的精确二进制中；系统AX与NVM-03操作证据分别记账，未将旧binary成绩移给新源码。
 - 009仍2/8；完整验收、独立终审、交付清理均未闭合，goal继续。UI主干原有4份terminal_pixel PNG仍为他人材料，未纳入提交/构建。
+
+### 2026-11-07 新工具原生真实选区与批注保存（限定消费者证据）
+
+- 实验consumer03：Reader595eb627+UI272c0e1b clean构建tool d6261209eb9563d3b2ae68993a79649ec22a420a3f9c750998286bc6cc666e58；本068独立data/fixtures，API13957/front13958/MCP13959，窗口35916452。正确章名/正文Document及失败前提示已在Windows系统树出现，原按钮无响应反例经NVM-03已闭，用户新版真实拖选并明确答复。selected_text精确封面提取验证章。，新session r7-1793982468725 / created_at1793982839；非沿用旧session提案。
+- 真实控件打开批注框、NVM-03输入comment/四tags并保存。独立version2磁盘唯一annotation_id18e58207-c9dd-4797-97e3-982c0f2fa068，完整book/hash/quote/locator/comment/tags一致。原件三份字节仍完整。raw本068/03，annotation-cold-read SHA256=c337c445bd802815245d2ce3b5413b40140c402fd60ba76d1ed746a7757176a9；真正有效产品保存图1461cd28795afcb885fab4d5cbb3a8e9205c53ef79487f3337541fa2f7a37cfa。
+- 回访verify-ann实际anchored/match=true、UI提示v2锚定位匹配。但当前AnnRevisit只发goto spine index0；本短章不能证明长文CFI精确落点，009全门仍须具区分力输入验证，不以匹配徽标代替实际定位。原提案end.cfi字符串0已被逐字段原样保存，未冒称此字段经过修复。
+- 03看到实际画面/当前MCP已更新而系统树滞后，前置T03仍open。04用同源保存数据本地化重开，UI237ebdd9加临时trace工具da9875d3...：实际系统SetValue成功将comment改为“系统中文编辑核对”含中文/引号/反斜杠；正常控件保存后，磁盘逐字段保annotation_id/created_at/quote/occurrence/tags/完整locator。系统字段读回与应用控件读回一致；保存后一次系统读被工具报告窗口最小化，不计该腿通过。03/04均已按精确自有exe/profile停止，数据证据保留。
+- UI068当前真实发现无变化语义仍重复wake/publish，正补永久反例/修复，不把这一新发现绕过。系统树滞后原因仍待定位（不得只凭工具旧树归因）；009仍r3/executing/2-of-8，未启动终审，goal继续。
