@@ -1,50 +1,7 @@
-// libview.at — READER-008 T-03 书库视图纯计算（排序键/归并排序/过滤键）。
-// 仅标量 fn（dynamic 不跨函数边界，T-02 实测）；全部双轨可编译。
-//
-// 排序设计（F-8：json.parse 数组不可索引——集合一律以 "\n" 连接的复合行
-// 文本承载：`sort_key \t book_id \t payload_json`）：
-// - 键 = nat_pad(题名)/补零数字(最近/导入序)；book_id = 唯一 tie-break；
-//   payload 为卡片 JSON（json_escape 后无裸 \t/\n）。
-// - 行比较 line_lt：只比 键 段（逐字符，单字符 < 无边界问题；前缀短者在前），
-//   键相等比 bid 段（同法）——不比 payload（\t=0x09 低于一切可打印字符，
-//   键内不可能出现 \t：nat_pad 输出只含小写字母/数字/原文字符，题名经
-//   json_escape 且查询/覆盖输入在侧车层拒 \t——双保险）。
-// - nat_pad：数字段补零至 9 位 → 键字典序即自然数序（经典技巧）。
-// - msort：自底向上归并（无递归），split-list 索引读（split 结果可索引，
-//   library.at 1266/1521 同源先例）；str `<` 由 a2r 转译=Rust 字典序，
-//   VM 轨同算子（W-04 门实证）。
-
-/// 原生字符串顺序比较，保留完整Unicode。
-fn ch_lt(a str, b str) bool {
-    return a < b
-}
-
-/// 复合行小于：键段字典序（前缀短者在前）→ bid 段。
-fn line_lt(a str, b str) bool {
-    let sa int = a.find("\t")
-    let sb int = b.find("\t")
-    if sa < 0 || sb < 0 {
-        return a < b
-    }
-    let ka str = a.substr(0, sa)
-    let kb str = b.substr(0, sb)
-    if ka == kb {
-        let ta str = a.substr(sa + 1, a.len() - sa - 1)
-        let tb str = b.substr(sb + 1, b.len() - sb - 1)
-        let ra int = ta.find("\t")
-        let rb int = tb.find("\t")
-        var bida str = ta
-        var bidb str = tb
-        if ra >= 0 {
-            bida = ta.substr(0, ra)
-        }
-        if rb >= 0 {
-            bidb = tb.substr(0, rb)
-        }
-        return bida < bidb
-    }
-    return ka < kb
-}
+// Library view calculations shared by Vue and the native VM.
+// Refresh builds immutable Unicode-safe normalized rows. Warm actions filter
+// the complete library, sort owned string values, and render one 48-card page.
+// JSON envelopes keep control characters out of the tab/newline row framing.
 
 /// ASCII大小写折叠；只替换26个ASCII字符，绝不按字节重组Unicode。
 fn lower_ascii(s str) str {
@@ -106,49 +63,6 @@ fn num_pad(v int) str {
         s = "0" + s
     }
     return out + s
-}
-
-/// 两有序复合行文本归并。
-fn merge_texts(a str, b str) str {
-    if a == "" {
-        return b
-    }
-    if b == "" {
-        return a
-    }
-    let la = a.split("\n")
-    let lb = b.split("\n")
-    let na int = la.len()
-    let nb int = lb.len()
-    var out str = ""
-    var i int = 0
-    var j int = 0
-    var first int = 1
-    while i < na || j < nb {
-        var take_a int = 0
-        if i < na {
-            take_a = 1
-            if j < nb {
-                let sa str = "" + la[i]
-                let sb str = "" + lb[j]
-                if line_lt(sb, sa) {
-                    take_a = 0
-                }
-            }
-        }
-        if first == 0 {
-            out = out + "\n"
-        }
-        if take_a == 1 {
-            out = out + ("" + la[i])
-            i = i + 1
-        } else {
-            out = out + ("" + lb[j])
-            j = j + 1
-        }
-        first = 0
-    }
-    return out
 }
 
 /// 原生列表升序：复合键→唯一book_id→payload，完整Unicode字符串比较。
@@ -223,16 +137,20 @@ fn query_hit_folded(q str, title str, author str, tags_line str) bool {
 
 /// 响应文本幂等解包（VM HTTP 对 str 返回双层编码；解析一次仍为字符串 →
 /// 再解一次；对象输入直接用——库/目录两类端点形态统一容忍）。
-fn unwrap_resp(raw str) str {
-    var out str = raw
-    try {
-        let p1 = json.parse(raw)
-        let p2 = json.parse("" + p1)
-        if p2 != null {
-            out = "" + p1
+pub fn unwrap_resp(raw str) str {
+    var out str = raw.trim()
+    var layer int = 0
+    // Decode only actual JSON string envelopes. Converting an already
+    // parsed object to str in the VM exposes its internal heap ID.
+    while layer < 2 {
+        if !out.starts_with("\"") { return out }
+        try {
+            let inner = json.parse(out)
+            out = "" + inner
+        } catch {
+            return raw
         }
-    } catch {
-        out = raw
+        layer = layer + 1
     }
     return out
 }
@@ -288,20 +206,33 @@ fn json_text_of(arr dynamic) str {
 
 /// 字符串 → JSON 字符串字面量文本（含引号）。
 pub fn json_str_text(s str) str {
-    var out str = "\""
-    out = out + esc_json(s)
-    out = out + "\""
-    return out
+    // The scalar string encoder preserves Unicode and all JSON control
+    // escapes. Dynamic-container encoding is deliberately not used here.
+    return json.stringify(s, null, 0)
+}
+
+/// First complete Unicode symbol for the generated cover, including UTF-16
+/// surrogate pairs in Vue and UTF-8 scalar strings in the native runtime.
+pub fn cover_initial(s str) str {
+    if s == "" { return "书" }
+    let pieces = s.split("")
+    for piece in pieces {
+        let value str = "" + piece
+        if value != "" {
+            let quoted str = json_str_text(value)
+            if quoted.starts_with("\"\\ud8") || quoted.starts_with("\"\\ud9") || quoted.starts_with("\"\\uda") || quoted.starts_with("\"\\udb") {
+                return s.substr(0, 2)
+            }
+            return value
+        }
+    }
+    return "书"
 }
 
 /// JSON 字符串转义（引号/反斜杠/换行/制表/回车）。
 pub fn esc_json(s str) str {
-    var out str = s.replace("\\", "\\\\")
-    out = out.replace("\"", "\\\"")
-    out = out.replace("\n", "\\n")
-    out = out.replace("\r", "\\r")
-    out = out.replace("\t", "\\t")
-    return out
+    let quoted str = json_str_text(s)
+    return quoted.substr(1, quoted.len() - 2)
 }
 
 /// 视图管线（纯计算；books_resp 双层编码，catalog_resp 单层）。
@@ -669,6 +600,8 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
     }
     var out str = "{\"has\":"
     out = out + h
+    out = out + ",\"initial\":"
+    out = out + json_str_text(cover_initial(et))
     out = out + ",\"eff_title\":"
     out = out + json_str_text(et)
     out = out + ",\"eff_author\":"
@@ -695,4 +628,250 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
     out = out + json_str_text(fmt)
     out = out + "}"
     return out
+}
+
+
+/// Immutable normalized rows. Rebuilt only after a data refresh/mutation.
+/// Every string is JSON-quoted; tags and group IDs remain real arrays.
+pub fn build_view_cache(books_resp str, catalog_resp str) str {
+    var error_text str = ""
+    var groups_json str = "[]"
+    var books = []
+    var total int = 0
+    var rows str = ""
+    var table Map<str, str> = json.parse("{}")
+    let zero_key str = num_pad(0)
+    let defaults str = "\"\"\t\"\"\t\"\"\t[]\t[]\t\"unread\"\t" + zero_key + "\t" + zero_key
+    try {
+        let book_text str = unwrap_resp(books_resp)
+        if !book_text.starts_with("{\"version\":1,\"books\":[") {
+            error_text = "书库读取失败，请重试"
+        } else {
+            let root = json.parse(book_text)
+            books = root.books
+            for b in books {
+                let bid str = "" + b.book_id
+                if bid == "" { error_text = "书目缺少标识，请重试" }
+                table[bid] = defaults
+                total = total + 1
+            }
+        }
+    } catch {
+        error_text = "书库数据无效，请重试"
+    }
+    try {
+        let cat_text str = unwrap_resp(catalog_resp)
+        let cat = json.parse(cat_text)
+        if cat.ok == false {
+            error_text = "" + cat.error
+        } else {
+            groups_json = json_text_of(cat.catalog.groups)
+            for e in cat.catalog.books {
+                var tag_json str = "["
+                var tn int = 0
+                for value in e.tags {
+                    if tn > 0 { tag_json = tag_json + "," }
+                    let lowered str = lower_ascii("" + value)
+                    tag_json = tag_json + json_str_text(lowered)
+                    tn = tn + 1
+                }
+                tag_json = tag_json + "]"
+                var gid_json str = "["
+                var gn int = 0
+                for value in e.group_ids {
+                    if gn > 0 { gid_json = gid_json + "," }
+                    gid_json = gid_json + json_str_text("" + value)
+                    gn = gn + 1
+                }
+                gid_json = gid_json + "]"
+                var fields str = json_str_text("" + e.cover) + "\t"
+                fields = fields + json_str_text("" + e.title_override) + "\t"
+                fields = fields + json_str_text("" + e.author_override) + "\t"
+                fields = fields + tag_json + "\t" + gid_json + "\t"
+                fields = fields + json_str_text("" + e.status) + "\t"
+                let opened int = e.last_opened_at
+                let added int = e.added_order
+                fields = fields + num_pad(opened) + "\t" + num_pad(added)
+                let bid str = "" + e.book_id
+                table[bid] = fields
+            }
+        }
+    } catch {
+        if error_text == "" { error_text = "目录读取失败，请重试" }
+    }
+    if error_text == "" {
+        try {
+            for b in books {
+                let bid str = "" + b.book_id
+                var title str = "" + b.title
+                var author str = "" + b.author
+                let fmt str = "" + b.format
+                let fields_text str = "" + table[bid]
+                let f = fields_text.split("\t")
+                let cover str = "" + json.parse("" + f[0])
+                let title_override str = "" + json.parse("" + f[1])
+                let author_override str = "" + json.parse("" + f[2])
+                if title_override != "" { title = title_override }
+                if author_override != "" { author = author_override }
+                let tag_json str = "" + f[3]
+                let gid_json str = "" + f[4]
+                let status_text str = "" + json.parse("" + f[5])
+                let recent_key str = "" + f[6]
+                let added_key str = "" + f[7]
+                var cover_uri str = ""
+                if cover != "" { cover_uri = "/api/library/cover/" + bid }
+                var card str = "{\"book_id\":" + json_str_text(bid)
+                card = card + ",\"initial\":"
+                card = card + json_str_text(cover_initial(title))
+                card = card + ",\"title\":" + json_str_text(title)
+                card = card + ",\"author\":" + json_str_text(author)
+                card = card + ",\"format\":" + json_str_text(fmt)
+                card = card + ",\"cover_uri\":" + json_str_text(cover_uri)
+                card = card + ",\"status\":" + json_str_text(status_text)
+                card = card + ",\"chapter_count\":" + ("" + b.chapter_count)
+                card = card + ",\"selected\":false}"
+                var line str = json_str_text(nat_pad(title)) + "\t"
+                line = line + recent_key + "\t" + added_key + "\t"
+                line = line + json_str_text(bid) + "\t"
+                line = line + json_str_text(lower_ascii(title)) + "\t"
+                line = line + json_str_text(lower_ascii(author)) + "\t"
+                line = line + tag_json + "\t"
+                line = line + json_str_text(status_text) + "\t"
+                line = line + json_str_text(fmt) + "\t"
+                line = line + gid_json + "\t" + card
+                if rows != "" { rows = rows + "\n" }
+                rows = rows + line
+            }
+        } catch {
+            error_text = "书库数据无效，请重试"
+        }
+    }
+    if error_text != "" { rows = "" }
+    var out str = "{\"version\":1,\"rows\":" + json_str_text(rows)
+    out = out + ",\"total\":" + total.to_string()
+    out = out + ",\"error\":" + json_str_text(error_text)
+    out = out + ",\"groups\":" + groups_json + "}"
+    return out
+}
+
+fn page_error(count int) str {
+    return "{\"books\":[],\"n\":0,\"ids\":\"\",\"page\":1,\"pages\":1,\"total\":" + count.to_string() + ",\"error\":\"视图缓存无效，请重新加载\"}"
+}
+
+/// A NUL-escaped, double-NUL-terminated sort field preserves prefix ordering
+/// for arbitrary Unicode and control characters. Card JSON has no raw NULs.
+fn sort_field(text str, zero str, one str) str {
+    return text.replace(zero, zero + one)
+}
+
+/// Warm computation: filter the entire immutable cache, sort owned strings,
+/// return full filtered IDs plus only the requested page of render cards.
+pub fn page_view(cached_lines str, qx str, sb str, asc_s str, fst str, fft str, fg str, sel str, requested_page int, per_page int, initial_total int) str {
+    if initial_total > 0 && cached_lines == "" { return page_error(initial_total) }
+    try {
+        let zero str = "" + json.parse("\"\\u0000\"")
+        let one str = "" + json.parse("\"\\u0001\"")
+        let separator str = zero + zero
+        let query_text str = lower_ascii(qx)
+        var matches List = []
+        var kept int = 0
+        var seen int = 0
+        let raw_rows = cached_lines.split("\n")
+        for row in raw_rows {
+            if row != "" {
+                seen = seen + 1
+                let fields = row.split("\t")
+                if fields.len() != 11 { return page_error(initial_total) }
+                var keep bool = true
+                if fst != "all" {
+                    let st str = "" + json.parse("" + fields[7])
+                    if st != fst { keep = false }
+                }
+                if keep && fft != "all" {
+                    let fmt str = "" + json.parse("" + fields[8])
+                    if fmt != fft { keep = false }
+                }
+                if keep && fg != "" {
+                    var member bool = false
+                    let gids = json.parse("" + fields[9])
+                    for gid in gids { if "" + gid == fg { member = true } }
+                    if !member { keep = false }
+                }
+                if keep && query_text != "" {
+                    let title str = "" + json.parse("" + fields[4])
+                    let author str = "" + json.parse("" + fields[5])
+                    var hit bool = title.find(query_text) >= 0 || author.find(query_text) >= 0
+                    if !hit {
+                        let tags = json.parse("" + fields[6])
+                        for value in tags {
+                            let item str = "" + value
+                            if item.find(query_text) >= 0 { hit = true }
+                        }
+                    }
+                    if !hit { keep = false }
+                }
+                if keep {
+                    var key str = "" + json.parse("" + fields[0])
+                    if sb == "recent" { key = "" + fields[1] }
+                    if sb == "imported" { key = "" + fields[2] }
+                    let bid str = "" + json.parse("" + fields[3])
+                    var candidate str = sort_field(key, zero, one) + separator
+                    candidate = candidate + sort_field(bid, zero, one) + separator
+                    candidate = candidate + ("" + fields[10])
+                    matches.push(candidate)
+                    kept = kept + 1
+                }
+            }
+        }
+        if seen != initial_total { return page_error(initial_total) }
+        matches.sort()
+        var size int = per_page
+        if size <= 0 { size = 48 }
+        var pages int = 1
+        var boundary int = size
+        while boundary < kept { pages = pages + 1; boundary = boundary + size }
+        var current int = requested_page
+        if current < 1 { current = 1 }
+        if current > pages { current = pages }
+        let begin int = (current - 1) * size
+        let end int = begin + size
+        var cards str = "["
+        var ids str = ""
+        var index int = 0
+        var shown int = 0
+        let selected_fence str = "," + sel + ","
+        while index < kept {
+            var source_index int = index
+            if asc_s == "false" { source_index = kept - index - 1 }
+            let candidate str = "" + matches[source_index]
+            let parts = candidate.split(separator)
+            if parts.len() != 3 { return page_error(initial_total) }
+            let bid str = ("" + parts[1]).replace(zero + one, zero)
+            if ids != "" { ids = ids + "," }
+            ids = ids + bid
+            if index >= begin && index < end {
+                var card str = "" + parts[2]
+                if sel != "" {
+                    if selected_fence.find("," + bid + ",") >= 0 {
+                        card = card.replace("\"selected\":false", "\"selected\":true")
+                    }
+                }
+                if shown > 0 { cards = cards + "," }
+                cards = cards + card
+                shown = shown + 1
+            }
+            index = index + 1
+        }
+        cards = cards + "]"
+        var out str = "{\"books\":" + cards
+        out = out + ",\"n\":" + kept.to_string()
+        out = out + ",\"ids\":" + json_str_text(ids)
+        out = out + ",\"page\":" + current.to_string()
+        out = out + ",\"pages\":" + pages.to_string()
+        out = out + ",\"total\":" + initial_total.to_string() + ",\"error\":\"\"}"
+        return out
+    } catch {
+        return page_error(initial_total)
+    }
+    return page_error(initial_total)
 }

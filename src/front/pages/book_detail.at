@@ -1,3 +1,4 @@
+use store: BooksStore
 // book_detail.at — "/book/:id" 书籍详情（READER-008 T-04 Readest 式重建）。
 // 真实书：封面（受管提取/用户替换）、覆盖元数据（编辑取消零写入/保存失败
 // 具名）、阅读状态三态、书目标签、分组归属切换、可恢复移除；demo 书保持
@@ -33,12 +34,6 @@ fn status_txt(v str) str {
 }
 
 /// 题名首字（fallback 封面）。
-fn det_first_char(s str) str {
-    if s == "" {
-        return "书"
-    }
-    return s.substr(0, 1)
-}
 
 widget book_detail {
     msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook }
@@ -55,6 +50,7 @@ widget book_detail {
         var chapters_label str = ""
         var real_format str = ""
         // T-04 catalog 面
+        var cover_glyph str = "书"
         var eff_title str = ""
         var eff_author str = ""
         var cover_uri str = ""
@@ -116,7 +112,7 @@ widget book_detail {
                                                 style: "w-full h-full object-cover"
                                             }
                                         } else {
-                                            text det_first_char(.eff_title) { style: "text-6xl text-white/85 font-bold" }
+                                            text .cover_glyph { style: "text-6xl text-white/85 font-bold" }
                                         }
                                     }
                                     row {
@@ -346,6 +342,7 @@ widget book_detail {
 
     on {
         .Init -> {
+            store.Invalidate()
             .route_id = router.param("id")
             .book_id = router.param("id").to_int()
             var br str = ""
@@ -391,6 +388,7 @@ widget book_detail {
             .has_book = true
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -479,6 +477,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -552,6 +551,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -599,6 +599,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -646,6 +647,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -681,6 +683,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -728,6 +731,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -764,6 +768,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status
@@ -796,6 +801,7 @@ var br str = ""
             }
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
+            .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
             .status = pv.status

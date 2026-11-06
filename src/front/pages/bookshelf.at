@@ -96,15 +96,9 @@ fn status_badge(v str) str {
 }
 
 /// 题名首字（封面 fallback 块）。
-fn first_char(s str) str {
-    if s == "" {
-        return "书"
-    }
-    return s.substr(0, 1)
-}
 
 widget bookshelf {
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
 
     model {
         var show_add bool = false
@@ -134,7 +128,7 @@ widget bookshelf {
                 style: "items-center justify-between gap-4 shrink-0"
                 col {
                     h1 "书库" { style: "text-2xl md:text-3xl font-bold text-foreground" }
-                    text f"共 ${.store.lib_total} 本 · 显示 ${.store.visible_n} 本" { style: "text-sm text-muted-foreground mt-1" }
+                    text f"共 ${.store.lib_total} 本 · 匹配 ${.store.visible_n} 本" { style: "text-sm text-muted-foreground mt-1" }
                 }
                 row {
                     style: "items-center gap-2 shrink-0"
@@ -175,6 +169,7 @@ widget bookshelf {
             row {
                 style: "items-center gap-2 flex-wrap shrink-0"
                 input {
+                    disabled: .store.loading
                     value: .store.query
                     oninput: .QueryChanged
                     placeholder: "搜索书籍…（题名/作者/标签）"
@@ -232,7 +227,36 @@ widget bookshelf {
             if .store.catalog_err != "" {
                 row {
                     style: "p-3 rounded-lg bg-destructive/10 border border-destructive/30 text-destructive text-sm gap-2 items-center"
-                    text f"书库目录读取失败：${.store.catalog_err}（已保留原文件；书目以默认视图显示）" {}
+                    text .store.catalog_err {}
+                    button {
+                        onclick: .RetryLibrary
+                        text "重新加载" {}
+                    }
+                }
+            }
+
+            if .store.loading {
+                text "正在加载书库…" { style: "py-8 text-sm text-muted-foreground" }
+            }
+            if .store.prefs_err != "" {
+                text .store.prefs_err { style: "text-sm text-destructive" }
+            }
+            if .store.cache_ready {
+                row {
+                    style: "items-center gap-3 shrink-0 text-sm text-muted-foreground"
+                    button {
+                        onclick: .PrevPage
+                        disabled: .store.page_index <= 1
+                        style: "px-3 py-2 border border-border rounded-lg disabled:opacity-40"
+                        text "上一页" {}
+                    }
+                    text f"第 ${.store.page_index} / ${.store.page_count} 页 · 每页 48 本" {}
+                    button {
+                        onclick: .NextPage
+                        disabled: .store.page_index >= .store.page_count
+                        style: "px-3 py-2 border border-border rounded-lg disabled:opacity-40"
+                        text "下一页" {}
+                    }
                 }
             }
 
@@ -295,7 +319,7 @@ widget bookshelf {
             }
 
             // ── 空库 hero（真实空库） ──
-            if .store.lib_total == 0 {
+            if .store.lib_total == 0 && .store.cache_ready {
                 col {
                     style: "items-center justify-center py-24 gap-3 text-muted-foreground"
                     text "📚" { style: "text-5xl opacity-40" }
@@ -305,7 +329,7 @@ widget bookshelf {
             }
 
             // ── 筛选空（有书但无匹配——与空库/失败三态分明） ──
-            if .store.lib_total > 0 {
+            if .store.lib_total > 0 && .store.cache_ready {
                 if .store.visible_n == 0 {
                     col {
                         style: "items-center justify-center py-16 gap-2 text-muted-foreground"
@@ -337,7 +361,7 @@ widget bookshelf {
                                             style: "w-full h-full object-cover"
                                         }
                                     } else {
-                                        text first_char(book.title) { style: "text-4xl text-white/85 font-bold" }
+                                        text book.initial { style: "text-4xl text-white/85 font-bold" }
                                     }
                                     col {
                                         style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
@@ -391,7 +415,7 @@ widget bookshelf {
                                             style: "w-full h-full object-cover"
                                         }
                                     } else {
-                                        text first_char(book.title) { style: "text-lg text-white/85 font-bold" }
+                                        text book.initial { style: "text-lg text-white/85 font-bold" }
                                     }
                                 }
                                 col {
@@ -578,12 +602,10 @@ widget bookshelf {
         .CycleFormat -> {
             store.SetFilter("format", format_next(.store.fformat))
         }
-        .ClearFilters -> {
-            store.SetFilter("status", "all")
-            store.SetFilter("format", "all")
-            store.SetFilter("group", "")
-            store.QueryChanged("")
-        }
+        .ClearFilters -> { store.ClearFilters() }
+        .PrevPage -> { store.PrevPage() }
+        .NextPage -> { store.NextPage() }
+        .RetryLibrary -> { store.Reload() }
         .ViewGrid -> {
             store.SetView("grid")
         }
@@ -601,7 +623,6 @@ widget bookshelf {
             } else {
                 .select_mode = true
             }
-            store.Reload()
         }
         .CardClick(bid str, selected bool) -> {
             if .select_mode {
@@ -616,15 +637,7 @@ widget bookshelf {
             }
         }
         .SelectAllFiltered -> {
-            var bids str = ""
-            for book in .store.visible {
-                var bid str = "" + book.book_id
-                if bids != "" {
-                    bids = bids + ","
-                }
-                bids = bids + bid
-            }
-            store.SetSelection(bids)
+            store.SetSelection(.store.filtered_ids)
             .sel_n = store.sel_n
         }
         .ClearSelection -> {

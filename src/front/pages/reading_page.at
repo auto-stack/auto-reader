@@ -1160,6 +1160,7 @@ widget reading_page {
 
     on {
         .Init -> {
+            store.Invalidate()
             // Route params are strings — coerce to int so arithmetic like
             // .chapter_num + 1 doesn't do string concat ("1" + 1 = "11").
             .route_id = router.param("id")
