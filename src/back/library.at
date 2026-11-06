@@ -860,8 +860,8 @@ pub fn import_book_json(path str, author str, force bool) str {
         mm = mm + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
         return mm
     }
-    // 新记录：created_at v1 恒 0（a2r_std 无 time 模块，框架债见 T-00 报告）
-    let nrj str = record_json(bid, hash, title, who, fmt, p, managed, size, nch, 1, 0)
+    // 新记录用双轨已有的 epoch 秒；重序列化旧记录保留其原时间。
+    let nrj str = record_json(bid, hash, title, who, fmt, p, managed, size, nch, 1, time.now_sec())
     // 索引追加：现有记录重序列化 + 新记录
     var payload str = "{\"version\":1,\"books\":["
     var i int = 0
