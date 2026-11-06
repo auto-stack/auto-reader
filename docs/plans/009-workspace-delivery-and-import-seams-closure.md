@@ -222,3 +222,18 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 | 框架/产品边界 | 本轮只改Reader .at业务/数据/前端与既有TS传输适配和永久验证/Spec；JS不决定book_id、catalog、去重或封面持久化。上述正式预算与真实反例未闭前不能把T02～05标PASS。参考±10%、IME/系统无障碍、宿主题族+mode、S01～12、全双端/旧门保持，不降低AC。 |
 
 - 对负控的区分力已实证：仅max_file_bytes的raw实现超额201（红）→同上限max_wire_bytes后413且原件保持（绿）；整份字节hash控制、合法30MiB控制和断连接控制均有实际文件与HTTP证据。C01～04后续要对产品实现重复相关高风险consumer oracle，非静态计数/文字镜像测试。
+
+
+### 2026-11-06 T-02实施中：真实Reader VM接口30项通过，Rust/界面仍待闭合
+
+- 权威树/branch仍reader-009/auto-reader / codex/reader-009-dev，base a4ddb5ae8dcc10c2f0d28c752cc91e5758c61608；本轮Reader实现为未提交WIP，未改5个只读依赖或主检出代码。新增uploads.at及永久tests/product/verify_import_transport.py，src/back api/db/library/epub/catalog和front选择端口/书架/详情/libview在原树实施。T02尚未完成，当前仍2/8，不把API数据腿计为真实picker/UI/IME证据。
+- .at服务器负责basename/类型/30MiB或8MiB/实际size/SHA校验、UUID票据与初始导入事务；source_name/title_hint在库索引首次提交时写入，EPUB保OPF题名，TXT/MD用所选真实文件stem，不再先提交随机暂存名后补写。路径导入保既有签名并对所有出版物执行30MiB/类型闸。TS只持File短句柄、逐文件raw传输，双端均分开书籍多选和图片单选；原生filter按实际宿主合同使用逗号扩展名，不用Windows式掩码。
+- 私有临时协议普通细化：objects/staging文件名带可信创建epoch+UUID，票据含canonical JSON字段和接收摘要。取消tombstone独立于可变状态，迟到收完的字节也不得复活导入；received→consuming仅在摘要/size一致后。明确终态回收、io_error保留可重试，15min陈旧票据和崩溃孤儿回收；未知缓存内容具名保留/报错，实际故障恢复后再通过。阶段30MiB/8MiB/全字节身份等原合同不变。
+- 封面改为新一代文件先完整写入并SHA读回，catalog成功提交后才清理旧图；设置/清除的catalog写失败均保原catalog与旧封面。魔数用真实前12字节验证，不将两个无效UTF-8字节当JPEG。libview JSON转义换用多字节安全replace链，防中文所选文件名/书卡丢字；未把这些源改动当界面复演已通过。
+- 永久API腿入口：`python tests/product/verify_import_transport.py --auto-bin <009新auto> --server vm|rust --toolchain-root <009/t01/toolchain-target> --out-dir <fresh owned>`。真实生产.at→实际HTTP→独立文件冷读回；注册唯一必需集，缺项/此前失败后的not_run均非零，文件hash/已存catalog及原件保持为oracle，不是文字镜像。runner后补source_before/source_after（源/依赖/工具）漂移检查，不将其未执行的新增检查补写成旧成绩。
+- VM最终阶段原子结果vm-api-07：**30/30 PASS、exit0**；3格式真实字节导入/重复/坏UTF8/坏EPUB/6类begin拒绝、实际book/cover超额chunked拒绝、size错配、pending/received/真实inflight取消、取消后生产者仍继续完整发送、真断连接、票据重用/未知/坏版本/同长度字节篡改、过期与丢票据崩溃孤儿、PNG/JPEG/WebP及8MiB边界、坏magic、设置/清除写失败保护和正常清除均有文件与HTTP证据。新孤儿用例实际unknown文件→begin失败并保留→移除隔离故障→真实begin恢复、回收自有陈旧对象/隐藏stage和标记，canonical数据hash保持。结果SHA256=1481c5f99d65433b0b5fd145c49cb17c08bb45362fa3f4ab6caf963b1cef055a；对应back文件清单fingerprint=e6cc120687d9a901672997323f658cd981b1a3055d9bbde7a07086ab22b4a197（back-source-05，直接实际源hash，未用HEAD冒充已提交实现）。
+- VM合法30MiB文本完整上传+导入+独立managed冷读回为5.491s、SHA=f70523088c8cf513ff6b708b516b3902ec0e68b08f703825a886d05b1de999e8；8MiB合法PNG（有CRC的未知ancillary chunk，非非法尾部填充）完整封面替换2.230s，低于冻结5s，SHA=99ba2592e43c7a00aa65e96228ac58a9e19aebd3cce15fe9ea539870599f7588。小批真实UI选取时延、1000条与其它profile尚未通过，不外推这些数值。
+- 本轮有区分力的原红保留：VM动态路由先注册会吞cancel字面路由（404 invalid_handle）→静态路由先行；原File.read_bytes的len()实测74字节报7，索引/for-in实际值正确，故Caller用最多12次真实迭代，不依赖旧len；原两magic伪JPEG/PNG现在拒绝且旧图保持。未扩大到修通用语言接口。
+- Rust源/生成实证：strict完整生产转译最先报read_ticket的try/catch路径无外层return，修正控制流后strict通过；不是修改生成Rust。全部Reader API沿db覆盖合同，未设置AUTO_ALLOW_PARTIAL_DB。现有db扫描不识别pub async fn，改为**实际被API调用、负责pending→receiving原子业务前置的同步db entry**，异步UploadRequest体在.at端口及uploads.receive消费；不是给guard塞未使用dummy函数。新原型没有该db生产形状，故以真实Reader复演为准。
+- Rust消费原红还指出File.size/remove_dir_all拼写无当前生成映射、read_bytes为Vec<Value>、delete消费owned String；已在Reader内选择已有fs.file_size、fs.walk隐藏host文件+fs.remove_dir、十进制元素转换及显式保留删除校验路径修正。崩溃回收用命名中的创建时间，避免依赖VM-only mtime/递归删除；只删除UUID目录中明确host文件，遇未知内容保留。具体未通过记录rust-api-01～04各exit1保留；当前同源Rust-api-05正在完整生产生成/编译/HTTP重放，尚未宣称Rust通过。
+- 界面端口/逐书结果/取消与图片选择已有源改动，但还未实编/运行；下一步先收Rust接口终态，然后完成双profile编译和真实系统picker→产品动作→独立冷读回。computer-use技能、guidance、confirmations已读并用node_repl @oai/sky初始化/列窗，仅做环境库存；未操作用户现有Readest/浏览器或其它计划窗口，未启动不安全参考。T03/T04/T05与独立T06/T07仍待完成，原008→009整体目标不关闭。
