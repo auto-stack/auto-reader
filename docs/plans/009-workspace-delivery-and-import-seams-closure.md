@@ -237,3 +237,13 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - Rust源/生成实证：strict完整生产转译最先报read_ticket的try/catch路径无外层return，修正控制流后strict通过；不是修改生成Rust。全部Reader API沿db覆盖合同，未设置AUTO_ALLOW_PARTIAL_DB。现有db扫描不识别pub async fn，改为**实际被API调用、负责pending→receiving原子业务前置的同步db entry**，异步UploadRequest体在.at端口及uploads.receive消费；不是给guard塞未使用dummy函数。新原型没有该db生产形状，故以真实Reader复演为准。
 - Rust消费原红还指出File.size/remove_dir_all拼写无当前生成映射、read_bytes为Vec<Value>、delete消费owned String；已在Reader内选择已有fs.file_size、fs.walk隐藏host文件+fs.remove_dir、十进制元素转换及显式保留删除校验路径修正。崩溃回收用命名中的创建时间，避免依赖VM-only mtime/递归删除；只删除UUID目录中明确host文件，遇未知内容保留。具体未通过记录rust-api-01～04各exit1保留；当前同源Rust-api-05正在完整生产生成/编译/HTTP重放，尚未宣称Rust通过。
 - 界面端口/逐书结果/取消与图片选择已有源改动，但还未实编/运行；下一步先收Rust接口终态，然后完成双profile编译和真实系统picker→产品动作→独立冷读回。computer-use技能、guidance、confirmations已读并用node_repl @oai/sky初始化/列窗，仅做环境库存；未操作用户现有Readest/浏览器或其它计划窗口，未启动不安全参考。T03/T04/T05与独立T06/T07仍待完成，原008→009整体目标不关闭。
+
+
+### 2026-11-06 T-02后端单元提交：两种服务真实30/30，进入界面消费
+
+- 实现单元commit **2e8014c3fe8ebfb0885491579a0b9afb1824bae1**（权威reader-009树，7文件：6个back模块含新uploads.at及永久API门）。本单元仅后端/测试；6个front文件仍是同树未提交WIP。T02真实前端编译/picker→产品链未闭，current_step保持2/8，不提前交独立终审/合入。
+- `verify_import_transport.py`冻结必需集30项，VM vm-api-07与Rust rust-api-05均**30/30实际PASS、exit0、无not_run**。Rust从真实Reader全模块生成，原样Cargo release编译14.81s后AUTO_SERVICE_READY/HTTP复演；full-db覆盖guard保留且通过，没有partial-db旁路、编辑生成Rust或降阈值。Rust run源前后文件/依赖identity完全相同，提交前逐个读回当前源hash再次匹配；commit2e仅把同一已测源纳入Git，未在通过后改后端。Rust results SHA256=adeab720a0a975b88f9990b3a416029208291ef9cba2b8a18d453efea7d1a4da；code/source_before/source_after/newauto SHA见该原始收据，本Plan保留此映射。
+- Rust合法30MiB完整上传+导入+managed字节冷读回 **8.212s**，SHA=f70523088c8cf513ff6b708b516b3902ec0e68b08f703825a886d05b1de999e8；合法8MiB PNG封面完整替换 **2.292s**（<=冻结5s），SHA=99ba2592e43c7a00aa65e96228ac58a9e19aebd3cce15fe9ea539870599f7588。VM同两个完整业务控制、同长度字节篡改与未知版本保留、取消后仍全量发送、陌生stage文件拒删→恢复后孤儿回收、旧cover及catalog写失败保留均已通过。性能只指这些具体输入和服务，不外推1000条/真实UI/完整EPUB30MiB解析能力。
+- 生命周期最终细化：digest随received状态同份canonical票据写入；对象和每票据独立stage目录使用创建epoch+UUID命名，可在票据缺失时按15min回收自有孤儿。只用现有公共fs.walk（含隐藏host stage）、fs.remove_dir、fs.file_size；删除前校验直接父目录与host已知命名，未知内容报错保留。无需跨仓新增FS能力，也不依赖未映射的File.size/remove_dir_all或VM-only mtime；不把这些接口无映射宣称已经修复。
+- 术语更正：上一条“pending→receiving原子业务前置”的“原子”不准确；该前置为同步校验并写状态，遵循Reader既定单写入者和客户端逐文件编排，不承诺多写入者CAS或断电事务。真正create-only文件发布由既有HTTP宿主提供，取消以独立tombstone防止迟到消费；不提升既有并发/持久化承诺。
+- 下一步正在用固定新auto/UI-tool生成Vue项目，再进行两端真实操作；front改动不等于UI已通过。computer-use仍仅初始化/库存，未点击用户窗口。原参考profile隔离约束/全部W01～12、千条全库oracle、IME/无障碍/宿主题和±10%视觉标准保持；008整体目标仍进行中。
