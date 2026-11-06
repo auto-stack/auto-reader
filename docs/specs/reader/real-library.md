@@ -348,6 +348,11 @@ pac.at 默认 `api: "rust"`，Vue 使用完整 A2R 业务服务；`--server=vm` 
 显式诊断/对拍轨。动态 JSON 形参以 `JsonValue` 标注，跨模块共享 helper 以
 pub/use 明示，修改调用方列表的参数以 mut 明示。inflatex 参考实现保留并编译。
 
+TXT/MD 与 EPUB 的新记录使用 time.now_sec()，既有记录（含历史零值）保持原值。
+native 结果先绑定局部变量再传入多参数 helper；当前 VM 在嵌套 time.now_sec()
+实参位有栈参数错位边界（语言侧 D-956-2），Reader 不依赖该形态。对拍使用新鲜
+数据，强制创建时间为正整数后才规范化时钟，旧身份与文件数据不作迁移重写。
+
 已存在的 ph1 身份采用有符号 32 位乘加回绕后取带符号余数。实现通过安全
 分解在两轨产生同一结果，不依赖后端默认 int 宽度；原 VM 数据身份不变。
 黄金值：xiaoshuo.txt(194 bytes) = ph1:194:579665286；notes.md(105 bytes)
