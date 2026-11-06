@@ -155,6 +155,43 @@ fn assemble(groups_t str, books_t str, prefs str) str {
 // 读取（门 + 语义分派）
 // ═══════════════════════════════════════════════════════════
 
+/// Fast proof for the exact bounded form emitted by this module. All keys,
+/// container/element types and scalar spellings must survive reconstruction
+/// byte-for-byte; enums and array caps are checked separately. Anything else
+/// retains the original validator, including its named rejection messages.
+fn catalog_canonical_ok(raw str) bool {
+    if raw.len() > 1048576 { return false }
+    try {
+        let c = json.parse(raw)
+        for it in c.books {
+            let status str = "" + it.status
+            if status != "unread" && status != "reading" && status != "finished" {
+                return false
+            }
+            var tags_n int = 0
+            for tag_value in it.tags { tags_n = tags_n + 1 }
+            if tags_n > 64 { return false }
+            var gids_n int = 0
+            for gid in it.group_ids { gids_n = gids_n + 1 }
+            if gids_n > 64 { return false }
+        }
+        let pf = c.prefs
+        let vm str = "" + pf.view_mode
+        let sb str = "" + pf.sort_by
+        let st str = "" + pf.filter_status
+        let fmt str = "" + pf.filter_format
+        if prefs_enum_ok(vm, sb, st, fmt) != "" { return false }
+        let gs str = groups_text(raw)
+        let bs str = books_text(raw)
+        let ps str = prefs_text(raw)
+        let rebuilt str = assemble(gs, bs, ps)
+        return rebuilt == raw.trim()
+    } catch {
+        return false
+    }
+    return false
+}
+
 /// 当前 raw（门后 canonical）。缺文件 → ""；损坏 → "!"+错误文本。
 fn catalog_raw_or_err() str {
     let cp str = catalog_path()
@@ -165,6 +202,7 @@ fn catalog_raw_or_err() str {
     if raw == "" {
         return "!catalog 文件为空"
     }
+    if catalog_canonical_ok(raw) { return raw }
     let verr str = valid_catalog(raw)
     if verr != "" {
         var m str = "!"
@@ -297,7 +335,8 @@ fn max_order_in(raw str) int {
 /// 提交（组装 + 门 + 备份写）。返回 "" 或具名错误。
 fn catalog_commit(groups_t str, books_t str, prefs str) str {
     let doc str = assemble(groups_t, books_t, prefs)
-    let verr str = valid_catalog(doc)
+    var verr str = ""
+    if !catalog_canonical_ok(doc) { verr = valid_catalog(doc) }
     if verr != "" {
         var m str = "catalog 提交前门失败: "
         m = m + verr
