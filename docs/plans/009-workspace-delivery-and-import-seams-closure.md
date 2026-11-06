@@ -4,7 +4,7 @@ status: executing
 feature_name: 书库交付验收与文件导入接缝收口
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-11-06
+updated_at: 2026-11-07
 plan_revision: 3
 current_step: 2
 total_steps: 8
@@ -383,3 +383,10 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 独立GET提案的canonical range.end.cfi出现字符串"0"，与adapter最初仅start CFI不同，待后续009定位/保存/回访严格核查；目前只是观察，不预报错误归属或已保存。原生实际annotation保存/回访/重开尚未通过。
 - 一次隔离fixture的json.dumps空格破坏既有索引前缀，导致目录[]/“内容缺失”；只恢复自有3份索引紧凑格式，API目录已正确。没有因此改Reader源码，已开页标题尚未正常重进刷新，不计标题正确。用户回复后Sky有截图抓到遮挡的Codex，未作为产品像素证据；真实选区以系统selected_text/adapter/API链为据。
 - 当前009仍r3/executing/2-of-8，W01～12/48状态/完整双profile/原件身份/终审/交付原标准保持。两个用户手动对照均已答（计数First=1与原生正文选区）；无新的范围权限待答。next:完成068前置与独立交付，然后继续009；goal未完成。
+
+### 2026-11-07 原生正文标题与失败提示修正
+
+- Reader实施提交595eb627e55226adcb3e4ac3404e403cff358191，仍仅009权威树：native-host文档标题固定“阅读正文”，引擎诊断改保data属性；装载失败显示role=alert的“正文装载失败，请返回书库后重试”，不再把定位JSON/用户原文放系统标题。模板/生成HTML/manifest三处一致，其余27项资产hash完整；native-host SHA256=b58ae1fd35d1fdb6ce931ae66712f4d571455f1f105048c8fd6ff9161e41055a。模块语法检查exit0。
+- 自有浏览器wrapper缺失doc负控实际显示“正文装载失败”标题与可读提示；只证明wrapper失败路径，未冒充Windows系统失败证据。新的真实native正控/失败对照须随新068工具继续核查。
+- 068解析修复272c0e1b的14路由/9系统机制/11旧路径目标集均exit0；旧Reader02进程已按完整exe与自有WebView profile停止，CLI随断流退出，原真选区/定位材料保留。重建新的精确二进制中；系统AX与NVM-03操作证据分别记账，未将旧binary成绩移给新源码。
+- 009仍2/8；完整验收、独立终审、交付清理均未闭合，goal继续。UI主干原有4份terminal_pixel PNG仍为他人材料，未纳入提交/构建。
