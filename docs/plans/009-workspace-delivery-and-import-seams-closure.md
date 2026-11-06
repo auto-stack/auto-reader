@@ -158,6 +158,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **q正常退出exit0/0.32s**（normal-exit.json），进程消失、34021-23无监听。工具消费注记：18194b40（0b3ee62d源新构建）已交接但未经运行时验证，本会话按已验证cohort 6ce87feb执行；T-05前若需绑最终cohort再以0b3ee62d源重建并验证。
 - **剩余T-02具名腿（唯一待用户输入）**：原生封面**替换选择**（.PickCover真实选替换封面.png→受管封面写入+catalog指向+字节冷读回+像素显示）。OS对话框无法自动选文件（无ValuePattern，t05已证），须用户手选一次；其余导入接缝（多选/逐书结果/取消×2/路径导入/坏例拒收/批注/正文/系统树）已双端或原生实证。
 
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 15 | from: user | to: user | status: executing（T-02收口中，同一输入第2等待轮） | outcome: waiting | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: user在已弹出的封面图片选择框（native-ui-06，UI进程16264）选fixtures/替换封面.png点“打开”并回报→work三通道验证收口T-02。本轮按指示重开选择框：新隔离会话native-ui-06（数据沿native-ui-05，首启因旧_fixtures本地化 lineage断言失败已修正重试），导航library→阅读→详情→.PickCover→**OS图片选择框保持打开**（ AskUser两次未获答复，为不破坏可能进行中的手选，未取消，桌面留框）；会话稳定（CLI4476/UI16264 Responding=True，MCP可读）。等待轮计数2；未发任何对话框输入。session.json: pins同round14（ui 0b3ee62d/tool 6ce87feb），initial_data_sha256记录。
+
 
 ## 10. 待澄清事项
 
@@ -165,7 +167,7 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 2026-11-07 round10：round9的blocked已解除——tasklist核实08会话全部进程（CLI3660/conhost44252/UI20528/exec24540/exec55280）不存在、窗口26412464消失，旧“点取消”问题moot；用户以“继续完成计划009”恢复。同轮以同源冻结pin完成封顶修复真实消费者消费（真实四文件→三通道可见→数据hash不变→q exit0），细节与hash见068共享Plan §9及本Plan§9 round10收据。当前无待答输入或范围授权。
 
-2026-11-07 round13起前置已交付：auto-ui/PLAN-068 archived 8/8，master 0b3ee62d（成对auto-lang 92bbf298）；本组auto-ui检出=0b3ee62d，工具plan-009/t02/ui-068-handoff/reader-ui-tool-0b3ee62d.exe（18194b40）。009续T02～05时原生/系统树相关消费固定用此pin与工具；autoui_state脱同步与关闭端口timeout两项具名观察继续有效（跨通道互证）。参考隔离、IME/系统AX与48状态/完整门仍具名pending。
+2026-11-07 round15当前唯一待答输入：native-ui-06封面图片选择框已弹出（UI进程16264），请选 D:/autostack/plan-artifacts/plan-009/t02/native-ui-06/fixtures/替换封面.png 并点“打开”；完成即收口T-02。2026-11-07 round13起前置已交付：auto-ui/PLAN-068 archived 8/8，master 0b3ee62d（成对auto-lang 92bbf298）；本组auto-ui检出=0b3ee62d，工具plan-009/t02/ui-068-handoff/reader-ui-tool-0b3ee62d.exe（18194b40）。009续T02～05时原生/系统树相关消费固定用此pin与工具；autoui_state脱同步与关闭端口timeout两项具名观察继续有效（跨通道互证）。参考隔离、IME/系统AX与48状态/完整门仍具名pending。
 
 当前前置（round10前历史，已被上条取代）：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。原生路由/真实carrier、批注保存与系统编辑落盘已取得限定实证；正文卸载像素已通过，系统树滞后仍未闭。封顶结果外壳的零高根因已定向修复并完成3结果+4旧布局控制，新工具已构建，真实Reader消费仍待。不得把MCP/机制绿冒充真实UI和系统树。当前唯一输入请求是068/08窗口26412464的“打开”框点取消并回复，旧四文件与解锁均已答，不重复索取。其独立交付后本计划消费精确pin，再继续T02～05；参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
 
