@@ -351,6 +351,8 @@ widget bookshelf {
                         gap: 16
                         for book in .store.visible {
                             col {
+                                id: book.book_id
+                                key: book.book_id
                                 onclick: .CardClick(book.book_id, book.selected)
                                 style: "cursor-pointer group"
                                 col {
@@ -405,6 +407,8 @@ widget bookshelf {
                         style: "gap-2"
                         for book in .store.visible {
                             row {
+                                id: book.book_id
+                                key: book.book_id
                                 onclick: .CardClick(book.book_id, book.selected)
                                 style: "cursor-pointer items-center gap-4 p-3 rounded-xl border border-border hover:bg-accent/50 transition-colors"
                                 col {
