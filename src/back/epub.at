@@ -476,7 +476,8 @@ pub fn epub_import_json(path str, author str, force bool) str {
     if who.trim() == "" {
         who = "未知"
     }
-    let nrj str = record_json(bid, source_hash, title, who, "epub", path, managed, size, spine_n, 1, time.now_sec())
+    let imported_at int = time.now_sec()
+    let nrj str = record_json(bid, source_hash, title, who, "epub", path, managed, size, spine_n, 1, imported_at)
     var payload str = "{\"version\":1,\"books\":["
     var i int = 0
     for b in books {
