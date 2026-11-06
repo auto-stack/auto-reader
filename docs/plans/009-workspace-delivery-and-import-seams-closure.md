@@ -247,3 +247,14 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 生命周期最终细化：digest随received状态同份canonical票据写入；对象和每票据独立stage目录使用创建epoch+UUID命名，可在票据缺失时按15min回收自有孤儿。只用现有公共fs.walk（含隐藏host stage）、fs.remove_dir、fs.file_size；删除前校验直接父目录与host已知命名，未知内容报错保留。无需跨仓新增FS能力，也不依赖未映射的File.size/remove_dir_all或VM-only mtime；不把这些接口无映射宣称已经修复。
 - 术语更正：上一条“pending→receiving原子业务前置”的“原子”不准确；该前置为同步校验并写状态，遵循Reader既定单写入者和客户端逐文件编排，不承诺多写入者CAS或断电事务。真正create-only文件发布由既有HTTP宿主提供，取消以独立tombstone防止迟到消费；不提升既有并发/持久化承诺。
 - 下一步正在用固定新auto/UI-tool生成Vue项目，再进行两端真实操作；front改动不等于UI已通过。computer-use仍仅初始化/库存，未点击用户窗口。原参考profile隔离约束/全部W01～12、千条全库oracle、IME/无障碍/宿主题和±10%视觉标准保持；008整体目标仍进行中。
+
+
+### 2026-11-06 T-02前端单元与浏览器真实选择实证（部分，不关闭T02）
+
+- stage: work | plan_id: READER-009 | plan_revision: r2 | outcome: partial | code_commit: **058856a3b70a3c317950da113f005fb0977a72e0** | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | tasks: T02 partial, current_step仍2/8 | next: 原生/取消及计时闭合；等待窗口工具恢复时准备独立验收入口。后端2e8014c源未改变，5个只读依赖精确pin不变。
+- 新auto `gen -p`生成85文件，源码未手改生成物；离线pnpm安装成功，`pnpm --dir gen/front/vue build`真实vue-tsc与Vite均exit0（2183模块，Vite3.58s）。build log SHA256=9bee0f7d739e304eca191875f18873acb0fb2295d264c68f1e5e540a14e17ba3。所测6个front文件已作为独立实现单元提交058856a，不据此声明整项UI验收完成。
+- 自有隔离Vue页127.0.0.1:2072，VM服务2071（两个owned PID及数据在009/t02/vue-ui-01/session.json），IAB真实“导入书籍”控件→filechooser isMultiple=true→一次选择TXT/MD/EPUB→全部逐书“已导入”，页面3/3书卡；第二批重复TXT/非法UTF8/坏EPUB分别显示“书库中已存在”“不是有效的UTF-8文本”“缺少META-INF/container.xml”，冷读回仍只有3条，无假书。采用浏览器支持的真实filechooser File授权，不是路径API预写、JS修改input或TextDecoder替代。
+- 独立磁盘原件比对：中文 书2.txt 50bytes SHA256=6fec528eedb4492ac6e84f0c01ec0c4048734ab959c9037f1d5503cee60a562a；笔记10.md 44bytes SHA256=69f32def9e5a154903814bd3358b840f12427a75df0c6c283cf2cdbd125b5f2f；EPUB1670bytes SHA256=c4f323fcafb2ffca760d7c1b36bcc4ebc5a34449f1d0612220a0b0d32133a96e。均与真实选中fixture完整相等；保原selected name与OPF题名。
+- 真实详情页“替换封面”→单选isMultiple=false→PNG/JPEG/WebP依次替换，每次有catalog指向的新受管文件和独立完整字节对比；JPEG652bytes SHA256=cf7fc0e820db7fa250351333c673088df71c138bc93cdd3c7520e777bc692b94，另两种完整hash见各readback.json。刷新后封面状态保留。mixed/rejected import及cover截图均在该自有scope。observations.json保存当时源文件raw hash、不可变commit、各证据hash，SHA256=cd7867e7df3b0aeed06d9ed1adecc3b1df91ae8152e0bfb1a54040ee968a1741。
+- 未关闭边界：浏览器chooser工具不支持setFiles([])（明确拒绝at least one file），故没有把空选择/页面刷新冒充系统取消；确认到最终UI时刻未独立计时，不拿HTTP耗时冒充30s真实批次预算。真实原生auto run -r vm --server vm已启动，书库Init与后端请求完成，owned window返回正确新UI-tool路径；Sky首次激活失败，刷新精确唯一窗口后重试仍返回`failed to activate captured window`，两次捕获仅桌面背景/标题栏，未发送任何产品点击/键盘。LockApp检查为false，用户真实Readest与其他计划窗口均未操作。已异步请求用户将本轮窗口置前，原生C01/C03保持not_run，不能计PASS。
+- 原生启动还记录默认MCP9247忙后回退9248；这是实际环境事实，不当占口失败闸证据，也未借此访问他人实例。后续固定自有端口并核实例身份后才采正式cohort。参考隔离、完整W01～12/千条/IME/系统无障碍/宿主题/视觉及独立review/交付仍待完成。
