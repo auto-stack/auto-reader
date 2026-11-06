@@ -398,3 +398,5 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 回访verify-ann实际anchored/match=true、UI提示v2锚定位匹配。但当前AnnRevisit只发goto spine index0；本短章不能证明长文CFI精确落点，009全门仍须具区分力输入验证，不以匹配徽标代替实际定位。原提案end.cfi字符串0已被逐字段原样保存，未冒称此字段经过修复。
 - 03看到实际画面/当前MCP已更新而系统树滞后，前置T03仍open。04用同源保存数据本地化重开，UI237ebdd9加临时trace工具da9875d3...：实际系统SetValue成功将comment改为“系统中文编辑核对”含中文/引号/反斜杠；正常控件保存后，磁盘逐字段保annotation_id/created_at/quote/occurrence/tags/完整locator。系统字段读回与应用控件读回一致；保存后一次系统读被工具报告窗口最小化，不计该腿通过。03/04均已按精确自有exe/profile停止，数据证据保留。
 - UI068当前真实发现无变化语义仍重复wake/publish，正补永久反例/修复，不把这一新发现绕过。系统树滞后原因仍待定位（不得只凭工具旧树归因）；009仍r3/executing/2-of-8，未启动终审，goal继续。
+
+- stage:goal | plan_id:READER-009 | plan_revision:r3 | round:6 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置D:/autostack/.wt/ui-068/auto-ui（9aa7ab73 clean） | commit:595eb627e55226adcb3e4ac3404e403cff358191 | next:user四文件真实选择→068 work。本轮已实际推进：原生批注创建/系统编辑落盘、真实选区/冷重开/异步回访系统更新；前置新增旧owner拒绝、无变化停刷新、正文卸载隐藏和永久2+11机制控制。细节/hash在068共享Plan末尾；并非009全门或独立终审通过。新待答仅本068/06 picker 3重复+1坏书，旧选区/计数请求均已答且不重问；等待轮计数从本次起1，host goal仍active，未complete/paused/blocked。
