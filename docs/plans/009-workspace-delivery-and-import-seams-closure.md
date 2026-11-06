@@ -400,3 +400,5 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - UI068当前真实发现无变化语义仍重复wake/publish，正补永久反例/修复，不把这一新发现绕过。系统树滞后原因仍待定位（不得只凭工具旧树归因）；009仍r3/executing/2-of-8，未启动终审，goal继续。
 
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:6 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置D:/autostack/.wt/ui-068/auto-ui（9aa7ab73 clean） | commit:595eb627e55226adcb3e4ac3404e403cff358191 | next:user四文件真实选择→068 work。本轮已实际推进：原生批注创建/系统编辑落盘、真实选区/冷重开/异步回访系统更新；前置新增旧owner拒绝、无变化停刷新、正文卸载隐藏和永久2+11机制控制。细节/hash在068共享Plan末尾；并非009全门或独立终审通过。新待答仅本068/06 picker 3重复+1坏书，旧选区/计数请求均已答且不重问；等待轮计数从本次起1，host goal仍active，未complete/paused/blocked。
+
+- 2026-11-07 round6待答已解除：用户明确“已选四个”，真实原生trace已核3重复+1epub_invalid、书库仍3本且原件完整。输入来自009自有fixtures，与068/06四副本逐字节相同；没有要求重选。四行rendered结果正确但实际像素仍不显示，正文popup残留修复fbb65dc2已提交待消费；新增系统Checkbox/Multiline/Disabled和两次实际SetValue正控已通过。当前继续068 work，等待计数清零、goal active，无范围/输入问题待答；T03/04/full009与终审仍未完成。证据/hash和探针界限见068共享Plan最新§9，不能把API/MCP正确当全部真实UI通过。
