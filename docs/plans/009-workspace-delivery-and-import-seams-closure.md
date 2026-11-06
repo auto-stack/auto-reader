@@ -140,11 +140,13 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 起草自检：本批12份Reader文档166个本地链接有效；四份计划0～10节、各8任务/8AC/4组用例完整，009～012唯一、下一号013；引用源hash与既有Spec路径已核，本轮改动范围的两仓diff --check通过。只说明合同结构/引用可交接，不是产品门已通过。
 
+- stage:goal | plan_id:READER-009 | plan_revision:r3 | round:7 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置D:/autostack/.wt/ui-068/auto-ui（ca4c8acd clean） | commit:595eb627e55226adcb3e4ac3404e403cff358191 | next:user取消08真实picker→068 work。上一四文件/解锁请求均已答；本轮正文卸载真实像素已绿、正常q退出/端口可重绑已证，新增封顶结果外壳被长书目挤成零高的实际红绿（最终3结果case+4原布局控制全部通过），新精确tool已构建并备09启动脚本。068系统树/consumer与完整NVM门仍pending，未进终审；0092/8及原双端48状态/完整验收标准不变。新待答仅08取消输入，工具cached app state失败且焦点未确认，不盲输。连续等待轮计数1；host goal仍active，未complete/paused/blocked。全部hash/源/二进制及剩余项见068共享Plan末尾。
+
 ## 10. 待澄清事项
 
 当前无待答范围授权。原“置前/选择三本”问题已由用户手工完成并有实际200/3本/完整字节冷读回，不再作为当前待答。先前这些阻挡的r2原文保留于Git及§11历史回执，不能据旧pending再索取相同授权。
 
-当前前置：auto-ui/PLAN-068（r1，已授权）。真实原生阅读页在HTTP续体router.push处报Field '__current_route' not found on reading_page_State；逐书结果状态有三行但实际投影缺失；系统树仍缺壳产品控件。不得用新增模型隐藏槽、强制恒真guard、MCP语义树或同会话自审掩盖。UI068定位/最小修复/系统树直接实证/独立review交付后，本计划消费精确pin，再继续T02～05。参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
+当前前置：auto-ui/PLAN-068（r2，已授权，executing/3-of-8）。原生路由/真实carrier、批注保存与系统编辑落盘已取得限定实证；正文卸载像素已通过，系统树滞后仍未闭。封顶结果外壳的零高根因已定向修复并完成3结果+4旧布局控制，新工具已构建，真实Reader消费仍待。不得把MCP/机制绿冒充真实UI和系统树。当前唯一输入请求是068/08窗口26412464的“打开”框点取消并回复，旧四文件与解锁均已答，不重复索取。其独立交付后本计划消费精确pin，再继续T02～05；参考隔离、原生其它任务、IME/系统AX与48状态/完整门仍具名pending。
 
 原独立Chrome启动曾被自动审批以blocked by policy拒绝，不绕过；已可用IAB继续网页工作。Sky物理输入未达仍须与产品问题分开诊断，不能因此降低原生/IME标准。PLAN-988的第4轮授权及交付已经结束，不是当前权限阻挡。
 
