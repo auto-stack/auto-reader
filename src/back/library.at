@@ -163,15 +163,9 @@ pub fn books_json() str {
     if raw == "" {
         return ""
     }
-    // F-11 修正：词法级结构门（jsonx）——version 必须为整数字面量 1、
-    // books 必须为数组、每条记录必需字段齐备且类型精确。对象/null/缺失
-    // 等错误形态一律 refuse-to-load（返回 ""，调用方拒写并保留原件），
-    // 绝不把损坏索引当空库覆盖。json.parse 对畸形输入会 raise，动态层
-    // 无法类型判别（t11 探针实测）——词法校验先行，之后解析才安全。
-    let verr str = valid_index(raw)
-    if verr != "" {
-        return ""
-    }
+    // F-11 的结构/类型/重复键拒绝保持。规范写入形态先重建并与原字节
+    // 严格比较，非规范旧文件仍走原 jsonx 词法门；绝不因宽松类型转换
+    // 将坏索引当空库。json.parse 异常由下方 catch 转为 refuse-to-load。
     var out str = ""
     // json.parse 对畸形输入会 raise（t05 探针实测）；缺字段访问同样
     // raise——解析/版本/形态任一失败都归一为 ""，不让异常穿透到端点。
@@ -198,12 +192,29 @@ pub fn books_json() str {
                 let n2 int = b.chapter_count
                 let n3 int = b.import_version
                 let n4 int = b.created_at
+                if n1 < -2147483648 || n1 > 2147483647 || n2 < -2147483648 || n2 > 2147483647 || n3 < -2147483648 || n3 > 2147483647 || n4 < -2147483648 || n4 > 2147483647 {
+                    return ""
+                }
                 let rj str = record_json(v1, v2, v3, v4, v5, v6, v7, n1, n2, n3, n4)
                 acc = acc + rj
                 i = i + 1
             }
             acc = acc + "]}"
-            out = acc
+            // Exact canonical equality is a schema proof: this serializer
+            // emits every required key once, fixed field types, i32 values,
+            // and version 1. Coercions, duplicate/missing keys and extra data
+            // cannot equal those same original bytes. Ordinary stored indexes
+            // avoid scanning the whole document byte by byte in the VM.
+            // Noncanonical legacy JSON retains the original strict validator,
+            // including whitespace, escaped keys and unknown-field support.
+            if raw.len() <= 1048576 && acc == raw.trim() {
+                out = acc
+            } else {
+                let verr str = valid_index(raw)
+                if verr == "" {
+                    out = acc
+                }
+            }
         }
     } catch {
         out = ""
