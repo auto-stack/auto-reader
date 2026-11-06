@@ -30,6 +30,8 @@ import time
 import urllib.request
 import zlib
 
+from workspace_contract import validate_cases
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PORT = 17827
@@ -79,37 +81,9 @@ def parent_of(case):
 
 
 def aggregate(profile):
-    findings = []
-    by_case = {}
-    for r in RECORDS:
-        by_case.setdefault(r["case"], []).append(r)
-    declared = set(REQUIRED)
-    for case in by_case:
-        root = parent_of(case)
-        if root not in declared:
-            findings.append(("undeclared", case, "not in REQUIRED manifest"))
-    not_run = 0
-    for root in sorted(declared):
-        kids = [c for c in by_case if parent_of(c) == root]
-        if not kids:
-            findings.append(("missing", root, "no cases recorded"))
-            continue
-        worst = "PASS"
-        for c in kids:
-            for r in by_case[c]:
-                o = r["outcome"]
-                if o == "FAIL":
-                    worst = "FAIL"
-                elif o == "GAP" and worst != "FAIL":
-                    worst = "GAP"
-                elif o == "not_run" and worst not in ("FAIL", "GAP"):
-                    worst = "not_run"
-        if worst == "not_run":
-            not_run += 1
-        if worst != "PASS":
-            findings.append((worst, root, REQUIRED[root]["desc"][:60]))
-    ok = not findings
-    return ok, findings, not_run
+    # Exact required leaves, duplicate rejection, and per-profile identity.
+    # The former root-presence rule accepted twelve invented PASS children.
+    return validate_cases(RECORDS, profile)
 
 
 # ─────────────────────── HTTP 助手 ───────────────────────
