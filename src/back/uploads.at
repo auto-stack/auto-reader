@@ -1,0 +1,435 @@
+// READER-009: selected bytes are streamed by the HTTP host, never decoded as text.
+// All paths are derived from data_dir and a server-issued UUID. A cancellation
+// tombstone is separate from mutable state, so a late receive cannot revive it.
+use pathx: join, mkdirs, json_escape, ext_of, stem_of, parent, basename, normalize
+use library: data_dir, verified_write, import_book_named_json
+use catalog: catalog_set_cover_json
+
+fn base_dir() str { return join(data_dir(), "uploads-v1") }
+fn objects_dir() str { return join(base_dir(), "objects") }
+fn tickets_dir() str { return join(base_dir(), "tickets") }
+fn stages_dir() str { return join(base_dir(), "staging") }
+fn ticket_path(handle str) str { return join(tickets_dir(), handle + ".json") }
+fn cancel_path(handle str) str { return join(tickets_dir(), handle + ".cancelled") }
+fn stage_path(handle str, created int) str {
+    let stamp str = created.to_string() + "-" + handle
+    return join(stages_dir(), stamp)
+}
+
+fn valid_handle(handle str) bool {
+    if handle.len() != 36 { return false }
+    var i int = 0
+    while i < 36 {
+        let c str = handle.substr(i, 1)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if c != "-" { return false }
+        } else {
+            if "0123456789abcdef".find(c) < 0 { return false }
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn failure(code str, message str) str {
+    var out str = "{\"ok\":false,\"code\":\"" + json_escape(code)
+    out = out + "\",\"message\":\"" + json_escape(message)
+    return out + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
+}
+
+fn limit_for(kind str) int {
+    if kind == "book" { return 31457280 }
+    if kind == "cover" { return 8388608 }
+    return 0
+}
+
+fn valid_name(name str, kind str) bool {
+    if name == "" || name.len() > 1024 || name != name.trim() { return false }
+    if name.contains("/") || name.contains("\\") || name.contains(":") || name.contains("..") { return false }
+    if name.contains("\n") || name.contains("\r") || name.contains("\t") { return false }
+    let ext str = ext_of(name).lower()
+    if kind == "book" {
+        return ext == ".txt" || ext == ".md" || ext == ".markdown" || ext == ".epub"
+    }
+    if kind == "cover" {
+        return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp"
+    }
+    return false
+}
+
+fn object_path(handle str, name str, created int) str {
+    let stamp str = created.to_string() + "-" + handle
+    return join(objects_dir(), stamp + ext_of(name).lower())
+}
+
+// Internal tickets have a canonical representation. Rebuilding and comparing
+// rejects extra/duplicate keys, coerced types, unknown versions and corruption.
+fn ticket_text(name str, kind str, size int, created int, state str, digest str) str {
+    var out str = "{\"version\":1,\"name\":\"" + json_escape(name)
+    out = out + "\",\"kind\":\"" + json_escape(kind)
+    out = out + "\",\"size\":" + size.to_string()
+    out = out + ",\"created_at\":" + created.to_string()
+    out = out + ",\"state\":\"" + state
+    out = out + "\",\"digest\":\"" + digest
+    return out + "\"}"
+}
+
+fn read_ticket(handle str) str {
+    if !valid_handle(handle) { return "!invalid_handle" }
+    let path str = ticket_path(handle)
+    if !fs.exists(path) || fs.is_dir(path) { return "!upload_not_found" }
+    if fs.file_size(path) > 16384 { return "!upload_ticket_corrupt" }
+    let raw str = fs.read_text(path)
+    try {
+        let ticket = json.parse(raw)
+        let name str = "" + ticket.name
+        let kind str = "" + ticket.kind
+        let size int = ticket.size
+        let created int = ticket.created_at
+        let state str = "" + ticket.state
+        let digest str = "" + ticket.digest
+        if !valid_name(name, kind) || size <= 0 || size > limit_for(kind) || created <= 0 {
+            return "!upload_ticket_corrupt"
+        }
+        if state != "pending" && state != "receiving" && state != "received" && state != "consuming" && state != "failed" && state != "cancelled" {
+            return "!upload_ticket_corrupt"
+        }
+        let canonical str = ticket_text(name, kind, size, created, state, digest)
+        if raw != canonical { return "!upload_ticket_corrupt" }
+        return raw
+    } catch {
+        let rejected bool = true
+    }
+    return "!upload_ticket_corrupt"
+}
+
+fn set_state(handle str, raw str, state str) int {
+    let ticket = json.parse(raw)
+    let name str = "" + ticket.name
+    let kind str = "" + ticket.kind
+    let size int = ticket.size
+    let created int = ticket.created_at
+    let digest str = "" + ticket.digest
+    let next str = ticket_text(name, kind, size, created, state, digest)
+    return verified_write(ticket_path(handle), next)
+}
+
+fn remove_file(path str) str {
+    if fs.exists(path) {
+        if fs.is_dir(path) { return "上传文件被目录占用，已保留" }
+        let rc int = File.delete(path)
+        if rc != 0 || fs.exists(path) { return "上传暂存清理失败，已保留重试" }
+    }
+    return ""
+}
+
+fn remove_stage(stage str) str {
+    if !fs.exists(stage) { return "" }
+    if !fs.is_dir(stage) { return "上传接收目录被文件占用，已保留" }
+    // walk includes the HTTP host's hidden staging file; only direct host
+    // filenames are removable. Unknown contents are retained with an error.
+    let entries = json.parse(fs.walk(stage))
+    for entry in entries {
+        let path str = normalize("" + entry)
+        let name str = basename(path)
+        if parent(path) != normalize(stage) || fs.is_dir(path) {
+            return "上传接收目录含未知内容，已保留"
+        }
+        if !name.starts_with(".upload730-") || !name.ends_with(".part") || name.len() < 17 {
+            return "上传接收目录含未知文件，已保留"
+        }
+        let digits str = name.substr(11, name.len() - 16)
+        var i int = 0
+        while i < digits.len() {
+            if "0123456789".find(digits.substr(i, 1)) < 0 { return "上传接收文件名无效，已保留" }
+            i = i + 1
+        }
+        let err str = remove_file(path)
+        if err != "" { return err }
+    }
+    fs.remove_dir(stage)
+    if fs.exists(stage) { return "上传接收目录清理失败，已保留重试" }
+    return ""
+}
+
+fn remove_owned(handle str, name str, created int) str {
+    if !valid_handle(handle) { return "invalid_handle" }
+    let err str = remove_file(object_path(handle, name, created))
+    if err != "" { return err }
+    let serr str = remove_stage(stage_path(handle, created))
+    if serr != "" { return serr }
+    let terr str = remove_file(ticket_path(handle))
+    if terr != "" { return terr }
+    return remove_file(cancel_path(handle))
+}
+
+fn stamp_time(name str) int {
+    let dash int = name.find("-")
+    if dash < 1 { return 0 }
+    let text str = name.substr(0, dash)
+    let created int = text.to_int()
+    if created <= 0 || created.to_string() != text { return 0 }
+    return created
+}
+
+// Creation time in private filenames permits crash recovery without relying on
+// an unavailable cross-profile filesystem mtime or recursive-delete primitive.
+fn cleanup_orphans(now int) str {
+    let stage_names = fs.dir_names(stages_dir())
+    for item in stage_names {
+        let name str = "" + item
+        let created int = stamp_time(name)
+        let dash int = name.find("-")
+        let handle str = name.substr(dash + 1, name.len() - dash - 1)
+        if created == 0 || !valid_handle(handle) { return "上传接收目录含未知条目，已保留" }
+        if now - created > 900 && !fs.exists(ticket_path(handle)) {
+            let err str = remove_stage(stage_path(handle, created))
+            if err != "" { return err }
+        }
+    }
+    let object_names = fs.dir_names(objects_dir())
+    for item in object_names {
+        let name str = "" + item
+        let created int = stamp_time(name)
+        let dash int = name.find("-")
+        let tail str = name.substr(dash + 1, name.len() - dash - 1)
+        if created == 0 || tail.len() < 39 { return "上传缓存含未知文件，已保留" }
+        let handle str = tail.substr(0, 36)
+        let ext str = tail.substr(36, tail.len() - 36)
+        if !valid_handle(handle) || (!valid_name("orphan" + ext, "book") && !valid_name("orphan" + ext, "cover")) {
+            return "上传缓存文件名无效，已保留"
+        }
+        if now - created > 900 && !fs.exists(ticket_path(handle)) {
+            let err str = remove_file(join(objects_dir(), name))
+            if err != "" { return err }
+        }
+    }
+    return ""
+}
+
+pub fn cleanup_expired() str {
+    let td str = tickets_dir()
+    if !fs.exists(td) { return "" }
+    if !fs.is_dir(td) { return "上传票据目录被文件占用" }
+    let now int = time.now_sec()
+    let names = fs.dir_names(td)
+    for item in names {
+        let name str = "" + item
+        if name.ends_with(".json") {
+            let handle str = name.substr(0, name.len() - 5)
+            let raw str = read_ticket(handle)
+            if raw.starts_with("!") { return "上传票据损坏，已保留：" + name }
+            let ticket = json.parse(raw)
+            let created int = ticket.created_at
+            if now - created > 900 {
+                let original_name str = "" + ticket.name
+                let err str = remove_owned(handle, original_name, created)
+                if err != "" { return err }
+            }
+        } else {
+            if !name.ends_with(".cancelled") { return "上传票据目录含未知文件，已保留：" + name }
+            let handle str = name.substr(0, name.len() - 10)
+            if !valid_handle(handle) { return "上传取消标记无效，已保留" }
+            if !fs.exists(ticket_path(handle)) {
+                let marker str = cancel_path(handle)
+                let text str = fs.read_text(marker)
+                let created int = text.to_int()
+                if created <= 0 || created.to_string() != text { return "上传取消标记损坏，已保留" }
+                if now - created > 900 {
+                    let err str = remove_file(marker)
+                    if err != "" { return err }
+                }
+            }
+        }
+    }
+    return cleanup_orphans(now)
+}
+
+pub fn begin(name str, kind str, size int) str {
+    if !valid_name(name, kind) { return failure("unsupported", "文件名或类型不受支持") }
+    if size <= 0 { return failure("empty_file", "文件为空") }
+    if size > limit_for(kind) { return failure("too_large", "文件超过大小上限") }
+    let dirs = [objects_dir(), tickets_dir(), stages_dir()]
+    for dir in dirs {
+        let path str = "" + dir
+        if mkdirs(path) != 0 || !fs.is_dir(path) { return failure("io_error", "上传目录不可写") }
+    }
+    let cleanup str = cleanup_expired()
+    if cleanup != "" { return failure("upload_cache_error", cleanup) }
+    let handle str = str.uuid()
+    if !valid_handle(handle) { return failure("io_error", "无法分配上传票据") }
+    let created int = time.now_sec()
+    if fs.exists(ticket_path(handle)) || fs.exists(object_path(handle, name, created)) || fs.exists(cancel_path(handle)) {
+        return failure("io_error", "上传票据冲突，请重试")
+    }
+    if mkdirs(stage_path(handle, created)) != 0 { return failure("io_error", "上传接收目录创建失败") }
+    let raw str = ticket_text(name, kind, size, created, "pending", "")
+    if verified_write(ticket_path(handle), raw) != 0 { return failure("io_error", "上传票据写入失败") }
+    var out str = "{\"ok\":true,\"handle\":\"" + handle
+    return out + "\"}"
+}
+
+// The synchronous db entry claims the ticket. HTTP body ownership stays in the
+// async transport boundary; this is also how the existing Rust API generator
+// verifies complete db coverage without introducing a second State<Db> store.
+pub fn prepare_receive(handle str) str {
+    let raw str = read_ticket(handle)
+    if raw.starts_with("!") { return failure("upload_not_found", "上传文件不存在或票据损坏，请重新选择") }
+    if fs.exists(cancel_path(handle)) { return failure("cancelled", "已取消文件传输") }
+    let ticket = json.parse(raw)
+    let state str = "" + ticket.state
+    if state != "pending" { return failure("upload_already_received", "文件已经接收或正在接收") }
+    let created int = ticket.created_at
+    let now int = time.now_sec()
+    if now - created > 900 { return failure("expired", "上传已过期，请重新选择文件") }
+    if set_state(handle, raw, "receiving") != 0 { return failure("io_error", "上传票据写入失败") }
+    return "{\"ok\":true}"
+}
+
+pub fn receive(req UploadRequest, handle str) ~UploadReceipt {
+    let raw str = read_ticket(handle)
+    if raw.starts_with("!") { return http.upload_error(404, raw) }
+    let ticket = json.parse(raw)
+    let state str = "" + ticket.state
+    if fs.exists(cancel_path(handle)) { return http.upload_error(409, "upload_cancelled") }
+    if state != "receiving" { return http.upload_error(409, "文件尚未准备好接收") }
+    let created int = ticket.created_at
+    let now int = time.now_sec()
+    if now - created > 900 { return http.upload_error(410, "upload_expired") }
+    let name str = "" + ticket.name
+    let kind str = "" + ticket.kind
+    let expected int = ticket.size
+    let limit int = limit_for(kind)
+    var options str = "{\"mode\":\"raw\",\"raw_content_types\":[\"application/octet-stream\"],\"max_file_bytes\":"
+    options = options + limit.to_string()
+    options = options + ",\"max_wire_bytes\":" + limit.to_string()
+    options = options + "}"
+    let root str = objects_dir()
+    let stage str = stage_path(handle, created)
+    let session = http.upload_receive(req, root, stage, options)
+    let meta_text str = http.upload_metadata(session)
+    let meta = json.parse(meta_text)
+    if "" + meta.state != "received" {
+        let ignored int = set_state(handle, raw, "failed")
+        return http.upload_reject(session, 0, "上传失败")
+    }
+    if fs.exists(cancel_path(handle)) {
+        let ignored int = set_state(handle, raw, "cancelled")
+        return http.upload_reject(session, 409, "upload_cancelled")
+    }
+    if "" + meta.size != expected.to_string() {
+        let ignored int = set_state(handle, raw, "failed")
+        return http.upload_reject(session, 422, "received_size_mismatch")
+    }
+    if fs.exists(object_path(handle, name, created)) {
+        let ignored int = set_state(handle, raw, "failed")
+        return http.upload_reject(session, 409, "上传缓存目标已被占用，已保留原文件")
+    }
+    let stamp str = created.to_string() + "-" + handle
+    let relative str = stamp + ext_of(name).lower()
+    let receipt = http.upload_commit(session, relative)
+    // The independent tombstone remains authoritative if cancel raced commit.
+    if fs.exists(cancel_path(handle)) {
+        let ignored str = remove_file(object_path(handle, name, created))
+        return http.upload_error(409, "upload_cancelled")
+    }
+    let object str = object_path(handle, name, created)
+    if !fs.exists(object) || fs.file_size(object) != expected {
+        let ignored int = set_state(handle, raw, "failed")
+        return http.upload_error(500, "上传文件落盘校验失败，请重试")
+    }
+    let digest str = hash.file_sha256(object)
+    let received str = ticket_text(name, kind, expected, created, "received", digest)
+    if digest.len() != 64 || verified_write(ticket_path(handle), received) != 0 {
+        let ignored int = set_state(handle, raw, "failed")
+        return http.upload_error(500, "upload_digest_write_failed")
+    }
+    return receipt
+}
+
+pub fn cancel(handle str) str {
+    let raw str = read_ticket(handle)
+    if raw.starts_with("!") { return failure("upload_not_found", raw) }
+    let ticket = json.parse(raw)
+    let created int = ticket.created_at
+    let state str = "" + ticket.state
+    if state == "consuming" { return failure("consuming", "当前书正在提交，将取消后续文件") }
+    let marker str = cancel_path(handle)
+    if verified_write(marker, created.to_string()) != 0 { return failure("io_error", "取消标记写入失败") }
+    if set_state(handle, raw, "cancelled") != 0 { return failure("io_error", "取消状态写入失败") }
+    let name str = "" + ticket.name
+    let err str = remove_file(object_path(handle, name, created))
+    if err != "" { return failure("io_error", err) }
+    // Keep the tombstone until expiry; it must outlive a delayed receiver.
+    return "{\"ok\":true,\"code\":\"cancelled\"}"
+}
+
+fn ready_ticket(handle str, kind str) str {
+    let raw str = read_ticket(handle)
+    if raw.starts_with("!") { return raw }
+    if fs.exists(cancel_path(handle)) { return "!upload_cancelled" }
+    let ticket = json.parse(raw)
+    if "" + ticket.kind != kind { return "!upload_kind_mismatch" }
+    let state str = "" + ticket.state
+    if state != "received" { return "!upload_not_ready" }
+    let created int = ticket.created_at
+    let now int = time.now_sec()
+    if now - created > 900 { return "!upload_expired" }
+    let name str = "" + ticket.name
+    let path str = object_path(handle, name, created)
+    let expected int = ticket.size
+    if !fs.exists(path) || fs.is_dir(path) || fs.file_size(path) != expected { return "!upload_size_mismatch" }
+    let digest str = "" + ticket.digest
+    if digest.len() != 64 || hash.file_sha256(path) != digest { return "!upload_digest_mismatch" }
+    return raw
+}
+
+pub fn finish_book(handle str, author str, force bool) str {
+    let raw str = ready_ticket(handle, "book")
+    if raw.starts_with("!") { return failure("upload_not_ready", raw) }
+    let ticket = json.parse(raw)
+    let created int = ticket.created_at
+    let name str = "" + ticket.name
+    let path str = object_path(handle, name, created)
+    if set_state(handle, raw, "consuming") != 0 { return failure("io_error", "上传票据写入失败") }
+    let origin str = "file:" + name
+    let title str = stem_of(name)
+    let result str = import_book_named_json(path, author, force, origin, title)
+    let outcome = json.parse(result)
+    let code str = "" + outcome.code
+    if code == "io_error" {
+        let ignored int = set_state(handle, raw, "received")
+        return result
+    }
+    let cleanup str = remove_owned(handle, name, created)
+    // A cleanup failure must be observable; committed book identity is retained.
+    if cleanup != "" {
+        var out str = result.substr(0, result.len() - 1)
+        out = out + ",\"cleanup_warning\":\"" + json_escape(cleanup)
+        return out + "\"}"
+    }
+    return result
+}
+
+pub fn finish_cover(handle str, bid str) str {
+    let raw str = ready_ticket(handle, "cover")
+    if raw.starts_with("!") { return failure("upload_not_ready", raw) }
+    let ticket = json.parse(raw)
+    let created int = ticket.created_at
+    let name str = "" + ticket.name
+    let path str = object_path(handle, name, created)
+    if set_state(handle, raw, "consuming") != 0 { return failure("io_error", "上传票据写入失败") }
+    let result str = catalog_set_cover_json(bid, path, "set")
+    let outcome = json.parse(result)
+    if outcome.ok != true {
+        let ignored int = set_state(handle, raw, "received")
+        return result
+    }
+    let cleanup str = remove_owned(handle, name, created)
+    if cleanup != "" {
+        var out str = result.substr(0, result.len() - 1)
+        out = out + ",\"cleanup_warning\":\"" + json_escape(cleanup)
+        return out + "\"}"
+    }
+    return result
+}

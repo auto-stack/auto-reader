@@ -6,6 +6,7 @@ use api: Book, Chapter
 use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
+use uploads
 
 // ═══════════════════════════════════════════════════════════
 // In-memory storage
@@ -364,4 +365,31 @@ pub fn library_import_bytes(name str, content_text str, author str, force bool) 
         let ig = hook
     }
     return rj
+}
+
+pub fn library_import_upload(handle str, author str, force bool) str {
+    let rj str = uploads.finish_book(handle, author, force)
+    let result = json.parse(rj)
+    if "" + result.code == "ok" {
+        let bid str = "" + result.book_id
+        let hook str = catalog_after_import_json(bid)
+        let ignored str = hook
+    }
+    return rj
+}
+
+pub fn library_upload_begin(name str, kind str, size int) str {
+    return uploads.begin(name, kind, size)
+}
+
+pub fn library_upload_cancel(handle str) str {
+    return uploads.cancel(handle)
+}
+
+pub fn library_upload_receive(handle str) str {
+    return uploads.prepare_receive(handle)
+}
+
+pub fn library_cover_upload(handle str, book_id str) str {
+    return uploads.finish_cover(handle, book_id)
 }

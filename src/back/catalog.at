@@ -458,48 +458,30 @@ pub fn catalog_set_metadata_json(bid str, title str, author str) str {
 // 封面（受管：covers/<book_id>.<ext>；magic byte 嗅探；≤8MiB）
 // ═══════════════════════════════════════════════════════════
 
-/// 魔数嗅探 → png|jpg|webp 或 ""（不支持）。
-/// 通道 = File.read_text_range 逐字节包络（read_bytes VM list 形未经实证，
-/// T-02 探针记录 write_bytes 对动态列表 "Invalid list ID"）：非 UTF-8 字节
-/// 返回 total=-1（library 导入 decode_error 同源语义）。
-/// PNG = 89 50 4E 47（首字节坏 + 次字节 "P"）；JPEG = FF D8（前两字节坏）；
-/// WebP = "RIFF"…. "WEBP"（全 ASCII）。
+/// Exact PNG/JPEG/WebP magic, using the public byte list (PLAN-988).
 fn sniff_by_bytes(path str) str {
-    let env0 str = File.read_text_range(path, 0, 1)
-    if env0 == "" {
-        return ""
+    let bytes = File.read_bytes(path)
+    // Iterate at most twelve actual bytes. Native byte-list len() currently
+    // takes a legacy string-length path in VM; it is not a buffer-size oracle.
+    var header = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    var n int = 0
+    for byte in bytes {
+        if n >= 12 { break }
+        header[n] = byte.to_string().to_int()
+        n = n + 1
     }
-    let e0 = json.parse(env0)
-    if e0.total == -1 {
-        let env1 str = File.read_text_range(path, 1, 1)
-        if env1 == "" {
-            return ""
-        }
-        let e1 = json.parse(env1)
-        if e1.total == -1 {
-            return "jpg"
-        }
-        let t1 str = "" + e1.text
-        if t1 == "P" {
+    if n >= 8 {
+        if header[0] == 137 && header[1] == 80 && header[2] == 78 && header[3] == 71 && header[4] == 13 && header[5] == 10 && header[6] == 26 && header[7] == 10 {
             return "png"
         }
-        return ""
     }
-    let t0 str = "" + e0.text
-    if t0 != "R" {
-        return ""
+    if n >= 3 {
+        if header[0] == 255 && header[1] == 216 && header[2] == 255 { return "jpg" }
     }
-    let env8 str = File.read_text_range(path, 8, 4)
-    if env8 == "" {
-        return ""
-    }
-    let e8 = json.parse(env8)
-    if e8.total == -1 {
-        return ""
-    }
-    let t8 str = "" + e8.text
-    if t8 == "WEBP" {
-        return "webp"
+    if n >= 12 {
+        if header[0] == 82 && header[1] == 73 && header[2] == 70 && header[3] == 70 && header[8] == 87 && header[9] == 69 && header[10] == 66 && header[11] == 80 {
+            return "webp"
+        }
     }
     return ""
 }
@@ -507,8 +489,12 @@ fn sniff_by_bytes(path str) str {
 /// 用户封面受控拷入（字节级）。
 fn cover_copy_bytes(src str, dst str) str {
     let lst = File.read_bytes(src)
-    let n = lst.len()
-    if n <= 0 {
+    var has_bytes bool = false
+    for byte in lst {
+        has_bytes = true
+        break
+    }
+    if !has_bytes {
         return "封面读取失败（空）"
     }
     let wrc int = File.write_bytes(dst, lst)
@@ -517,40 +503,35 @@ fn cover_copy_bytes(src str, dst str) str {
         m = m + wrc.to_string()
         return m
     }
+    let input_sha str = hash.file_sha256(src)
+    let output_sha str = hash.file_sha256(dst)
+    if input_sha == "" || input_sha != output_sha { return "封面写入校验失败" }
     return ""
 }
 
 /// 旧封面文件清理（四后缀逐一删除）。
-fn cover_cleanup_old(cd str, bid str) str {
-    let p1 str = join(cd, bid + ".png")
-    let p2 str = join(cd, bid + ".jpg")
-    let p3 str = join(cd, bid + ".jpeg")
-    let p4 str = join(cd, bid + ".webp")
-    if fs.exists(p1) {
-        let d1 int = fs.delete(p1)
-        if d1 != 0 {
-            return "旧封面删除失败"
-        }
-    }
-    if fs.exists(p2) {
-        let d2 int = fs.delete(p2)
-        if d2 != 0 {
-            return "旧封面删除失败"
-        }
-    }
-    if fs.exists(p3) {
-        let d3 int = fs.delete(p3)
-        if d3 != 0 {
-            return "旧封面删除失败"
-        }
-    }
-    if fs.exists(p4) {
-        let d4 int = fs.delete(p4)
-        if d4 != 0 {
-            return "旧封面删除失败"
+fn cover_cleanup_others(cd str, bid str, keep str) str {
+    if !fs.exists(cd) { return "" }
+    let names = fs.dir_names(cd)
+    for item in names {
+        let name str = "" + item
+        if name.starts_with(bid + ".") || name.starts_with(bid + "-") {
+            if name.ends_with(".png") || name.ends_with(".jpg") || name.ends_with(".jpeg") || name.ends_with(".webp") {
+                let relative str = "covers/" + name
+                if relative != keep {
+                    let path str = join(cd, name)
+                    if fs.is_dir(path) { return "旧封面被目录占用，已保留" }
+                    let rc int = fs.delete(path.to_string())
+                    if rc != 0 || fs.exists(path) { return "旧封面清理失败，已保留重试" }
+                }
+            }
         }
     }
     return ""
+}
+
+fn cover_cleanup_old(cd str, bid str) str {
+    return cover_cleanup_others(cd, bid, "")
 }
 
 /// POST /api/library/catalog/cover —— op=set|clear。
@@ -570,10 +551,6 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
     var cover_new str = ""
     var csrc_new str = ""
     if op == "clear" {
-        let cerr0 str = cover_cleanup_old(cd, bid)
-        if cerr0 != "" {
-            return err_json(cerr0)
-        }
     } else {
         if op != "set" {
             return err_json("op 必须 set|clear")
@@ -603,15 +580,13 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         if mrc != 0 {
             return err_json("covers 目录创建失败")
         }
-        let cerr0 str = cover_cleanup_old(cd, bid)
-        if cerr0 != "" {
-            return err_json(cerr0)
-        }
-        let fname str = bid + "."
-        let fname2 str = fname + ext
+        let nonce str = str.uuid()
+        let fname str = bid + "-" + nonce
+        let fname2 str = fname + "." + ext
         let dst str = join(cd, fname2)
         let cerr str = cover_copy_bytes(p, dst)
         if cerr != "" {
+            let ignored int = File.delete(dst)
             return err_json(cerr)
         }
         cover_new = "covers/"
@@ -675,11 +650,21 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
     let pf str = prefs_text(raw)
     let werr str = catalog_commit(g, books_t, pf)
     if werr != "" {
+        if cover_new != "" {
+            let abandoned str = join(data_dir(), cover_new)
+            let ignored int = File.delete(abandoned)
+        }
         return err_json(werr)
     }
+    let cleanup str = cover_cleanup_others(cd, bid, cover_new)
     var res str = "{\"ok\":true,\"cover\":\""
     res = res + json_escape(cover_new)
-    res = res + "\"}"
+    res = res + "\""
+    if cleanup != "" {
+        res = res + ",\"cleanup_warning\":\"" + json_escape(cleanup)
+        res = res + "\""
+    }
+    res = res + "}"
     return res
 }
 

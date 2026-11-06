@@ -200,6 +200,11 @@ fn epub_err(code str, msg str) str {
 /// 返回与 import_book_json 同构的结果 JSON；错误码以 "epub_" 前缀区分。
 /// library 注入的共享助手以 pub（library 端 pub 化）提供。
 pub fn epub_import_json(path str, author str, force bool) str {
+    return epub_import_named_json(path, author, force, "")
+}
+
+/// Keep the selected web filename in the initial index commit; OPF title stays.
+pub fn epub_import_named_json(path str, author str, force bool, source_name str) str {
     let size int = fs.file_size(path)
     if size <= 0 {
         return epub_err("epub_invalid", "EPUB 文件为空或不可读")
@@ -477,7 +482,11 @@ pub fn epub_import_json(path str, author str, force bool) str {
         who = "未知"
     }
     let imported_at int = time.now_sec()
-    let nrj str = record_json(bid, source_hash, title, who, "epub", path, managed, size, spine_n, 1, imported_at)
+    var origin str = path
+    if source_name != "" {
+        origin = source_name
+    }
+    let nrj str = record_json(bid, source_hash, title, who, "epub", origin, managed, size, spine_n, 1, imported_at)
     var payload str = "{\"version\":1,\"books\":["
     var i int = 0
     for b in books {

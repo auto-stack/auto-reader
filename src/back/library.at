@@ -36,7 +36,7 @@ use pathx: join, basename, stem_of, mkdirs, json_escape, normalize, parent
 use hashx: ph1
 use jsonx: valid_index, valid_state, valid_removed_entry, valid_locator_document
 use importers: parse_book_json, format_of, scan_meta_json
-use epub: epub_import_json, epub_toc_json, epub_chapter_json, epub_img_type_of, epub_href_at
+use epub: epub_import_json, epub_import_named_json, epub_toc_json, epub_chapter_json, epub_img_type_of, epub_href_at
 use locator: count_occurrences, count_occurrences_fast, locator_canonical, locator_emit, has_locator
 
 fn empty_str() str {
@@ -690,6 +690,12 @@ pub fn write_epub_meta_file(book_id str, payload str) int {
 /// code: ok | duplicate | invalid_path | is_dir | empty_file | decode_error
 /// | io_error。duplicate 时 existing_id 指向已存书目。
 pub fn import_book_json(path str, author str, force bool) str {
+    return import_book_named_json(path, author, force, "", "")
+}
+
+/// A selected web file keeps its original name inside the initial transaction.
+/// source_name/title_hint are trusted values validated by uploads.at, not paths.
+pub fn import_book_named_json(path str, author str, force bool, source_name str, title_hint str) str {
     let trimmed str = path.trim()
     let p str = normalize(trimmed)
     if p == "" {
@@ -711,10 +717,16 @@ pub fn import_book_json(path str, author str, force bool) str {
     if size <= 0 {
         return "{\"code\":\"empty_file\",\"message\":\"文件为空\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
+    if size > 31457280 {
+        return "{\"code\":\"too_large\",\"message\":\"出版物超过 30MiB 上限\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    }
     // READER-003：.epub → EPUB 导入事务（二进制容器，不做 UTF-8 预检）。
     let lower_p str = p.lower()
     if lower_p.ends_with(".epub") {
-        return epub_import_json(p, author, force)
+        return epub_import_named_json(p, author, force, source_name)
+    }
+    if !lower_p.ends_with(".txt") && !lower_p.ends_with(".md") && !lower_p.ends_with(".markdown") {
+        return "{\"code\":\"unsupported\",\"message\":\"仅支持 TXT/Markdown/EPUB\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
     // 头部 64KB 解码检查（envelope total==-1 = 非法 UTF-8/IO 失败）
     let head_env str = File.read_text_range(p, 0, 65536)
@@ -729,7 +741,10 @@ pub fn import_book_json(path str, author str, force bool) str {
     }
     let fmt str = format_of(p)
     let base str = basename(p)
-    let title str = stem_of(base)
+    var title str = stem_of(base)
+    if title_hint != "" {
+        title = title_hint
+    }
     var who str = author
     if who.trim() == "" {
         who = "未知"
@@ -862,7 +877,11 @@ pub fn import_book_json(path str, author str, force bool) str {
     }
     // 新记录用双轨已有的 epoch 秒；重序列化旧记录保留其原时间。
     let imported_at int = time.now_sec()
-    let nrj str = record_json(bid, hash, title, who, fmt, p, managed, size, nch, 1, imported_at)
+    var origin str = p
+    if source_name != "" {
+        origin = source_name
+    }
+    let nrj str = record_json(bid, hash, title, who, fmt, origin, managed, size, nch, 1, imported_at)
     // 索引追加：现有记录重序列化 + 新记录
     var payload str = "{\"version\":1,\"books\":["
     var i int = 0
