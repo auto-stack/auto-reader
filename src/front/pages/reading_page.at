@@ -66,8 +66,7 @@ fn pct_of(cur int, total int) int {
 /// v1 = 字节长 + 行数（ASCII 输出）。内容证明自 Phase 3 起由 para_text
 /// 承担（字符串相等，跨轨安全）；para_hash 仅作格式兼容位随 payload 发送。
 fn para_hash(text str) str {
-    let lines = text.split("
-")
+    let lines = text.split("\n")
     return "sig1:" + text.len().to_string() + ":" + lines.len().to_string()
 }
 

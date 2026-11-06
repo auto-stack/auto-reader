@@ -17,17 +17,6 @@ use.web cancelActiveTransfer from "src/front/ports/file_host.at"
 
 style chip_st = "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs"
 
-/// 排序按钮标签。
-fn sort_label(sb str) str {
-    if sb == "recent" {
-        return "最近阅读"
-    }
-    if sb == "imported" {
-        return "导入顺序"
-    }
-    return "题名"
-}
-
 /// 下一个排序键（循环）。
 fn sort_next(sb str) str {
     if sb == "title" {
@@ -53,20 +42,6 @@ fn status_next(v str) str {
     return "all"
 }
 
-/// 状态筛选标签。
-fn status_label(v str) str {
-    if v == "unread" {
-        return "未读"
-    }
-    if v == "reading" {
-        return "在读"
-    }
-    if v == "finished" {
-        return "已读"
-    }
-    return "全部"
-}
-
 /// 格式筛选下一值。
 fn format_next(v str) str {
     if v == "all" {
@@ -81,24 +56,58 @@ fn format_next(v str) str {
     return "all"
 }
 
-/// 状态徽标文本。
-fn status_badge(v str) str {
-    if v == "unread" {
-        return "未读"
+/// Selected UUIDs are a frozen request snapshot, independent of later paging.
+fn selected_ids_json(values str) str {
+    var out str = "["
+    var count int = 0
+    for value in values.split(",") {
+        if value != "" {
+            if count > 0 { out = out + "," }
+            out = out + "\""
+            out = out + esc_json(value)
+            out = out + "\""
+            count = count + 1
+        }
     }
-    if v == "reading" {
-        return "在读"
-    }
-    if v == "finished" {
-        return "已读"
-    }
-    return ""
+    return out + "]"
 }
 
-/// 题名首字（封面 fallback 块）。
+fn bulk_summary(payload str, requested str, expected_count int) str {
+    if !payload.trim().starts_with("{") { return "无法确认逐书结果，请重新加载书库" }
+    try {
+        let result = json.parse(payload)
+        if result.ok != true { return "批量操作失败：" + ("" + result.error) }
+        let fence str = "," + requested + ","
+        var seen str = ","
+        var good int = 0
+        var failed int = 0
+        var total int = 0
+        var errors str = ""
+        for item in result.results {
+            let bid str = "" + item.book_id
+            let marker str = "," + bid + ","
+            if bid == "" || fence.find(marker) < 0 || seen.find(marker) >= 0 {
+                return "逐书结果不匹配，请重新加载书库确认"
+            }
+            seen = seen + bid + ","
+            if item.ok == true { good = good + 1 } else {
+                failed = failed + 1
+                if errors != "" { errors = errors + "；" }
+                errors = errors + ("" + item.error)
+            }
+            total = total + 1
+        }
+        if total != expected_count { return "逐书结果不完整，请重新加载书库确认" }
+        var out str = "成功 " + good.to_string()
+        out = out + " 本，失败 " + failed.to_string() + " 本"
+        if errors != "" { out = out + "：" + errors }
+        return out
+    } catch { return "无法确认逐书结果，请重新加载书库" }
+    return "无法确认逐书结果，请重新加载书库"
+}
 
 widget bookshelf {
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
 
     model {
         var show_add bool = false
@@ -117,6 +126,14 @@ widget bookshelf {
         var batch_tag str = ""
         var import_group str = ""
         var op_line str = ""
+        var batch_busy bool = false
+        var batch_cancel bool = false
+        var show_batch_confirm bool = false
+        var pending_op str = ""
+        var pending_arg str = ""
+        var pending_ids str = ""
+        var pending_total int = 0
+        var pending_label str = ""
     }
 
     view {
@@ -178,7 +195,9 @@ widget bookshelf {
                 button {
                     onclick: .CycleSort
                     style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                    text f"排序：${sort_label(.store.sort_by)}" {}
+                    if .store.sort_by == "recent" { text "排序：最近阅读" {} } else {
+                        if .store.sort_by == "imported" { text "排序：导入顺序" {} } else { text "排序：题名" {} }
+                    }
                 }
                 button {
                     onclick: .ToggleAsc
@@ -192,7 +211,11 @@ widget bookshelf {
                 button {
                     onclick: .CycleStatus
                     style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                    text f"状态：${status_label(.store.fstatus)}" {}
+                    if .store.fstatus == "unread" { text "状态：未读" {} } else {
+                        if .store.fstatus == "reading" { text "状态：在读" {} } else {
+                            if .store.fstatus == "finished" { text "状态：已读" {} } else { text "状态：全部" {} }
+                        }
+                    }
                 }
                 button {
                     onclick: .CycleFormat
@@ -341,6 +364,31 @@ widget bookshelf {
                             }
                         }
                     }
+                    if .show_batch_confirm {
+                        col {
+                            style: "p-3 rounded-lg border border-border gap-2"
+                            text f"确认对 ${.pending_total} 本书执行：${.pending_label}？" { style: "text-sm text-foreground" }
+                            row {
+                                style: "gap-2"
+                                button {
+                                    onclick: .ConfirmBatch
+                                    style: "px-3 py-2 rounded-lg bg-primary text-primary-foreground text-sm"
+                                    text "确认操作" {}
+                                }
+                                button {
+                                    onclick: .CancelBatch
+                                    style: "px-3 py-2 rounded-lg border border-border text-foreground text-sm"
+                                    text "取消操作" {}
+                                }
+                            }
+                        }
+                    }
+                    if .batch_busy && .pending_op == "remove" {
+                        button {
+                            onclick: .CancelRemaining
+                            text "停止后续移除" {}
+                        }
+                    }
                     if .op_line != "" {
                         text .op_line { style: "text-xs text-muted-foreground" }
                     }
@@ -353,7 +401,7 @@ widget bookshelf {
                     style: "items-center justify-center py-24 gap-3 text-muted-foreground"
                     text "📚" { style: "text-5xl opacity-40" }
                     text "开启你的书库" { style: "text-xl font-medium text-foreground" }
-                    text "把书拖到窗口，或点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB）" { style: "text-sm" }
+                    text "点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB）" { style: "text-sm" }
                 }
             }
 
@@ -411,10 +459,12 @@ widget bookshelf {
                                             }
                                         }
                                     }
-                                    if status_badge(book.status) != "" {
+                                    if book.status != "" {
                                         col {
                                             style: "absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
-                                            text status_badge(book.status) {}
+                                            if book.status == "unread" { text "未读" {} }
+                                            if book.status == "reading" { text "在读" {} }
+                                            if book.status == "finished" { text "已读" {} }
                                         }
                                     }
                                 }
@@ -464,8 +514,10 @@ widget bookshelf {
                                     }
                                 }
                                 text book.format { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" }
-                                if status_badge(book.status) != "" {
-                                    text status_badge(book.status) { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" }
+                                if book.status != "" {
+                                    if book.status == "unread" { text "未读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
+                                    if book.status == "reading" { text "在读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
+                                    if book.status == "finished" { text "已读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
                                 }
                             }
                         }
@@ -657,6 +709,8 @@ widget bookshelf {
         // 分轨实现）。逐本入队（bytes 对 TXT/MD 真实通道；EPUB 由后端具名
         // 拒绝——GAP 登记 catalog.at）。
         .ToggleSelectMode -> {
+            if .batch_busy { return }
+            .show_batch_confirm = false
             if .select_mode {
                 .select_mode = false
                 .sel_n = 0
@@ -666,6 +720,8 @@ widget bookshelf {
             }
         }
         .CardClick(bid str, selected bool) -> {
+            if .batch_busy { return }
+            .show_batch_confirm = false
             if .select_mode {
                 if selected {
                     store.RemoveSel(bid)
@@ -678,10 +734,14 @@ widget bookshelf {
             }
         }
         .SelectAllFiltered -> {
+            if .batch_busy { return }
+            .show_batch_confirm = false
             store.SetSelection(.store.filtered_ids)
             .sel_n = store.sel_n
         }
         .ClearSelection -> {
+            if .batch_busy { return }
+            .show_batch_confirm = false
             store.SetSelection("")
             .sel_n = 0
         }
@@ -689,134 +749,109 @@ widget bookshelf {
             .batch_tag = v
         }
         .BatchAddTag -> {
+            if .batch_busy { return }
+            if .sel_n == 0 { .op_line = "未选择书目"; return }
+            .pending_ids = store.selected
+            .pending_total = .sel_n
             let t str = .batch_tag.trim()
-            if t == "" {
-                .op_line = "标签为空"
-                return
-            }
-            if .sel_n == 0 {
-                .op_line = "未选择书目"
-                return
-            }
-            var ok_n int = 0
-            let ls = store.selected.split(",")
-            for bid in ls {
-                if bid != "" {
-                    var tj str = "[\""
-                    tj = tj + esc_json(t)
-                    tj = tj + "\"]"
-                    var bid_j str = "[\""
-                    bid_j = bid_j + esc_json(bid)
-                    bid_j = bid_j + "\"]"
-                    try {
-                        Http.post("/api/library/catalog/books", { op: "add_tags", book_ids_json: bid_j, arg: tj })
-                        ok_n = ok_n + 1
-                    } catch {
-                        let ig = 0
-                    }
-                }
-            }
-            .op_line = f"已为 ${ok_n} 本加标签"
-            .batch_tag = ""
-            store.Reload()
-            .sel_n = store.sel_n
+            if t == "" { .op_line = "标签为空"; return }
+            .pending_op = "add_tags"
+            var tag_array str = "[\""
+            tag_array = tag_array + esc_json(t)
+            tag_array = tag_array + "\"]"
+            .pending_arg = tag_array
+            .pending_label = "添加标签"
+            .show_batch_confirm = true
         }
         .BatchStatusReading -> {
-            if .sel_n == 0 {
-                .op_line = "未选择书目"
-                return
-            }
-            var ok_n int = 0
-            let ls = store.selected.split(",")
-            for bid in ls {
-                if bid != "" {
-                    var bid_j str = "[\""
-                    bid_j = bid_j + esc_json(bid)
-                    bid_j = bid_j + "\"]"
-                    try {
-                        Http.post("/api/library/catalog/books", { op: "set_status", book_ids_json: bid_j, arg: "reading" })
-                        ok_n = ok_n + 1
-                    } catch {
-                        let ig = 0
-                    }
-                }
-            }
-            .op_line = f"已将 ${ok_n} 本标为 reading"
-            store.Reload()
-            .sel_n = store.sel_n
+            if .batch_busy { return }
+            if .sel_n == 0 { .op_line = "未选择书目"; return }
+            .pending_ids = store.selected
+            .pending_total = .sel_n
+            .pending_op = "set_status"
+            .pending_arg = "reading"
+            .pending_label = "标为在读"
+            .show_batch_confirm = true
         }
         .BatchStatusFinished -> {
-            if .sel_n == 0 {
-                .op_line = "未选择书目"
-                return
-            }
-            var ok_n int = 0
-            let ls = store.selected.split(",")
-            for bid in ls {
-                if bid != "" {
-                    var bid_j str = "[\""
-                    bid_j = bid_j + esc_json(bid)
-                    bid_j = bid_j + "\"]"
-                    try {
-                        Http.post("/api/library/catalog/books", { op: "set_status", book_ids_json: bid_j, arg: "finished" })
-                        ok_n = ok_n + 1
-                    } catch {
-                        let ig = 0
-                    }
-                }
-            }
-            .op_line = f"已将 ${ok_n} 本标为 finished"
-            store.Reload()
-            .sel_n = store.sel_n
+            if .batch_busy { return }
+            if .sel_n == 0 { .op_line = "未选择书目"; return }
+            .pending_ids = store.selected
+            .pending_total = .sel_n
+            .pending_op = "set_status"
+            .pending_arg = "finished"
+            .pending_label = "标为已读"
+            .show_batch_confirm = true
         }
         .BatchMoveGroup(gid str) -> {
-            if .sel_n == 0 {
-                .op_line = "未选择书目"
-                return
-            }
-            var ok_n int = 0
-            let ls = store.selected.split(",")
-            for bid in ls {
-                if bid != "" {
-                    var bid_j str = "[\""
-                    bid_j = bid_j + esc_json(bid)
-                    bid_j = bid_j + "\"]"
-                    var gj str = "[\""
-                    gj = gj + esc_json(gid)
-                    gj = gj + "\"]"
-                    try {
-                        Http.post("/api/library/catalog/books", { op: "add_groups", book_ids_json: bid_j, arg: gj })
-                        ok_n = ok_n + 1
-                    } catch {
-                        let ig = 0
-                    }
-                }
-            }
-            .op_line = f"已将 ${ok_n} 本移入分组"
-            store.Reload()
-            .sel_n = store.sel_n
+            if .batch_busy { return }
+            if .sel_n == 0 { .op_line = "未选择书目"; return }
+            .pending_ids = store.selected
+            .pending_total = .sel_n
+            .pending_op = "add_groups"
+            .pending_arg = selected_ids_json(gid)
+            .pending_label = "加入分组"
+            .show_batch_confirm = true
         }
         .BatchRemove -> {
-            if .sel_n == 0 {
-                .op_line = "未选择书目"
-                return
-            }
-            var ok_n int = 0
-            let ls = store.selected.split(",")
-            for bid in ls {
-                if bid != "" {
-                    try {
-                        Http.delete("/api/library/books/" + bid)
-                        ok_n = ok_n + 1
-                    } catch {
-                        let ig = 0
+            if .batch_busy { return }
+            if .sel_n == 0 { .op_line = "未选择书目"; return }
+            .pending_ids = store.selected
+            .pending_total = .sel_n
+            .pending_op = "remove"
+            .pending_arg = ""
+            .pending_label = "移除（可恢复）"
+            .show_batch_confirm = true
+        }
+        .CancelBatch -> {
+            .show_batch_confirm = false
+            .pending_ids = ""
+            .op_line = "已取消，未提交操作"
+        }
+        .CancelRemaining -> { .batch_cancel = true }
+        .ConfirmBatch -> {
+            if .batch_busy || !.show_batch_confirm { return }
+            .show_batch_confirm = false
+            .batch_busy = true
+            .batch_cancel = false
+            .op_line = "正在处理，请稍候…"
+            let request_ids str = .pending_ids
+            let request_total int = .pending_total
+            let request_op str = .pending_op
+            let request_arg str = .pending_arg
+            if request_op == "remove" {
+                var good int = 0
+                var failed int = 0
+                var cancelled int = 0
+                var failure_text str = ""
+                for bid in request_ids.split(",") {
+                    if bid != "" {
+                        if .batch_cancel { cancelled = cancelled + 1 } else {
+                            try {
+                                let response = Http.delete("/api/library/books/" + bid)
+                                let result = json.parse(response)
+                                if result.ok == true { good = good + 1 } else {
+                                    failed = failed + 1
+                                    failure_text = "" + result.message
+                                }
+                            } catch { failed = failed + 1; failure_text = "移除请求失败" }
+                        }
                     }
                 }
+                .op_line = f"成功 ${good} 本，失败 ${failed} 本，取消 ${cancelled} 本"
+                if failure_text != "" { .op_line = .op_line + "：" + failure_text }
+                store.SetSelection("")
+                .sel_n = 0
+            } else {
+                try {
+                    let body_ids str = selected_ids_json(request_ids)
+                    let response = Http.post("/api/library/catalog/books", { op: request_op, book_ids_json: body_ids, arg: request_arg })
+                    .op_line = bulk_summary(response, request_ids, request_total)
+                } catch { .op_line = "批量请求失败，请重新加载书库确认" }
             }
-            .op_line = f"已移除 ${ok_n} 本（可恢复）"
-            store.SetSelection("")
-            .sel_n = 0
+            .batch_busy = false
             store.Reload()
+            .sel_n = store.sel_n
         }
         .CycleImportGroup -> {
             var names str = ""

@@ -427,12 +427,10 @@ pub fn catalog_set_metadata_json(bid str, title str, author str) str {
     if rj == "" {
         return err_json("book not found")
     }
-    if title.find("
-") >= 0 {
+    if title.find("\n") >= 0 {
         return err_json("title 不能包含换行")
     }
-    if author.find("
-") >= 0 {
+    if author.find("\n") >= 0 {
         return err_json("author 不能包含换行")
     }
     let raw str = catalog_raw_or_err()
@@ -453,8 +451,7 @@ pub fn catalog_set_metadata_json(bid str, title str, author str) str {
             for t in it.tags {
                 let tv str = "" + t
                 if cur_tags != "" {
-                    cur_tags = cur_tags + "
-"
+                    cur_tags = cur_tags + "\n"
                 }
                 cur_tags = cur_tags + tv
             }
@@ -462,8 +459,7 @@ pub fn catalog_set_metadata_json(bid str, title str, author str) str {
             for g in it.group_ids {
                 let gv str = "" + g
                 if cur_gids != "" {
-                    cur_gids = cur_gids + "
-"
+                    cur_gids = cur_gids + "\n"
                 }
                 cur_gids = cur_gids + gv
             }
@@ -646,8 +642,7 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
             for t in it.tags {
                 let tv str = "" + t
                 if cur_tags != "" {
-                    cur_tags = cur_tags + "
-"
+                    cur_tags = cur_tags + "\n"
                 }
                 cur_tags = cur_tags + tv
             }
@@ -655,8 +650,7 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
             for g in it.group_ids {
                 let gv str = "" + g
                 if cur_gids != "" {
-                    cur_gids = cur_gids + "
-"
+                    cur_gids = cur_gids + "\n"
                 }
                 cur_gids = cur_gids + gv
             }
@@ -875,8 +869,7 @@ pub fn catalog_groups_json(op str, gid str, name str) str {
                 let gv str = "" + gg
                 if gv != gid {
                     if kept != "" {
-                        kept = kept + "
-"
+                        kept = kept + "\n"
                     }
                     kept = kept + gv
                 }
@@ -885,8 +878,7 @@ pub fn catalog_groups_json(op str, gid str, name str) str {
             for t in it.tags {
                 let tv str = "" + t
                 if cur_tags != "" {
-                    cur_tags = cur_tags + "
-"
+                    cur_tags = cur_tags + "\n"
                 }
                 cur_tags = cur_tags + tv
             }
@@ -911,14 +903,12 @@ pub fn catalog_groups_json(op str, gid str, name str) str {
 /// 裸列表（换行分隔）去重追加 items。
 fn list_add(list str, items str) str {
     var next str = list
-    let adds = items.split("
-")
+    let adds = items.split("\n")
     for a in adds {
         let av str = "" + a
         if av != "" {
             var has int = 0
-            let curs = next.split("
-")
+            let curs = next.split("\n")
             for e in curs {
                 if e == av {
                     has = 1
@@ -926,8 +916,7 @@ fn list_add(list str, items str) str {
             }
             if has == 0 {
                 if next != "" {
-                    next = next + "
-"
+                    next = next + "\n"
                 }
                 next = next + av
             }
@@ -939,14 +928,12 @@ fn list_add(list str, items str) str {
 /// 裸列表（换行分隔）移除 items。
 fn list_remove(list str, items str) str {
     var next str = ""
-    let curs = list.split("
-")
+    let curs = list.split("\n")
     for e in curs {
         let ev str = "" + e
         if ev != "" {
             var drop int = 0
-            let removes = items.split("
-")
+            let removes = items.split("\n")
             for a in removes {
                 if ev == a {
                     drop = 1
@@ -954,14 +941,27 @@ fn list_remove(list str, items str) str {
             }
             if drop == 0 {
                 if next != "" {
-                    next = next + "
-"
+                    next = next + "\n"
                 }
                 next = next + ev
             }
         }
     }
     return next
+}
+
+// Quoted ID lines give exact membership without decoding the full library
+// separately for every selected book. Escaped quotes/newlines cannot form a
+// second record boundary. This is request-local state, never a durable cache.
+fn batch_id_line(value str) str {
+    var out str = "\""
+    out = out + json_escape(value)
+    return out + "\"\n"
+}
+
+fn batch_has_id(ids str, value str) bool {
+    let marker str = "\n" + batch_id_line(value)
+    return ids.find(marker) >= 0
 }
 
 /// POST /api/library/catalog/books —— 批操作（逐书结果）。
@@ -986,13 +986,11 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
         let p = json.parse(arg.trim())
         for t in p {
             let tv str = "" + t
-            if tv.find("
-") >= 0 {
+            if tv.find("\n") >= 0 {
                 return err_json("tag 不能包含换行")
             }
             if tag_items != "" {
-                tag_items = tag_items + "
-"
+                tag_items = tag_items + "\n"
             }
             tag_items = tag_items + tv
         }
@@ -1003,8 +1001,7 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
         for g in p {
             let gv str = "" + g
             if gid_items != "" {
-                gid_items = gid_items + "
-"
+                gid_items = gid_items + "\n"
             }
             gid_items = gid_items + gv
         }
@@ -1039,8 +1036,7 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
             return err_json("group not found")
         }
         let c0 = json.parse(raw)
-        let gids = gid_items.split("
-")
+        let gids = gid_items.split("\n")
         for g in gids {
             let gv str = "" + g
             if gv != "" {
@@ -1059,28 +1055,37 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
             }
         }
     }
+    // The same strict public library read still owns malformed/unknown-index
+    // refusal. Only its repeated serialization within this request is removed.
+    let library_text str = books_json()
+    if library_text == "" { return err_json("书库索引损坏或版本不受支持，已保留原文件") }
+    let library_index = json.parse(library_text)
+    var known_ids str = "\n"
+    for record in library_index.books {
+        let known_id str = "" + record.book_id
+        known_ids = known_ids + batch_id_line(known_id)
+    }
+    var selected_ids str = "\n"
     var bids str = ""
     let bp = json.parse(bids_json.trim())
     for b in bp {
         let bv str = "" + b
+        selected_ids = selected_ids + batch_id_line(bv)
         if bids != "" {
-            bids = bids + "
-"
+            bids = bids + "\n"
         }
         bids = bids + bv
     }
     var results str = "["
     var rn int = 0
-    let list = bids.split("
-")
+    let list = bids.split("\n")
     for b in list {
         let bv str = "" + b
         if bv != "" {
             if rn > 0 {
                 results = results + ","
             }
-            let rj str = book_json(bv)
-            if rj == "" {
+            if !batch_has_id(known_ids, bv) {
                 var r1 str = "{\"book_id\":\""
                 r1 = r1 + json_escape(bv)
                 r1 = r1 + "\",\"ok\":false,\"error\":\"book not found\"}"
@@ -1101,18 +1106,14 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
     var books_t str = "["
     var n int = 0
     var maxo int = max_order_in(raw)
-    var seen str = ""
+    var seen str = "\n"
     if raw != "" {
         let c = json.parse(raw)
         for it in c.books {
             let v str = "" + it.book_id
             var in_batch int = 0
-            let l2 = bids.split("
-")
-            for b in l2 {
-                if v == b {
-                    in_batch = 1
-                }
+            if batch_has_id(selected_ids, v) && batch_has_id(known_ids, v) {
+                in_batch = 1
             }
             if n > 0 {
                 books_t = books_t + ","
@@ -1121,8 +1122,7 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
             for t in it.tags {
                 let tv str = "" + t
                 if cur_tags != "" {
-                    cur_tags = cur_tags + "
-"
+                    cur_tags = cur_tags + "\n"
                 }
                 cur_tags = cur_tags + tv
             }
@@ -1130,8 +1130,7 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
             for g in it.group_ids {
                 let gv str = "" + g
                 if cur_gids != "" {
-                    cur_gids = cur_gids + "
-"
+                    cur_gids = cur_gids + "\n"
                 }
                 cur_gids = cur_gids + gv
             }
@@ -1139,11 +1138,7 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
             let opened int = it.last_opened_at
             let order int = it.added_order
             if in_batch == 1 {
-                if seen != "" {
-                    seen = seen + "
-"
-                }
-                seen = seen + v
+                seen = seen + batch_id_line(v)
                 var next_tags str = cur_tags
                 var next_gids str = cur_gids
                 var next_status str = status
@@ -1179,22 +1174,13 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
             n = n + 1
         }
     }
-    let l3 = bids.split("
-")
+    let l3 = bids.split("\n")
     for b in l3 {
         let bv str = "" + b
         if bv != "" {
-            var already int = 0
-            let seens = seen.split("
-")
-            for s in seens {
-                if s == bv {
-                    already = 1
-                }
-            }
-            let lib_ok str = book_json(bv)
-            if already == 0 {
-                if lib_ok != "" {
+            if !batch_has_id(seen, bv) {
+                if batch_has_id(known_ids, bv) {
+                    seen = seen + batch_id_line(bv)
                     maxo = maxo + 1
                     if n > 0 {
                         books_t = books_t + ","
@@ -1254,8 +1240,7 @@ pub fn catalog_entry_remove_json(bid str) str {
             for t in it.tags {
                 let tv str = "" + t
                 if cur_tags != "" {
-                    cur_tags = cur_tags + "
-"
+                    cur_tags = cur_tags + "\n"
                 }
                 cur_tags = cur_tags + tv
             }
@@ -1263,8 +1248,7 @@ pub fn catalog_entry_remove_json(bid str) str {
             for g in it.group_ids {
                 let gv str = "" + g
                 if cur_gids != "" {
-                    cur_gids = cur_gids + "
-"
+                    cur_gids = cur_gids + "\n"
                 }
                 cur_gids = cur_gids + gv
             }
@@ -1321,8 +1305,7 @@ pub fn catalog_after_import_json(bid str) str {
             for t in it.tags {
                 let tv str = "" + t
                 if cur_tags != "" {
-                    cur_tags = cur_tags + "
-"
+                    cur_tags = cur_tags + "\n"
                 }
                 cur_tags = cur_tags + tv
             }
@@ -1330,8 +1313,7 @@ pub fn catalog_after_import_json(bid str) str {
             for g in it.group_ids {
                 let gv str = "" + g
                 if cur_gids != "" {
-                    cur_gids = cur_gids + "
-"
+                    cur_gids = cur_gids + "\n"
                 }
                 cur_gids = cur_gids + gv
             }
