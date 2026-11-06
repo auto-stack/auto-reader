@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-06
 plan_revision: 2
-current_step: 1
+current_step: 2
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -117,8 +117,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 | ID | owner_stage | 依赖 | 真实改面/动作 | 关闭验证与预期 | AC |
 |---|---|---|---|---|---|
-| T-00 | work | 008原写入者交接 | 交接与差距冻结：核归档/Spec/真实门与不可变提交，输出W-01～12逐腿表及实际owner | 静态/整链决策摘要及参考状态表可复查，未验证保持具名 | AC-01 |
-| T-01 | work | T-00 | 多选/字节全链核查：核file_host/ports、catalog、HTTP与语言/宿主公开接口；冻结支持/限额和必要owner前置 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
+| T-00 [x] | work | 008原写入者交接 | 交接与差距冻结：核归档/Spec/真实门与不可变提交，输出W-01～12逐腿表及实际owner | 静态/整链决策摘要及参考状态表可复查，未验证保持具名 | AC-01 |
+| T-01 [x] | work | T-00 | 多选/字节全链核查：核file_host/ports、catalog、HTTP与语言/宿主公开接口；冻结支持/限额和必要owner前置 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
 | T-02 | work | T-01且必要前置交付 | 补齐导入接缝：修file_host.ts、ports/file_host.*.at及catalog/api/db必要改面；正常/失败传输保真 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02 |
 | T-03 | work | T-02 | 完整工作区验收入口：补tests/product/verify_readest_workspace.py真实双profile、UI/数据全部必需腿及参考索引 | 本步相关用户任务真实UI腿通过；数据oracle只是独立读回 | AC-03/04 |
 | T-04 | work | T-03 | 千条与恢复反例：建立可再生成1000条夹具/查询oracle，小批导入分测；取消/拒写/损坏恢复和完整W-12 | 本步相关合法/失败/恢复逐腿成立，保身份与原文件 | AC-03/05 |
@@ -201,3 +201,24 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 实际有界原型位009/t01/upload-probe（非产品实现），新auto service --server vm：全256字节原样落盘SHA256=40aff2e9d2d8922e47afd4648e6967497158785fbd1da870e7110266bf944880；30MiB 31457280 bytes以真实raw HTTP传输，1.703秒，受管暂存SHA256=8460a3ef74fc87a3ad129af4d6807471e84306b2e558eddbc3d3ec5426dc3143，与输入一致。超1字节真实chunked传输413、错content-type415、空输入422各具名且已提交文件hash保持；真实断连接后staging空且无假提交。6组实际PASS/exit0；source_sha与auto_sha见upload-vm-results.json，文件SHA256=ee936c8ae2619d74fba1ce70862ed9295576271940bd4850f23ce59ae35c9f20。不是实际Picker/EPUB业务/UI验收。
 - 前置红/正确控制：raw模式仅设置max_file_bytes不拦raw线字节，实际30MiB+1被201接收；源码run_receive的Raw分支使用max_wire_bytes。原红源码另存upload-probe-max-file-only-red.at、原log保留；补**同一数值max_wire_bytes**后完整正反控制通过（未改框架或放宽上限）。multipart后继若使用须同时冻结file与wire开销预算。Rust同源消费者腿正在构建/重放，尚未计通过，T01资源/时延/1000查询预算及最终协议仍pending，current_step保持1/8。
 - 参考安全新核：旧008/ref/readest_boot.py实际v4注释承认Known Folder不受APPDATA环境覆盖、auth cookie仍可能被读；黑洞代理只阻止网络，不证明真实profile零读取。该旧脚本不直接启动/复用，不把旧“零接触”表述当新证据。后继须用固定同版本的真实隔离profile/可验证无用户profile读写方式重新核参考；在证明前不运行原生参考，继续独立导入工作。
+
+
+### 2026-11-06 T-01完成：双端实证与T-02冻结执行合同
+
+- stage: work | plan_id: READER-009 | plan_revision: r2 | outcome: pass（T01机制/预算范围） | tasks: T00/T01 [x],2/8 | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | code_base: a4ddb5a | next: T02。本轮仅生产接口原型和共享Plan；Reader实现未修改，独立产品/UI验收不提前通过。
+- 同一final原型源码SHA256=564dd852ab1dfc162a276513bcec724363cdd7b5dc596dbeb311bd5b691e7777，两腿各6组实际PASS：所有256字节、真实30MiB、chunked超1字节413、415错误内容类型、422空文件、断连接无假commit且staging为空。VM30MiB=1.809s，Rust30MiB=2.197s，输入/输出SHA均8460a3ef74fc87a3ad129af4d6807471e84306b2e558eddbc3d3ec5426dc3143。Rust是真正auto service --server rust生成→原样release Cargo→实际HTTP服务，冷准备与传输时延分账；未手改生成Rust。results SHA：vm=400090a06536bf9e186827b56905317b8fd0feebc0a061e8ddd5d0a7138551c7；rust=9c9472368d7e984397fe361a1b71bf550fefcb855b8394a5afa0c4c878dbeb86。
+- 原型适配的真实生产分支：无任何API数据类型的scalar-only原型在Rust生成中丢UploadRequest且返回i64，E0061/E0308；原红log与源upload-probe-wire-scalar-api.at保留，不宣称scalar-only支持。final原型复制Reader已存在的**原样Book类型声明**，进入真实Reader相同有模型分支，两端重放通过。未添加产品虚假dummy type、修改框架或修补生成源；T02须在真实Reader api.at同路径验证，不把无模型限制扩展为Reader必要前置。
+- metadata全路径依赖核对：CLI与UI的所有source=None package均在reader-009组内，无主检出隐式代码依赖。原外置man最小lock只补本地ace-semantics-contract，不升级registry；build实际target由env指定009scope，生成Rust服务也实际运行该scope/toolchain-target/release可执行文件。Cargo/锁/源/新exe身份沿上文，不混入旧安装binary。
+
+| 冻结项 | 实施协议、资源/关闭oracle |
+|---|---|
+| 生产者/消费者 | 浏览器真input多选/图片单选→File对象本地短句柄（TS Map）→.at逐文件调用TS纯传输函数→.at begin票据→raw UploadRequest→私有staging→create-only临时文件→.at既有导入或封面事务→真实书卡/逐书结果；VM dialog_open_files→授权路径→同一导入事务，封面用图片单选。不用重复单选/路径预写代替web选择。 |
+| 元数据/原件身份 | begin只收name/kind/size的小JSON；服务器校验basename/扩展名、book或cover及整数限额，生成严格UUID票据，文件路径由可信data_dir固定推导，返回句柄不返回用户绝对路径。实际收到size必须与票据一致，UTF-8文本由既有importer验证，EPUB保持原始ZIP字节；File对象传给fetch body，无TextDecoder/base64/hex lossy或整份数字JSON膨胀。 |
+| 大小与队列 | book<=31457280 bytes、cover<=8388608 bytes；raw的max_wire_bytes与对应文件上限相等，同时设置max_file_bytes。单个浏览器/本地批次逐文件传输/消费，active=1，不将整批内容载入JS/VM堆；保原生多选整批不静默截断。宿主已有全局active4/queue16、64KiB块、pending2/fs_ops4、总600s/idle60s/lease30s，App不提高硬上限。 |
+| 临时状态与取消 | 票据v1 pending→receiving→received→consuming→终态；取消需标记并使迟到commit不可被import消费，清理由private目录严格UUID与状态控制，绝不删除用户原件。输错/超额/坏EPUB/空文件/重复/取消各独立逐书结果；传输中断清staging。已commit未消费票据15min到期清理，异常/未知版本具名保留并报错；server重启按自有目录恢复/回收，写失败保留可恢复材料，导入io_error保留票据重试。 |
+| 字节/应用验证 | C01/C04在真实Reader两profile运行；输入File/选中原生路径与managed original/cover用独立SHA256冷读回相等；坏数据/写失败检查已有library/catalog/原件/注释hash保持。原型6组只证明宿主接缝，不计真实EPUB/picker/封面业务通过。 |
+| 时延预算 | 本机warm本地传输30MiB<=10s、8MiB<=5s（不含系统picker等待/冷编译）；合法小TXT/MD<=64KiB、EPUB<=512KiB混合3书真实批从选择确认到逐书结果<=30s，分别列出传输与导入时间。1000条合法独立metadata全库首次加载<=15s，warm查询/排序/组合过滤UI事件至最终结果<=3s；单profile每种操作逐项，不以22条或数据API冒充UI。 |
+| 千条/分页 | 合法生成1000个索引+有效meta+对应受管文本，独立全库oracle含同名/中文/自然数/组合过滤/稳定tie，逐页48项（最后页余数）与总数精确；选择“当前筛选全部”保持全库语义不局限本页。夹具直接生成与真实3书导入性能分账，不承诺以导入1000本的装载成本衡量界面。 |
+| 框架/产品边界 | 本轮只改Reader .at业务/数据/前端与既有TS传输适配和永久验证/Spec；JS不决定book_id、catalog、去重或封面持久化。上述正式预算与真实反例未闭前不能把T02～05标PASS。参考±10%、IME/系统无障碍、宿主题族+mode、S01～12、全双端/旧门保持，不降低AC。 |
+
+- 对负控的区分力已实证：仅max_file_bytes的raw实现超额201（红）→同上限max_wire_bytes后413且原件保持（绿）；整份字节hash控制、合法30MiB控制和断连接控制均有实际文件与HTTP证据。C01～04后续要对产品实现重复相关高风险consumer oracle，非静态计数/文字镜像测试。
