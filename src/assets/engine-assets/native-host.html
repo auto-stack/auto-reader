@@ -3,7 +3,7 @@
      应用自有固定资产与受管原件；选区 fetch 直达 .at 消费 handler；挂载完成
      后经 window.ipc 回报引擎身份与装载时长。 -->
 <html>
-<head><meta charset="utf-8"><title>reader-native-surface</title>
+<head><meta charset="utf-8"><title>阅读正文</title>
 <style>
   html,body{margin:0;height:100%;background:#fff;font:15px/1.7 serif}
   #seam{position:absolute;inset:0;overflow:hidden}
@@ -21,7 +21,7 @@
         sessionId: q.get('session'),
         bookId: q.get('doc'),
         sourceHash: q.get('hash'),
-        onStatus: (m) => { document.title = 'r:' + m; },
+        onStatus: (m) => { document.getElementById('seam').dataset.engineStatus = String(m); },
       }))
       .then(r => {
         if (window.ipc) window.ipc.postMessage(JSON.stringify({
@@ -33,7 +33,14 @@
       })
       .catch(e => {
         if (window.ipc) window.ipc.postMessage(JSON.stringify({ probe: 'product-engine', error: String(e) }));
-        document.title = 'CATCH:' + e;
+        document.title = '正文装载失败';
+        const host = document.getElementById('seam');
+        host.dataset.engineError = String(e);
+        const message = document.createElement('p');
+        message.setAttribute('role', 'alert');
+        message.textContent = '正文装载失败，请返回书库后重试';
+        message.style.padding = '1rem';
+        host.replaceChildren(message);
       });
     // 选区状态周期回报（真实拖选是否产生 DOM 选区的宿主侧可见证据）。
     setInterval(() => {
