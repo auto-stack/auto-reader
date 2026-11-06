@@ -7,7 +7,8 @@
 // group_ids 判向）。widget 内局部 fn 不支持——纯计算全部下沉 libview。
 use libview: esc_json, reload_detail
 // READER-008 T-03/T-04：真实文件选择端口（封面替换用；分轨见 ports/file_host.*.at）。
-use.web pickLocalFiles from "src/front/ports/file_host.at"
+use.web pickCoverFile from "src/front/ports/file_host.at"
+use.web transferLocalFile from "src/front/ports/file_host.at"
 
 /// 状态选择下一值。
 fn status_cyc(v str) str {
@@ -492,40 +493,51 @@ var br str = ""
         }
         .PickCover -> {
             var files_json str = "[]"
+            var picker_failed bool = false
             try {
-                files_json = pickLocalFiles().await
+                files_json = pickCoverFile().await
             } catch {
-                files_json = "[]"
+                picker_failed = true
+                .op_ok = false
+                .op_result = "图片选择器不可用，请重试"
             }
             let files = json.parse(files_json)
+            var count int = 0
             for f in files {
-                var pb str = "" + f.path
-                if pb != "" {
-                    var ok2 bool = false
-                    var msg2 str = ""
-                    try {
-                        let resp = Http.post("/api/library/catalog/cover", { book_id: .route_id, path: pb, op: "set" })
-                        let r = json.parse(resp)
-                        if r.ok == true {
-                            ok2 = true
-                        } else {
-                            msg2 = "" + r.error
-                        }
-                    } catch {
-                        msg2 = "封面请求失败"
-                    }
-                    if ok2 {
-                        .op_ok = true
-                        .op_result = "封面已更新"
+                count = count + 1
+                var response str = ""
+                try {
+                    let path str = "" + f.path
+                    if path != "" {
+                        response = Http.post("/api/library/catalog/cover", { book_id: .route_id, path: path, op: "set" })
                     } else {
-                        .op_ok = false
-                        .op_result = "封面设置失败：" + msg2
+                        let local_id str = "" + f.local_id
+                        let transferred str = transferLocalFile(local_id, "cover").await
+                        let transfer = json.parse(transferred)
+                        if transfer.ok == true {
+                            let handle str = "" + transfer.handle
+                            response = Http.post("/api/library/catalog/cover-upload", { handle: handle, book_id: .route_id })
+                        } else {
+                            .op_ok = false
+                            .op_result = "封面未更新：" + transfer.message
+                        }
                     }
-                } else {
+                    if response != "" {
+                        let result = json.parse(response)
+                        if result.ok == true {
+                            .op_ok = true
+                            .op_result = "封面已更新"
+                        } else {
+                            .op_ok = false
+                            .op_result = "封面未更新：" + result.error
+                        }
+                    }
+                } catch {
                     .op_ok = false
-                    .op_result = "web 选取的图片为字节通道（框架 GAP）——请将图片放本机后经 vm 对话框/路径选取"
+                    .op_result = "封面请求失败，请重试"
                 }
             }
+            if count == 0 && !picker_failed { .op_result = "已取消图片选择" }
 var br str = ""
             try {
                 br = Http.get_json("/api/library/books/" + .route_id)

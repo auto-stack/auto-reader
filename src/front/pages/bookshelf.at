@@ -3,15 +3,17 @@
 // （catalog 错误条 / 空库 hero / 筛选空 / 正常集合）。数据面全走
 // BooksStore（catalog 视图管线见 book_store.at/libview.at）。
 // 文件选择：导入按钮 = pickLocalFiles（vue 轨 web picker 多选真实系统
-// 选择器；VM 轨同端口 = dialog_open 真实单文件，见 ports/file_host.*.at）；
+// 选择器；VM 轨同端口 = dialog_open_files 真实多文件，见 ports/file_host.*.at）；
 // 「路径导入」对话框保留（vm 单文件显式路径 + 既有契约面）。
 // 多选/批操作条与分组管理 = T-05/T-04（store 端点已备）。
 use store: BooksStore
 use fmt: pct1
 use libview: esc_json
 // READER-008 T-03：真实文件选择端口（vue=web picker 多选；vm=dialog_open
-// 单文件——同端口分轨实现，见 ports/file_host.*.at）。
+// 多文件——同端口分轨实现，见 ports/file_host.*.at）。
 use.web pickLocalFiles from "src/front/ports/file_host.at"
+use.web transferLocalFile from "src/front/ports/file_host.at"
+use.web cancelActiveTransfer from "src/front/ports/file_host.at"
 
 style chip_st = "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs"
 
@@ -102,7 +104,7 @@ fn first_char(s str) str {
 }
 
 widget bookshelf {
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
 
     model {
         var show_add bool = false
@@ -113,6 +115,9 @@ widget bookshelf {
         var import_author str = ""
         var import_force bool = false
         var import_result str = ""
+        var import_results str = ""
+        var is_importing bool = false
+        var cancel_import bool = false
         var select_mode bool = false
         var sel_n int = 0
         var batch_tag str = ""
@@ -133,10 +138,18 @@ widget bookshelf {
                 }
                 row {
                     style: "items-center gap-2 shrink-0"
-                    button {
-                        onclick: .PickFiles
-                        style: "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors whitespace-nowrap"
-                        text "导入书籍" {}
+                    if .is_importing {
+                        button {
+                            onclick: .CancelImport
+                            style: "px-4 py-2 border border-border rounded-lg text-sm text-foreground"
+                            text "取消后续导入" {}
+                        }
+                    } else {
+                        button {
+                            onclick: .PickFiles
+                            style: "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors whitespace-nowrap"
+                            text "导入书籍" {}
+                        }
                     }
                     button {
                         onclick: .ShowImport
@@ -148,6 +161,13 @@ widget bookshelf {
                         style: "px-3 py-2 border border-border rounded-lg text-sm text-muted-foreground hover:bg-accent transition-colors whitespace-nowrap"
                         text "＋ Demo 书" {}
                     }
+                }
+            }
+
+            if .import_results != "" {
+                col {
+                    style: "p-3 rounded-lg bg-muted text-sm text-foreground max-h-32 overflow-y-auto shrink-0"
+                    text .import_results { style: "whitespace-pre-wrap" }
                 }
             }
 
@@ -778,28 +798,92 @@ widget bookshelf {
             }
             .import_group = ""
         }
+        .CancelImport -> {
+            .cancel_import = true
+            let ignored str = cancelActiveTransfer().await
+        }
         .PickFiles -> {
+            if .is_importing { return }
+            .is_importing = true
+            .cancel_import = false
+            .import_results = ""
             var files_json str = "[]"
+            var picker_failed bool = false
             try {
                 files_json = pickLocalFiles().await
             } catch {
-                files_json = "[]"
+                picker_failed = true
+                .import_results = "文件选择器不可用，请重试"
             }
-            let files = json.parse(files_json)
-            for f in files {
-                var nm str = "" + f.name
-                var pb str = "" + f.path
-                var txt str = "" + f.text
-                if pb != "" {
-                    store.ImportBook(pb, "", false)
-                    .AttachImportGroup()
-                } else {
-                    if txt != "" {
-                        store.ImportBytes(nm, txt)
-                        .AttachImportGroup()
+            var count int = 0
+            try {
+                let files = json.parse(files_json)
+                for f in files {
+                    count = count + 1
+                    let nm str = "" + f.name
+                    let path str = "" + f.path
+                    let local_id str = "" + f.local_id
+                    var label str = ""
+                    var response str = ""
+                    if .cancel_import {
+                        label = "已取消"
+                    } else {
+                        try {
+                            if path != "" {
+                                response = Http.post("/api/library/import", { path: path, author: "", force: false })
+                            } else {
+                                if local_id != "" {
+                                    let transferred str = transferLocalFile(local_id, "book").await
+                                    let transfer = json.parse(transferred)
+                                    if transfer.ok == true {
+                                        let handle str = "" + transfer.handle
+                                        if .cancel_import {
+                                            Http.post("/api/library/uploads/cancel", { handle: handle })
+                                            label = "已取消"
+                                        } else {
+                                            response = Http.post("/api/library/import-upload", { handle: handle, author: "", force: false })
+                                        }
+                                    } else {
+                                        label = "" + transfer.message
+                                    }
+                                } else {
+                                    label = "文件选择失败：" + f.message
+                                }
+                            }
+                            if response != "" {
+                                let result = json.parse(response)
+                                let code str = "" + result.code
+                                if code == "ok" {
+                                    label = "已导入"
+                                    if .import_group != "" {
+                                        let bid str = "" + result.book_id
+                                        var bids str = "[\"" + esc_json(bid)
+                                        bids = bids + "\"]"
+                                        var groups str = "[\"" + esc_json(.import_group)
+                                        groups = groups + "\"]"
+                                        Http.post("/api/library/catalog/books", { op: "add_groups", book_ids_json: bids, arg: groups })
+                                    }
+                                } else {
+                                    if code == "duplicate" {
+                                        label = "书库中已存在"
+                                    } else {
+                                        label = "导入失败：" + result.message
+                                    }
+                                }
+                            }
+                        } catch {
+                            label = "导入请求失败，请重试"
+                        }
                     }
+                    if .import_results != "" { .import_results = .import_results + "\n" }
+                    .import_results = .import_results + nm + "：" + label
                 }
+            } catch {
+                .import_results = "文件选择结果无效，请重试"
             }
+            if count == 0 && !picker_failed { .import_results = "已取消文件选择" }
+            .is_importing = false
+            store.Reload()
         }
         .ShowAdd -> {
             .show_add = true
