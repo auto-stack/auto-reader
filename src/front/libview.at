@@ -14,7 +14,7 @@
 //   library.at 1266/1521 同源先例）；str `<` 由 a2r 转译=Rust 字典序，
 //   VM 轨同算子（W-04 门实证）。
 
-/// 单字符小于（等长安全；多字节字符 substr(…,1) 按 UTF-8 码点）。
+/// 原生字符串顺序比较，保留完整Unicode。
 fn ch_lt(a str, b str) bool {
     return a < b
 }
@@ -43,43 +43,18 @@ fn line_lt(a str, b str) bool {
         }
         return bida < bidb
     }
-    let la int = ka.len()
-    let lb int = kb.len()
-    var mn int = la
-    if lb < mn {
-        mn = lb
-    }
-    var i int = 0
-    while i < mn {
-        let ca str = ka.substr(i, 1)
-        let cb str = kb.substr(i, 1)
-        if ca != cb {
-            return ch_lt(ca, cb)
-        }
-        i = i + 1
-    }
-    if la < lb {
-        return true
-    }
-    return false
+    return ka < kb
 }
 
-/// ASCII 小写折叠（vue 轨 codegen 未映射 to_lowercase——T-03 实测直通
-/// 原样发射；find/substr 已映射。CJK 无大小写，ASCII 折叠足够排序键用）。
+/// ASCII大小写折叠；只替换26个ASCII字符，绝不按字节重组Unicode。
 fn lower_ascii(s str) str {
-    var out str = ""
-    var i int = 0
-    let n int = s.len()
+    if s == "" { return "" }
+    var out str = s
     let up str = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
     let lo str = "abcdefghijklmnopqrstuvwxyz"
-    while i < n {
-        let c str = s.substr(i, 1)
-        let k int = up.find(c)
-        if k >= 0 {
-            out = out + lo.substr(k, 1)
-        } else {
-            out = out + c
-        }
+    var i int = 0
+    while i < 26 {
+        out = out.replace(up.substr(i, 1), lo.substr(i, 1))
         i = i + 1
     }
     return out
@@ -90,20 +65,21 @@ fn nat_pad(s str) str {
     let low str = lower_ascii(s)
     var out str = ""
     var i int = 0
+    var segment_start int = 0
     let n int = low.len()
     while i < n {
         let c str = low.substr(i, 1)
         if c.is_digit() {
-            var j int = i
+            // Only ASCII digit boundaries become slice endpoints. Preserve
+            // the complete Unicode span between runs in both string models.
+            out = out + low.substr(segment_start, i - segment_start)
             var run_len int = 0
+            var j int = i
             while j < n {
-                let cj str = low.substr(j, 1)
-                if cj.is_digit() {
-                    j = j + 1
-                    run_len = run_len + 1
-                } else {
-                    j = n
-                }
+                let digit str = low.substr(j, 1)
+                if !digit.is_digit() { break }
+                run_len = run_len + 1
+                j = j + 1
             }
             var k int = run_len
             while k < 9 {
@@ -112,11 +88,12 @@ fn nat_pad(s str) str {
             }
             out = out + low.substr(i, run_len)
             i = i + run_len
+            segment_start = i
         } else {
-            out = out + c
             i = i + 1
         }
     }
+    out = out + low.substr(segment_start, n - segment_start)
     return out
 }
 
@@ -174,57 +151,27 @@ fn merge_texts(a str, b str) str {
     return out
 }
 
-/// 自底向上归并排序（复合行 "\n" 文本；升序）。
+/// 原生列表升序：复合键→唯一book_id→payload，完整Unicode字符串比较。
 fn msort(text str) str {
-    if text == "" {
-        return ""
+    if text == "" { return "" }
+    var items List = []
+    let parts = text.split("\n")
+    for part in parts {
+        let line str = "" + part
+        items.push(line)
     }
-    let lines = text.split("\n")
-    let n int = lines.len()
-    var width int = 1
-    while width < n {
-        var out str = ""
-        var i int = 0
-        var first int = 1
-        while i < n {
-            var mid int = i + width
-            var hi int = i + width * 2
-            if mid > n {
-                mid = n
-            }
-            if hi > n {
-                hi = n
-            }
-            var ta str = ""
-            var k int = i
-            while k < mid {
-                if k > i {
-                    ta = ta + "\n"
-                }
-                ta = ta + ("" + lines[k])
-                k = k + 1
-            }
-            var tb str = ""
-            var m int = mid
-            while m < hi {
-                if m > mid {
-                    tb = tb + "\n"
-                }
-                tb = tb + ("" + lines[m])
-                m = m + 1
-            }
-            let merged str = merge_texts(ta, tb)
-            if first == 0 {
-                out = out + "\n"
-            }
-            out = out + merged
-            first = 0
-            i = i + width * 2
-        }
-        text = out
-        width = width * 2
+    // Key and unique book_id precede the payload. The tab delimiter sorts
+    // before printable key characters, preserving short-prefix ordering.
+    // Both public list runtimes sort these complete strings in place.
+    items.sort()
+    var out str = ""
+    var index int = 0
+    for item in items {
+        if index > 0 { out = out + "\n" }
+        out = out + ("" + item)
+        index = index + 1
     }
-    return text
+    return out
 }
 
 /// 文本行序反转（降序面：升序排序后反转）。
@@ -248,7 +195,10 @@ fn reverse_lines(text str) str {
 
 /// 查询包含判定（题名/作者/标签三面任一命中；大小写不敏感）。
 fn query_hit(qx str, title str, author str, tags_line str) bool {
-    let q str = lower_ascii(qx)
+    return query_hit_folded(lower_ascii(qx), title, author, tags_line)
+}
+
+fn query_hit_folded(q str, title str, author str, tags_line str) bool {
     if q == "" {
         return true
     }
@@ -411,6 +361,7 @@ fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fs
     var lines str = ""
     var total int = 0
     var kept int = 0
+    let folded_query str = lower_ascii(qx)
     for b in books {
         let bid str = "" + b.book_id
         if bid != "" {
@@ -469,7 +420,7 @@ fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fs
             }
             let fmt str = "" + b.format
             var keep int = 1
-            if !query_hit(qx, eff_title, eff_author, tags) {
+            if !query_hit_folded(folded_query, eff_title, eff_author, tags) {
                 keep = 0
             }
             if keep == 1 {
