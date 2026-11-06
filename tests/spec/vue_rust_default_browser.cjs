@@ -1,7 +1,7 @@
 const fs = require('fs');
 const path = require('path');
-const [root, output] = process.argv.slice(2);
-const { chromium } = require(require.resolve('@playwright/test', { paths: [path.join(root, 'tests')] }));
+const [moduleRoot, output] = process.argv.slice(2);
+const { chromium } = require(require.resolve('@playwright/test', { paths: [moduleRoot] }));
 (async () => {
   const config = JSON.parse(fs.readFileSync(path.join(output, 'live.json'), 'utf8'));
   const browser = await chromium.launch({ headless: true });

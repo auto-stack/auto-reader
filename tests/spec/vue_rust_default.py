@@ -49,8 +49,13 @@ def main():
     parser.add_argument("--tool-bin", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--browser", action="store_true")
+    parser.add_argument("--browser-module-root", type=Path, default=ROOT / "tests",
+                        help="directory containing installed test dependencies")
     args = parser.parse_args()
     assert sys.platform == "win32", "listener identity check currently requires Windows"
+    if args.browser:
+        subprocess.run(["node", "-e", "require.resolve('@playwright/test', {paths:[process.argv[1]]})",
+                        str(args.browser_module_root.resolve())], check=True)
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     # Explicit managed roots must already exist; both remain completely empty.
@@ -118,7 +123,7 @@ def main():
         (out / "live.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         if args.browser:
             subprocess.run(["node", str(ROOT / "tests/spec/vue_rust_default_browser.cjs"),
-                            str(ROOT), str(out)], check=True)
+                            str(args.browser_module_root.resolve()), str(out)], check=True)
         result["result"] = "PASS"
         (out / "result.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         print("PASS cold default auto run: Vue proxy, native Rust listener, engine asset and Chinese chapter")
