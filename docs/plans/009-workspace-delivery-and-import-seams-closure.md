@@ -180,3 +180,13 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 框架是否已有可用多选/字节接口由T-01实证；目前只确认单选及UTF-8文本面。解锁真实桌面和必要owner前置是验收条件，不是起草阻塞。008的持续收尾与009的实际写入须先交接。
 
 无阻塞规划的用户问题；实施前由上述任务核实。涉及改变目标/降低验收/扩大仓范围的实质变更另修revision并具体说明，不把合理实现选择变成重复请求用户许可。
+
+
+### 2026-11-06 PLAN-988已交付：009恢复T-01
+
+- stage: work | plan_id: READER-009 | plan_revision: r2 | outcome: prerequisites_delivered | prerequisite: PLAN-988 r1独立R5 PASS、两仓ff-only/canonical/归档与自有清理完成 | language_delivery: 3735065684968aad958140250e763ecea9838aa7 | UI_delivery: 02316271da9b9cd90750ca5a38ed91143f6c4be4 | next: work T-01。988归档D:/autostack/auto-lang/docs/plans/archive/988-reader-file-picker-and-byte-bridge.md为耐久事实来源，原raw已按政策全删，不当新产品验收证据。
+- 公开dialog_open_files(filter)->JSON数组字符串/native9942：真实OS picker多选、取消[]；旧host unsupported/无provider报错；VM parented，生成Rust沿已有unparented边界。988真OS两腿多选/取消/owner恢复各已通过，不代替Reader产品按钮链、键盘IME或辅助功能。
+- 受测公共字节路径：实际typed整数数组、JSON数字数组、从File.read_bytes来的列表、函数参数返回与纯空值。VM Vec<i32>桥检查成员与整数范围；Rust helper先全量检验成员再创建目标，非法成员保哨兵，0..255全字节一致。无需也不得继续依赖已知不受支持的List<int>.new([])/通用List.clone边界。T-01将用实证支持路径做本产品消费并冻结传输/资源预算，仍保30MiB出版物/8MiB封面。
+- 新工具必须在唯一reader-009组从以上固定源构建；只读兄弟auto-man03bb65ef7fb6181caa6a08d9752ac7d57c75516c、auto-down58ea33f699efa5cb1194473a2d45dcec51006842、auto-webbf72baabf28fa865b5a7c680b8a5fa4018a0a63d。CLI包auto，UI包auto-ui-tools/bin auto-ui-tool；显式AUTO_UI_TOOL_BIN/AUTO_LANG_ROOT/AUTO_UI_ROOT与--auto-bin绑定，不用旧已安装工具冒充新能力。构建target位本组或009scope，TEMP/TMP使用scope路径全大写，避免旧HTTP测试夹具将Windows反斜杠路径未转义嵌源时\t成为tab；产品正常路径仍按真实JSON/API转义。
+- 988最终有效冻结验证为1390个唯一实际PASS（原并集1373PASS+1环境FAIL保留，完整HTTP50同物理大写TEMP重放PASS，非HTTP1324/metadata16保留），excluded459/not_run0；永久字节50场景真实两端、UI生成1/真picker1/provider6通过。这里只引用框架前置，009当前仍T00完成1/8；W02～12产品/UI/规模/视觉/负控尚未新验，原008目标未完成，不标全绿。
+- 授权沿用户先选择按009继续、跨仓最小前置及追加1轮定向修复后merge/009；不重复请求相同权限。原host goal仍blocked且工具不能自行恢复，当前按新用户答复手动串行继续，不伪称host active。009实现/独立复审/交付范围和验收保持，主检出两个旧assembly.json不接管。
