@@ -146,6 +146,12 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 当前必要前置：auto-lang/auto-ui 提供公开的原生多文件选择接口（多路径返回、取消、父窗/焦点、VM 与生成映射），并提供可从传输数据构造且保留 0/128/255 的字节写入通道。不得以多次单选、拖放或路径导入顶替 AC-02。009 只授权修改 Reader；跨仓最小前置需用户另行授权，或等待对应 owner 交付。两仓既有 WIP 不接管。
 
+### 2026-11-06 当前执行阻挡：原生窗口无法激活
+
+PLAN-988前置和用户追加第4轮授权已完成交付，非当前待批事项。当前需要用户将本轮新开的“图书阅读器”从任务栏置前并回复“已置前”；Sky对唯一owned新UI-tool窗口首次激活失败，重新列窗/绑定后的唯一重试也失败，实际错误`failed to activate captured window`，LockApp库存为false。未向产品发送输入，也未触碰用户现有Readest/其他计划窗口。异步问题已发，尚未收到回复；不是再次索取跨仓/实施权限。
+
+独立准备已继续完成：真实浏览器导入与封面冷读回、汇总门修复、1000有效夹具与两服务26项索引控制。后续依赖真实原生/系统取消、计时及双端完整工作区复演，当前T02仍partial、2/8，不降低分母或交独立终审。独立Chrome测试窗口启动另被自动审批以`blocked by policy`拦截，未给更详细原因，不绕过；不将IAB空文件数组拒绝/刷新记成系统取消。
+
 ## 11. 2026-11-06 续行证据（§9 补充，保持历史不改写）
 
 - stage: work | plan_id: READER-009 | plan_revision: r1 | outcome: blocked | task_ids: T-00 complete; T-01 partial | source: D:/autostack/auto-reader main | code_commit: 64ff06503d359de0b730f4cfbddaf5affe3d0bf8 | next: framework prerequisites / user scope decision。
@@ -258,3 +264,17 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - 真实详情页“替换封面”→单选isMultiple=false→PNG/JPEG/WebP依次替换，每次有catalog指向的新受管文件和独立完整字节对比；JPEG652bytes SHA256=cf7fc0e820db7fa250351333c673088df71c138bc93cdd3c7520e777bc692b94，另两种完整hash见各readback.json。刷新后封面状态保留。mixed/rejected import及cover截图均在该自有scope。observations.json保存当时源文件raw hash、不可变commit、各证据hash，SHA256=cd7867e7df3b0aeed06d9ed1adecc3b1df91ae8152e0bfb1a54040ee968a1741。
 - 未关闭边界：浏览器chooser工具不支持setFiles([])（明确拒绝at least one file），故没有把空选择/页面刷新冒充系统取消；确认到最终UI时刻未独立计时，不拿HTTP耗时冒充30s真实批次预算。真实原生auto run -r vm --server vm已启动，书库Init与后端请求完成，owned window返回正确新UI-tool路径；Sky首次激活失败，刷新精确唯一窗口后重试仍返回`failed to activate captured window`，两次捕获仅桌面背景/标题栏，未发送任何产品点击/键盘。LockApp检查为false，用户真实Readest与其他计划窗口均未操作。已异步请求用户将本轮窗口置前，原生C01/C03保持not_run，不能计PASS。
 - 原生启动还记录默认MCP9247忙后回退9248；这是实际环境事实，不当占口失败闸证据，也未借此访问他人实例。后续固定自有端口并核实例身份后才采正式cohort。参考隔离、完整W01～12/千条/IME/系统无障碍/宿主题/视觉及独立review/交付仍待完成。
+
+
+### 2026-11-06 独立验收准备与千条接口定向修复（未关闭UI任务）
+
+- stage: work | plan_id: READER-009 | plan_revision: r2 | outcome: blocked（当前真实原生窗口输入前置） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | code_commit: **7d1e1f2c8d5a636faed35e145bfee106712e728f** | current_step:2/8 | next_responsible_role: 用户置前owned窗口后executor续T02；T03/04当前仅独立准备/定向数据证据，未勾选。
+- 汇总门原红：直接导入旧verify_readest_workspace.py，每个W01～12根只放一条invented fake-root-presence PASS，旧aggregate('vue')实际返回(True,[],0)。commit **8a1f7c2**新增workspace_contract.py的精确必需叶清单/双profile及cohort维度检查，旧aggregate接入严格叶门，test_workspace_contract.py实际8组控制（缺叶/重复/零选择/GAP/not_run/环境失败/未知outcome/错profile/每个身份维度）红→合成合法集合绿，exit0；log SHA256=a159e5572075de4a13af57820d19d13ac2d15088e2d0ba1187218d30de27e7d5。合成绿只验证admission算法，不是W12产品变异或全工作区通过。旧数据生产者/完整--profile与全部真实UI证据的编排仍待接全，当前永久入口不会因此变绿。
+- 同commit的workspace_fixture.py可重建1000本完整合法TXT/MD书库：每本distinct受管原件、UUID索引、有效章节meta；同名/中文/自然数题名、作者、分组/标签/三种状态和重复最近时间，13组独立Python token自然序/查询/组合过滤全库oracle及48项页预算。冷检查全部原件SHA/size/ph1/meta偏移与正文、1000唯一ID和原件路径；ph1独立实现先与两本真实浏览器导入的存储ph1比对相等。fixture直建不冒充1000书导入性能；oracle.json SHA256=4e0b5ddf24859f0fcc223c701e321e8be524e46d2b6b9bdfe54209151b075946；expected-orders.json SHA256=fa86d0c62fae932121f2d984dac5b3a57302d2bef5d837962e630600323018ef。实际页面/逐页48项/全筛选跨页选择与15s/3s仍未通过。
+- 新千条真实VM接口原红：默认HTTP30s超时/503（scope t03/scale-fixture-01/service.log），没有提高预算。一次scan_string_end native find跳跃+有界record切片的定向尝试仍30s503（service-02.log），已精确撤回，jsonx.at与既有commit字节一致；45s独立CLI lexer探针未产出阶段结果，不当充分性能归因证据。原红/被撤方案只留scope，不混入最终源。
+- **7d1e1f2**最终只改library.books_json：先按已有固定key/类型/显式i32边界重建canonical索引；原始trim字节与重建全文完全相等且<=1MiB才以该自证形态直接读。重复/缺key、错误类型/coercion/溢出/未知字段不能相等；非canonical旧文件仍原valid_index严格门（合法空白/转义键/未知字段兼容），不换低标准parser、不缓存或放大HTTP限额。所有读路径都保原件且无写入；jsonx词法语义未改。
+- 永久定向数据入口：`python tests/product/verify_library_read_contract.py --auto-bin <009新auto> --server vm|rust --toolchain-root <009/t01/toolchain-target> --out-dir <fresh owned>`。本source两种实际生产服务各**26/26 PASS、exit0、源前后hash相同**：合法canonical1条；12类版本/容器/缺字段/类型/数值越界；重复version/book_id/转义同名key、尾随/空/坏JSON等6类实际变异；每次坏读拒绝+真实导入拒写且坏索引/原件hash保持→精确还原合法控制绿；3种合法旧格式；实际1000 book_id完整集合；第0/499/999真实章节冷读回；全1000原件与metadata再次验证。结果唯一case数均26。Rust两个TypeError缺字段反例会打印被catch的panic hook，服务随后实际合法控制继续通过，并非进程崩溃后忽略。
+- 实际1000接口（非UI）耗时VM **3.222s**、Rust **0.148s**。VM results SHA256=aa2909344fb6063e2eaeab0072833a9318194ff608b429fa33d11f9b9758123a；Rust=2ad638c64a18e0d5970292a35148205546c6175e0902a1b4489c9c49cfe12931。Rust完整生产生成/Cargo release/实际service，ready instance svc-38220-18e56178b4f10748，config155f5492c81c7e3d，assembly77ba46b581b59b91。未编辑生成Rust或改框架；提交前逐个源hash与两服务结果匹配，代码树最终clean。
+- 证据影响边界：早先二进制API30/30仍是2e8014c后端单元/058856a浏览器cohort的历史事实；本次books_json改变读入口，不能据旧30项宣称7d1e1f2完整导入闸已重跑。当前定向26覆盖本修复及同因分支，完整新旧联合门按work技能留最终功能冻结后执行。catalog千条、前端缓存/分页、所有UI/取消/恢复/IME/无障碍/参考隔离及独立复审仍须后续实际闭合。
+- 本轮probe自有01/02由有界终止停止，03孤立服务已核PID/可执行文件/精确端口6934后停止；两26项runner均finally清自有进程树。Vue/native自有验收会话及证据保持供恢复，未删用户数据/其它工作树。五个只读依赖、main旧两个assembly原样保持；未合Reader实现、未改canonical Specs/索引/旧ledger、未归档009或完成总goal。
+- stage: goal | plan_id: READER-009 | plan_revision: r2 | round:3 | from:work | to:work | status:executing | outcome:waiting | worktree:D:/autostack/.wt/reader-009/auto-reader | commit:7d1e1f2c8d5a636faed35e145bfee106712e728f | next:user置前原生窗口后续work。host get_goal仍返回此前blocked；本轮在用户明确续行授权下串行工作，没有虚构active/complete状态或新建重复goal。
