@@ -372,3 +372,14 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - stage:goal | plan_id:READER-009 | plan_revision:r3 | round:5 | from:new | to:work | status:executing | outcome:pass | worktree:D:/autostack/.wt/reader-009/auto-reader | commit:a78c5cf291a638c7f1653ce5e4b2cf3aeebc7cb7 | next:auto-ui/PLAN-068 work；其独立交付后继续009。host goal active，未创建第二goal，未标complete/blocked。
 
 - 068草案交接自检发现r1把进行中的消费基线009误列为交付依赖，已在实施前以r2移除该环；只依已交付988，T00～07/8AC/V01～05不变。当前框架前置为**auto-ui/PLAN-068 r2**（UI docs提交见其主干），不是等待009完成才开工；本计划r3不再追加语义变更。
+
+
+### 2026-11-07 原生宿主前置的消费者诊断（非009全门成绩）
+
+- UI068权威树已有9cb97226（HTTP/CPU完成投影、root路由/back、旧receiver取消）及573c0d46（真实Windows provider、按实例编辑缓存、首次帧与关闭生命周期）代码检查点，仍执行中、未独立复审/交付，009固定依赖未偷换主干。真实carrier新反例正在补闭，最新进展以068共享Plan为准。
+- 诊断消费者Reader a78c5cf，UI实验tool SHA256=2b5b027f2061599ecb9dde1f3025a01f211235603b0b866d33a7ab062c0655ae（早于最终当前源码，不当最终cohort），显式ui-068/lang37350656/其余009只读pin。新隔离scope D:/autostack/plan-artifacts/plan-068/auto-ui/t04-reader-native-02（data/fixtures全本地化、3份原件/managed hash相等），CLI16544/API7100/front7101/MCP7102，Windows18550458“图书阅读器”；旧009/vm-ui-04证据/会话原样保留。
+- 原生EPUB卡片经既有NVM-03公开MCP控件press实际导航；HTTP Init完成，原缺__current_route异常消失，Windows系统树现在可见壳按钮/搜索及wry Document正文“封面书甲/封面提取验证章。”，不是MCP树冒充系统树。Sky父窗拖选被msedgewebview2子进程目标校验拒绝，按规恢复后一次重试仍拒绝；用户真实拖选并明确“正文已选中”，系统selected_text精确匹配、adapter POST及独立locator GET found=true（created_at1793980545；book_id18e579d2-a510-4fc1-a77b-76b49f829df8、sha256:c4f323fc...、spine1/c1.xhtml、CFI epubcfi(/6/2!/4/4,/1:0,/1:8)）。原始材料归068 scope，不删除009材料。
+- “批注所选”尚未打开对话：068定位真实TypedInst Send carrier实例地址含@/路由，被dispatch先按@切类型而截断；旧直接instance参数用例漏过此面，13项新基线实际11绿2红（真实路由HTTP误写root、含@key双实例丢弃），框架按原scope修解析顺序；修后14/14目标case及旧实例4/4已通过，正在复演系统owner/原path控制。未用Reader页面复制root等规避。
+- 独立GET提案的canonical range.end.cfi出现字符串"0"，与adapter最初仅start CFI不同，待后续009定位/保存/回访严格核查；目前只是观察，不预报错误归属或已保存。原生实际annotation保存/回访/重开尚未通过。
+- 一次隔离fixture的json.dumps空格破坏既有索引前缀，导致目录[]/“内容缺失”；只恢复自有3份索引紧凑格式，API目录已正确。没有因此改Reader源码，已开页标题尚未正常重进刷新，不计标题正确。用户回复后Sky有截图抓到遮挡的Codex，未作为产品像素证据；真实选区以系统selected_text/adapter/API链为据。
+- 当前009仍r3/executing/2-of-8，W01～12/48状态/完整双profile/原件身份/终审/交付原标准保持。两个用户手动对照均已答（计数First=1与原生正文选区）；无新的范围权限待答。next:完成068前置与独立交付，然后继续009；goal未完成。
