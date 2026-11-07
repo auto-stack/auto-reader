@@ -202,6 +202,15 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **修复1（gate）**：稳定信号补目录应用判据（分组chips渲染=catalog应用完成——typed值在catalog覆盖窗口会被持久偏好重置）；press节点选择改从find祖先链尾向根取第一个button/input（条件标签按钮的find匹配落在Text子件上，Text不可按压——**修复后warm-sort 0.86s PASS、warm-filter 0.53s PASS转绿**）。
 - **typing缺陷重新定性**（本轮核心工作）：①源码级定位——auto-ui runtime `scan_node_for_inputs`仅注册`self.field`形value绑定（Dot(Ident,field)），嵌套`.store.query`（Dot(Dot,field)）静默不注册→input_state_map无该事件（框架extract缺口，ann/import直field均注册）；②Reader侧镜像字段尝试（.query直绑+handler推送store）**未生效**——MCP type_text→VM页状态写路径对直field也不达（query-probe-02：search与import_path双输入均滞留""）；③**对照实验**：stash还原原源码后双输入**同样失败**（query-probe-03）——排除我的编辑回归；④但round14同pins（595eb627+0b3ee62d+6ce87feb）path-import typing曾真实工作（POST携带typed路径）。结论：**缺陷为环境/状态依赖**（runtime写路径条件性失效），非源码回归；三个根因候选：instance状态写目标解析、MCP派发臂的通道文本未设、加载后状态迁移时序。涉及runtime层（auto-ui已归档域）——修复去向需下一轮判定（009内work继续诊断 vs 框架侧plan）。
 - ws-ui-vm-04：cold-load 17.78s>15s FAIL（真实，稳定复现）；grid/list PASS保持；warm-sort/filter PASS（新增2叶绿）。W-04六叶现状：4绿（grid/list/sort/filter）+2红（cold预算、query预算）。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 21 | from: work | to: user | status: executing（3/8，T-03进行中） | outcome: waiting | worktree: D:/autostack/.wt/reader-009/auto-reader | commit: fe8b3a518f5e1048b08daa00aa7f51c063a0223d | next: user裁定typing缺陷修复路由（建议：新开auto-ui小修plan修复VM-mode MCP type_text值写臂；或指定其他处置）→work继续。诊断完结：typing缺陷=runtime域（值写臂静默未执行，四假设排除：时序/缓存/runtime版本/Reader侧绑定），press类不受阻。等待轮计数1。
+
+
+### 2026-11-07 T-03诊断轮：typing缺陷定性完成——runtime框架域（MCP type_text值写不达VM状态）
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（诊断完成，修复路由待用户） | code_commit: fe8b3a51（无新改动） | current_step: 3/8 | next: 用户裁定框架修复路由后继续。
+- **系统诊断**（t02/diag-*、ui-probe-02/snap-stable.txt、nocache-run4、diag-oldui、diag-focus、diag-inspect）：①time-series：3本与1000件两app、t+3/15/30/60s四时点typing共8次全部不达（query恒""）——非时序；②ui-cache删除重跑：不达——非缓存；③runtime对照：AUTO_UI_ROOT指ca4c8acd诊断检出重跑：不达（且tool 6ce87feb内嵌runtime不变——AUTO_UI_ROOT只影响生成源）；④**渲染树实证**：搜索input事件链完整（oninput: .QueryChanged，inspect规范化显示onchange→QueryChanged），dispatch ActionResult ok——但工具日志**无QueryChanged的CALL_HANDLER**、状态恒不变：**type_text的值写（write_state或通道文本）在VM-mode应用上静默未执行**，handler解析成功≠已派发；⑤对照：press类动作（排序/过滤/翻页）同队列真实派发生效——缺陷特定于type_text的值写臂。
+- 影响面：W-04.warm-query-budget、W-03元数据编辑UI腿、W-02/03 picker内手输腿（约4-6叶）；其余campaign（press驱动+数据门）不受阻。真实键盘路径有独立通道（channel文本由真实input回调写入），物理键盘未证不可用（Sky外部限制照旧具名）。
+- **修复域裁定建议**：缺陷位于auto-ui runtime（VM-mode MCP type_text值写臂）——009仓内无可修面（Reader消费侧已排除镜像/缓存/时序三假设）。先例：988/068均为用户授权的框架前置plan。**需用户裁定**：新开auto-ui小修plan（建议路径）vs 其他处置；009的typing阻塞叶在裁定前保持具名not_run，campaign其余部分继续。
 
 
 ## 10. 待澄清事项
