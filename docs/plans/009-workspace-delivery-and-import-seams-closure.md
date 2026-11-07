@@ -184,6 +184,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - 新增三门接线（解析器归一化results/records×dict/list四种形态）：cached-view（47 cases/69.8s，页夹紧page-low/high+page-2..21→page-boundaries；empty-library；坏库/坏目录/缓存缺失/损坏/截断恢复→load-error）；bulk-contract（11 cases/222.1s，status-193→batch-status、tags/groups增删→batch-tag/batch-group、混合缺失/稀疏重复/孤儿/四类坏档恢复→batch-failure-recovery；touch-opened入unmapped清单）；transport（30 cases/15.8s，全30场景→binary-transport-suite整族，0 unmapped）。
 - **ws-vm-baseline-03**（全新鲜out-dir）：五门全exit0（82.6s/21.5s/69.8s/222.1s/15.8s）；清单**40 PASS+106 not_run，0 GAP/0 FAIL/0 undeclared**；unmapped清单：read-contract 22（变异/恢复控制→后续W-10/W-02接线）、cached-view 39（scenario-14+page-20+5，对应warm预算UI叶与选择边界）、bulk 1（touch-opened）——均为后续轮次的真实接线清单，非噪音。
 - 剩余106 not_run分布：W-11×48（S01~S12视觉4态）、W-04×7（grid/list全库显示、cold/warm×4 UI预算）、W-02×6（真实picker腿）、W-03×6（picker三格式+取消+元数据编辑）、W-05×5、W-06×3（select-filtered-all-pages/batch-cancel/batch-remove-restore）、W-07×5、W-08×6、W-09×4、W-01×3、W-12×10。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 19 | from: work | to: work | status: executing（3/8，T-03进行中） | outcome: needs_fix（真实缺陷转向work修复） | worktree: D:/autostack/.wt/reader-009/auto-reader | commit: d591b348c41e619b0f71a6b1ddc019d198d92437 | next: work修复原生query/排序/过滤视图失效缺陷（输入值→store.query绑定断链）与cold-load超预算，然后重跑W-04 UI门。本轮grid/list全库walk真实闭绿（21页×2模式全oracle对），并发现高严重原生缺陷（查询值不达store，四运行一致；probe-01曾一次性正确=非确定性）。修复轮计数1（对009实施，非终审轮）。
+
 
 ### 2026-11-07 T-03单元3：W-04原生UI门（grid/list walk绿）+真query绑定缺陷发现（d591b348）
 
