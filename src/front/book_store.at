@@ -38,6 +38,19 @@ store BooksStore {
         var selected str = ""
         var sel_n int = 0
         var import_group str = ""
+        // 幂等写抑制镜像：最近一次成功持久化的偏好快照（009 T-03 冷加载）。
+        // 装载期控件绑定可能以与持久化相同的值回放变更事件；重复的全量偏好
+        // 写在 VM 单线程上以千条 canonical 门阻塞首次渲染（ws-ui-vm-08/09
+        // 实测：catalog GET 后两笔 prefs POST 各 ~10.8s，稳定渲染 ~20s）。
+        // 与持久化一致的写入是冗余写，跳过；真实变更照常写。
+        var saved_view_mode str = "grid"
+        var saved_sort_by str = "title"
+        var saved_sort_asc bool = true
+        var saved_fstatus str = "all"
+        var saved_fformat str = "all"
+        var saved_fgroup str = ""
+        var saved_query str = ""
+        var saved_valid bool = false
     }
 
 
@@ -74,6 +87,14 @@ store BooksStore {
                         .fgroup = "" + catalog_value.catalog.prefs.filter_group
                         .query = "" + catalog_value.catalog.prefs.query
                         .preferences_loaded = true
+                        .saved_view_mode = .view_mode
+                        .saved_sort_by = .sort_by
+                        .saved_sort_asc = .sort_asc
+                        .saved_fstatus = .fstatus
+                        .saved_fformat = .fformat
+                        .saved_fgroup = .fgroup
+                        .saved_query = .query
+                        .saved_valid = true
                     }
                 } catch { }
             }
@@ -127,6 +148,14 @@ store BooksStore {
                         .fgroup = "" + catalog_value.catalog.prefs.filter_group
                         .query = "" + catalog_value.catalog.prefs.query
                         .preferences_loaded = true
+                        .saved_view_mode = .view_mode
+                        .saved_sort_by = .sort_by
+                        .saved_sort_asc = .sort_asc
+                        .saved_fstatus = .fstatus
+                        .saved_fformat = .fformat
+                        .saved_fgroup = .fgroup
+                        .saved_query = .query
+                        .saved_valid = true
                     }
                 } catch { }
             }
@@ -173,7 +202,29 @@ store BooksStore {
             .catalog_err = "" + page_result.error
             if .catalog_err != "" { .cache_ready = false }
             // One writer drains the latest preference snapshot in order.
-            .prefs_pending = true
+            // 幂等抑制：快照与最近成功持久化一致则不重复写（装载期绑定回放
+            // 会以相同值触发；千条全量偏好写在 VM 单线程上阻塞首次渲染）。
+            var prefs_write bool = true
+            if .saved_valid {
+                if .view_mode == .saved_view_mode {
+                    if .sort_by == .saved_sort_by {
+                        if .sort_asc == .saved_sort_asc {
+                            if .fstatus == .saved_fstatus {
+                                if .fformat == .saved_fformat {
+                                    if .fgroup == .saved_fgroup {
+                                        if .query == .saved_query {
+                                            prefs_write = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if prefs_write {
+                .prefs_pending = true
+            }
             if !.prefs_busy {
                 .prefs_busy = true
                 while .prefs_pending {
@@ -181,7 +232,17 @@ store BooksStore {
                     try {
                         let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
-                        if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
+                        if saved_result.ok == true {
+                            .prefs_err = ""
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
                         .prefs_err = "偏好保存失败，请重试"
                     }
@@ -206,7 +267,29 @@ store BooksStore {
             .catalog_err = "" + page_result.error
             if .catalog_err != "" { .cache_ready = false }
             // One writer drains the latest preference snapshot in order.
-            .prefs_pending = true
+            // 幂等抑制：快照与最近成功持久化一致则不重复写（装载期绑定回放
+            // 会以相同值触发；千条全量偏好写在 VM 单线程上阻塞首次渲染）。
+            var prefs_write bool = true
+            if .saved_valid {
+                if .view_mode == .saved_view_mode {
+                    if .sort_by == .saved_sort_by {
+                        if .sort_asc == .saved_sort_asc {
+                            if .fstatus == .saved_fstatus {
+                                if .fformat == .saved_fformat {
+                                    if .fgroup == .saved_fgroup {
+                                        if .query == .saved_query {
+                                            prefs_write = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if prefs_write {
+                .prefs_pending = true
+            }
             if !.prefs_busy {
                 .prefs_busy = true
                 while .prefs_pending {
@@ -214,7 +297,17 @@ store BooksStore {
                     try {
                         let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
-                        if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
+                        if saved_result.ok == true {
+                            .prefs_err = ""
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
                         .prefs_err = "偏好保存失败，请重试"
                     }
@@ -226,7 +319,29 @@ store BooksStore {
             if !.cache_ready { return }
             .view_mode = mode
             // One writer drains the latest preference snapshot in order.
-            .prefs_pending = true
+            // 幂等抑制：快照与最近成功持久化一致则不重复写（装载期绑定回放
+            // 会以相同值触发；千条全量偏好写在 VM 单线程上阻塞首次渲染）。
+            var prefs_write bool = true
+            if .saved_valid {
+                if .view_mode == .saved_view_mode {
+                    if .sort_by == .saved_sort_by {
+                        if .sort_asc == .saved_sort_asc {
+                            if .fstatus == .saved_fstatus {
+                                if .fformat == .saved_fformat {
+                                    if .fgroup == .saved_fgroup {
+                                        if .query == .saved_query {
+                                            prefs_write = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if prefs_write {
+                .prefs_pending = true
+            }
             if !.prefs_busy {
                 .prefs_busy = true
                 while .prefs_pending {
@@ -234,7 +349,17 @@ store BooksStore {
                     try {
                         let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
-                        if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
+                        if saved_result.ok == true {
+                            .prefs_err = ""
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
                         .prefs_err = "偏好保存失败，请重试"
                     }
@@ -259,7 +384,29 @@ store BooksStore {
             .catalog_err = "" + page_result.error
             if .catalog_err != "" { .cache_ready = false }
             // One writer drains the latest preference snapshot in order.
-            .prefs_pending = true
+            // 幂等抑制：快照与最近成功持久化一致则不重复写（装载期绑定回放
+            // 会以相同值触发；千条全量偏好写在 VM 单线程上阻塞首次渲染）。
+            var prefs_write bool = true
+            if .saved_valid {
+                if .view_mode == .saved_view_mode {
+                    if .sort_by == .saved_sort_by {
+                        if .sort_asc == .saved_sort_asc {
+                            if .fstatus == .saved_fstatus {
+                                if .fformat == .saved_fformat {
+                                    if .fgroup == .saved_fgroup {
+                                        if .query == .saved_query {
+                                            prefs_write = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if prefs_write {
+                .prefs_pending = true
+            }
             if !.prefs_busy {
                 .prefs_busy = true
                 while .prefs_pending {
@@ -267,7 +414,17 @@ store BooksStore {
                     try {
                         let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
-                        if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
+                        if saved_result.ok == true {
+                            .prefs_err = ""
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
                         .prefs_err = "偏好保存失败，请重试"
                     }
@@ -292,7 +449,29 @@ store BooksStore {
             .catalog_err = "" + page_result.error
             if .catalog_err != "" { .cache_ready = false }
             // One writer drains the latest preference snapshot in order.
-            .prefs_pending = true
+            // 幂等抑制：快照与最近成功持久化一致则不重复写（装载期绑定回放
+            // 会以相同值触发；千条全量偏好写在 VM 单线程上阻塞首次渲染）。
+            var prefs_write bool = true
+            if .saved_valid {
+                if .view_mode == .saved_view_mode {
+                    if .sort_by == .saved_sort_by {
+                        if .sort_asc == .saved_sort_asc {
+                            if .fstatus == .saved_fstatus {
+                                if .fformat == .saved_fformat {
+                                    if .fgroup == .saved_fgroup {
+                                        if .query == .saved_query {
+                                            prefs_write = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if prefs_write {
+                .prefs_pending = true
+            }
             if !.prefs_busy {
                 .prefs_busy = true
                 while .prefs_pending {
@@ -300,7 +479,17 @@ store BooksStore {
                     try {
                         let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
-                        if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
+                        if saved_result.ok == true {
+                            .prefs_err = ""
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
                         .prefs_err = "偏好保存失败，请重试"
                     }
@@ -327,7 +516,29 @@ store BooksStore {
             .catalog_err = "" + page_result.error
             if .catalog_err != "" { .cache_ready = false }
             // One writer drains the latest preference snapshot in order.
-            .prefs_pending = true
+            // 幂等抑制：快照与最近成功持久化一致则不重复写（装载期绑定回放
+            // 会以相同值触发；千条全量偏好写在 VM 单线程上阻塞首次渲染）。
+            var prefs_write bool = true
+            if .saved_valid {
+                if .view_mode == .saved_view_mode {
+                    if .sort_by == .saved_sort_by {
+                        if .sort_asc == .saved_sort_asc {
+                            if .fstatus == .saved_fstatus {
+                                if .fformat == .saved_fformat {
+                                    if .fgroup == .saved_fgroup {
+                                        if .query == .saved_query {
+                                            prefs_write = false
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if prefs_write {
+                .prefs_pending = true
+            }
             if !.prefs_busy {
                 .prefs_busy = true
                 while .prefs_pending {
@@ -335,7 +546,17 @@ store BooksStore {
                     try {
                         let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
-                        if saved_result.ok == true { .prefs_err = "" } else { .prefs_err = "偏好保存失败，请重试" }
+                        if saved_result.ok == true {
+                            .prefs_err = ""
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        } else { .prefs_err = "偏好保存失败，请重试" }
                     } catch {
                         .prefs_err = "偏好保存失败，请重试"
                     }
@@ -389,6 +610,14 @@ store BooksStore {
                         .fgroup = "" + catalog_value.catalog.prefs.filter_group
                         .query = "" + catalog_value.catalog.prefs.query
                         .preferences_loaded = true
+                        .saved_view_mode = .view_mode
+                        .saved_sort_by = .sort_by
+                        .saved_sort_asc = .sort_asc
+                        .saved_fstatus = .fstatus
+                        .saved_fformat = .fformat
+                        .saved_fgroup = .fgroup
+                        .saved_query = .query
+                        .saved_valid = true
                     }
                 } catch { }
             }
@@ -449,6 +678,14 @@ store BooksStore {
                         .fgroup = "" + catalog_value.catalog.prefs.filter_group
                         .query = "" + catalog_value.catalog.prefs.query
                         .preferences_loaded = true
+                        .saved_view_mode = .view_mode
+                        .saved_sort_by = .sort_by
+                        .saved_sort_asc = .sort_asc
+                        .saved_fstatus = .fstatus
+                        .saved_fformat = .fformat
+                        .saved_fgroup = .fgroup
+                        .saved_query = .query
+                        .saved_valid = true
                     }
                 } catch { }
             }
@@ -598,6 +835,14 @@ store BooksStore {
                         .fgroup = "" + catalog_value.catalog.prefs.filter_group
                         .query = "" + catalog_value.catalog.prefs.query
                         .preferences_loaded = true
+                        .saved_view_mode = .view_mode
+                        .saved_sort_by = .sort_by
+                        .saved_sort_asc = .sort_asc
+                        .saved_fstatus = .fstatus
+                        .saved_fformat = .fformat
+                        .saved_fgroup = .fgroup
+                        .saved_query = .query
+                        .saved_valid = true
                     }
                 } catch { }
             }
