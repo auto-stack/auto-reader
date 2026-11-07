@@ -411,13 +411,25 @@ def main():
             return mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': text,
                                        'clear_first': False})
 
-        def wait_detail():
-            deadline = time.monotonic() + 30
+        def wait_detail(timeout=60.0):
+            deadline = time.monotonic() + timeout
+            last_snap = ''
             while time.monotonic() < deadline:
-                snap = snapshot_text()
-                if '继续阅读' in snap and ('新建分组' in snap or '添加标签' in snap):
-                    return snap
+                try:
+                    last_snap = snapshot_text()
+                    if '继续阅读' in last_snap and ('新建分组' in last_snap or '添加标签' in last_snap):
+                        return last_snap
+                except Exception:
+                    pass
                 time.sleep(0.5)
+            (out / 'fail-detail-snap.txt').write_text(last_snap, encoding='utf-8')
+            try:
+                st = mcp('autoui_state', {})
+                mm = re.search(r'__current_route[^\n]*', st)
+                (out / 'fail-detail-state.txt').write_text(mm.group(0) if mm else st[:400],
+                                                           encoding='utf-8')
+            except Exception:
+                pass
             raise RuntimeError('detail page not loaded')
 
         def back_to_shelf():
@@ -457,7 +469,16 @@ def main():
                 time.sleep(0.5)
             else:
                 raise RuntimeError('reading page not reached')
-            press_visible('←')
+            # 精确label定位返回键：'←'包含匹配会命中更早渲染的"← Prev"
+            # （PrevChapter，run21误按章节切换）。Back按钮= label:"←"。
+            bsnap = snapshot_text()
+            bm = re.search(r'button #vnode_(\d+) \{label: "←"', bsnap)
+            if not bm:
+                raise RuntimeError('back button (label ←) not found')
+            back_resp = mcp('autoui_action', {'element_id': 'vnode_' + bm.group(1),
+                                              'action': 'press'})
+            (out / 'w05-back-press.txt').write_text(
+                back_resp.get('text', str(back_resp)), encoding='utf-8')
             wait_detail()
 
         open_detail()
