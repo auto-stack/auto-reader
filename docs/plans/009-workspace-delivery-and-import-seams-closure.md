@@ -175,6 +175,15 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03进行中） | code_commit: **2336d6e06aaad3c8672bc46deae7027aa3981e05**（权威树，2文件） | current_step: 3/8 | next: 续接cached-view/bulk/transport/annotation四门，然后app-session UI叶（MCP驱动）与vue profile。
 - **基线**（ws-vm-baseline-01，改造前）：147叶=20 PASS+1 GAP+126 not_run；finding暴露W-02.epub-bytes-gap未声明（清单实际为legacy-text-epub-refused）。**机制**（2336d6e0）：verify_readest_workspace新增`--toolchain-root`（默认009 pin）与GATE_PRODUCERS——冻结gate以子进程独立执行（自带服务/夹具/finally清理、<out>/gates/<name>/），按显式映射表回填必需叶（每表项注明gate侧真实断言）；gate缺case/非PASS/超时→映射叶FAIL；gate级状态入results.json `gates` meta（不进RECORDS，RECORDS只承载声明叶）；unmapped cases如实列出（后续接线清单）。W-02旧GAP叶改为声明的`W-02.legacy-text-epub-refused`：文本通道具名拒绝EPUB=正确边界行为PASS，真实EPUB字节通道由binary-transport-suite叶承载（988/068交付后旧GAP框架过时）。verify_library_view_pipeline补`--server`参数（双profile就绪，rust待后续实测）。
 - **验证**（ws-vm-baseline-02）：view-pipeline exit0/15 cases/60.1s→W-04 natural-title±desc/added±desc/recent±desc/query-full-oracle(4case)/stable-same-title/no-match(2case)/combined-filter共**10叶PASS**；read-contract exit0/26 cases/15.0s→W-04.valid-1000-fixture PASS（actual-1000-index+3章冷读回4case）。清单**32 PASS+114 not_run，0 GAP/0 FAIL/0 undeclared**；两lineage（本轮无会话）。真实oracle：1000件夹具+生产libview纯函数实际服务内执行，ordered book_id全序列与独立oracle逐一相等。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 18 | from: work | to: work | status: executing（3/8，T-03进行中） | outcome: pass | worktree: D:/autostack/.wt/reader-009/auto-reader | commit: 6fa573b89068cf279f267fdaf9e733aa1f689ef5 | next: work续T-03单元3（vm MCP驱动的UI叶编排）。本轮五门全接线实跑exit0，40 PASS/106 not_run/0 GAP；冻结数据oracle族已全部经真实生产者回填。无待答。
+
+
+### 2026-11-07 T-03单元2：五门全接线实跑，清单40 PASS/106 not_run（6fa573b8）
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03进行中） | code_commit: **6fa573b89068cf279f267fdaf9e733aa1f689ef5** | current_step: 3/8 | next: UI叶编排（vm MCP驱动）→vue profile→W-01参考索引。
+- 新增三门接线（解析器归一化results/records×dict/list四种形态）：cached-view（47 cases/69.8s，页夹紧page-low/high+page-2..21→page-boundaries；empty-library；坏库/坏目录/缓存缺失/损坏/截断恢复→load-error）；bulk-contract（11 cases/222.1s，status-193→batch-status、tags/groups增删→batch-tag/batch-group、混合缺失/稀疏重复/孤儿/四类坏档恢复→batch-failure-recovery；touch-opened入unmapped清单）；transport（30 cases/15.8s，全30场景→binary-transport-suite整族，0 unmapped）。
+- **ws-vm-baseline-03**（全新鲜out-dir）：五门全exit0（82.6s/21.5s/69.8s/222.1s/15.8s）；清单**40 PASS+106 not_run，0 GAP/0 FAIL/0 undeclared**；unmapped清单：read-contract 22（变异/恢复控制→后续W-10/W-02接线）、cached-view 39（scenario-14+page-20+5，对应warm预算UI叶与选择边界）、bulk 1（touch-opened）——均为后续轮次的真实接线清单，非噪音。
+- 剩余106 not_run分布：W-11×48（S01~S12视觉4态）、W-04×7（grid/list全库显示、cold/warm×4 UI预算）、W-02×6（真实picker腿）、W-03×6（picker三格式+取消+元数据编辑）、W-05×5、W-06×3（select-filtered-all-pages/batch-cancel/batch-remove-restore）、W-07×5、W-08×6、W-09×4、W-01×3、W-12×10。
 
 
 ## 10. 待澄清事项
