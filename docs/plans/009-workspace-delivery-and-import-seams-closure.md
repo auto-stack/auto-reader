@@ -159,6 +159,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **剩余T-02具名腿（唯一待用户输入）**：原生封面**替换选择**（.PickCover真实选替换封面.png→受管封面写入+catalog指向+字节冷读回+像素显示）。OS对话框无法自动选文件（无ValuePattern，t05已证），须用户手选一次；其余导入接缝（多选/逐书结果/取消×2/路径导入/坏例拒收/批注/正文/系统树）已双端或原生实证。
 
 - stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 15 | from: user | to: user | status: executing（T-02收口中，同一输入第2等待轮） | outcome: waiting | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: user在已弹出的封面图片选择框（native-ui-06，UI进程16264）选fixtures/替换封面.png点“打开”并回报→work三通道验证收口T-02。本轮按指示重开选择框：新隔离会话native-ui-06（数据沿native-ui-05，首启因旧_fixtures本地化 lineage断言失败已修正重试），导航library→阅读→详情→.PickCover→**OS图片选择框保持打开**（ AskUser两次未获答复，为不破坏可能进行中的手选，未取消，桌面留框）；会话稳定（CLI4476/UI16264 Responding=True，MCP可读）。等待轮计数2；未发任何对话框输入。session.json: pins同round14（ui 0b3ee62d/tool 6ce87feb），initial_data_sha256记录。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 16 | from: user | to: work | status: executing（3/8） | outcome: pass | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: work T-03完整工作区验收入口（W-01～12真实双profile全腿）。用户“已选PNG”解除round15待答；封面替换五重oracle全绿（真实POST/受管字节相等/catalog指向+source=user/封面已更新/冷启动显示+像素红条带），T-02 [x] 3/8。等待计数清零，无待答。
+
 
 ### 2026-11-07 T-02收口：封面替换全oracle链（native-ui-06/07），import接缝完成3/8
 
