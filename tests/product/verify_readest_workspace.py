@@ -531,6 +531,23 @@ GATE_TRANSPORT_MAP = {
     'orphan_expiry': ['W-02.binary-transport-suite'],
 }
 
+GATE_UI_VM_MAP = {
+    # verify_workspace_ui_vm.py：原生真实会话UI腿（W-04显示/预算 + W-05分组标签
+    # 状态持久化/稳定ID/删组不删书/冷重启身份，T-03/T-04）。'$exit'为会话退出
+    # 探针，不映射必需叶。
+    'cold-load-budget': ['W-04.cold-load-budget'],
+    'grid-full-library': ['W-04.grid-full-library'],
+    'list-full-library': ['W-04.list-full-library'],
+    'warm-query-budget': ['W-04.warm-query-budget'],
+    'warm-sort-budget': ['W-04.warm-sort-budget'],
+    'warm-filter-budget': ['W-04.warm-filter-budget'],
+    'group-create-rename': ['W-05.group-create-rename'],
+    'membership': ['W-05.membership'],
+    'tags-state': ['W-05.tags-state'],
+    'restart-identities': ['W-05.restart-identities'],
+    'group-delete-keeps-books': ['W-05.group-delete-keeps-books'],
+}
+
 GATE_PRODUCERS = [
     dict(name='view-pipeline', script='verify_library_view_pipeline.py',
          server_arg=True, toolchain=False, case_map=GATE_VIEW_PIPELINE_MAP),
@@ -543,7 +560,7 @@ GATE_PRODUCERS = [
     dict(name='transport', script='verify_import_transport.py',
          server_arg=True, toolchain=True, case_map=GATE_TRANSPORT_MAP),
     dict(name='ui-vm', script='verify_workspace_ui_vm.py',
-         server_arg=False, toolchain=False, case_map={}, profiles=('vm',),
+         server_arg=False, toolchain=False, case_map=GATE_UI_VM_MAP, profiles=('vm',),
          extra_args=lambda: ['--ui-tool', UI_TOOL]),
 ]
 
@@ -598,7 +615,7 @@ def run_gate_producers(out_dir, auto_bin, server):
             record(leaf, "PASS" if not failed else "FAIL",
                    f"gate={name} cases={len(pairs)} failed_cases={failed} elapsed={elapsed:.1f}s")
         unmapped = sorted(set(cases) - set(spec["case_map"])
-                          - {"unicode-fold", "execution"})
+                          - {"unicode-fold", "execution", "exit"})
         gate_meta[name] = dict(exit=(proc.returncode if proc is not None else "timeout"),
                                cases=len(cases), elapsed_seconds=round(elapsed, 1),
                                mapped_leaves=sorted(mapped), unmapped_cases=unmapped)

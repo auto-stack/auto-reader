@@ -78,6 +78,19 @@ def press(label, out_dir=None, tag=''):
     return mcp('autoui_action', {'element_id': element, 'action': 'press'})
 
 
+def press_visible(label, timeout=12):
+    """负载下UI可能瞬时空帧：等待标签真实渲染后再按压（测试鲁棒性，oracle不变）。"""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if label in snapshot_text():
+                return press(label)
+        except Exception:
+            pass
+        time.sleep(0.5)
+    raise RuntimeError(f'control not visible in time: {label}')
+
+
 def exists(label):
     return mcp('autoui_exists', {'label': label}).get('text', '')
 
@@ -257,16 +270,27 @@ def main():
                 time.sleep(0.5)
             return False
 
+        def wait_page(target, timeout=15.0):
+            """分页无装载闪帧：以页标签到位为转移完成判据（负载下防读旧页）。"""
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                f = page_facts(snapshot_text(), title_set)
+                if f['page'] == target:
+                    return f
+                time.sleep(0.3)
+            raise RuntimeError(f'page {target} not reached')
+
 
         # ── grid/list全库显示：逐页计数/页标签/题名multiset/首位采样
         for mode, btn in (('grid', '网格'), ('list', '列表')):
-            press(btn)
+            press_visible(btn)
             wait_library_stable()
-            for _ in range(25):
-                if page_facts(snapshot_text(), title_set)['page'] == 1:
-                    break
-                press('上一页')
-                wait_library_stable()
+            cur = page_facts(snapshot_text(), title_set)['page']
+            guard = 0
+            while cur != 1 and guard < 25:
+                press_visible('上一页')
+                cur = wait_page(cur - 1)['page']
+                guard += 1
             walk_errors = []
             page_no = 1
             ids, exp_titles = expected_titles()
@@ -290,20 +314,19 @@ def main():
                     walk_errors.append(f'p1: first title {want[0]!r} not in top6 {got[:6]}')
                 if page_no >= 21:
                     break
-                press('下一页', out, f'p{page_no}')
+                press_visible('下一页')
                 page_no += 1
-                wait_library_stable()
+                wait_page(page_no)
             sha = shot(out, f'walk-{mode}-p21.png')
             record(f'{mode}-full-library', not walk_errors,
                    f'21页walk errors={walk_errors[:3]} shot={sha[:12]}…')
 
-        press('上一页')
-        wait_library_stable()
-        for _ in range(22):
-            if page_facts(snapshot_text(), title_set)['page'] == 1:
-                break
-            press('上一页')
-            wait_library_stable()
+        cur = page_facts(snapshot_text(), title_set)['page']
+        guard = 0
+        while cur != 1 and guard < 22:
+            press_visible('上一页')
+            cur = wait_page(cur - 1)['page']
+            guard += 1
 
         shot(out, 'warm-filter.png')
 
@@ -356,7 +379,7 @@ def main():
 
         # ── warm-filter-budget：状态循环→观测匹配数变化
         t0 = time.monotonic()
-        press('状态')
+        press_visible('状态')
         ok_filter = False
         fdetail = ''
         while time.monotonic() - t0 < 10:
@@ -368,6 +391,191 @@ def main():
                 fdetail = f'matched={f2["matched"]} elapsed={dt:.2f}s'
                 break
         record('warm-filter-budget', ok_filter, fdetail or 'no observed filter change')
+
+        # ══ W-05 UI腿（真实输入→产品动作→独立API读回；T-04）══
+        def catalog_read():
+            with urllib.request.urlopen(
+                    f'http://127.0.0.1:{ports["backend"]}/api/library/catalog',
+                    timeout=30) as r:
+                v = json.loads(r.read().decode('utf-8'))
+            for _ in range(2):
+                if isinstance(v, str):
+                    v = json.loads(v)
+            return v['catalog']
+
+        def type_placeholder(placeholder, text):
+            snap = snapshot_text()
+            m = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "' + placeholder, snap)
+            if not m:
+                raise RuntimeError(f'input not found: {placeholder}')
+            return mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': text,
+                                       'clear_first': False})
+
+        def wait_detail():
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                snap = snapshot_text()
+                if '继续阅读' in snap and ('新建分组' in snap or '添加标签' in snap):
+                    return snap
+                time.sleep(0.5)
+            raise RuntimeError('detail page not loaded')
+
+        def back_to_shelf():
+            press_visible('← 书库')
+            wait_library_stable()
+
+        # warm-filter遗留状态筛选：状态按钮循环回all（清除按钮仅零匹配时渲染）。
+        for _ in range(4):
+            if page_facts(snapshot_text(), title_set)['matched'] == 1000:
+                break
+            press_visible('状态')
+            wait_library_stable()
+        cur = page_facts(snapshot_text(), title_set)['page']
+        guard = 0
+        while cur != 1 and guard < 25:
+            press_visible('上一页')
+            cur = wait_page(cur - 1)['page']
+            guard += 1
+
+        def first_card():
+            """首卡行vnode（row[for:book]+.CardClick）——排序无关
+            （warm-sort曾循环持久排序，首卡不一定是title-asc第一位）。"""
+            snap = snapshot_text()
+            m = re.search(r'row #vnode_(\d+) \[for: book', snap)
+            if not m:
+                raise RuntimeError('first card row not found in snapshot')
+            return 'vnode_' + m.group(1)
+
+        def open_detail():
+            """真实产品路径：卡片→阅读页→←→详情页（reading_page.Back→/book/:id）。"""
+            card_el = first_card()
+            mcp('autoui_action', {'element_id': card_el, 'action': 'press'})
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if '☰ Contents' in snapshot_text():
+                    break
+                time.sleep(0.5)
+            else:
+                raise RuntimeError('reading page not reached')
+            press_visible('←')
+            wait_detail()
+
+        open_detail()
+
+        # ── group-create-rename（创建=真实UI输入；改名=API+UI重进反映）
+        type_placeholder('新建分组', '研究组甲')
+        press_visible('创建')
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and '研究组甲' not in snapshot_text():
+            time.sleep(0.5)
+        cat = catalog_read()
+        gid = next((g['group_id'] for g in cat['groups'] if g['name'] == '研究组甲'), '')
+        rename_req = urllib.request.Request(
+            f'http://127.0.0.1:{ports["backend"]}/api/library/catalog/groups',
+            data=json.dumps({'op': 'rename', 'group_id': gid, 'name': '研究组乙'}).encode('utf-8'),
+            headers={'Content-Type': 'application/json'})
+        with urllib.request.urlopen(rename_req, timeout=30) as r:
+            rv = json.loads(r.read().decode('utf-8'))
+        for _ in range(2):
+            if isinstance(rv, str):
+                rv = json.loads(rv)
+        back_to_shelf()
+        open_detail()
+        cat2 = catalog_read()
+        renamed_ok = (rv.get('ok') is True and gid != ''
+                      and any(g['group_id'] == gid and g['name'] == '研究组乙'
+                              for g in cat2['groups'])
+                      and '研究组乙' in snap_detail and '研究组甲' not in snap_detail)
+        record('group-create-rename', renamed_ok,
+               f'gid={gid[:8]}… rename_ok={rv.get("ok")} ui_reflects={"研究组乙" in snap_detail}')
+
+        # ── membership（UI切换归属→catalog读回book.group_ids）
+        press_visible('切换归属')
+        deadline = time.monotonic() + 15
+        bid = ''
+        while time.monotonic() < deadline and bid == '':
+            cat3 = catalog_read()
+            hit = next((b for b in cat3['books'] if gid in (b['group_ids'] or [])), None)
+            if hit is not None:
+                bid = hit['book_id']
+            time.sleep(0.5)
+        snap_detail = snapshot_text()
+        member_ok = bid != '' and ('所属：研究组乙' in snap_detail or '研究组乙' in snap_detail)
+        record('membership', member_ok, f'bid={bid[:8]}… member_line={"所属" in snap_detail}')
+
+        # ── tags-state（UI加标签+状态循环→catalog读回）
+        type_placeholder('添加标签', '核心')
+        press_visible('＋')
+        press_visible('未读')
+        deadline = time.monotonic() + 15
+        tags_ok = False
+        status_ok = False
+        while time.monotonic() < deadline and not (tags_ok and status_ok):
+            cat4 = catalog_read()
+            me = next((b for b in cat4['books'] if b['book_id'] == bid), None)
+            if me is not None:
+                tags_ok = '核心' in (me['tags'] or [])
+                status_ok = me['status'] == 'reading'
+            time.sleep(0.5)
+        shot(out, 'w05-tags-state.png')
+        record('tags-state', tags_ok and status_ok,
+               f'bid={bid[:8]}… tag_核心={tags_ok} status=reading:{status_ok}')
+
+        # ── restart-identities（q退出→同数据冷重启→身份/状态冷读回+UI反映）
+        pre = dict(bid=bid, gid=gid)
+        proc.stdin.write(b'q\n')
+        proc.stdin.flush()
+        code1 = proc.wait(timeout=20)
+        (out / 'w05-session1-exit.txt').write_text(f'exit={code1}', encoding='utf-8')
+        logf = (out / 'app2.log').open('w', encoding='utf-8', errors='replace')
+        proc = subprocess.Popen(
+            [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
+             '-B', str(ports['backend']), '-F', str(ports['front'])],
+            cwd=reader, env=env, stdin=subprocess.PIPE, stdout=logf, stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NO_WINDOW)
+        ok_streak2 = 0
+        deadline = time.monotonic() + 150
+        while time.monotonic() < deadline:
+            try:
+                s2 = snapshot_text()
+                ok_streak2 = (ok_streak2 + 1
+                              if (('下一页' in s2) and ('正在加载' not in s2)
+                                  and ('全部分组' in s2)) else 0)
+            except Exception:
+                ok_streak2 = 0
+            if ok_streak2 >= 2:
+                break
+            time.sleep(0.5)
+        open_detail()
+        snap_detail = wait_detail()
+        gid2 = next((g['group_id'] for g in cat5['groups'] if g['name'] == '研究组乙'), '')
+        me5 = next((b for b in cat5['books'] if b['book_id'] == bid), None)
+        ident_ok = (gid2 == pre['gid'] and me5 is not None
+                    and gid in (me5['group_ids'] or [])
+                    and '核心' in (me5['tags'] or [])
+                    and me5['status'] == 'reading'
+                    and '研究组乙' in snap_detail and '核心' in snap_detail)
+        record('restart-identities', ident_ok,
+               f'gid_stable={gid2 == pre["gid"]} member={gid in (me5["group_ids"] or []) if me5 else False} '
+               f'tag={"核心" in (me5["tags"] or []) if me5 else False} ui_reflects={"核心" in snap_detail}')
+
+        # ── group-delete-keeps-books（UI删组→组亡书存）
+        press_visible('删组')
+        deadline = time.monotonic() + 15
+        del_ok = False
+        while time.monotonic() < deadline and not del_ok:
+            cat6 = catalog_read()
+            gone = not any(g['group_id'] == gid for g in cat6['groups'])
+            me6 = next((b for b in cat6['books'] if b['book_id'] == bid), None)
+            survivor = (len(cat6['books']) == 1000 and me6 is not None
+                        and gid not in (me6['group_ids'] or []))
+            del_ok = gone and survivor
+            time.sleep(0.5)
+        shot(out, 'w05-after-delete.png')
+        record('group-delete-keeps-books', del_ok,
+               f'gid_gone={not any(g["group_id"] == gid for g in catalog_read()["groups"])} '
+               f'books=1000 kept={del_ok}')
+        back_to_shelf()
     except Exception as exc:
         record('execution', False, repr(exc)[:280])
     finally:
