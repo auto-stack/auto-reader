@@ -567,3 +567,15 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **状态**：W-05五叶维持阻断（069框架缺陷计划交付+009消费pin后，以本轮落地真实通道harness回归复测）；W-06+其余叶子不受阻，work继续。无新增待答。
 
 - stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 29 | from: work | to: work | status: executing（3/8，T-03续） | outcome: partial | worktree: D:/autostack/.wt/reader-009/auto-reader（cf4677e clean） | commit: cf4677e | next: work续不受阻叶子（W-06+）；069框架缺陷计划交付+009消费pin后W-05/W-03/W-07详情腿以真实通道harness回归复测。本轮route_id缺陷通道无关定谳（UIA Button INVOKE OK投递成功仍丢路由——069 T-00/F3判据）；卡行通道定谳=MCP press（OS三通道不触发卡行，run28-30实证矩阵）；gate snap_detail/cat5潜在缺陷修复；W-04稳定5绿1红。§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03/T-05续：W-06三叶harness落地——batch-cancel真实PASS；两叶具名红=995域DELETE竞争+复位加固待验；**round29结论重大修正**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **83bc6dd**（W-06三叶实现+runner映射+节序W-06先行+状态复位/drain加固） | dependency_revisions: auto cb31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: t03/{ws-ui-vm-32..36-w06} | blockers: ①W-05/W-03/W-07详情腿=069（RC use-after-free，见下）②batch-remove-restore=995域DELETE竞争（22-24s/本→scope deadline 503）③select-filtered-all-pages=复位加固待下一run验证 | next_responsible_role: work（复位加固验证；069/995交付后回归）
+
+2026-11-07 round30 判定（五run矩阵ws-ui-vm-32..36，全部实测，证据留t03）：
+
+- **W-06三叶harness落地**（83bc6dd）：select-filtered-all-pages/batch-cancel/batch-remove-restore实现+GATE_UI_VM_MAP映射+**节序提前**（W-06纯shelf先于detail阻断的W-05——run32/33实证detail页僵尸化会毒化后续所有叶子）。工具面：press_exact（exact引号label校验+find_control祖先链——run34实证工具栏按钮为子文本标签，button节点无label）、card_rows_n、sel_n_of/op_line_of、restore_books（重试+60s）、book_blobs/book_metas（受管副本/meta hash，api.at:105契约面）、收尾best-effort全量还原。
+- **batch-cancel真实PASS**（run35/36两轮复现）：A确认框取消（已取消，未提交操作+目录/副本/meta不动）✓；B移除循环内停止后续移除（X+Y+Z=选择数、取消≥1、目录=1000-成功）✓。
+- **select-filtered-all-pages中间红（gate侧）**：sel_n=64=中文∩warm-filter残留状态子集——**选择行为本身符合filtered_ids契约**（libview.at:786全匹配集）；run36复位循环仍被park超时击穿（连按跳过all态），run36后已加固（等matched真实变化再按，8次上限），验证待下一run。
+- **batch-remove-restore命名红（995域）**：3本删除成功1-2本、余者503 "cooperative cancel: scope terminal/deadline/drain"——**DELETE=catalog重序列化级22-24s/本**（与prefs POST同族），首个deadline击穿后scope短窗503；copies_intact✓（受管副本与meta逐字节不动）、restore 0.1-0.9s✓、逐本身份对比通道就绪。软删/恢复语义部分证明；整叶待995落地（DELETE延迟坍缩）后复测。
+- **round29结论重大修正（069 T-00/F3/F4证据包，日志实证）**：①UIA Invoke的←按压**路由提交成功**——run31/32实测book_detail_Init运行且books/:id抓取**真实uuid（2b2881ea…，route_id非空！）**，round29"通道无关route_id丢失"作废；②真阻断=**detail页Init的VM RC use-after-free**（auto-lang vm/rc.rs:829 canary，堆对象4000013 boot期释放后持续引用；run31/32/35各3282/约1.7万/3751次边界panic；**detail路由上每帧panic=僵尸**——渲染停帧输入全弃，run32/33恢复按压无效实证；**shelf路由不受影响**——run35 canary=3751下walks/warm/批量全绿实证）；③MCP press路径丢路由仍成立（F4，26-30实证）；④boot期reading_page_Init cancelled+book_detail_Init parked为31/32独有（26-30无）——挂载生成竞态，时序敏感。069 T-00/F3新根因候选：页面模型提前释放（route_id=""读值与detail Init崩溃同源候选）。
+- **W-04六叶**：32..36五run稳定5绿1红（cold 17.4-27s随负载浮动）。
+- **状态**：T-03/T-05继续；§10无新增待答（两红均有具名owner：995/复位验证）。
