@@ -258,95 +258,6 @@ def main():
             return False
 
 
-        # ── warm-query-budget：输入“中文”→观测匹配数
-        snap = snapshot_text()
-        m = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "搜索书籍', snap)
-        if not m:
-            raise RuntimeError('search input not found')
-        want_n = len(expected_titles(query='中文')[0])
-        wait_library_stable()
-        t0 = time.monotonic()
-        type_res = mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '中文',
-                                       'clear_first': True})
-        (out / 'warm-query-type.json').write_text(type_res.get('text', ''), encoding='utf-8')
-        ok_query = False
-        qdetail = ''
-        seen = -1
-        while time.monotonic() - t0 < 10:
-            time.sleep(0.25)
-            mm = re.search(r'共 \d+ 本 · 匹配 (\d+) 本', snapshot_text())
-            if mm:
-                seen = int(mm.group(1))
-                if seen == want_n:
-                    dt = time.monotonic() - t0
-                    ok_query = dt <= args.budget_warm
-                    qdetail = f'matched={seen}/{want_n} elapsed={dt:.2f}s budget={args.budget_warm}s'
-                    break
-        record('warm-query-budget', ok_query, qdetail or f'no observed count (last={seen})')
-        shot(out, 'warm-query.png')
-
-        # ── warm-sort-budget：清查询→排序循环→观测首卡题名变化
-        mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '',
-                            'clear_first': True})
-        time.sleep(1.0)
-        first_before = page_facts(snapshot_text(), title_set)['titles'][:1]
-        t0 = time.monotonic()
-        press('排序')
-        ok_sort = False
-        sdetail = ''
-        while time.monotonic() - t0 < 10:
-            time.sleep(0.25)
-            now = page_facts(snapshot_text(), title_set)['titles'][:1]
-            if now and now != first_before:
-                dt = time.monotonic() - t0
-                ok_sort = dt <= args.budget_warm
-                sdetail = f'first={now} (was {first_before}) elapsed={dt:.2f}s'
-                break
-        record('warm-sort-budget', ok_sort, sdetail or 'no observed reorder')
-
-        # ── warm-filter-budget：状态循环→观测匹配数变化
-        t0 = time.monotonic()
-        press('状态')
-        ok_filter = False
-        fdetail = ''
-        while time.monotonic() - t0 < 10:
-            time.sleep(0.25)
-            f2 = page_facts(snapshot_text(), title_set)
-            if f2['matched'] not in (1000, -1) and f2['matched'] >= 0:
-                dt = time.monotonic() - t0
-                ok_filter = dt <= args.budget_warm
-                fdetail = f'matched={f2["matched"]} elapsed={dt:.2f}s'
-                break
-        record('warm-filter-budget', ok_filter, fdetail or 'no observed filter change')
-        shot(out, 'warm-filter.png')
-
-        # ── 恢复基线（题名升序/全部/无查询/第1页），供后续全库walk的oracle一致
-        for _ in range(4):
-            snap = snapshot_text()
-            if '排序：题名' in snap:
-                break
-            press('排序')
-            wait_library_stable()
-        for _ in range(4):
-            snap = snapshot_text()
-            if '状态：全部' in snap:
-                break
-            press('状态')
-            wait_library_stable()
-        snap = snapshot_text()
-        m = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "搜索书籍', snap)
-        if m:
-            mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '',
-                                'clear_first': True})
-        wait_library_stable()
-        for _ in range(25):
-            if page_facts(snapshot_text(), title_set)['page'] == 1:
-                break
-            press('上一页')
-            wait_library_stable()
-
-
-
         # ── grid/list全库显示：逐页计数/页标签/题名multiset/首位采样
         for mode, btn in (('grid', '网格'), ('list', '列表')):
             press(btn)
@@ -394,6 +305,69 @@ def main():
             press('上一页')
             wait_library_stable()
 
+        shot(out, 'warm-filter.png')
+
+        # ── warm-query-budget：输入“中文”→观测匹配数
+        snap = snapshot_text()
+        m = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "搜索书籍', snap)
+        if not m:
+            raise RuntimeError('search input not found')
+        want_n = len(expected_titles(query='中文')[0])
+        wait_library_stable()
+        t0 = time.monotonic()
+        # clear_first必须False：clear+type为两次派发，clear段被prefs写
+        # park（7-11s）后type被VM in-flight guard丢弃（T08 trace实证
+        # "re-entry ignored (segment in flight)"）。输入框本就为空。
+        type_res = mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '中文',
+                                       'clear_first': False})
+        (out / 'warm-query-type.json').write_text(type_res.get('text', ''), encoding='utf-8')
+        ok_query = False
+        qdetail = ''
+        seen = -1
+        while time.monotonic() - t0 < 10:
+            time.sleep(0.25)
+            mm = re.search(r'共 \d+ 本 · 匹配 (\d+) 本', snapshot_text())
+            if mm:
+                seen = int(mm.group(1))
+                if seen == want_n:
+                    dt = time.monotonic() - t0
+                    ok_query = dt <= args.budget_warm
+                    qdetail = f'matched={seen}/{want_n} elapsed={dt:.2f}s budget={args.budget_warm}s'
+                    break
+        record('warm-query-budget', ok_query, qdetail or f'no observed count (last={seen})')
+        shot(out, 'warm-query.png')
+
+        # ── warm-sort-budget：清查询→排序循环→观测首卡题名变化
+        mcp('autoui_action', {'element_id': 'vnode_' + m.group(1), 'action': 'clear'})
+        first_before = page_facts(snapshot_text(), title_set)['titles'][:1]
+        t0 = time.monotonic()
+        press('排序')
+        ok_sort = False
+        sdetail = ''
+        while time.monotonic() - t0 < 10:
+            time.sleep(0.25)
+            now = page_facts(snapshot_text(), title_set)['titles'][:1]
+            if now and now != first_before:
+                dt = time.monotonic() - t0
+                ok_sort = dt <= args.budget_warm
+                sdetail = f'first={now} (was {first_before}) elapsed={dt:.2f}s'
+                break
+        record('warm-sort-budget', ok_sort, sdetail or 'no observed reorder')
+
+        # ── warm-filter-budget：状态循环→观测匹配数变化
+        t0 = time.monotonic()
+        press('状态')
+        ok_filter = False
+        fdetail = ''
+        while time.monotonic() - t0 < 10:
+            time.sleep(0.25)
+            f2 = page_facts(snapshot_text(), title_set)
+            if f2['matched'] not in (1000, -1) and f2['matched'] >= 0:
+                dt = time.monotonic() - t0
+                ok_filter = dt <= args.budget_warm
+                fdetail = f'matched={f2["matched"]} elapsed={dt:.2f}s'
+                break
+        record('warm-filter-budget', ok_filter, fdetail or 'no observed filter change')
     except Exception as exc:
         record('execution', False, repr(exc)[:280])
     finally:
