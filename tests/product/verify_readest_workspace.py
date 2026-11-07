@@ -549,6 +549,11 @@ GATE_UI_VM_MAP = {
     'select-filtered-all-pages': ['W-06.select-filtered-all-pages'],
     'batch-remove-restore': ['W-06.batch-remove-restore'],
     'batch-cancel': ['W-06.batch-cancel'],
+    'real-selection-save': ['W-07.real-selection-save'],
+    'edit-revisit': ['W-07.edit-revisit'],
+    'delete-revisit': ['W-07.delete-revisit'],
+    'save-reselect': ['W-07.save-reselect'],
+    'return-library-preserves-state': ['W-07.return-library-preserves-state'],
 }
 
 GATE_PRODUCERS = [

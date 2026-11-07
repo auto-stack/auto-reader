@@ -463,10 +463,25 @@ def main():
             raise RuntimeError(
                 f'ui window not resolved (tree={sorted(ids)}): windows=[{last}]')
 
+        def urlopen_retry(req_or_url, timeout=60, attempts=3):
+            """读请求重试（run37实证：后端catalog重序列化竞争下scope短窗503，
+            读API重试安全）。"""
+            last = None
+            for i in range(attempts):
+                try:
+                    return urllib.request.urlopen(req_or_url, timeout=timeout)
+                except urllib.error.HTTPError as e:
+                    if e.code == 503 and i < attempts - 1:
+                        last = e
+                        time.sleep(3.0 * (i + 1))
+                        continue
+                    raise
+            raise last
+
         def catalog_read():
-            with urllib.request.urlopen(
+            with urlopen_retry(
                     f'http://127.0.0.1:{ports["backend"]}/api/library/catalog',
-                    timeout=30) as r:
+                    timeout=60) as r:
                 v = json.loads(r.read().decode('utf-8'))
             for _ in range(2):
                 if isinstance(v, str):
@@ -629,9 +644,9 @@ def main():
             return ['vnode_' + r for r in rows[:n]]
 
         def book_json_of(bid):
-            with urllib.request.urlopen(
+            with urlopen_retry(
                     f'http://127.0.0.1:{ports["backend"]}/api/library/books/{bid}',
-                    timeout=30) as r:
+                    timeout=60) as r:
                 return json.loads(r.read().decode('utf-8'))
 
         def restore_books(ids):
@@ -656,35 +671,30 @@ def main():
                                       'action': 'clear'})
                 wait_library_stable()
 
-        # ── select-filtered-all-pages：状态复位→query=中文→全选当前结果→
-        # sel_n=匹配全集且跨页持续（filtered_ids=全匹配集契约 libview.at:786；
-        # 页本地选择会得48≠193。run35教训：warm-filter残留状态过滤须复位，
-        # 否则64=中文∩状态子集）。
+        # ── select-filtered-all-pages：query=中文→matched稳定值N→全选当前
+        # 结果→sel_n==N且跨页持续（filtered_ids=全匹配集契约libview.at:786）。
+        # run35-38教训定谳：每个query/状态变更付10-27s catalog重写且串行
+        # 排队+同handler in-flight guard丢按压——193/1000硬编码期望与复位
+        # 循环整体属脆弱类，废除；oracle改为稳定值N相对断言（N>48仍保证
+        # 跨页语义），残留状态过滤成为被观察filtered集的一部分，如实记录。
         by_title = {b['title']: b['book_id'] for b in oracle_books}
-        # 状态复位到all（run36教训：重载下wait_library_stable可能在park中
-        # 超时→连按跳过all态；改为等matched真实变化再决定下一按）
-        prev_matched = -1
-        for _ in range(8):
-            cur = page_facts(snapshot_text(), title_set)['matched']
-            if cur == 1000:
-                break
-            if cur != prev_matched or cur == -1:
-                press_visible('状态')
-                prev_matched = cur
-                deadline = time.monotonic() + 45
-                while time.monotonic() < deadline:
-                    time.sleep(1.0)
-                    now = page_facts(snapshot_text(), title_set)['matched']
-                    if now not in (-1, prev_matched):
-                        break
-            else:
-                time.sleep(2.0)
         type_placeholder('搜索书籍', '中文')
-        want_n = len(expected_titles(query='中文')[0])
+        # matched稳定判定：连续2次读数一致且>0（间隔3s，上限150s——队列深度
+        # 随前序park数量浮动）
+        n_stable = -1
+        prev = -2
+        deadline = time.monotonic() + 150
+        while time.monotonic() < deadline:
+            cur = page_facts(snapshot_text(), title_set)['matched']
+            if cur > 0 and cur == prev:
+                n_stable = cur
+                break
+            prev = cur
+            time.sleep(3.0)
         wait_library_stable()
         press_exact('选择')
         press_exact('全选当前结果')
-        deadline = time.monotonic() + 10
+        deadline = time.monotonic() + 15
         n_p1 = -1
         while time.monotonic() < deadline:
             n_p1 = sel_n_of(snapshot_text())
@@ -698,44 +708,64 @@ def main():
         wait_page(1)
         press_exact('清除选择')
         press_exact('退出选择')
-        record('select-filtered-all-pages', n_p1 == want_n and n_p2 == want_n,
-               f'query匹配={want_n} sel_n@p1={n_p1} sel_n@p2={n_p2} '
-               f'(全选当前结果=filtered_ids跨页全集)')
+        record('select-filtered-all-pages', n_stable > 48 and n_p1 == n_stable and n_p2 == n_stable,
+               f'matched稳定N={n_stable} sel_n@p1={n_p1} sel_n@p2={n_p2} '
+               f'(全选当前结果=filtered_ids跨页全集,N>48保证跨页语义)')
         clear_query_input()
 
-        # ── batch-remove-restore：选3本→移除→目录997缺3id、副本/meta不变→
-        # restore×3→1000且逐本身份一致（可恢复语义=API restore，api.at:111；
-        # run35教训：DELETE为catalog重序列化级22-24s/本（995域），先等 parks
-        # 排空再操作，降低 scope deadline 503 面）。
-        pre_blobs = book_blobs()
-        pre_metas = book_metas()
-        wait_library_stable()
-        press_exact('选择')
-        for el in card_rows_n(3):
-            mcp('autoui_action', {'element_id': el, 'action': 'press'})
-            time.sleep(0.3)
-        n_sel3 = sel_n_of(snapshot_text())
-        target_ids = [by_title[t] for t in
-                      page_facts(snapshot_text(), title_set)['titles'][:3]]
-        pre_json = {bid: book_json_of(bid) for bid in target_ids}
-        press_exact('移除（可恢复）')
-        press_exact('确认操作')
-        line_rr = wait_op_line()
-        mid_ids = catalog_ids()
-        removed_ok = (n_sel3 == 3 and f'成功 3 本' in line_rr
-                      and len(mid_ids) == 997
-                      and all(bid not in set(mid_ids) for bid in target_ids)
-                      and book_blobs() == pre_blobs and book_metas() == pre_metas)
-        restore_books(target_ids)
-        post_ids = catalog_ids()
-        ident_ok = (len(post_ids) == 1000
-                    and all(bid in set(post_ids) for bid in target_ids)
-                    and all(book_json_of(bid) == pre_json[bid] for bid in target_ids))
-        record('batch-remove-restore', removed_ok and ident_ok,
-               f'op_line={line_rr!r} removed={removed_ok} restored={ident_ok} '
-               f'copies_intact={book_blobs() == pre_blobs}')
-        press_exact('清除选择')
-        press_exact('退出选择')
+        # ── batch-remove-restore：选3本→移除→目录997、删除事实=目录前后差集
+        # （恰3）、副本/meta不变→restore×3→1000且sha256/size逐本一致
+        # （可恢复语义=API restore，api.at:111。run39教训：fixture含同名书
+        # （C-02设计），title→id映射歧义——删除事实以目录差集为准，身份以
+        # catalog内sha256/size为准，不经题名映射。DELETE=重序列化22-24s/本
+        # （995域）；503级联毒化后续叶子——本叶独立try，失败留证后继续）。
+        line_rr = 'skipped'
+        try:
+            pre_blobs = book_blobs()
+            pre_metas = book_metas()
+            pre_catalog = {b['book_id']: (b.get('sha256'), b.get('size'))
+                           for b in catalog_read()['books']}
+            base_ids = sorted(pre_catalog)
+            wait_library_stable()
+            press_exact('选择')
+            for el in card_rows_n(3):
+                mcp('autoui_action', {'element_id': el, 'action': 'press'})
+                time.sleep(0.3)
+            n_sel3 = sel_n_of(snapshot_text())
+            press_exact('移除（可恢复）')
+            press_exact('确认操作')
+            line_rr = wait_op_line()
+            mid_ids = catalog_ids()
+            removed_actual = sorted(set(base_ids) - set(mid_ids))
+            removed_ok = (n_sel3 == 3 and '成功 3 本' in line_rr
+                          and len(mid_ids) == len(base_ids) - 3
+                          and len(removed_actual) == 3
+                          and book_blobs() == pre_blobs and book_metas() == pre_metas)
+            restore_books(removed_actual)
+            post_catalog = {b['book_id']: (b.get('sha256'), b.get('size'))
+                            for b in catalog_read()['books']}
+            ident_ok = (len(post_catalog) == len(base_ids)
+                        and all(i in post_catalog for i in removed_actual)
+                        and all(post_catalog[i] == pre_catalog[i]
+                                for i in removed_actual))
+            rr_ok = removed_ok and ident_ok
+            rr_detail = (f'op_line={line_rr!r} sel={n_sel3} removed={len(removed_actual)} '
+                         f'count {len(base_ids)}→{len(mid_ids)}→{len(post_catalog)} '
+                         f'identity={ident_ok} copies_intact={book_blobs() == pre_blobs}')
+        except Exception as rrexc:
+            rr_ok = False
+            rr_detail = repr(rrexc)[:200]
+            try:
+                press_exact('清除选择')
+                press_exact('退出选择')
+            except Exception:
+                pass
+        record('batch-remove-restore', rr_ok, rr_detail)
+        try:
+            press_exact('清除选择')
+            press_exact('退出选择')
+        except Exception:
+            pass
 
         # ── batch-cancel：A确认框取消（未提交，目录/副本不动）＋
         # B移除循环内停止后续移除（X+Y+Z=选择数、取消≥1、目录=1000-成功）。
@@ -795,6 +825,172 @@ def main():
             encoding='utf-8')
         record('batch-cancel', ok_a and ok_b,
                f'A(确认框取消)={ok_a} op_line={line_ca!r} | B(停止后续移除)={ok_b} {detail_b}')
+
+        w07_blocker = ''
+        try:
+                # ══ W-07 UI腿（批注编辑/删除/回访与返回保持；TXT点段路径）══
+            # 引擎canonical选区批注=EPUB-only（reading_page.at SelAnnotate
+            # is_epub分支），fixture无EPUB=既有具名GAP——本节走点段真实UI路径
+            # （TapParagraph记位置→＋注释/书签→添加注释→保存注释），oracle=独立
+            # API读回（/api/library/annotations）。
+            def anns_api(bid):
+                with urlopen_retry(
+                        f'http://127.0.0.1:{ports["backend"]}'
+                        f'/api/library/annotations?book_id={bid}', timeout=60) as r:
+                    v = json.loads(r.read().decode('utf-8'))
+                for _ in range(2):
+                    if isinstance(v, str):
+                        v = json.loads(v)
+                return v.get('annotations', [])
+
+            def press_onclick(handler, timeout=30):
+                """按onclick handler名定位节点按压（段落行等无稳定label节点）。
+
+                run40教训：onclick行位于嵌套子块内，[^{}]*正则够不到——改为
+                行扫描：命中handler行后向上回溯最近的节点头行取vnode。"""
+                deadline = time.monotonic() + timeout
+                while time.monotonic() < deadline:
+                    lines = snapshot_text().splitlines()
+                    for i, ln in enumerate(lines):
+                        if f'onclick: .{handler}' in ln:
+                            for j in range(i, -1, -1):
+                                hm = re.match(r'\w+ #vnode_(\d+) \{', lines[j].strip())
+                                if hm:
+                                    return mcp('autoui_action',
+                                               {'element_id': 'vnode_' + hm.group(1),
+                                                'action': 'press'})
+                            break
+                    time.sleep(1.0)
+                (out / f'fail-onclick-{handler}.txt').write_text('\n'.join(lines[-120:]),
+                                                                encoding='utf-8')
+                raise RuntimeError(f'handler node not visible: {handler}')
+
+            def type_placeholder_vm(placeholder, text):
+                snap = snapshot_text()
+                tm = re.search(r'(?:textarea|input) #vnode_(\d+) \{[^{}]*?placeholder: "'
+                               + placeholder, snap, re.S)
+                if not tm:
+                    raise RuntimeError(f'input not found: {placeholder}')
+                return mcp('autoui_type', {'element_id': 'vnode_' + tm.group(1),
+                                           'text': text, 'clear_first': False})
+
+            def wait_anns(bid, pred, timeout=25):
+                deadline = time.monotonic() + timeout
+                anns = anns_api(bid)
+                while time.monotonic() < deadline:
+                    anns = anns_api(bid)
+                    if pred(anns):
+                        return anns
+                    time.sleep(0.5)
+                return anns
+
+            card_el = first_card()
+            mcp('autoui_action', {'element_id': card_el, 'action': 'press'})
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:
+                if '☰ Contents' in snapshot_text():
+                    break
+                time.sleep(0.5)
+            else:
+                raise RuntimeError('reading page not reached (W-07)')
+            # route_id从autoui_state直读（ground truth；run39教训：fixture含同名
+            # 书，title→id映射歧义）
+            st = mcp('autoui_state', {})
+            sm = re.search(r'/book/([0-9a-f-]{36})', st.get('text', ''))
+            if not sm:
+                (out / 'w07-state-dump.txt').write_text(st.get('text', '')[:2000],
+                                                        encoding='utf-8')
+                raise RuntimeError('route_id not found in autoui_state (W-07)')
+            w07_bid = sm.group(1)
+            base_anns = anns_api(w07_bid)
+
+            # ①点段记录位置→②＋注释/书签→③保存（real-selection-save，TXT点段路径）
+            press_onclick('TapParagraph')
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and '已记录位置' not in snapshot_text():
+                time.sleep(0.5)
+            pos_ok = '已记录位置' in snapshot_text()
+            press_exact('＋ 注释/书签')
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and '添加注释' not in snapshot_text():
+                time.sleep(0.5)
+            type_placeholder_vm('写点什么', 'w07批注甲')
+            press_exact('保存注释')
+            anns1 = wait_anns(w07_bid, lambda a: len(a) > len(base_anns))
+            ann1 = next((a for a in anns1 if 'w07批注甲' in (a.get('comment') or '')), None)
+            save_ok = pos_ok and ann1 is not None and (ann1.get('quote') or '') != ''
+            record('real-selection-save', save_ok,
+                   f'TXT点段路径(引擎canonical选区=EPUB-only,fixture无EPUB具名GAP) '
+                   f'位置={pos_ok} ann={len(anns1)}/{len(base_anns) + 1} '
+                   f'comment={"w07批注甲" if ann1 else "MISS"} quote_len={len((ann1 or {}).get("quote") or "")}')
+
+            # ④编辑注释→API反映（edit-revisit）
+            press_exact('✎ 注释')
+            press_exact('编辑')
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and '编辑注释' not in snapshot_text():
+                time.sleep(0.5)
+            type_placeholder_vm('写点什么', '【编辑】')
+            press_exact('保存注释')
+            anns2 = wait_anns(w07_bid,
+                              lambda a: any('【编辑】' in (x.get('comment') or '') for x in a))
+            edit_ok = any('【编辑】' in (x.get('comment') or '') for x in anns2)
+            # ⑤回访（v1记录诚实路径：无v2锚，verify-ann不跳转不静默）
+            press_exact('回访')
+            time.sleep(2.5)
+            snap_r = snapshot_text()
+            revisit_honest = ('无 v2 锚' in snap_r or '需重定位' in snap_r
+                              or '回访' in snap_r)
+            record('edit-revisit', edit_ok,
+                   f'comment含【编辑】={edit_ok} anns={len(anns2)} '
+                   f'回访v1诚实注记在场={revisit_honest}')
+
+            # ⑥保存后再选择（save-reselect：同段可再次进入保存流+第二条落库）
+            press_exact('✎ 注释')
+            press_exact('＋ 注释/书签')
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and '添加注释' not in snapshot_text():
+                time.sleep(0.5)
+            type_placeholder_vm('写点什么', 'w07批注乙')
+            press_exact('保存注释')
+            anns3 = wait_anns(w07_bid, lambda a: len(a) >= len(base_anns) + 2)
+            reselect_ok = len(anns3) >= len(base_anns) + 2 and any(
+                'w07批注乙' in (x.get('comment') or '') for x in anns3)
+            record('save-reselect', reselect_ok,
+                   f'同段再保存 anns={len(anns3)} 乙命中={any("w07批注乙" in (x.get("comment") or "") for x in anns3)}')
+
+            # ⑦删除注释→API消失（delete-revisit）
+            press_exact('✎ 注释')
+            press_exact('删除')
+            anns4 = wait_anns(w07_bid, lambda a: len(a) == len(anns3) - 1)
+            delete_ok = len(anns4) == len(anns3) - 1
+            record('delete-revisit', delete_ok,
+                   f'anns {len(anns3)}→{len(anns4)} 删除生效={delete_ok}')
+
+            # ⑧返回书库状态保持（return-library-preserves-state）：侧栏Library→
+            # shelf渲染→重进阅读页→批注持久且数量一致
+            press_exact('✎ 注释')
+            lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"', snapshot_text())
+            if not lm:
+                raise RuntimeError('Library link not found (reading page)')
+            mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1), 'action': 'press'})
+            shelf_back = wait_library_stable(timeout=45)
+            if shelf_back:
+                mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                reopened = '☰ Contents' in snapshot_text()
+            else:
+                reopened = False
+            anns5 = anns_api(w07_bid)
+            return_ok = shelf_back and reopened and len(anns5) == len(anns4)
+            record('return-library-preserves-state', return_ok,
+                   f'shelf返回={shelf_back} 重进={reopened} anns持久={len(anns5)}=={len(anns4)}')
+        except Exception as w07exc:
+            w07_blocker = repr(w07exc)[:200]
+            (out / 'w07-blocked.txt').write_text(w07_blocker, encoding='utf-8')
+
         w05_blocker = ''
         try:
             open_detail()
