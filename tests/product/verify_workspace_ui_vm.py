@@ -991,6 +991,155 @@ def main():
             w07_blocker = repr(w07exc)[:200]
             (out / 'w07-blocked.txt').write_text(w07_blocker, encoding='utf-8')
 
+        # ══ W-09 UI腿（阅读主题独立与重启持久）══
+        # 008合同四叶中本轮可关两叶：reading-shell-theme-independent（阅读
+        # 主题独立于壳——shelf文本多集前后不变）/theme-restart（暗→冷重启→
+        # 重进仍暗——阅读状态保存/恢复）。host-family-mode-roundtrip/
+        # solarized-light待宿主主题切换面定位（008合同：壳token跟随宿主
+        # family+mode、solarized-light既有消费回归面；vm会话内宿主主题
+        # 切换surface未定位，具名pending）。active标记=主题按钮style含
+        # "bg-primary text-primary-foreground"（三元分支渲染具体串）。
+        def theme_btn_active(label, timeout=12):
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                lines = snapshot_text().splitlines()
+                for i, ln in enumerate(lines):
+                    s = ln.strip()
+                    if (s.startswith('text #vnode_')
+                            and re.match(r'text #vnode_\d+ "' + re.escape(label)
+                                         + r'"(\s*\{)?$', s)):
+                        for j in range(i, -1, -1):
+                            if re.match(r'button #vnode_\d+ (\{|$)', lines[j].strip()):
+                                for k in range(j + 1, min(j + 8, len(lines))):
+                                    if 'style:' in lines[k]:
+                                        return 'bg-primary' in lines[k]
+                                break
+                time.sleep(0.5)
+            (out / f'fail-theme-btn-{label}.txt').write_text(
+                '\n'.join(lines[-120:]), encoding='utf-8')
+            raise RuntimeError(f'theme button not visible: {label}')
+
+        def shelf_texts():
+            return sorted(re.findall(r'"([^"]*)"', snapshot_text()))
+
+        def press_hybrid(label, timeout=10):
+            """MCP press优先，UIA invoke/sendclick兜底（run42实证reading页
+            MCP派发存疑——阅读页至今零次成功MCP交互；UIA通道←按钮已证可达
+            reading页handler）。返回实际使用的通道名。"""
+            try:
+                if re.search(r'"' + re.escape(label) + r'"', snapshot_text()):
+                    press(label)
+                    return 'mcp'
+            except Exception:
+                pass
+            r = uia(ui_pid(), 'invoke', label)
+            if 'INVOKE OK' in r or 'TOGGLE OK' in r:
+                return 'uia-invoke'
+            r2 = uia(ui_pid(), 'sendclick', label)
+            if 'SENDCLICK OK' in r2:
+                return 'uia-sendclick'
+            (out / f'fail-hybrid-{label}.txt').write_text(
+                f'mcp+invoke+sendclick均未达\n{r}\n{r2}', encoding='utf-8')
+            raise RuntimeError(f'hybrid press failed: {label}')
+
+        def open_style_drawer(timeout=20):
+            """Aa→样式抽屉（阅读主题在场）；记录成功通道。deadline内未开→
+            dump快照尾。"""
+            deadline = time.monotonic() + timeout
+            channel = ''
+            while time.monotonic() < deadline:
+                if '阅读主题' in snapshot_text():
+                    return channel
+                channel = press_hybrid('Aa', timeout=8)
+                sub = time.monotonic() + 6
+                while time.monotonic() < sub and '阅读主题' not in snapshot_text():
+                    time.sleep(0.5)
+            (out / 'fail-style-drawer.txt').write_text(
+                f'channel={channel}\n' + '\n'.join(snapshot_text().splitlines()[-100:]),
+                encoding='utf-8')
+            raise RuntimeError('style drawer not opened (阅读主题 absent)')
+
+        try:
+            if '☰ Contents' not in snapshot_text():
+                mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                if '☰ Contents' not in snapshot_text():
+                    raise RuntimeError('reading page not reached (W-09)')
+            open_style_drawer()
+            light_active = theme_btn_active('亮')
+            press_hybrid('Aa')  # 关抽屉
+
+            def go_shelf():
+                lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"',
+                               snapshot_text())
+                if not lm:
+                    raise RuntimeError('Library link not found (W-09)')
+                mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1),
+                                      'action': 'press'})
+                if not wait_library_stable(timeout=45):
+                    raise RuntimeError('shelf not reached (W-09)')
+                return shelf_texts()
+
+            def go_reading():
+                mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                if '☰ Contents' not in snapshot_text():
+                    raise RuntimeError('reading page not reached (W-09 reopen)')
+                open_style_drawer()
+
+            shelf_before = go_shelf()
+            go_reading()
+            press_hybrid('暗')
+            dark_active = theme_btn_active('暗')
+            press_hybrid('Aa')
+            shelf_after = go_shelf()
+            indep_ok = (light_active and dark_active
+                        and shelf_before == shelf_after)
+            record('reading-shell-theme-independent', indep_ok,
+                   f'light_active={light_active} dark_active={dark_active} '
+                   f'shelf_texts不变={shelf_before == shelf_after} '
+                   f'(n={len(shelf_before)})')
+            go_reading()
+            # theme-restart：q→冷重启→重进书→暗仍active（阅读状态持久）
+            proc.stdin.write(b'q\n')
+            proc.stdin.flush()
+            proc.wait(timeout=20)
+            ui_pid_cache.clear()
+            logf3 = (out / 'app3.log').open('w', encoding='utf-8', errors='replace')
+            proc = subprocess.Popen(
+                [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
+                 '-B', str(ports['backend']), '-F', str(ports['front'])],
+                cwd=reader, env=env, stdin=subprocess.PIPE, stdout=logf3,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+            ok_streak3 = 0
+            deadline = time.monotonic() + 150
+            while time.monotonic() < deadline:
+                try:
+                    s3 = snapshot_text()
+                    ok_streak3 = (ok_streak3 + 1
+                                  if (('下一页' in s3) and ('正在加载' not in s3)
+                                      and ('全部分组' in s3)) else 0)
+                except Exception:
+                    ok_streak3 = 0
+                if ok_streak3 >= 2:
+                    break
+                time.sleep(0.5)
+            go_reading()
+            dark_after_restart = theme_btn_active('暗')
+            record('theme-restart', dark_after_restart,
+                   f'暗active重启后={dark_after_restart}（阅读状态保存/恢复）')
+        except Exception as w09exc:
+            w09_detail = repr(w09exc)[:200]
+            if 'reading-shell-theme-independent' not in results:
+                record('reading-shell-theme-independent', False, w09_detail)
+            if 'theme-restart' not in results:
+                record('theme-restart', False, w09_detail)
+
         w05_blocker = ''
         try:
             open_detail()

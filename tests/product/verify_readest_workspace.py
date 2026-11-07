@@ -554,6 +554,8 @@ GATE_UI_VM_MAP = {
     'delete-revisit': ['W-07.delete-revisit'],
     'save-reselect': ['W-07.save-reselect'],
     'return-library-preserves-state': ['W-07.return-library-preserves-state'],
+    'reading-shell-theme-independent': ['W-09.reading-shell-theme-independent'],
+    'theme-restart': ['W-09.theme-restart'],
 }
 
 GATE_PRODUCERS = [
