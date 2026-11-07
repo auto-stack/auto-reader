@@ -6,7 +6,7 @@ author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-07
 plan_revision: 3
-current_step: 2
+current_step: 3
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -121,7 +121,7 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 |---|---|---|---|---|---|
 | T-00 [x] | work | 008原写入者交接 | 交接与差距冻结：核归档/Spec/真实门与不可变提交，输出W-01～12逐腿表及实际owner | 静态/整链决策摘要及参考状态表可复查，未验证保持具名 | AC-01 |
 | T-01 [x] | work | T-00 | 多选/字节全链核查：核file_host/ports、catalog、HTTP与语言/宿主公开接口；冻结支持/限额和必要owner前置 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
-| T-02 | work | T-01且必要前置交付（988已交付；UI068待交付） | 补齐导入接缝：修file_host.ts、ports/file_host.*.at及catalog/api/db必要改面；正常/失败传输保真 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02 |
+| T-02 [x] | work | T-01且必要前置交付（988已交付；UI068待交付） | 补齐导入接缝：修file_host.ts、ports/file_host.*.at及catalog/api/db必要改面；正常/失败传输保真 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02 |
 | T-03 | work | T-02 | 完整工作区验收入口：补tests/product/verify_readest_workspace.py真实双profile、UI/数据全部必需腿及参考索引 | 本步相关用户任务真实UI腿通过；数据oracle只是独立读回 | AC-03/04 |
 | T-04 | work | T-03 | 千条与恢复反例：建立可再生成1000条夹具/查询oracle，小批导入分测；取消/拒写/损坏恢复和完整W-12 | 本步相关合法/失败/恢复逐腿成立，保身份与原文件 | AC-03/05 |
 | T-05 | work | T-04 | 双端复演及沉淀：完整W-01～12、新旧阅读/主题受影响门、真实红→还原绿；写Spec/矩阵/导航证据 | C-01～04及冻结旧门双端完整全PASS，反例真红→还原绿 | AC-02～06 |
@@ -159,6 +159,12 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **剩余T-02具名腿（唯一待用户输入）**：原生封面**替换选择**（.PickCover真实选替换封面.png→受管封面写入+catalog指向+字节冷读回+像素显示）。OS对话框无法自动选文件（无ValuePattern，t05已证），须用户手选一次；其余导入接缝（多选/逐书结果/取消×2/路径导入/坏例拒收/批注/正文/系统树）已双端或原生实证。
 
 - stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 15 | from: user | to: user | status: executing（T-02收口中，同一输入第2等待轮） | outcome: waiting | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: user在已弹出的封面图片选择框（native-ui-06，UI进程16264）选fixtures/替换封面.png点“打开”并回报→work三通道验证收口T-02。本轮按指示重开选择框：新隔离会话native-ui-06（数据沿native-ui-05，首启因旧_fixtures本地化 lineage断言失败已修正重试），导航library→阅读→详情→.PickCover→**OS图片选择框保持打开**（ AskUser两次未获答复，为不破坏可能进行中的手选，未取消，桌面留框）；会话稳定（CLI4476/UI16264 Responding=True，MCP可读）。等待轮计数2；未发任何对话框输入。session.json: pins同round14（ui 0b3ee62d/tool 6ce87feb），initial_data_sha256记录。
+
+### 2026-11-07 T-02收口：封面替换全oracle链（native-ui-06/07），import接缝完成3/8
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: pass（T-02单元） | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean） | code_commit: 595eb627e55226adcb3e4ac3404e403cff358191（无新代码） | task_ids: T-02 [x]，3/8 | next: T-03完整工作区验收入口。
+- 用户在native-ui-06弹出框真实选**替换封面.png**点“打开”（round15待答解除，等待计数清零）。全oracle链绿：①PickCover续体真实`POST /api/library/catalog/cover`（op=set带所选路径）→200 ok（app.log req-247）；②**受管封面**`covers/{book_id}-{18e59da5-...}.png`125字节SHA256=32b2b3f1...与所选fixture**逐字节相等**；③catalog cover指向新受管路径、cover_source=user，旧74字节提取封面按合同在catalog提交后清理；④渲染树“封面已更新”（native-ui-06；其窗口surface随后失活，q exit0/0.33s——干净退出对窗口状态鲁棒）。⑤**冷启动显示**（native-ui-07，数据沿06）：详情页从持久catalog显示新封面（红条带，替换前为蓝条带），移除封面按钮仅cover_uri非空渲染，UIA含替换/移除按钮；像素after-cover-replace-cold.png sha256=6d0b9ef3...；session.json记录pins（ui 0b3ee62d/tool 6ce87feb）与初始catalog ecd39f57。q exit0，进程/端口冷。两个lineage脚本错误（06首启fixtures本地化、07首启误沿05）均被断言拦下并修正重试，未污染数据。
+- **T-02收口总结**（接缝全腿双端/原生实证）：后端30/30×两服务（2e8014c）；Vue多选/封面/拒收/冷读（058856a cohort）；原生3本导入（vm-ui-04）、4本3重复+1坏（06/10）、路径导入、导入picker取消+封面picker取消（native-ui-05）、**封面替换选择全链（本轮）**、正文/批注保存编辑回访（068 session 03-06）、请求体wire、路由/结果/系统树封顶修复（068 T01-T04交付）。AC-02的接缝面闭合；T-03起进入完整工作区验收（W-01～12全腿）。
 
 
 ## 10. 待澄清事项
