@@ -467,11 +467,80 @@ GATE_READ_CONTRACT_MAP = {
     'actual-chapter-999': ['W-04.valid-1000-fixture'],
 }
 
+GATE_CACHED_VIEW_MAP = {
+    # verify_cached_library_view.py：真实1000件+生产缓存/分页纯函数在VM服务执行。
+    # page-low/high-clamped与page-2..21=21页全导航夹紧断言 → page-boundaries。
+    'page-low-clamped': ['W-04.page-boundaries'],
+    'page-high-clamped': ['W-04.page-boundaries'],
+    'empty-library': ['W-04.empty-library'],
+    # 坏库/坏目录/缓存缺失/损坏/截断均具名拒绝并恢复 → load-error。
+    'bad-library-restored': ['W-04.load-error'],
+    'bad-catalog-restored': ['W-04.load-error'],
+    'cache-missing-restored': ['W-04.load-error'],
+    'cache-corrupt-restored': ['W-04.load-error'],
+    'cache-truncated-restored': ['W-04.load-error'],
+}
+GATE_BULK_MAP = {
+    # verify_catalog_bulk_contract.py：193选中批量状态、标签/组增删、
+    # 混合存在/缺失逐书失败、稀疏重复、孤儿项、坏/未知catalog/坏index/备份写失败
+    # 拒写并恢复 → W-06数据腿。touch-opened暂不映射（见unmapped清单）。
+    'status-193': ['W-06.batch-status'],
+    'tags-add-remove': ['W-06.batch-tag'],
+    'groups-add-remove-set': ['W-06.batch-group'],
+    'mixed-existing-missing': ['W-06.batch-failure-recovery'],
+    'duplicate-sparse': ['W-06.batch-failure-recovery'],
+    'orphan-not-updated': ['W-06.batch-failure-recovery'],
+    'bad-catalog-restored': ['W-06.batch-failure-recovery'],
+    'unknown-catalog-restored': ['W-06.batch-failure-recovery'],
+    'bad-index-restored': ['W-06.batch-failure-recovery'],
+    'backup-failure-restored': ['W-06.batch-failure-recovery'],
+}
+GATE_TRANSPORT_MAP = {
+    # verify_import_transport.py：30场景真实两端传输套件（含EPUB字节上传/取消/
+    # 越界/票据/损坏/孤儿回收/封面三格式）→ 声明叶binary-transport-suite整族。
+    'txt': ['W-02.binary-transport-suite'],
+    'markdown': ['W-02.binary-transport-suite'],
+    'epub': ['W-02.binary-transport-suite'],
+    'duplicate': ['W-02.binary-transport-suite'],
+    'bad_utf8': ['W-02.binary-transport-suite'],
+    'bad_epub': ['W-02.binary-transport-suite'],
+    'begin_rejections': ['W-02.binary-transport-suite'],
+    'book_wire_limit': ['W-02.binary-transport-suite'],
+    'cover_wire_limit': ['W-02.binary-transport-suite'],
+    'size_mismatch': ['W-02.binary-transport-suite'],
+    'cancel_pending': ['W-02.binary-transport-suite'],
+    'cancel_received': ['W-02.binary-transport-suite'],
+    'cancel_inflight': ['W-02.binary-transport-suite'],
+    'disconnect': ['W-02.binary-transport-suite'],
+    'ticket_reuse': ['W-02.binary-transport-suite'],
+    'unknown_handle': ['W-02.binary-transport-suite'],
+    'corrupt_ticket': ['W-02.binary-transport-suite'],
+    'corrupt_bytes': ['W-02.binary-transport-suite'],
+    'expiry': ['W-02.binary-transport-suite'],
+    'cover_png': ['W-02.binary-transport-suite'],
+    'cover_jpeg': ['W-02.binary-transport-suite'],
+    'cover_webp': ['W-02.binary-transport-suite'],
+    'cover_bad_magic': ['W-02.binary-transport-suite'],
+    'cover_catalog_write_failure': ['W-02.binary-transport-suite'],
+    'cover_clear_write_failure': ['W-02.binary-transport-suite'],
+    'cover_clear': ['W-02.binary-transport-suite'],
+    'book_size_boundary': ['W-02.binary-transport-suite'],
+    'cover_size_boundary': ['W-02.binary-transport-suite'],
+    'cancel_late_receive': ['W-02.binary-transport-suite'],
+    'orphan_expiry': ['W-02.binary-transport-suite'],
+}
+
 GATE_PRODUCERS = [
     dict(name='view-pipeline', script='verify_library_view_pipeline.py',
          server_arg=True, toolchain=False, case_map=GATE_VIEW_PIPELINE_MAP),
     dict(name='read-contract', script='verify_library_read_contract.py',
          server_arg=True, toolchain=True, case_map=GATE_READ_CONTRACT_MAP),
+    dict(name='cached-view', script='verify_cached_library_view.py',
+         server_arg=False, toolchain=False, case_map=GATE_CACHED_VIEW_MAP),
+    dict(name='bulk-contract', script='verify_catalog_bulk_contract.py',
+         server_arg=True, toolchain=True, case_map=GATE_BULK_MAP),
+    dict(name='transport', script='verify_import_transport.py',
+         server_arg=True, toolchain=True, case_map=GATE_TRANSPORT_MAP),
 ]
 
 
@@ -505,8 +574,13 @@ def run_gate_producers(out_dir, auto_bin, server):
             res_path = os.path.join(gout, "results.json")
             if os.path.exists(res_path):
                 with open(res_path, encoding="utf-8") as f:
-                    cases = {item.get("case"): item.get("outcome")
-                             for item in json.load(f).get("results", [])}
+                    gate_res = json.load(f)
+                raw = gate_res.get("results", gate_res.get("records", []))
+                if isinstance(raw, dict):
+                    cases = {k: v.get("outcome") for k, v in raw.items()
+                             if isinstance(v, dict)}
+                else:
+                    cases = {item.get("case"): item.get("outcome") for item in raw}
         mapped = {}
         for case_id, leaves in spec["case_map"].items():
             for leaf in leaves:
