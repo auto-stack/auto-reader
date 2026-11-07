@@ -533,8 +533,8 @@ GATE_TRANSPORT_MAP = {
 
 GATE_UI_VM_MAP = {
     # verify_workspace_ui_vm.py：原生真实会话UI腿（W-04显示/预算 + W-05分组标签
-    # 状态持久化/稳定ID/删组不删书/冷重启身份，T-03/T-04）。'$exit'为会话退出
-    # 探针，不映射必需叶。
+    # 状态持久化/稳定ID/删组不删书/冷重启身份 + W-06选择/批量跨页全选/取消/
+    # 移除恢复，T-03/T-04/T-05）。'$exit'为会话退出探针，不映射必需叶。
     'cold-load-budget': ['W-04.cold-load-budget'],
     'grid-full-library': ['W-04.grid-full-library'],
     'list-full-library': ['W-04.list-full-library'],
@@ -546,6 +546,9 @@ GATE_UI_VM_MAP = {
     'tags-state': ['W-05.tags-state'],
     'restart-identities': ['W-05.restart-identities'],
     'group-delete-keeps-books': ['W-05.group-delete-keeps-books'],
+    'select-filtered-all-pages': ['W-06.select-filtered-all-pages'],
+    'batch-remove-restore': ['W-06.batch-remove-restore'],
+    'batch-cancel': ['W-06.batch-cancel'],
 }
 
 GATE_PRODUCERS = [

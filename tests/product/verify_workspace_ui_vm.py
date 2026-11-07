@@ -577,123 +577,362 @@ def main():
                     mcp_ctrl.get('text', str(mcp_ctrl)), encoding='utf-8')
                 return wait_detail(timeout=45)
 
-        open_detail()
+        # ══ W-06 UI腿（选择/批量：跨页全选/取消保留/移除恢复；T-05）══
+        def press_exact(label, timeout=12):
+            """精确label校验+按压：先验带引号exact节点label在场（防"选择"⊂
+            "退出选择"/"全选当前结果"误配），再走find_control祖先链取可按压
+            祖先（工具栏按钮为子文本标签——label在Text子件，button节点无label，
+            run34实证button+label正则不成立）。"""
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                if re.search(r'"' + re.escape(label) + r'"', snapshot_text()):
+                    return press(label)
+                time.sleep(0.5)
+            raise RuntimeError(f'exact button not visible: {label}')
 
-        # ── group-create-rename（创建=真实UI输入；改名=API+UI重进反映）
-        type_placeholder('新建分组', '研究组甲')
-        press_visible('创建')
-        deadline = time.monotonic() + 15
-        while time.monotonic() < deadline and '研究组甲' not in snapshot_text():
-            time.sleep(0.5)
-        cat = catalog_read()
-        gid = next((g['group_id'] for g in cat['groups'] if g['name'] == '研究组甲'), '')
-        rename_req = urllib.request.Request(
-            f'http://127.0.0.1:{ports["backend"]}/api/library/catalog/groups',
-            data=json.dumps({'op': 'rename', 'group_id': gid, 'name': '研究组乙'}).encode('utf-8'),
-            headers={'Content-Type': 'application/json'})
-        with urllib.request.urlopen(rename_req, timeout=30) as r:
-            rv = json.loads(r.read().decode('utf-8'))
-        for _ in range(2):
-            if isinstance(rv, str):
-                rv = json.loads(rv)
-        back_to_shelf()
-        snap_detail = open_detail()
-        cat2 = catalog_read()
-        renamed_ok = (rv.get('ok') is True and gid != ''
-                      and any(g['group_id'] == gid and g['name'] == '研究组乙'
-                              for g in cat2['groups'])
-                      and '研究组乙' in snap_detail and '研究组甲' not in snap_detail)
-        record('group-create-rename', renamed_ok,
-               f'gid={gid[:8]}… rename_ok={rv.get("ok")} ui_reflects={"研究组乙" in snap_detail}')
+        def sel_n_of(snap):
+            m = re.search(r'已选 (\d+) 本', snap)
+            return int(m.group(1)) if m else -1
 
-        # ── membership（UI切换归属→catalog读回book.group_ids）
-        press_visible('切换归属')
-        deadline = time.monotonic() + 15
-        bid = ''
-        while time.monotonic() < deadline and bid == '':
-            cat3 = catalog_read()
-            hit = next((b for b in cat3['books'] if gid in (b['group_ids'] or [])), None)
-            if hit is not None:
-                bid = hit['book_id']
-            time.sleep(0.5)
-        snap_detail = snapshot_text()
-        member_ok = bid != '' and ('所属：研究组乙' in snap_detail or '研究组乙' in snap_detail)
-        record('membership', member_ok, f'bid={bid[:8]}… member_line={"所属" in snap_detail}')
+        def op_line_of(snap):
+            m = re.search(r'(成功 \d+ 本[^\n"]*|已取消，未提交操作|批量请求失败[^\n"]*)', snap)
+            return m.group(1) if m else ''
 
-        # ── tags-state（UI加标签+状态循环→catalog读回）
-        type_placeholder('添加标签', '核心')
-        press_visible('＋')
-        press_visible('未读')
-        deadline = time.monotonic() + 15
-        tags_ok = False
-        status_ok = False
-        while time.monotonic() < deadline and not (tags_ok and status_ok):
-            cat4 = catalog_read()
-            me = next((b for b in cat4['books'] if b['book_id'] == bid), None)
-            if me is not None:
-                tags_ok = '核心' in (me['tags'] or [])
-                status_ok = me['status'] == 'reading'
-            time.sleep(0.5)
-        shot(out, 'w05-tags-state.png')
-        record('tags-state', tags_ok and status_ok,
-               f'bid={bid[:8]}… tag_核心={tags_ok} status=reading:{status_ok}')
+        def wait_op_line(timeout=150):
+            deadline = time.monotonic() + timeout
+            line = ''
+            while time.monotonic() < deadline:
+                line = op_line_of(snapshot_text())
+                if line and '正在处理' not in line:
+                    return line
+                time.sleep(0.5)
+            return line
 
-        # ── restart-identities（q退出→同数据冷重启→身份/状态冷读回+UI反映）
-        pre = dict(bid=bid, gid=gid)
-        proc.stdin.write(b'q\n')
-        proc.stdin.flush()
-        code1 = proc.wait(timeout=20)
-        (out / 'w05-session1-exit.txt').write_text(f'exit={code1}', encoding='utf-8')
-        logf = (out / 'app2.log').open('w', encoding='utf-8', errors='replace')
-        proc = subprocess.Popen(
-            [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
-             '-B', str(ports['backend']), '-F', str(ports['front'])],
-            cwd=reader, env=env, stdin=subprocess.PIPE, stdout=logf, stderr=subprocess.STDOUT,
-            creationflags=subprocess.CREATE_NO_WINDOW)
-        ok_streak2 = 0
-        deadline = time.monotonic() + 150
-        while time.monotonic() < deadline:
-            try:
-                s2 = snapshot_text()
-                ok_streak2 = (ok_streak2 + 1
-                              if (('下一页' in s2) and ('正在加载' not in s2)
-                                  and ('全部分组' in s2)) else 0)
-            except Exception:
-                ok_streak2 = 0
-            if ok_streak2 >= 2:
+        def catalog_ids():
+            return sorted(b['book_id'] for b in catalog_read()['books'])
+
+        def book_blobs():
+            """受管副本字节hash（DELETE契约：受管副本与原文件不动——api.at:105）。"""
+            base = out / 'fixture' / 'data' / 'books'
+            return {str(p.relative_to(base)): hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in base.rglob('*') if p.is_file()} if base.is_dir() else {}
+
+        def book_metas():
+            return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in (out / 'fixture' / 'data').glob('*.meta.json')}
+
+        def card_rows_n(n):
+            snap = snapshot_text()
+            rows = re.findall(r'row #vnode_(\d+) \[for: book', snap)
+            if len(rows) < n:
+                raise RuntimeError(f'card rows {len(rows)} < {n}')
+            return ['vnode_' + r for r in rows[:n]]
+
+        def book_json_of(bid):
+            with urllib.request.urlopen(
+                    f'http://127.0.0.1:{ports["backend"]}/api/library/books/{bid}',
+                    timeout=30) as r:
+                return json.loads(r.read().decode('utf-8'))
+
+        def restore_books(ids):
+            for bid in ids:
+                req = urllib.request.Request(
+                    f'http://127.0.0.1:{ports["backend"]}/api/library/books/{bid}/restore',
+                    data=b'', method='POST')
+                for attempt in range(2):
+                    try:
+                        with urllib.request.urlopen(req, timeout=60):
+                            break
+                    except Exception:
+                        if attempt == 1:
+                            raise
+                        time.sleep(2.0)
+
+        def clear_query_input():
+            snap = snapshot_text()
+            mq = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "搜索书籍', snap)
+            if mq:
+                mcp('autoui_action', {'element_id': 'vnode_' + mq.group(1),
+                                      'action': 'clear'})
+                wait_library_stable()
+
+        # ── select-filtered-all-pages：状态复位→query=中文→全选当前结果→
+        # sel_n=匹配全集且跨页持续（filtered_ids=全匹配集契约 libview.at:786；
+        # 页本地选择会得48≠193。run35教训：warm-filter残留状态过滤须复位，
+        # 否则64=中文∩状态子集）。
+        by_title = {b['title']: b['book_id'] for b in oracle_books}
+        # 状态复位到all（run36教训：重载下wait_library_stable可能在park中
+        # 超时→连按跳过all态；改为等matched真实变化再决定下一按）
+        prev_matched = -1
+        for _ in range(8):
+            cur = page_facts(snapshot_text(), title_set)['matched']
+            if cur == 1000:
                 break
-            time.sleep(0.5)
-        ui_pid_cache.clear()  # 冷重启=新进程新窗口
-        snap_detail = open_detail()
-        cat5 = catalog_read()
-        gid2 = next((g['group_id'] for g in cat5['groups'] if g['name'] == '研究组乙'), '')
-        me5 = next((b for b in cat5['books'] if b['book_id'] == bid), None)
-        ident_ok = (gid2 == pre['gid'] and me5 is not None
-                    and gid in (me5['group_ids'] or [])
-                    and '核心' in (me5['tags'] or [])
-                    and me5['status'] == 'reading'
-                    and '研究组乙' in snap_detail and '核心' in snap_detail)
-        record('restart-identities', ident_ok,
-               f'gid_stable={gid2 == pre["gid"]} member={gid in (me5["group_ids"] or []) if me5 else False} '
-               f'tag={"核心" in (me5["tags"] or []) if me5 else False} ui_reflects={"核心" in snap_detail}')
+            if cur != prev_matched or cur == -1:
+                press_visible('状态')
+                prev_matched = cur
+                deadline = time.monotonic() + 45
+                while time.monotonic() < deadline:
+                    time.sleep(1.0)
+                    now = page_facts(snapshot_text(), title_set)['matched']
+                    if now not in (-1, prev_matched):
+                        break
+            else:
+                time.sleep(2.0)
+        type_placeholder('搜索书籍', '中文')
+        want_n = len(expected_titles(query='中文')[0])
+        wait_library_stable()
+        press_exact('选择')
+        press_exact('全选当前结果')
+        deadline = time.monotonic() + 10
+        n_p1 = -1
+        while time.monotonic() < deadline:
+            n_p1 = sel_n_of(snapshot_text())
+            if n_p1 >= 0:
+                break
+            time.sleep(0.4)
+        press_visible('下一页')
+        wait_page(2)
+        n_p2 = sel_n_of(snapshot_text())
+        press_visible('上一页')
+        wait_page(1)
+        press_exact('清除选择')
+        press_exact('退出选择')
+        record('select-filtered-all-pages', n_p1 == want_n and n_p2 == want_n,
+               f'query匹配={want_n} sel_n@p1={n_p1} sel_n@p2={n_p2} '
+               f'(全选当前结果=filtered_ids跨页全集)')
+        clear_query_input()
 
-        # ── group-delete-keeps-books（UI删组→组亡书存）
-        press_visible('删组')
-        deadline = time.monotonic() + 15
-        del_ok = False
-        while time.monotonic() < deadline and not del_ok:
-            cat6 = catalog_read()
-            gone = not any(g['group_id'] == gid for g in cat6['groups'])
-            me6 = next((b for b in cat6['books'] if b['book_id'] == bid), None)
-            survivor = (len(cat6['books']) == 1000 and me6 is not None
-                        and gid not in (me6['group_ids'] or []))
-            del_ok = gone and survivor
-            time.sleep(0.5)
-        shot(out, 'w05-after-delete.png')
-        record('group-delete-keeps-books', del_ok,
-               f'gid_gone={not any(g["group_id"] == gid for g in catalog_read()["groups"])} '
-               f'books=1000 kept={del_ok}')
-        back_to_shelf()
+        # ── batch-remove-restore：选3本→移除→目录997缺3id、副本/meta不变→
+        # restore×3→1000且逐本身份一致（可恢复语义=API restore，api.at:111；
+        # run35教训：DELETE为catalog重序列化级22-24s/本（995域），先等 parks
+        # 排空再操作，降低 scope deadline 503 面）。
+        pre_blobs = book_blobs()
+        pre_metas = book_metas()
+        wait_library_stable()
+        press_exact('选择')
+        for el in card_rows_n(3):
+            mcp('autoui_action', {'element_id': el, 'action': 'press'})
+            time.sleep(0.3)
+        n_sel3 = sel_n_of(snapshot_text())
+        target_ids = [by_title[t] for t in
+                      page_facts(snapshot_text(), title_set)['titles'][:3]]
+        pre_json = {bid: book_json_of(bid) for bid in target_ids}
+        press_exact('移除（可恢复）')
+        press_exact('确认操作')
+        line_rr = wait_op_line()
+        mid_ids = catalog_ids()
+        removed_ok = (n_sel3 == 3 and f'成功 3 本' in line_rr
+                      and len(mid_ids) == 997
+                      and all(bid not in set(mid_ids) for bid in target_ids)
+                      and book_blobs() == pre_blobs and book_metas() == pre_metas)
+        restore_books(target_ids)
+        post_ids = catalog_ids()
+        ident_ok = (len(post_ids) == 1000
+                    and all(bid in set(post_ids) for bid in target_ids)
+                    and all(book_json_of(bid) == pre_json[bid] for bid in target_ids))
+        record('batch-remove-restore', removed_ok and ident_ok,
+               f'op_line={line_rr!r} removed={removed_ok} restored={ident_ok} '
+               f'copies_intact={book_blobs() == pre_blobs}')
+        press_exact('清除选择')
+        press_exact('退出选择')
+
+        # ── batch-cancel：A确认框取消（未提交，目录/副本不动）＋
+        # B移除循环内停止后续移除（X+Y+Z=选择数、取消≥1、目录=1000-成功）。
+        pre_ids = catalog_ids()
+        press_exact('选择')
+        for el in card_rows_n(3):
+            mcp('autoui_action', {'element_id': el, 'action': 'press'})
+            time.sleep(0.3)
+        press_exact('移除（可恢复）')
+        press_exact('取消操作')
+        line_ca = wait_op_line()
+        ok_a = ('已取消，未提交操作' in line_ca and catalog_ids() == pre_ids
+                and book_blobs() == pre_blobs and book_metas() == pre_metas)
+        press_exact('清除选择')
+        ok_b = False
+        detail_b = 'skipped'
+        try:
+            base_ids = catalog_ids()
+            type_placeholder('搜索书籍', '中文')
+            wait_library_stable()
+            press_exact('全选当前结果')
+            n_sel = sel_n_of(snapshot_text())
+            press_exact('移除（可恢复）')
+            press_exact('确认操作')
+            press_exact('停止后续移除', timeout=6)
+            line_cb = wait_op_line()
+            mx = re.match(r'成功 (\d+) 本，失败 (\d+) 本，取消 (\d+) 本', line_cb)
+            post2 = catalog_ids()
+            gone = sorted(set(base_ids) - set(post2))
+            if mx:
+                good, failed, canc = (int(g) for g in mx.groups())
+                ok_b = (n_sel > 0 and good + failed + canc == n_sel and canc >= 1
+                        and failed == 0 and len(post2) == len(base_ids) - good)
+                detail_b = (f'sel={n_sel} op_line={line_cb!r} removed={len(gone)} '
+                            f'count={len(post2)}=={len(base_ids)}-{good}')
+            else:
+                detail_b = f'op_line-unparsed={line_cb!r}'
+            restore_books(gone if mx else [])
+        except Exception as bexc:
+            detail_b = repr(bexc)[:200]
+            try:
+                restore_books(sorted(set(catalog_ids()) ^ set(base_ids)))
+            except Exception:
+                pass
+        press_exact('退出选择')
+        clear_query_input()
+        # 收尾best-effort全量还原（cancel-B清理超时503的兜底，run35实证）：
+        # 缺的id全部restore，保证W-05/后续以满库1000起步
+        try:
+            final_missing = sorted(set(pre_ids) - set(catalog_ids()))
+            if final_missing:
+                restore_books(final_missing)
+        except Exception:
+            pass
+        (out / 'w06-op-lines.txt').write_text(
+            f'cancel-A={line_ca}\ncancel-B={detail_b}\nremove-restore={line_rr}\n',
+            encoding='utf-8')
+        record('batch-cancel', ok_a and ok_b,
+               f'A(确认框取消)={ok_a} op_line={line_ca!r} | B(停止后续移除)={ok_b} {detail_b}')
+        w05_blocker = ''
+        try:
+            open_detail()
+
+            # ── group-create-rename（创建=真实UI输入；改名=API+UI重进反映）
+            type_placeholder('新建分组', '研究组甲')
+            press_visible('创建')
+            deadline = time.monotonic() + 15
+            while time.monotonic() < deadline and '研究组甲' not in snapshot_text():
+                time.sleep(0.5)
+            cat = catalog_read()
+            gid = next((g['group_id'] for g in cat['groups'] if g['name'] == '研究组甲'), '')
+            rename_req = urllib.request.Request(
+                f'http://127.0.0.1:{ports["backend"]}/api/library/catalog/groups',
+                data=json.dumps({'op': 'rename', 'group_id': gid, 'name': '研究组乙'}).encode('utf-8'),
+                headers={'Content-Type': 'application/json'})
+            with urllib.request.urlopen(rename_req, timeout=30) as r:
+                rv = json.loads(r.read().decode('utf-8'))
+            for _ in range(2):
+                if isinstance(rv, str):
+                    rv = json.loads(rv)
+            back_to_shelf()
+            snap_detail = open_detail()
+            cat2 = catalog_read()
+            renamed_ok = (rv.get('ok') is True and gid != ''
+                          and any(g['group_id'] == gid and g['name'] == '研究组乙'
+                                  for g in cat2['groups'])
+                          and '研究组乙' in snap_detail and '研究组甲' not in snap_detail)
+            record('group-create-rename', renamed_ok,
+                   f'gid={gid[:8]}… rename_ok={rv.get("ok")} ui_reflects={"研究组乙" in snap_detail}')
+
+            # ── membership（UI切换归属→catalog读回book.group_ids）
+            press_visible('切换归属')
+            deadline = time.monotonic() + 15
+            bid = ''
+            while time.monotonic() < deadline and bid == '':
+                cat3 = catalog_read()
+                hit = next((b for b in cat3['books'] if gid in (b['group_ids'] or [])), None)
+                if hit is not None:
+                    bid = hit['book_id']
+                time.sleep(0.5)
+            snap_detail = snapshot_text()
+            member_ok = bid != '' and ('所属：研究组乙' in snap_detail or '研究组乙' in snap_detail)
+            record('membership', member_ok, f'bid={bid[:8]}… member_line={"所属" in snap_detail}')
+
+            # ── tags-state（UI加标签+状态循环→catalog读回）
+            type_placeholder('添加标签', '核心')
+            press_visible('＋')
+            press_visible('未读')
+            deadline = time.monotonic() + 15
+            tags_ok = False
+            status_ok = False
+            while time.monotonic() < deadline and not (tags_ok and status_ok):
+                cat4 = catalog_read()
+                me = next((b for b in cat4['books'] if b['book_id'] == bid), None)
+                if me is not None:
+                    tags_ok = '核心' in (me['tags'] or [])
+                    status_ok = me['status'] == 'reading'
+                time.sleep(0.5)
+            shot(out, 'w05-tags-state.png')
+            record('tags-state', tags_ok and status_ok,
+                   f'bid={bid[:8]}… tag_核心={tags_ok} status=reading:{status_ok}')
+
+            # ── restart-identities（q退出→同数据冷重启→身份/状态冷读回+UI反映）
+            pre = dict(bid=bid, gid=gid)
+            proc.stdin.write(b'q\n')
+            proc.stdin.flush()
+            code1 = proc.wait(timeout=20)
+            (out / 'w05-session1-exit.txt').write_text(f'exit={code1}', encoding='utf-8')
+            logf = (out / 'app2.log').open('w', encoding='utf-8', errors='replace')
+            proc = subprocess.Popen(
+                [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
+                 '-B', str(ports['backend']), '-F', str(ports['front'])],
+                cwd=reader, env=env, stdin=subprocess.PIPE, stdout=logf, stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+            ok_streak2 = 0
+            deadline = time.monotonic() + 150
+            while time.monotonic() < deadline:
+                try:
+                    s2 = snapshot_text()
+                    ok_streak2 = (ok_streak2 + 1
+                                  if (('下一页' in s2) and ('正在加载' not in s2)
+                                      and ('全部分组' in s2)) else 0)
+                except Exception:
+                    ok_streak2 = 0
+                if ok_streak2 >= 2:
+                    break
+                time.sleep(0.5)
+            ui_pid_cache.clear()  # 冷重启=新进程新窗口
+            snap_detail = open_detail()
+            cat5 = catalog_read()
+            gid2 = next((g['group_id'] for g in cat5['groups'] if g['name'] == '研究组乙'), '')
+            me5 = next((b for b in cat5['books'] if b['book_id'] == bid), None)
+            ident_ok = (gid2 == pre['gid'] and me5 is not None
+                        and gid in (me5['group_ids'] or [])
+                        and '核心' in (me5['tags'] or [])
+                        and me5['status'] == 'reading'
+                        and '研究组乙' in snap_detail and '核心' in snap_detail)
+            record('restart-identities', ident_ok,
+                   f'gid_stable={gid2 == pre["gid"]} member={gid in (me5["group_ids"] or []) if me5 else False} '
+                   f'tag={"核心" in (me5["tags"] or []) if me5 else False} ui_reflects={"核心" in snap_detail}')
+
+            # ── group-delete-keeps-books（UI删组→组亡书存）
+            press_visible('删组')
+            deadline = time.monotonic() + 15
+            del_ok = False
+            while time.monotonic() < deadline and not del_ok:
+                cat6 = catalog_read()
+                gone = not any(g['group_id'] == gid for g in cat6['groups'])
+                me6 = next((b for b in cat6['books'] if b['book_id'] == bid), None)
+                survivor = (len(cat6['books']) == 1000 and me6 is not None
+                            and gid not in (me6['group_ids'] or []))
+                del_ok = gone and survivor
+                time.sleep(0.5)
+            shot(out, 'w05-after-delete.png')
+            record('group-delete-keeps-books', del_ok,
+                   f'gid_gone={not any(g["group_id"] == gid for g in catalog_read()["groups"])} '
+                   f'books=1000 kept={del_ok}')
+            back_to_shelf()
+        except Exception as w05exc:
+            w05_blocker = repr(w05exc)[:200]
+            (out / 'w05-blocked.txt').write_text(w05_blocker, encoding='utf-8')
+            # 阻断恢复（不抛，保W-06可续）：阻在阅读/详情页时←不可用（MCP派发
+            # 臂丢路由，F4家族）→按侧栏Library link（任意节点类型——link非
+            # button，run32实证button正则漏配；与CardClick同族push已证可路由）。
+            try:
+                for _ in range(3):
+                    if '下一页' in snapshot_text():
+                        break
+                    bs = snapshot_text()
+                    lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"', bs)
+                    if lm:
+                        mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1),
+                                              'action': 'press'})
+                    time.sleep(1.5)
+            except Exception:
+                pass
+
     except Exception as exc:
         record('execution', False, repr(exc)[:280])
     finally:
