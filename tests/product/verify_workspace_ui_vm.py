@@ -120,7 +120,18 @@ def shot(out_dir, name):
         raise RuntimeError('no screenshot path: ' + res.get('text', '')[:200])
     src = Path(m.group(1).replace('\\\\?\\', ''))
     dst = Path(out_dir) / name
-    dst.write_bytes(src.read_bytes())
+    data = None
+    for attempt in range(4):
+        try:
+            data = src.read_bytes()
+            break
+        except FileNotFoundError:
+            if attempt == 3:
+                raise RuntimeError(
+                    f'screenshot src missing after retries: {src} '
+                    f'resp={res.get("text", "")[:300]}')
+            time.sleep(0.5 * (attempt + 1))
+    dst.write_bytes(data)
     src.unlink(missing_ok=True)
     return hashlib.sha256(dst.read_bytes()).hexdigest()
 
@@ -991,41 +1002,42 @@ def main():
             w07_blocker = repr(w07exc)[:200]
             (out / 'w07-blocked.txt').write_text(w07_blocker, encoding='utf-8')
 
-        # ══ W-09 UI腿（阅读主题独立与重启持久）══
-        # 008合同四叶中本轮可关两叶：reading-shell-theme-independent（阅读
-        # 主题独立于壳——shelf文本多集前后不变）/theme-restart（暗→冷重启→
-        # 重进仍暗——阅读状态保存/恢复）。host-family-mode-roundtrip/
-        # solarized-light待宿主主题切换面定位（008合同：壳token跟随宿主
-        # family+mode、solarized-light既有消费回归面；vm会话内宿主主题
-        # 切换surface未定位，具名pending）。active标记=主题按钮style含
-        # "bg-primary text-primary-foreground"（三元分支渲染具体串）。
-        def theme_btn_active(label, timeout=12):
-            deadline = time.monotonic() + timeout
-            while time.monotonic() < deadline:
-                lines = snapshot_text().splitlines()
-                for i, ln in enumerate(lines):
-                    s = ln.strip()
-                    if (s.startswith('text #vnode_')
-                            and re.match(r'text #vnode_\d+ "' + re.escape(label)
-                                         + r'"(\s*\{)?$', s)):
-                        for j in range(i, -1, -1):
-                            if re.match(r'button #vnode_\d+ (\{|$)', lines[j].strip()):
-                                for k in range(j + 1, min(j + 8, len(lines))):
-                                    if 'style:' in lines[k]:
-                                        return 'bg-primary' in lines[k]
-                                break
-                time.sleep(0.5)
-            (out / f'fail-theme-btn-{label}.txt').write_text(
-                '\n'.join(lines[-120:]), encoding='utf-8')
-            raise RuntimeError(f'theme button not visible: {label}')
-
-        def shelf_texts():
-            return sorted(re.findall(r'"([^"]*)"', snapshot_text()))
+        # ══ W-09 UI腿（阅读主题独立与重启持久）——像素直证oracle ══
+        # 主题底色为精确hex字面量（reading_page.at theme_body_of：sepia=
+        # #f4ecd8、dark=#1f2430、light=bg-background亮token）——PNG无损截图
+        # 内按期望色精确计数（±6容差），无快照样式依赖（run44实证条件style
+        # 数组不渲染）。host-family-mode-roundtrip/solarized-light两叶维持
+        # 具名pending（宿主主题切换面未定位，008合同语义在案）。
+        def theme_from_shot(name):
+            shot(out, name)  # 截图落盘（run46-48教训：改路径时误删唯一shot调用）
+            pth = Path(out) / name
+            from PIL import Image
+            im = Image.open(pth).convert('RGB')
+            w, h = im.size
+            px = im.load()
+            counts = {}
+            for yy in range(0, h, 2):
+                for xx in range(0, w, 2):
+                    c = px[xx, yy]
+                    counts[c] = counts.get(c, 0) + 1
+            def near(c, t):
+                return all(abs(c[k] - t[k]) <= 6 for k in range(3))
+            n_sepia = sum(n for c, n in counts.items() if near(c, (244, 236, 216)))
+            n_dark = sum(n for c, n in counts.items() if near(c, (31, 36, 48)))
+            n_bright = sum(n for c, n in counts.items()
+                           if c[0] > 235 and c[1] > 235 and c[2] > 235)
+            total = sum(counts.values())
+            if n_dark > total * 0.005:
+                return 'dark', (n_sepia, n_dark, n_bright, total)
+            if n_sepia > total * 0.005:
+                return 'sepia', (n_sepia, n_dark, n_bright, total)
+            if n_bright > total * 0.5:
+                return 'light', (n_sepia, n_dark, n_bright, total)
+            return 'unknown', (n_sepia, n_dark, n_bright, total)
 
         def press_hybrid(label, timeout=10):
-            """MCP press优先，UIA invoke/sendclick兜底（run42实证reading页
-            MCP派发存疑——阅读页至今零次成功MCP交互；UIA通道←按钮已证可达
-            reading页handler）。返回实际使用的通道名。"""
+            """MCP press优先，UIA invoke/sendclick兜底（reading页循环节点
+            onclick快照缺失/派发存疑——run40-44矩阵；顶层按钮MCP已证可用）。"""
             try:
                 if re.search(r'"' + re.escape(label) + r'"', snapshot_text()):
                     press(label)
@@ -1043,8 +1055,7 @@ def main():
             raise RuntimeError(f'hybrid press failed: {label}')
 
         def open_style_drawer(timeout=20):
-            """Aa→样式抽屉（阅读主题在场）；记录成功通道。deadline内未开→
-            dump快照尾。"""
+            """Aa→样式抽屉（阅读主题在场）；记录成功通道。"""
             deadline = time.monotonic() + timeout
             channel = ''
             while time.monotonic() < deadline:
@@ -1067,20 +1078,20 @@ def main():
                     time.sleep(0.5)
                 if '☰ Contents' not in snapshot_text():
                     raise RuntimeError('reading page not reached (W-09)')
-            open_style_drawer()
-            light_active = theme_btn_active('亮')
-            press_hybrid('Aa')  # 关抽屉
 
             def go_shelf():
-                lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"',
-                               snapshot_text())
-                if not lm:
-                    raise RuntimeError('Library link not found (W-09)')
-                mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1),
-                                      'action': 'press'})
+                # 真实通道优先（run49实证：Library link的MCP press不导航；
+                # ←按钮UIA invoke已证路由提交——run31）
+                r = uia(ui_pid(), 'invoke', '←')
+                if 'INVOKE OK' not in r and 'TOGGLE OK' not in r:
+                    lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"',
+                                   snapshot_text())
+                    if not lm:
+                        raise RuntimeError('Library link not found (W-09)')
+                    mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1),
+                                          'action': 'press'})
                 if not wait_library_stable(timeout=45):
                     raise RuntimeError('shelf not reached (W-09)')
-                return shelf_texts()
 
             def go_reading():
                 mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
@@ -1089,22 +1100,24 @@ def main():
                     time.sleep(0.5)
                 if '☰ Contents' not in snapshot_text():
                     raise RuntimeError('reading page not reached (W-09 reopen)')
-                open_style_drawer()
 
-            shelf_before = go_shelf()
-            go_reading()
+            # ①亮基线（真实像素）
+            th_light = theme_from_shot('w09-reading-light.png')
+            # ②切暗（混合通道开抽屉+暗按钮）→像素验证
+            open_style_drawer()
             press_hybrid('暗')
-            dark_active = theme_btn_active('暗')
-            press_hybrid('Aa')
-            shelf_after = go_shelf()
-            indep_ok = (light_active and dark_active
-                        and shelf_before == shelf_after)
+            press_exact('Aa')
+            time.sleep(1.0)
+            th_dark = theme_from_shot('w09-reading-dark.png')
+            # ③切暗后shelf保持亮（reading-shell-theme-independent）
+            go_shelf()
+            th_shelf = theme_from_shot('w09-shelf-while-dark.png')
+            indep_ok = (th_light[0] == 'light' and th_dark[0] == 'dark'
+                        and th_shelf[0] == 'light')
             record('reading-shell-theme-independent', indep_ok,
-                   f'light_active={light_active} dark_active={dark_active} '
-                   f'shelf_texts不变={shelf_before == shelf_after} '
-                   f'(n={len(shelf_before)})')
-            go_reading()
-            # theme-restart：q→冷重启→重进书→暗仍active（阅读状态持久）
+                   f'像素三证 light={th_light[0]} dark={th_dark[0]} '
+                   f'shelf={th_shelf[0]} 计数(sepia,dark,bright,total)={th_dark[1]}')
+            # ④theme-restart：q→冷重启→重进书→暗持久
             proc.stdin.write(b'q\n')
             proc.stdin.flush()
             proc.wait(timeout=20)
@@ -1130,10 +1143,14 @@ def main():
                     break
                 time.sleep(0.5)
             go_reading()
-            dark_after_restart = theme_btn_active('暗')
-            record('theme-restart', dark_after_restart,
-                   f'暗active重启后={dark_after_restart}（阅读状态保存/恢复）')
+            time.sleep(1.0)
+            th_restart = theme_from_shot('w09-reading-after-restart.png')
+            record('theme-restart', th_restart[0] == 'dark',
+                   f'重启后像素={th_restart[0]} 计数={th_restart[1]}')
         except Exception as w09exc:
+            import traceback
+            tb = traceback.format_exc()
+            (out / 'w09-traceback.txt').write_text(tb, encoding='utf-8')
             w09_detail = repr(w09exc)[:200]
             if 'reading-shell-theme-independent' not in results:
                 record('reading-shell-theme-independent', False, w09_detail)
