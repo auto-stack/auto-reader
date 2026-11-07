@@ -235,6 +235,8 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 原独立Chrome启动曾被自动审批以blocked by policy拒绝，不绕过；已可用IAB继续网页工作。Sky物理输入未达仍须与产品问题分开诊断，不能因此降低原生/IME标准。PLAN-988的第4轮授权及交付已经结束，不是当前权限阻挡。
 
+2026-11-07 round27：round24/26两项待答全部闭合——用户明示两项裁定：**①A**（授权新框架perf计划：VM json.parse/stringify与canonical_ok单parse化，auto-ui/auto-lang域，同068先例；009消费新pin后重测W-04 cold叶；round23实证的VM codegen hazard目录——动态集合二遍迭代空段/if内嵌调用==大文本误判/大串累积跨模块形状敏感——为该计划前置约束，不得在已证hazard区直接单parse化）；**②A**（授权框架/runtime缺陷修复计划，068后续auto-ui域，打包round-19家族：query绑定（scan_node_for_inputs仅注册self.field形value绑定）/typing值写臂（runtime侧root fix；gate侧25a80ce单派发绕行已绿，并存注记）/阅读页route_id丢失→详情不可达（高严重）/合成派发路由域）。后果：W-04 cold红**不修预算**，维持具名真实红至框架perf计划交付+009消费pin重测；W-05/W-03详情腿/W-07详情页UI腿维持阻断至缺陷计划交付+pin消费；等待轮计数清零；009不受阻叶子（W-05 uia_act真实通道接线、W-06+）继续。
+
 ## 11. 2026-11-06 续行证据（§9 补充，保持历史不改写）
 
 - stage: work | plan_id: READER-009 | plan_revision: r1 | outcome: blocked | task_ids: T-00 complete; T-01 partial | source: D:/autostack/auto-reader main | code_commit: 64ff06503d359de0b730f4cfbddaf5affe3d0bf8 | next: framework prerequisites / user scope decision。
@@ -495,3 +497,58 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 11 | from: work | to: review | status: executing（068: execution_done） | outcome: pass | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置 D:/autostack/.wt/ui-068/auto-ui（ca4c8acd clean） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: 068 T05独立上下文终审，pass后T06/T07 merge与009消费pin。本轮前置work收口：V05定向受影响并集在最终版ca4c8acd一次性64/64 PASS全exit0（routed14/ownership4/native-ax14/codegen15/plan015 6/plan654 11，锁f8e51e1c，日志在068 scope/v05-final/）；11会话真实系统树焦点腿（UIA SetFocus→HasKeyboardFocus False→True）与操作腿（UIA Invoke“⊞ 网格”→state view_mode=grid、像素重建紧凑卡、系统树52→49同步重建、catalog仅prefs.view_mode一字段持久化、library.json字节不变、q exit0/0.30s）。068 T00～T04 [x] 5/8、SD01～04提案在树、4项具名环境观察移交终审；009仍2/8，未动009自身T02～05。
 
 - stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 12 | from: review | to: merge | status: executing（068: reviewed 6/8） | outcome: pass | worktree: D:/autostack/.wt/reader-009/auto-reader（595eb627 clean）；前置 D:/autostack/.wt/ui-068/auto-ui（ca4c8acd clean，reviewer复核） | commit: 595eb627e55226adcb3e4ac3404e403cff358191 | next: 068 T06/T07 merge交付（精确落地/冻结并集/canonical/归档/清理/pin交接），完成后009消费pin续T02～05。本轮执行068 T05独立终审：按用户指令派独立新上下文subagent（同树只读，实施写入持续暂停），baseline全部核验（HEAD/分支/clean/四依赖pin/tool 6ce87feb/锁f8e51e1c重算相符；dep主检出前进但pin均祖先）；六处改面file:line核验；reviewer自跑V05六组64/64全exit0与v05-final一致；证据hash重算相符并亲览s10四行/s11网格像素；独立live复演（自会话34001-03：UIA Invoke真实打开OS picker→对话框无ValuePattern，NativeWindowHandle BM_CLICK取消→“已取消文件选择”在渲染树/系统树/像素三通道可见→q exit0/0.269s→冷）；observation④独立复现。AC01～05全PASS，findings仅Low/Info（SD03路径笔误、dep祖先注记、OS对话框无ValuePattern、跨通道互证强制）。068 status:reviewed 6/8，终审修复轮0。009自身仍2/8未动。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03修复轮2延续单元：诊断+幂等写抑制落地） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **6c52dfc**（src/front/book_store.at：saved_*镜像+6处幂等抑制+5处apply镜像回写） | dependency_revisions: auto c`b31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: D:/autostack/plan-artifacts/plan-009/t03/{ws-perf01..04-catalog-read,ws-ui-vm-09-baseline-confirm,ws-ui-vm-10-suppress,dyn-iter-probe-01..17,fresh-get} | blockers: cold-load预算红未闭（见下） | next_responsible_role: work（build_view_cache优化+静负载复测）
+
+2026-11-07 round23 诊断与事实（全部实测，probe与run留存于t03 scope）：
+
+- **冷装载关键路径重定性**：ws-ui-vm-08/09/10三run一致——books GET 5.0-5.5s（负载峰值10.1s）+ catalog GET 3.7s + 首帧/缓存构建，稳定渲染15.1-23.7s随**环境负载±2×浮动**（books GET同代码跨run 5.0→10.1s）。prefs POST为park后台写（warm叶触发，不阻塞UI事件时延，warm 0.30-0.58s全绿）；其中**装载期冗余prefs写**已由本轮6c52dfc抑制：同一fixture装载POST数2→1（ws-ui-vm-09 vs -10 app.log对照）。
+- **VM codegen hazard目录（框架观察，已用17个probe实证，供auto-lang/auto-ui owner跟进）**：①动态集合不可二次迭代（dyn-iter-probe-01/05：二遍迭代得空段）；②if条件内嵌方法调用的`==`（`rebuilt == raw.trim()`）在216KB量级误判false，先绑定局部再比较正确、return表达式位置不触发（probe-08 fulldiff/trace对照）；③大串累积函数对同一形状跨模块上下文表现不确定（probe-03/05真 vs probe-13/16/17假，同函数文本不同module布局）；④模块var大串赋值/存串比较安全（probe-07/11/12）。canonical_ok单parse+memo重构因此**整体回退**（stash@{0} wip-singleparse-memo，验证无效不入树），baseline canonical_ok以fresh-get对照实证2.87s/千条proof（同机同binary当日）。
+- **下一轮work设计**（已定向）：cold红主因=build_view_cache（libview.at，VM profile专属~9-10s；vue cohort同后端11.7s total）+books/catalog双解析冗余。设计：pass2/pass3直连Map消TSV编码-解码往返（每行省1 split+4小json.parse），保持page_view契约与行格式不变；实测须静负载窗口（复测两次取band）。W-04六叶其余五叶稳定绿；data契约门（catalog read 36）受本轮catalog.at回退保护不受影响。
+- 本轮catalog.at/library.at最终=committed态（595eb627源，无diff）；book_store.at为唯一产品改面。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 23 | from: work | to: work | status: executing（3/8，T-03修复轮2延续单元） | outcome: partial | worktree: D:/autostack/.wt/reader-009/auto-reader（6c52dfc，catalog/library回退committed态） | commit: 6c52dfc | next: work续T-03——build_view_cache直连Map优化+静负载cold复测→W-04门6/6→W-05~12。本轮17 probe实证VM codegen hazard目录（动态集合二遍迭代空段/if内嵌trim比较大文本误否/大串累积跨模块形状敏感/模块var大串赋值安全），单parse+memo重构测量否决已revert（stash@{0}）；baseline canonical_ok当日实证2.87s/proof。幂等prefs写抑制落地（6c52dfc，POST 2→1实证），cold红未闭（主因build_view_cache+双解析，环境负载±2×干扰测量）。无待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03修复轮3：两项store域优化落地+静负载判定，cold红达域内下限） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **17e6b62**（6c52dfc幂等写抑制+17e6b62 prefs尾段直取） | dependency_revisions: auto cb31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: t03/{libview-bench-01..03,ws-ui-vm-11..13,fresh-get} | blockers: cold-load预算红=域内下限，剩余1.5s需框架级处置（见§10） | next_responsible_role: user（框架perf路由裁定）→work续W-05+叶子
+
+2026-11-07 round24 判定（静负载窗口实测）：
+
+- **两优化落地**：①6c52dfc 幂等prefs写抑制（saved_*镜像；同fixture装载POST 2→1实证）；②17e6b62 prefs尾段直取 `catalog_prefs_text_of`——`,"prefs":` 在合法JSON中仅可为顶层结构键（串内引号必转义）且prefs必为末键，find+substr取127B对象替代250KB全量parse（bench-03：值正确/pt_len=127对照python全量序列化长度一致）。8-Map直连build_view_cache重写**测量否决已revert**（输出逐字节同hash 6aa785cb但+0.5s——24K Map操作开销>TSV往返）。
+- **静负载cold实测（ws-ui-vm-13，CPU 3-17%窗口）**：16.54s/15s预算，6叶5绿（grid/list walk+3 warm全PASS）。分量：boot~1.5s+books GET 3.9s+catalog GET 2.6s+front(prefs 0.06s+build 6.2s+渲染/采样~1.3s)≈16.5 ✓对账闭合。趋势23.7(负载)→18.8→16.5(静)——优化真实生效，剩余差1.5s。
+- **域内下限论证**：build 6.2s含4次必要大parse（信封解码+对象解析×2文档）——动态值不可跨函数边界（T-02冻结实测）迫使文本中转；books/catalog GET=canonical证明重序列化（改构=round23已否决的VM codegen hazard区）。剩余差需框架级（VM json parse/stringify与canonical_ok单parse化）——同typing缺陷先例，须用户新授权框架perf计划（auto-ui/auto-lang域）。
+- **框架观察补充（round23 hazard目录）**：str.find原生支持start_pos（natives_strings/strings_json:173 shim_str_find_manual）；`,"prefs":`结构唯一性依赖JSON串内引号强制转义（本轮尾段直取的正确性基础）。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 24 | from: work | to: user | status: executing（3/8，T-03修复轮3） | outcome: waiting | worktree: D:/autostack/.wt/reader-009/auto-reader（17e6b62 clean） | commit: 17e6b62 | next: user裁定cold-load剩余1.5s的处置（建议：新框架perf计划授权，同068先例；或接受16.5s静负载实测并修预算证据口径）→work续W-05+。本轮静窗口16.54s/15s（6叶5绿），优化6c52dfc+17e6b62落地且分量对账闭合；8-Map重写测量否决已revert。等待轮计数1。
+
+2026-11-07 round24 待答（§10）：cold-load 16.54s（静负载窗口实测，CPU 3-17%）对15s冻结预算差1.5s——009 store域已至架构下限（4次必要大parse：动态值不可跨函数边界迫使信封解码+对象解析文本中转；canonical证明重序列化属已证VM codegen hazard区）。请裁定处置：A）授权新框架perf计划（VM json.parse/stringify与canonical_ok单parse化；同068先例，auto-ui/auto-lang域，009消费pin后重测）；B）接受静负载16.5s实测并调整W-04预算证据口径（需修订冻结预算——AC变更，须用户明示）；C）其他处置。裁定前W-04维持5/6真实红，T-03其余叶子（W-05+）不受阻可续。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03续：W-04叶映射入runner+W-05 UI叶实现+walk负载加固；W-05阻断于合成输入路由域） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **4e1ddf7**（verify_workspace_ui_vm.py W-05五叶+wait_page/press_visible加固；verify_readest_workspace.py GATE_UI_VM_MAP映射） | dependency_revisions: auto cb31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: t03/{libview-bench-01..03,ws-ui-vm-14..18,find_probe*} | blockers: W-05五叶待真实输入通道（见下）；cold-load红待user裁定（§10） | next_responsible_role: work（UIA真实输入接入gate）
+
+2026-11-07 round25 判定：
+
+- **runner接线**：GATE_UI_VM_MAP将ui-vm门7 case映射至W-04六叶（cold/grid/list/warm×3）；W-04 UI叶自此在runner必需集中计分。
+- **W-05五叶实现**（group-create-rename/membership/tags-state/restart-identities/group-delete-keeps-books）：真实UI输入（新建分组/创建/＋/状态循环/切换归属/删组）→独立catalog API读回→中途q退出+同数据冷重启身份对照→删组书存验证。行输出契约以bench对照（6aa785cb）。
+- **负载加固**（ws-ui-vm-14/15实测52-77%负载下walk偶发读旧帧/空帧）：press_visible（等待标签真实渲染再按压）+wait_page（以页标签到位为翻页完成判据——分页无装载闪帧，通用stable判据会提前通过）。加固后run17/18两walks连续全绿。
+- **合成输入路由域发现（框架级，同round-19家族）**：MCP autoui_action press对卡行row[for:book]与阅读页←返回——.at handler真实执行（ActionResult ok含handler名），但**路由变更不提交**（/book/:id无页面挂载、无数据请求、阅读壳持续20s+）；而shelf页CardClick同构push正常到达阅读页。068真实OS输入会话（UIA invoke）同版本曾达详情页——合成派发域静默丢路由状态变更，与typing值写臂同家族。W-03/W-05/W-07的详情页UI腿须走真实输入通道（t02 native-ui harness的uia_act.ps1 invoke模式已证）。
+- W-05阻断点：gate的卡行/←按压须接uia_act真实通道（下一轮接入）；其余W-05步骤（表单输入/按钮/读回/重启）MCP通道已就绪。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 25 | from: work | to: work | status: executing（3/8，T-03续） | outcome: partial | worktree: D:/autostack/.wt/reader-009/auto-reader（4e1ddf7 clean） | commit: 4e1ddf7 | next: work——gate接入uia_act真实输入通道（卡行/←按压）→W-05五叶闭环→runner vm profile全量。cold-load红与§10路由裁定继续待user（等待计数维持）。本轮runner计分接线+W-05叶实现+walk负载加固落地；合成输入路由域发现已记框架观察。无新增待答（§10两项维持：cold处置裁定+W-05通道不须裁定——真实通道是已证既有harness的接入，不涉授权变更）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03续：W-05导航调试完成——隔离出高严重原生缺陷；证据链闭合） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009/dev-见下 | base_commit: 3bd4b420 | code_commit: **6a9cba2**（gate诊断捕获） | dependency_revisions: auto cb31bc2a/tool 6ce87feb | task_ids: T-03进行中（3/8不变） | evidence: t03/{ws-ui-vm-19..25,find_probe3..5,各fail-detail-snap/state} | blockers: ①阅读页route_id丢失缺陷（高严重，见§10）②cold-load裁定待user | next_responsible_role: user（两项裁定）→work
+
+2026-11-07 round26 缺陷证据链（全部实测复现，probe与gate工件留存）：
+
+- **高严重原生缺陷：阅读页route_id丢失→详情页不可达**。链路：shelf卡行press→CardClick路由提交✓（阅读页装载、按正确book_id拉取books/:id+progress+toc全200）→阅读页正常渲染该书→**模型var route_id=""**（autoui_state实测，此时页面仍在显示该书）→←(精确label"←"按钮,handler .Back)→`router.push("/book/"+"" )="/book/"`→路由提交到"/book/"→outlet `no route for /book/`→详情页永不挂载。A/B对照：pre-009改动的store文件（25a80ce版book_store/libview）**行为完全相同**（非009回归）；068会话（595eb627源）同链路曾成功（其action-back的state_changes落至/book/18e5...）→回归窗口或状态依赖在595eb627..现HEAD之间/运行时域。run21的'←'包含匹配误按PrevChapter已修（精确label定位）。
+- **gate侧修复落地**：wait_detail 60s+超时dump（fail-detail-snap/state）+back-press ActionResult捕获。W-04六叶在run19/21/24/25连续稳定绿（walks 21页×2+3warm）。
+- W-05五叶gate代码就绪（表单/按钮/读回/重启通道全部MCP可用），唯详情页到达被上述缺陷阻断。
+
+2026-11-07 round26 §10 新增待裁定：**阅读页route_id丢失→详情不可达**（高严重）。证据：autoui_state实测route_id=""于正常显示的阅读页；Back push落"/book/"（outlet no route）；A/B排除009回归；068同期链路曾成功。影响：W-05/W-03详情腿/W-07的详情页UI腿全部阻断（vm profile）。裁定选项：A）授权框架/runtime缺陷修复计划（068后续，auto-ui域，含round-19家族三缺陷：query绑定/typing值写臂/本缺陷+合成派发路由域）；B）009内修复若属产品代码域（route_id丢失点定位后定责）；C）其他。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 26 | from: work | to: user | status: executing（3/8，T-03续） | outcome: waiting | worktree: D:/autostack/.wt/reader-009/auto-reader（6a9cba2 clean） | commit: 6a9cba2 | next: user两项裁定（§10）：①cold-load 16.5s静负载实测的处置（A框架perf计划/B修订预算/C其他）；②阅读页route_id丢失缺陷的处置（A框架068后续/B产品域修复/C其他）。裁定前W-04五绿一红维持，W-05代码就绪待通道，W-03/W-07详情腿同阻。等待轮计数1（新增裁定后重计）。
+
+2026-11-07 round27 裁定落定（§10闭合，waiting解除）：用户明示 **①A、②A**。
+- **①cold-load处置=A：授权新框架perf计划**——VM json.parse/stringify与canonical_ok单parse化（auto-ui/auto-lang域，同068先例），009消费新pin后重测W-04 cold叶；冻结预算15s**不修订**。前置约束：round23实证的VM codegen hazard目录（动态集合二遍迭代空段/if内嵌调用==大文本误判/大串累积跨模块形状敏感）——计划须先消hazard或绕行设计，不得在已证hazard区直接单parse化（round23/24的8-Map重写与单parse+memo测量否决为先例证据）。
+- **②route_id丢失处置=A：授权框架/runtime缺陷修复计划**（068后续，auto-ui域）——打包round-19家族：①query绑定（框架extract仅注册self.field形value绑定，嵌套.store.query静默不注册）；②typing值写臂runtime侧root fix（clear_first双派发+in-flight guard；gate侧25a80ce单派发绕行已绿，runtime侧修复与其并存）；③阅读页route_id丢失→详情不可达（高严重）；④合成派发路由域（MCP autoui_action press对卡行/←路由变更不提交，.at handler执行ok但状态不落）。
+- **后果与路径**：W-04维持5/6（cold红具名真实红，不修口径）；W-05/W-03详情腿/W-07详情页UI腿维持阻断至缺陷计划交付+009消费pin；两项授权=两个新框架plan（auto-plan-new，auto-ui/auto-lang仓，先后与依赖由其各自立项时定）；009不受阻叶子（W-05 uia_act真实输入通道接线→五叶复测、W-06+）work继续。等待轮计数清零。
+
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 27 | from: user | to: work | status: executing（3/8，T-03续） | outcome: pass（两项裁定已答） | worktree: D:/autostack/.wt/reader-009/auto-reader（6a9cba2 clean） | commit: 6a9cba2 | next: work续不受阻叶子（W-05 gate接入uia_act真实通道→五叶复测→W-06+）；两项框架授权已落：①新框架perf计划（VM json.parse/stringify+canonical_ok单parse化，前置=消round23 codegen hazard目录）②框架缺陷修复计划068后续（query绑定/typing值写臂root fix/route_id丢失/合成派发路由域）——框架plan各自立项交付后009消费pin重测cold红与详情腿。等待计数清零，§10无待答。
