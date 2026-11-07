@@ -472,7 +472,7 @@ def main():
             # 精确label定位返回键：'←'包含匹配会命中更早渲染的"← Prev"
             # （PrevChapter，run21误按章节切换）。Back按钮= label:"←"。
             bsnap = snapshot_text()
-            bm = re.search(r'button #vnode_(\d+) \{label: "←"', bsnap)
+            bm = re.search(r'button #vnode_(\d+) "←" \{', bsnap)
             if not bm:
                 raise RuntimeError('back button (label ←) not found')
             back_resp = mcp('autoui_action', {'element_id': 'vnode_' + bm.group(1),
