@@ -185,6 +185,13 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **ws-vm-baseline-03**（全新鲜out-dir）：五门全exit0（82.6s/21.5s/69.8s/222.1s/15.8s）；清单**40 PASS+106 not_run，0 GAP/0 FAIL/0 undeclared**；unmapped清单：read-contract 22（变异/恢复控制→后续W-10/W-02接线）、cached-view 39（scenario-14+page-20+5，对应warm预算UI叶与选择边界）、bulk 1（touch-opened）——均为后续轮次的真实接线清单，非噪音。
 - 剩余106 not_run分布：W-11×48（S01~S12视觉4态）、W-04×7（grid/list全库显示、cold/warm×4 UI预算）、W-02×6（真实picker腿）、W-03×6（picker三格式+取消+元数据编辑）、W-05×5、W-06×3（select-filtered-all-pages/batch-cancel/batch-remove-restore）、W-07×5、W-08×6、W-09×4、W-01×3、W-12×10。
 
+### 2026-11-07 T-03单元3：W-04原生UI门（grid/list walk绿）+真query绑定缺陷发现（d591b348）
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial | code_commit: **d591b348c41e619b0f71a6b1ddc019d198d92437**（新增tests/product/verify_workspace_ui_vm.py + runner接线ui-vm门/profile门控/--ui-tool） | current_step: 3/8 | next: work修复query绑定缺陷后重跑本门。
+- **新冻结UI门**（verify_workspace_ui_vm.py）：1000件夹具（workspace_fixture.generate）→真实原生app（MCP驱动）→W-04 UI腿。调试中确立的方法论事实：autoui_exists会命中AURA**源文本**（静态模板），不能当渲染证据——渲染判定一律用snapshot；autoui_find输出为根→匹配祖先链，**匹配节点在最后一个vnode**（首轮取首个=根节点，press落空）；app真实两阶段装载（books GET≈4s→渲染→catalog GET≈2.5-3.5s→偏好/缓存应用→重建“正在加载书库…”→稳定渲染）。
+- **实跑结果**（ws-ui-vm-02，6叶）：`grid-full-library` **PASS**（21页walk：每页卡数/页标签x21x48/总匹配1000/题名multiset/首位采样全对，像素9caea134…）；`list-full-library` **PASS**（同法，d5202b80…）；`cold-load-budget` **FAIL（真实预算红）**：load_complete=15.1~17.8s>15s（三次实测，两阶段装载+缓存构建；vue cohort曾11.7s）；`warm-query/sort/filter-budget` **FAIL（真实缺陷红，见下）**。卡片解析器按真实结构实现：`[for: book,`+`.CardClick`块（.OpenDemo为Demo排除），题名=已知题名集合最长命中——对稳定快照自检48/48 multiset相等。
+- **发现包（高严重，原生query/排序/过滤视图失效）**：现象=1000件稳定渲染后，autoui_type进搜索框（ActionResult ok、handler=.QueryChanged、输入框显示“中文”）→匹配数40s恒1000、视图不过滤；排序/状态循环press同样无视图变化；分页（不触发重建）正常。prefs落盘`query:""`=store.query**从未收到输入值**（空QueryChanged处理器+值写回缺失；native特有的值绑定断链）。**对照**：probe-01同二进制同夹具曾在0.68s正确过滤到193（状态依赖/非确定性）。后端trace：prefs POST 6986ms（catalog千条全量序列化慢，另记性能观察）。受影响：W-04三个warm预算叶+AC-03查询功能本身；修复路径：查native输入事件→store.query的绑定写回链（对照vue生成物），修后重跑本门。W-04.grid/list两叶已真实闭绿，cold-load超预算为独立性能缺陷（同样需work处置）。
+
 
 ## 10. 待澄清事项
 
