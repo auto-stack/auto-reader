@@ -601,3 +601,14 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **W-07/W-05详情腿/run44其余**：与41轮一致（W-07阻TapParagraph、W-05阻detail Init RC、remove-restore 503抽签、batch-cancel五连绿、select-filtered-all-pages六连绿、W-04稳定5绿1红 cold 16.1-18.9s）。
 - **宿主主题两叶**（host-family-mode-roundtrip/solarized-light）：008合同语义已锚定（壳token跟随宿主family+mode、solarized-light既有消费回归面、正文独立偏好优先级）——宿主主题切换surface在vm会话内未定位，具名pending（定位属运行时/069域调查）。
 - **状态**：T-03继续；§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-05/T-07续：W-09像素直证oracle建成——亮基线98.3%亮白+暗按压经MCP实际生效34.5%精确色；残断=切暗后回家导航（069派发域）） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **2c8a8bb**（像素oracle（PIL精确hex计数±6）+shot重试/证据/traceback+←invoke回家） | dependency_revisions: auto cb31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: t03/{ws-ui-vm-45..50-w09,shot-probe-01} | blockers: W-09两叶=切暗后shelf返回导航（link MCP不导航+←invoke本轮态不导航——069派发域；此前读回通道问题已以像素oracle解决） | next_responsible_role: work（069交付后两叶一轮闭环——oracle与流已就绪）
+
+2026-11-08 round33 判定（六run矩阵ws-ui-vm-45..50，全部实测，证据留t03）：
+
+- **主题态读回通道建成（像素直证）**：autoui_state格式探查让位于PIL像素计数——主题底色为精确hex字面量（theme_body_of：sepia=#f4ecd8/dark=#1f2430/light=亮token），PNG无损截图按期望色±6精确计数即三态分类。PIL 12.3.0本机可用；shot()加src读取4次重试+响应全文证据；W-09/07段except带traceback落盘。
+- **run50像素证据（离线PIL复算）**：亮基线w09-reading-light.png=bright 98.3%（1007000/1024000）✓；**切暗后w09-reading-dark.png=精确#1f2430占34.5%（353252px）——暗按压经MCP（抽屉内主题按钮）实际生效**✓。positive finding再加一：抽屉内按钮MCP派发正常；reading页失效面=循环节点onclick（TapParagraph）+导航类（link Library MCP不导航、←invoke切暗后不导航——run49/50实证）。
+- **两叶残断定位**：reading-shell-theme-independent/theme-restart的oracle与流全部就绪（像素三证+重启持久），唯一残断=切暗后回家导航步骤（run49/50 shelf not reached）——069派发域。诊断增量：shot路径误删自查（46-48三轮+traceback定位）、shot-probe-01隔离探针（reading页截图管线本身无恙）。
+- **host-family-mode-roundtrip/solarized-light**：维持具名pending（宿主主题切换面未定位）。
+- **其余**：W-04稳定5绿1红（cold 15.8-18.6s）；batch-cancel六连绿；select-filtered-all-pages七连绿。
+- **状态**：T-03继续；§10无新增待答（具名红owner：069×3、995×2）。
