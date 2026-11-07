@@ -579,3 +579,15 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **round29结论重大修正（069 T-00/F3/F4证据包，日志实证）**：①UIA Invoke的←按压**路由提交成功**——run31/32实测book_detail_Init运行且books/:id抓取**真实uuid（2b2881ea…，route_id非空！）**，round29"通道无关route_id丢失"作废；②真阻断=**detail页Init的VM RC use-after-free**（auto-lang vm/rc.rs:829 canary，堆对象4000013 boot期释放后持续引用；run31/32/35各3282/约1.7万/3751次边界panic；**detail路由上每帧panic=僵尸**——渲染停帧输入全弃，run32/33恢复按压无效实证；**shelf路由不受影响**——run35 canary=3751下walks/warm/批量全绿实证）；③MCP press路径丢路由仍成立（F4，26-30实证）；④boot期reading_page_Init cancelled+book_detail_Init parked为31/32独有（26-30无）——挂载生成竞态，时序敏感。069 T-00/F3新根因候选：页面模型提前释放（route_id=""读值与detail Init崩溃同源候选）。
 - **W-04六叶**：32..36五run稳定5绿1红（cold 17.4-27s随负载浮动）。
 - **状态**：T-03/T-05继续；§10无新增待答（两红均有具名owner：995/复位验证）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-05续：复位验证收官三连绿；W-07 harness落地阻于TapParagraph快照缺失——069家族新成员候选；同名书观察） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **68d1ba8**（W-07批注环harness+同名书免疫oracle（目录差集/sha256身份/route_id直读）+稳定值N选择oracle+503读重试+W-07独立try） | dependency_revisions: auto cb31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: t03/{ws-ui-vm-37..41-w07} | blockers: ①W-07五叶=TapParagraph onclick快照缺失（069家族候选）②batch-remove-restore=995域503抽签（39轮3/3全200实证产品语义，40/41负载503） | next_responsible_role: work（069/995交付后回归；W-08+不受阻叶子续）
+
+2026-11-07 round31 判定（五run矩阵ws-ui-vm-37..41，全部实测，证据留t03）：
+
+- **复位验证收官（用户round30后指令第一项）**：select-filtered-all-pages **三连绿**（39/40/41，matched稳定N=64、sel_n@p1/p2=64=64，N>48跨页语义成立）。最终形态=稳定值N相对oracle废除硬编码期望类——run37/38定谳：每个query/状态变更付10-27s catalog重写且串行排队+同handler in-flight guard丢按，任何硬编码等待都追不上队列深度；warm-filter残留状态成为被观察filtered集的一部分（如实记录）。
+- **同名书观察（C-02同名设计的harness级后果）**：run39实证fixture含同名书（"中文 书5"×2、"中文 书28"×2）——by_title映射歧义导致删除/还原id错位（产品操作全成功、断言全错）。修复：删除事实=目录前后差集（恰3）、身份=catalog内sha256+size逐本对比、W-07书id=autoui_state路由直读（/book/<uuid>）——全部不再经题名映射。
+- **batch-remove-restore 503抽签终证（995域）**：run39 **3/3 DELETE全200**（17-18s/本）+3 restore全200+目录997→1000——软删/恢复/目录记账产品语义**完整走通**；run40/41同代码503 scope-deadline（负载差）。整叶PASS与否=995落地后的延迟坍缩，非产品缺陷。
+- **batch-cancel四连绿**（35/36/39/40/41）：确认框取消+循环内停止后续移除稳定。
+- **W-07 harness落地+新框架阻断（069家族候选）**：五叶harness（点段记位置→＋注释/书签→添加注释→保存注释→编辑/删除/回访→返回保持，oracle=annotations API独立读回）就绪；实阻于**TapParagraph onclick在vm会话快照不渲染**（run40/41 fail-dump实证：chrome按钮onclick全渲染、shelf循环节点CardClick onclick渲染、段落col的onclick缺失→点段面不可达；引擎canonical选区=EPUB-only且fixture无EPUB=既有具名GAP）。069 T-00新调查项候选：VM渲染桥对「循环节点+条件style数组」的onclick绑定/快照缺失（真窗口可点性未测——需真实OS点击验证，MCP/UIA树均不可见）。W-07独立try不毒化W-05证据链。
+- **W-04六叶**：37..41五run稳定5绿1红（cold 16.1-21.2s）。
+- **状态**：T-03/T-05继续；§10无新增待答（三红均有具名owner：069×2、995×1）。
