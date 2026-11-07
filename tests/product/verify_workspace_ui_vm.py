@@ -95,6 +95,24 @@ def exists(label):
     return mcp('autoui_exists', {'label': label}).get('text', '')
 
 
+UIA_PS1 = HERE / 'uia_act.ps1'
+
+
+def uia(pid, mode, name='', outfile=None):
+    """uia_act.ps1真实输入通道（UIA Invoke/click/dump；t02 native-ui已证模式）。
+
+    round25发现MCP合成press在卡行/阅读页←存在路由变更不提交（合成派发路由
+    域，§10裁定②A框架计划处置）——路由转移按压改走本通道，oracle不变。
+    """
+    cmd = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+           '-File', str(UIA_PS1), '-TargetPid', str(pid), '-Mode', mode, '-Name', name]
+    if outfile:
+        cmd += ['-OutFile', str(outfile)]
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding='utf-8',
+                       errors='replace', timeout=90)
+    return ((r.stdout or '') + (r.stderr or '')).strip()
+
+
 def shot(out_dir, name):
     res = mcp('autoui_screenshot', {}, timeout=30)
     m = re.search(r'Screenshot saved to: (.+)$', res.get('text', ''), re.M)
@@ -393,6 +411,58 @@ def main():
         record('warm-filter-budget', ok_filter, fdetail or 'no observed filter change')
 
         # ══ W-05 UI腿（真实输入→产品动作→独立API读回；T-04）══
+        ui_pid_cache = []
+
+        UIA_WALK_PS = (
+            'Add-Type -AssemblyName UIAutomationClient;'
+            'Add-Type -AssemblyName UIAutomationTypes;'
+            '$root=[System.Windows.Automation.AutomationElement]::RootElement;'
+            '$ws=$root.FindAll([System.Windows.Automation.TreeScope]::Children,'
+            '[System.Windows.Automation.Condition]::TrueCondition);'
+            'foreach($w in $ws){ "{0}`t{1}" -f $w.Current.ProcessId,$w.Current.Name }')
+
+        def ui_pid():
+            """真实UI窗口PID：UIA根子窗枚举×reader标题（图书阅读器/Book Reader）。
+
+            标题由pac.at title_zh决定（auto run覆盖外部AUTO_VM_TITLE——run26
+            实证）；Get-Process MainWindowTitle启发式对UI进程不成立（run26/27
+            树内无命中实证），故直接问UIA根子窗（uia_act.ps1同定位路径）。
+            多命中时优先proc进程树内属主；结果缓存，冷重启后clear。
+            """
+            if ui_pid_cache:
+                return ui_pid_cache[0]
+            ids = {proc.pid}
+            try:
+                r = subprocess.run(
+                    ['powershell', '-NoProfile', '-Command',
+                     f'(Get-CimInstance Win32_Process -Filter '
+                     f'"ParentProcessId={proc.pid}").ProcessId'],
+                    capture_output=True, text=True, timeout=30)
+                ids |= {int(x) for x in r.stdout.split() if x.strip().isdigit()}
+            except Exception:
+                pass
+            deadline = time.monotonic() + 30
+            last = ''
+            while time.monotonic() < deadline:
+                r = subprocess.run(
+                    ['powershell', '-NoProfile', '-Command', UIA_WALK_PS],
+                    capture_output=True, text=True, encoding='utf-8',
+                    errors='replace', timeout=60)
+                rows = [ln.split('\t', 1) for ln in (r.stdout or '').splitlines()
+                        if '\t' in ln]
+                hits = [(p, n) for p, n in rows
+                        if p.strip().isdigit()
+                        and n.strip() in ('图书阅读器', 'Book Reader')]
+                last = '; '.join(f'{p}:{n[:20]}' for p, n in rows)[:300]
+                in_tree = [h for h in hits if int(h[0]) in ids]
+                pick = in_tree or hits
+                if len(pick) == 1:
+                    ui_pid_cache.append(int(pick[0][0]))
+                    return ui_pid_cache[0]
+                time.sleep(1.0)
+            raise RuntimeError(
+                f'ui window not resolved (tree={sorted(ids)}): windows=[{last}]')
+
         def catalog_read():
             with urllib.request.urlopen(
                     f'http://127.0.0.1:{ports["backend"]}/api/library/catalog',
@@ -433,7 +503,12 @@ def main():
             raise RuntimeError('detail page not loaded')
 
         def back_to_shelf():
-            press_visible('← 书库')
+            r = uia(ui_pid(), 'invoke', '← 书库')
+            if 'INVOKE OK' not in r and 'TOGGLE OK' not in r:
+                r += ' | fallback: ' + uia(ui_pid(), 'sendclick', '← 书库')
+                if 'SENDCLICK OK' not in r:
+                    r += ' | ' + uia(ui_pid(), 'click', '← 书库')
+            (out / 'w05-shelf-invoke.txt').write_text(r, encoding='utf-8')
             wait_library_stable()
 
         # warm-filter遗留状态筛选：状态按钮循环回all（清除按钮仅零匹配时渲染）。
@@ -459,7 +534,16 @@ def main():
             return 'vnode_' + m.group(1)
 
         def open_detail():
-            """真实产品路径：卡片→阅读页→←→详情页（reading_page.Back→/book/:id）。"""
+            """真实产品路径：卡片→阅读页→←→详情页（reading_page.Back→/book/:id）。
+
+            卡行=MCP press（round26多次实证CardClick路由提交✓；run28-30实证
+            UIA题名Text无InvokePattern、物理click被非前台吞没、sendclick直投
+            HWND客户区也无CardClick——OS三通道均不触发卡行，按既证通道走）。
+            返回键=真实通道优先（UIA invoke Name="←"精确匹配，run21教训：
+            包含匹配误按PrevChapter；无pattern时sendclick/click兜底），真实
+            通道未达详情时再以MCP press显式对照复测——两通道结果均留证
+            （route_id缺陷②A框架计划的通道无关性判据）。返回详情页快照。
+            """
             card_el = first_card()
             mcp('autoui_action', {'element_id': card_el, 'action': 'press'})
             deadline = time.monotonic() + 30
@@ -468,18 +552,30 @@ def main():
                     break
                 time.sleep(0.5)
             else:
-                raise RuntimeError('reading page not reached')
-            # 精确label定位返回键：'←'包含匹配会命中更早渲染的"← Prev"
-            # （PrevChapter，run21误按章节切换）。Back按钮= label:"←"。
-            bsnap = snapshot_text()
-            bm = re.search(r'button #vnode_(\d+) "←" \{', bsnap)
-            if not bm:
-                raise RuntimeError('back button (label ←) not found')
-            back_resp = mcp('autoui_action', {'element_id': 'vnode_' + bm.group(1),
-                                              'action': 'press'})
-            (out / 'w05-back-press.txt').write_text(
-                back_resp.get('text', str(back_resp)), encoding='utf-8')
-            wait_detail()
+                raise RuntimeError('reading page not reached (mcp card press)')
+            r_back = uia(ui_pid(), 'invoke', '←')
+            if 'INVOKE OK' not in r_back and 'TOGGLE OK' not in r_back:
+                r_back += ' | fallback: ' + uia(ui_pid(), 'sendclick', '←')
+                if 'SENDCLICK OK' not in r_back:
+                    r_back += ' | ' + uia(ui_pid(), 'click', '←')
+            real_back_delivered = ('INVOKE OK' in r_back or 'SENDCLICK OK' in r_back
+                                   or 'CLICK OK' in r_back)
+            (out / 'w05-back-invoke.txt').write_text(r_back, encoding='utf-8')
+            try:
+                return wait_detail(timeout=45)
+            except RuntimeError:
+                if real_back_delivered:
+                    # 真实通道已投递仍未达→route_id缺陷通道无关（框架域证据）
+                    raise
+                bsnap2 = snapshot_text()
+                bm2 = re.search(r'button #vnode_(\d+) "←" \{', bsnap2)
+                if not bm2:
+                    raise
+                mcp_ctrl = mcp('autoui_action', {'element_id': 'vnode_' + bm2.group(1),
+                                                 'action': 'press'})
+                (out / 'w05-back-mcp-control.txt').write_text(
+                    mcp_ctrl.get('text', str(mcp_ctrl)), encoding='utf-8')
+                return wait_detail(timeout=45)
 
         open_detail()
 
@@ -501,7 +597,7 @@ def main():
             if isinstance(rv, str):
                 rv = json.loads(rv)
         back_to_shelf()
-        open_detail()
+        snap_detail = open_detail()
         cat2 = catalog_read()
         renamed_ok = (rv.get('ok') is True and gid != ''
                       and any(g['group_id'] == gid and g['name'] == '研究组乙'
@@ -567,8 +663,9 @@ def main():
             if ok_streak2 >= 2:
                 break
             time.sleep(0.5)
-        open_detail()
-        snap_detail = wait_detail()
+        ui_pid_cache.clear()  # 冷重启=新进程新窗口
+        snap_detail = open_detail()
+        cat5 = catalog_read()
         gid2 = next((g['group_id'] for g in cat5['groups'] if g['name'] == '研究组乙'), '')
         me5 = next((b for b in cat5['books'] if b['book_id'] == bid), None)
         ident_ok = (gid2 == pre['gid'] and me5 is not None

@@ -1,0 +1,158 @@
+param(
+  [int]$TargetPid,
+  [string]$Mode,          # dump | focus | invoke | cancel-dialog
+  [string]$Name = '',
+  [string]$OutFile = ''
+)
+Add-Type -AssemblyName UIAutomationClient
+Add-Type -AssemblyName UIAutomationTypes
+$root = [System.Windows.Automation.AutomationElement]::RootElement
+$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
+$win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+if (-not $win) { Write-Output "NO WINDOW for pid $TargetPid"; exit 1 }
+
+if ($Mode -eq 'dump') {
+  $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  $lines = @("WINDOW: $($win.Current.Name) COUNT: $($all.Count)")
+  $i = 0
+  foreach ($el in $all) {
+    $c = $el.Current
+    $lines += ('{0} {1} Name="{2}" Enabled={3}' -f $i, $c.ControlType.ProgrammaticName, ($c.Name -replace "`n", '\n'), $c.IsEnabled)
+    $i++
+    if ($i -ge 300) { $lines += '...TRUNCATED'; break }
+  }
+  if ($OutFile) { Set-Content -Path $OutFile -Value $lines -Encoding UTF8 }
+  $lines | Select-Object -First 4
+  exit 0
+}
+
+if ($Mode -eq 'cancel-dialog') {
+  # Find the OS Open dialog (class #32770) owned by this process and click its Cancel button via Win32 (BM_CLICK)
+  Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class DlgClick {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lp);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
+  [DllImport("user32.dll")] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hWnd, uint msg, IntPtr wp, IntPtr lp);
+  [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+  [DllImport("user32.dll", CharSet=CharSet.Auto)] public static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
+}
+'@
+  $dlg = [IntPtr]::Zero
+  $cb = [DlgClick+EnumWindowsProc]{
+    param($h, $l)
+    $p = 0
+    [DlgClick]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
+    if ([int]$p -eq $TargetPid -and [DlgClick]::IsWindowVisible($h)) {
+      $sb = New-Object System.Text.StringBuilder 64
+      [DlgClick]::GetClassName($h, $sb, 64) | Out-Null
+      if ($sb.ToString() -eq '#32770') { $script:dlg = $h; return $false }
+    }
+    return $true
+  }
+  [DlgClick]::EnumWindows($cb, [IntPtr]::Zero) | Out-Null
+  if ($dlg -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
+  $cancel = [DlgClick]::FindWindowEx($dlg, [IntPtr]::Zero, 'Button', 'Cancel')
+  if ($cancel -eq [IntPtr]::Zero) { $cancel = [DlgClick]::FindWindowEx($dlg, [IntPtr]::Zero, 'Button', '取消') }
+  if ($cancel -eq [IntPtr]::Zero) { Write-Output 'NO CANCEL BUTTON'; exit 3 }
+  [DlgClick]::SendMessage($cancel, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # BM_CLICK
+  Start-Sleep -Milliseconds 900
+  Write-Output 'CANCEL CLICKED'
+  exit 0
+}
+
+$elCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+$el = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $elCond)
+if (-not $el) {
+  $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  foreach ($cand in $all) { if ($cand.Current.Name -like "*$Name*") { $el = $cand; break } }
+}
+if (-not $el) { Write-Output "ELEMENT NOT FOUND: $Name"; exit 2 }
+$c = $el.Current
+Write-Output ("TARGET: {0} Name='{1}' Enabled={2} HasKeyboardFocus={3}" -f $c.ControlType.ProgrammaticName, ($c.Name -replace "`n", '\n'), $c.IsEnabled, $c.HasKeyboardFocus)
+
+if ($Mode -eq 'focus') {
+  $el.SetFocus()
+  Start-Sleep -Milliseconds 600
+  Write-Output ("AFTER FOCUS HasKeyboardFocus={0}" -f $c.HasKeyboardFocus)
+  exit 0
+}
+
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class Win32Input {
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }
+}
+'@
+
+if ($Mode -eq 'click' -or $Mode -eq 'sendclick') {
+  # 真实OS输入点击（卡行等无InvokePattern的元素——run28实证题名Text命中但
+  # NO INVOKE/TOGGLE）：
+  #   click     = 元素矩形中心 SetCursorPos+mouse_event（物理光标点击；
+  #               run29实证窗口非前台时被激活吞没，故先还原/置前台并记录fg状态）
+  #   sendclick = WM_LBUTTONDOWN/UP 直投窗口客户区坐标（窗口级真实输入，
+  #               不依赖前台/光标；068 BM_CLICK同类先例）
+  $r = $el.Current.BoundingRectangle
+  if ($r.IsEmpty) { Write-Output 'EMPTY RECT'; exit 3 }
+  $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+  if ($hwnd -eq [IntPtr]::Zero) { Write-Output 'NO HWND'; exit 3 }
+  $wr = New-Object Win32Input+RECT
+  [Win32Input]::GetWindowRect($hwnd, [ref]$wr) | Out-Null
+  $fgBefore = ([Win32Input]::GetForegroundWindow() -eq $hwnd)
+  if ([Win32Input]::IsIconic($hwnd)) { [Win32Input]::ShowWindow($hwnd, 9) | Out-Null; Start-Sleep -Milliseconds 400 }  # SW_RESTORE
+  if ($Mode -eq 'click') {
+    if (-not $fgBefore) { [Win32Input]::SetForegroundWindow($hwnd) | Out-Null; Start-Sleep -Milliseconds 250 }
+    $x = [int](($r.Left + $r.Right) / 2.0)
+    $y = [int](($r.Top + $r.Bottom) / 2.0)
+    [Win32Input]::SetCursorPos($x, $y) | Out-Null
+    Start-Sleep -Milliseconds 150
+    [Win32Input]::mouse_event(0x0002, 0, 0, 0, [UIntPtr]::Zero)  # LEFTDOWN
+    Start-Sleep -Milliseconds 70
+    [Win32Input]::mouse_event(0x0004, 0, 0, 0, [UIntPtr]::Zero)  # LEFTUP
+    Start-Sleep -Milliseconds 900
+    $fgAfter = ([Win32Input]::GetForegroundWindow() -eq $hwnd)
+    Write-Output ("CLICK OK at {0},{1} rect=[{2},{3},{4},{5}] winrect=[{6},{7},{8},{9}] fg={10}->{11}" -f $x, $y, [int]$r.Left, [int]$r.Top, [int]$r.Right, [int]$r.Bottom, $wr.L, $wr.T, $wr.R, $wr.B, $fgBefore, $fgAfter)
+    exit 0
+  }
+  # sendclick
+  $cx = [int](($r.Left + $r.Right) / 2.0) - $wr.L
+  $cy = [int](($r.Top + $r.Bottom) / 2.0) - $wr.T
+  $lp = [IntPtr]((($cy -shl 16) -bor ($cx -band 0xFFFF)))
+  [Win32Input]::SendMessage($hwnd, 0x0200, [IntPtr]::Zero, $lp) | Out-Null  # WM_MOUSEMOVE
+  Start-Sleep -Milliseconds 80
+  [Win32Input]::SendMessage($hwnd, 0x0201, [IntPtr]1, $lp) | Out-Null       # WM_LBUTTONDOWN MK_LBUTTON
+  Start-Sleep -Milliseconds 70
+  [Win32Input]::SendMessage($hwnd, 0x0202, [IntPtr]::Zero, $lp) | Out-Null  # WM_LBUTTONUP
+  Start-Sleep -Milliseconds 900
+  Write-Output ("SENDCLICK OK client={0},{1} rect=[{2},{3},{4},{5}] winrect=[{6},{7},{8},{9}] fg_before={10}" -f $cx, $cy, [int]$r.Left, [int]$r.Top, [int]$r.Right, [int]$r.Bottom, $wr.L, $wr.T, $wr.R, $wr.B, $fgBefore)
+  exit 0
+}
+
+if ($Mode -eq 'invoke') {
+  $pat = $null
+  if ($el.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pat)) {
+    $pat.Invoke()
+    Start-Sleep -Milliseconds 900
+    Write-Output 'INVOKE OK'
+  } else {
+    $tog = $null
+    if ($el.TryGetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern, [ref]$tog)) {
+      $tog.Toggle(); Start-Sleep -Milliseconds 900; Write-Output 'TOGGLE OK'
+    } else { Write-Output 'NO INVOKE/TOGGLE PATTERN'; exit 3 }
+  }
+  exit 0
+}
