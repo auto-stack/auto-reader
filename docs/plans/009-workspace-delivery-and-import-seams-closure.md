@@ -193,6 +193,15 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **新冻结UI门**（verify_workspace_ui_vm.py）：1000件夹具（workspace_fixture.generate）→真实原生app（MCP驱动）→W-04 UI腿。调试中确立的方法论事实：autoui_exists会命中AURA**源文本**（静态模板），不能当渲染证据——渲染判定一律用snapshot；autoui_find输出为根→匹配祖先链，**匹配节点在最后一个vnode**（首轮取首个=根节点，press落空）；app真实两阶段装载（books GET≈4s→渲染→catalog GET≈2.5-3.5s→偏好/缓存应用→重建“正在加载书库…”→稳定渲染）。
 - **实跑结果**（ws-ui-vm-02，6叶）：`grid-full-library` **PASS**（21页walk：每页卡数/页标签x21x48/总匹配1000/题名multiset/首位采样全对，像素9caea134…）；`list-full-library` **PASS**（同法，d5202b80…）；`cold-load-budget` **FAIL（真实预算红）**：load_complete=15.1~17.8s>15s（三次实测，两阶段装载+缓存构建；vue cohort曾11.7s）；`warm-query/sort/filter-budget` **FAIL（真实缺陷红，见下）**。卡片解析器按真实结构实现：`[for: book,`+`.CardClick`块（.OpenDemo为Demo排除），题名=已知题名集合最长命中——对稳定快照自检48/48 multiset相等。
 - **发现包（高严重，原生query/排序/过滤视图失效）**：现象=1000件稳定渲染后，autoui_type进搜索框（ActionResult ok、handler=.QueryChanged、输入框显示“中文”）→匹配数40s恒1000、视图不过滤；排序/状态循环press同样无视图变化；分页（不触发重建）正常。prefs落盘`query:""`=store.query**从未收到输入值**（空QueryChanged处理器+值写回缺失；native特有的值绑定断链）。**对照**：probe-01同二进制同夹具曾在0.68s正确过滤到193（状态依赖/非确定性）。后端trace：prefs POST 6986ms（catalog千条全量序列化慢，另记性能观察）。受影响：W-04三个warm预算叶+AC-03查询功能本身；修复路径：查native输入事件→store.query的绑定写回链（对照vue生成物），修后重跑本门。W-04.grid/list两叶已真实闭绿，cold-load超预算为独立性能缺陷（同样需work处置）。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 20 | from: work | to: work | status: executing（3/8，T-03修复轮1） | outcome: partial | worktree: D:/autostack/.wt/reader-009/auto-reader | commit: fe8b3a518f5e1048b08daa00aa7f51c063a0223d（stash@{0}保留镜像尝试） | next: work续typing缺陷专项诊断。本轮warm-sort/filter转绿（W-04现状4绿2红）；typing缺陷重新定性为runtime写路径条件性失效（原源码复现、r14曾工作），修复去向（009内继续 vs 框架plan）下一轮判定。修复轮计数1维持。
+
+
+### 2026-11-07 T-03修复轮1：warm-sort/filter转绿；query typing缺陷重新定性（fe8b3a51）
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial | code_commit: **fe8b3a518f5e1048b08daa00aa7f51c063a0223d**（gate改进）+ stash@{0} "query mirror WIP"（bookshelf.at镜像字段尝试，**已验证无效故不入树**，保留可恢复） | current_step: 3/8 | next: typing缺陷专项诊断（环境/状态依赖）。
+- **修复1（gate）**：稳定信号补目录应用判据（分组chips渲染=catalog应用完成——typed值在catalog覆盖窗口会被持久偏好重置）；press节点选择改从find祖先链尾向根取第一个button/input（条件标签按钮的find匹配落在Text子件上，Text不可按压——**修复后warm-sort 0.86s PASS、warm-filter 0.53s PASS转绿**）。
+- **typing缺陷重新定性**（本轮核心工作）：①源码级定位——auto-ui runtime `scan_node_for_inputs`仅注册`self.field`形value绑定（Dot(Ident,field)），嵌套`.store.query`（Dot(Dot,field)）静默不注册→input_state_map无该事件（框架extract缺口，ann/import直field均注册）；②Reader侧镜像字段尝试（.query直绑+handler推送store）**未生效**——MCP type_text→VM页状态写路径对直field也不达（query-probe-02：search与import_path双输入均滞留""）；③**对照实验**：stash还原原源码后双输入**同样失败**（query-probe-03）——排除我的编辑回归；④但round14同pins（595eb627+0b3ee62d+6ce87feb）path-import typing曾真实工作（POST携带typed路径）。结论：**缺陷为环境/状态依赖**（runtime写路径条件性失效），非源码回归；三个根因候选：instance状态写目标解析、MCP派发臂的通道文本未设、加载后状态迁移时序。涉及runtime层（auto-ui已归档域）——修复去向需下一轮判定（009内work继续诊断 vs 框架侧plan）。
+- ws-ui-vm-04：cold-load 17.78s>15s FAIL（真实，稳定复现）；grid/list PASS保持；warm-sort/filter PASS（新增2叶绿）。W-04六叶现状：4绿（grid/list/sort/filter）+2红（cold预算、query预算）。
 
 
 ## 10. 待澄清事项
