@@ -40,6 +40,7 @@ PORT = 17827
 BASE = f"http://127.0.0.1:{PORT}"
 PROFILE = None
 TOOLCHAIN_ROOT = ""
+UI_TOOL = ""
 
 RECORDS = []
 
@@ -541,6 +542,9 @@ GATE_PRODUCERS = [
          server_arg=True, toolchain=True, case_map=GATE_BULK_MAP),
     dict(name='transport', script='verify_import_transport.py',
          server_arg=True, toolchain=True, case_map=GATE_TRANSPORT_MAP),
+    dict(name='ui-vm', script='verify_workspace_ui_vm.py',
+         server_arg=False, toolchain=False, case_map={}, profiles=('vm',),
+         extra_args=lambda: ['--ui-tool', UI_TOOL]),
 ]
 
 
@@ -555,6 +559,8 @@ def run_gate_producers(out_dir, auto_bin, server):
     gate_meta = {}
     for spec in GATE_PRODUCERS:
         name = spec["name"]
+        if spec.get("profiles") and PROFILE not in spec["profiles"]:
+            continue
         gout = os.path.join(gates_dir, name)
         cmd = [sys.executable, os.path.join(HERE, spec["script"]),
                "--auto-bin", auto_bin, "--out-dir", gout]
@@ -562,6 +568,8 @@ def run_gate_producers(out_dir, auto_bin, server):
             cmd += ["--server", server]
         if spec["toolchain"]:
             cmd += ["--toolchain-root", TOOLCHAIN_ROOT]
+        for extra in spec.get("extra_args", lambda: [])():
+            cmd += [extra]
         began = time.monotonic()
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
@@ -606,18 +614,20 @@ def run_gate_producers(out_dir, auto_bin, server):
 # ─────────────────────── 主流程 ───────────────────────
 
 def main():
-    global PORT, BASE, PROFILE
+    global PORT, BASE, PROFILE, TOOLCHAIN_ROOT, UI_TOOL
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", choices=("vue", "vm"), required=True)
     ap.add_argument("--server", choices=("rust", "vm"), help="default: rust for vue, vm for vm")
     ap.add_argument("--port", type=int, default=0, help="0 selects an unused local port; occupied explicit ports fail")
     ap.add_argument("--auto-bin", default="D:/autostack/auto-man/target/debug/auto.exe")
     ap.add_argument("--toolchain-root", default="D:/autostack/plan-artifacts/plan-009/t01/toolchain-target")
+    ap.add_argument("--ui-tool", default="D:/autostack/plan-artifacts/plan-009/t02/ui-068-handoff/reader-p068-ui.exe")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     PROFILE = args.profile
     TOOLCHAIN_ROOT = args.toolchain_root
+    UI_TOOL = args.ui_tool
     server = args.server or ("rust" if PROFILE == "vue" else "vm")
     if not 0 <= args.port <= 65535:
         ap.error("--port must be between 0 and 65535")

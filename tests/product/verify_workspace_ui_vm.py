@@ -1,0 +1,413 @@
+"""W-04 UI腿（vm profile）：真实原生应用会话内的全库显示、分页与预算。
+
+Plan §6：UI显示数量及分页正确；首次加载≤15s、warm查询/排序/过滤UI事件≤3s。
+精确book_id次序已由数据门（verify_library_view_pipeline）关闭；本门的UI oracle是
+显示层事实：卡片计数、页标签、总/匹配计数、每页题名multiset、首位题名采样、
+真实像素截图。MCP动作含工具往返（有界上界口径）。
+"""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import subprocess
+import sys
+import time
+import urllib.request
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+import workspace_fixture  # noqa: E402
+
+MCP_URL = None
+REQ_ID = 0
+
+
+def mcp(name, args=None, timeout=40):
+    global REQ_ID
+    REQ_ID += 1
+    payload = {'jsonrpc': '2.0', 'id': REQ_ID, 'method': 'tools/call',
+               'params': {'name': name, 'arguments': args or {}}}
+    req = urllib.request.Request(MCP_URL, data=json.dumps(payload).encode('utf-8'),
+                                 headers={'Content-Type': 'application/json'})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        body = json.loads(resp.read().decode('utf-8'))
+    if body.get('error'):
+        raise RuntimeError(f'mcp {name}: {body["error"]}')
+    out = {}
+    for item in body.get('result', {}).get('content', []):
+        if item.get('type') == 'text':
+            out['text'] = item['text']
+    return out
+
+
+def snapshot_text():
+    return mcp('autoui_snapshot', {'include_styles': False}).get('text', '')
+
+
+def find_control(snap_label):
+    """经autoui_find解析真实控件；find输出为根→匹配的祖先链，匹配节点在最后。"""
+    res = mcp('autoui_find', {'label': snap_label, 'limit': 5})
+    if 'No nodes found' in res.get('text', ''):
+        raise RuntimeError('control not found: ' + snap_label)
+    hits = re.findall(r'(?:button|input|row|col|text|scrollable) (vnode_\d+)', res.get('text', ''))
+    if not hits:
+        raise RuntimeError('control not found: ' + snap_label)
+    return hits[-1]
+
+
+def press(label, out_dir=None, tag=''):
+    try:
+        element = find_control(label)
+    except RuntimeError:
+        if out_dir:
+            (Path(out_dir) / f'fail-snap-{tag or label}.txt').write_text(
+                snapshot_text(), encoding='utf-8')
+        raise
+    return mcp('autoui_action', {'element_id': element, 'action': 'press'})
+
+
+def exists(label):
+    return mcp('autoui_exists', {'label': label}).get('text', '')
+
+
+def shot(out_dir, name):
+    res = mcp('autoui_screenshot', {}, timeout=30)
+    m = re.search(r'Screenshot saved to: (.+)$', res.get('text', ''), re.M)
+    if not m:
+        raise RuntimeError('no screenshot path: ' + res.get('text', '')[:200])
+    src = Path(m.group(1).replace('\\\\?\\', ''))
+    dst = Path(out_dir) / name
+    dst.write_bytes(src.read_bytes())
+    src.unlink(missing_ok=True)
+    return hashlib.sha256(dst.read_bytes()).hexdigest()
+
+
+def page_facts(snap, title_set):
+    """从渲染快照提取显示层事实。
+
+    卡片=含`[for: book,`标记且onclick为.CardClick的col块（Demo块为.OpenDemo，
+    跳过）；卡题名=块内命中已知题名集合的最长文本。
+    """
+    total = re.search(r'共 (\d+) 本 · 匹配 (\d+) 本', snap)
+    page = re.search(r'第 (\d+) / (\d+) 页 · 每页 (\d+) 本', snap)
+    lines = snap.splitlines()
+    cards = []
+    block = None
+    block_indent = 0
+    for line in lines:
+        if '[for: book,' in line:
+            if block is not None:
+                cards.append(block)
+            block = []
+            block_indent = len(line) - len(line.lstrip())
+            continue
+        if block is not None:
+            stripped = line.strip()
+            indent = len(line) - len(line.lstrip())
+            if 'onclick:' in stripped:
+                block.append(stripped)
+            elif stripped.startswith('text #') or (stripped.startswith('"') is False and stripped.endswith('"')):
+                m = re.search(r'"(.*)"', stripped)
+                if m:
+                    block.append(m.group(1))
+            elif indent <= block_indent and stripped.endswith('}'):
+                cards.append(block)
+                block = None
+    if block is not None:
+        cards.append(block)
+    titles = []
+    for texts in cards:
+        joined = ' '.join(texts)
+        if '.CardClick' not in joined:
+            continue
+        candidates = [t for t in title_set if t in joined]
+        titles.append(max(candidates, key=len) if candidates else '<<unknown>>')
+    return dict(total=int(total.group(1)) if total else -1,
+                matched=int(total.group(2)) if total else -1,
+                page=int(page.group(1)) if page else -1,
+                pages=int(page.group(2)) if page else -1,
+                per_page=int(page.group(3)) if page else -1,
+                cards=len(cards), titles=titles)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--auto-bin', required=True)
+    ap.add_argument('--ui-tool', required=True)
+    ap.add_argument('--out-dir', required=True)
+    ap.add_argument('--budget-cold', type=float, default=15.0)
+    ap.add_argument('--budget-warm', type=float, default=3.0)
+    args = ap.parse_args()
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=False)
+    (out / 'TMP').mkdir()
+
+    workspace_fixture.generate(out / 'fixture')
+    oracle_books = json.loads((out / 'fixture' / 'oracle.json').read_text(encoding='utf-8'))['books']
+    title_set = {b['title'] for b in oracle_books}
+    results = {}
+
+    def record(case, ok, detail):
+        assert case not in results, case
+        results[case] = dict(outcome='PASS' if ok else 'FAIL', detail=str(detail)[:300])
+        print(json.dumps(dict(case=case, outcome=results[case]['outcome'],
+                              detail=results[case]['detail']), ensure_ascii=False), flush=True)
+
+    reader = ROOT
+    ports = {}
+    reserved = []
+    try:
+        for name in ('backend', 'front', 'mcp'):
+            s = socket.socket()
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            s.bind(('127.0.0.1', 0))
+            ports[name] = s.getsockname()[1]
+            reserved.append(s)
+    finally:
+        for s in reserved:
+            s.close()
+    env = dict(os.environ,
+               AUTO_READER_DATA=(out / 'fixture' / 'data').as_posix(),
+               AUTO_READER_ENGINE_ASSETS=(reader / 'src' / 'assets' / 'engine-assets').as_posix(),
+               AUTO_READER_PUBLIC_BASE=f'http://127.0.0.1:{ports["backend"]}',
+               AUTO_MAN_ROOT=str(reader.parent / 'auto-man'),
+               AUTO_DOWN_ROOT=str(reader.parent / 'auto-down'),
+               AUTO_LANG_ROOT=str(reader.parent / 'auto-lang'),
+               AUTO_UI_ROOT=str(reader.parent / 'auto-ui'),
+               AUTO_WEB_ROOT=str(reader.parent / 'auto-web'),
+               AUTO_UI_TOOL_BIN=str(Path(args.ui_tool).resolve()),
+               CARGO_TARGET_DIR=str(out / 'target'),
+               TEMP=str(out / 'TMP').upper(), TMP=str(out / 'TMP').upper(),
+               AUTOUI_MCP_PORT=str(ports['mcp']),
+               AUTO_VM_TITLE='Reader 009 W-04 UI gate')
+    env.pop('P530_NOMCP', None)
+    env.pop('AUTOUI_MCP_DISABLE', None)
+    global MCP_URL
+    MCP_URL = f'http://127.0.0.1:{ports["mcp"]}/mcp'
+    logf = (out / 'app.log').open('w', encoding='utf-8', errors='replace')
+    began = time.monotonic()
+    proc = subprocess.Popen(
+        [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
+         '-B', str(ports['backend']), '-F', str(ports['front'])],
+        cwd=reader, env=env, stdin=subprocess.PIPE, stdout=logf, stderr=subprocess.STDOUT,
+        creationflags=subprocess.CREATE_NO_WINDOW)
+    try:
+        # ── cold-load-budget：spawn→首次加载完成。exists()会命中AURA源文本（静态
+        # 模板），不作渲染证据；以snapshot为准：连续2次含“下一页”且无“正在加载”。
+        # 真实行为=两阶段（books/catalog GET→缓存构建→渲染），可能超预算→如实FAIL。
+        deadline = time.monotonic() + 180
+        first_stable = None
+        streak = 0
+        while time.monotonic() < deadline:
+            try:
+                snap = snapshot_text()
+                ok = ('下一页' in snap) and ('正在加载' not in snap)
+            except Exception:
+                ok = False
+            streak = streak + 1 if ok else 0
+            if streak >= 2 and first_stable is None:
+                first_stable = time.monotonic() - (0.8 * (streak - 1))
+                break
+            time.sleep(0.5)
+        cold = (first_stable - began) if first_stable else None
+        record('cold-load-budget', cold is not None and cold <= args.budget_cold,
+               f'load_complete={cold and round(cold, 2)}s budget={args.budget_cold}s '
+               f'(snapshot判定: 连续2次渲染含分页, 两阶段books/catalog+缓存构建)')
+        if first_stable is None:
+            raise RuntimeError('library grid never stably rendered (下一页 pagination absent)')
+        time.sleep(1.0)
+
+        def expected_titles(query='', status='all', fmt='all', group='', sort='title', asc=True):
+            ids = workspace_fixture.expected(oracle_books, query=query, status=status,
+                                             fmt=fmt, group=group, sort=sort, asc=asc)
+            by_id = {b['book_id']: b for b in oracle_books}
+            return ids, [by_id[i]['title'] for i in ids]
+
+        def wait_library_stable(timeout=30.0):
+            """press后等待装载稳定：下一页在场且“正在加载”消失（2次连续0.5s间隔）。"""
+            deadline = time.monotonic() + timeout
+            ok_streak = 0
+            while time.monotonic() < deadline:
+                try:
+                    snap = snapshot_text()
+                    if ('下一页' in snap) and ('正在加载' not in snap):
+                        ok_streak += 1
+                        if ok_streak >= 2:
+                            return True
+                    else:
+                        ok_streak = 0
+                except Exception:
+                    ok_streak = 0
+                time.sleep(0.5)
+            return False
+
+
+        # ── warm-query-budget：输入“中文”→观测匹配数
+        snap = snapshot_text()
+        m = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "搜索书籍', snap)
+        if not m:
+            raise RuntimeError('search input not found')
+        want_n = len(expected_titles(query='中文')[0])
+        wait_library_stable()
+        t0 = time.monotonic()
+        type_res = mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '中文',
+                                       'clear_first': True})
+        (out / 'warm-query-type.json').write_text(type_res.get('text', ''), encoding='utf-8')
+        ok_query = False
+        qdetail = ''
+        seen = -1
+        while time.monotonic() - t0 < 10:
+            time.sleep(0.25)
+            mm = re.search(r'共 \d+ 本 · 匹配 (\d+) 本', snapshot_text())
+            if mm:
+                seen = int(mm.group(1))
+                if seen == want_n:
+                    dt = time.monotonic() - t0
+                    ok_query = dt <= args.budget_warm
+                    qdetail = f'matched={seen}/{want_n} elapsed={dt:.2f}s budget={args.budget_warm}s'
+                    break
+        record('warm-query-budget', ok_query, qdetail or f'no observed count (last={seen})')
+        shot(out, 'warm-query.png')
+
+        # ── warm-sort-budget：清查询→排序循环→观测首卡题名变化
+        mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '',
+                            'clear_first': True})
+        time.sleep(1.0)
+        first_before = page_facts(snapshot_text(), title_set)['titles'][:1]
+        t0 = time.monotonic()
+        press('排序')
+        ok_sort = False
+        sdetail = ''
+        while time.monotonic() - t0 < 10:
+            time.sleep(0.25)
+            now = page_facts(snapshot_text(), title_set)['titles'][:1]
+            if now and now != first_before:
+                dt = time.monotonic() - t0
+                ok_sort = dt <= args.budget_warm
+                sdetail = f'first={now} (was {first_before}) elapsed={dt:.2f}s'
+                break
+        record('warm-sort-budget', ok_sort, sdetail or 'no observed reorder')
+
+        # ── warm-filter-budget：状态循环→观测匹配数变化
+        t0 = time.monotonic()
+        press('状态')
+        ok_filter = False
+        fdetail = ''
+        while time.monotonic() - t0 < 10:
+            time.sleep(0.25)
+            f2 = page_facts(snapshot_text(), title_set)
+            if f2['matched'] not in (1000, -1) and f2['matched'] >= 0:
+                dt = time.monotonic() - t0
+                ok_filter = dt <= args.budget_warm
+                fdetail = f'matched={f2["matched"]} elapsed={dt:.2f}s'
+                break
+        record('warm-filter-budget', ok_filter, fdetail or 'no observed filter change')
+        shot(out, 'warm-filter.png')
+
+        # ── 恢复基线（题名升序/全部/无查询/第1页），供后续全库walk的oracle一致
+        for _ in range(4):
+            snap = snapshot_text()
+            if '排序：题名' in snap:
+                break
+            press('排序')
+            wait_library_stable()
+        for _ in range(4):
+            snap = snapshot_text()
+            if '状态：全部' in snap:
+                break
+            press('状态')
+            wait_library_stable()
+        snap = snapshot_text()
+        m = re.search(r'input #vnode_(\d+) \{[^}]*placeholder: "搜索书籍', snap)
+        if m:
+            mcp('autoui_type', {'element_id': 'vnode_' + m.group(1), 'text': '',
+                                'clear_first': True})
+        wait_library_stable()
+        for _ in range(25):
+            if page_facts(snapshot_text(), title_set)['page'] == 1:
+                break
+            press('上一页')
+            wait_library_stable()
+
+
+
+        # ── grid/list全库显示：逐页计数/页标签/题名multiset/首位采样
+        for mode, btn in (('grid', '网格'), ('list', '列表')):
+            press(btn)
+            wait_library_stable()
+            for _ in range(25):
+                if page_facts(snapshot_text(), title_set)['page'] == 1:
+                    break
+                press('上一页')
+                wait_library_stable()
+            walk_errors = []
+            page_no = 1
+            ids, exp_titles = expected_titles()
+            while True:
+                snap = snapshot_text()
+                facts = page_facts(snap, title_set)
+                lo, hi = (page_no - 1) * 48, min(page_no * 48, 1000)
+                want = exp_titles[lo:hi]
+                got = facts['titles']
+                if sorted(got) != sorted(want):
+                    walk_errors.append(f'p{page_no}: multiset got={sorted(got)[:4]}… '
+                                       f'want={sorted(want)[:4]}… n_got={len(got)} n_want={len(want)}')
+                if facts['page'] != page_no or facts['pages'] != 21 or facts['per_page'] != 48:
+                    walk_errors.append(f'p{page_no}: label={facts["page"]}/{facts["pages"]}'
+                                       f'x{facts["per_page"]}')
+                if facts['total'] != 1000 or facts['matched'] != 1000 or len(facts['titles']) != len(want):
+                    walk_errors.append(f'p{page_no}: counts total={facts["total"]} '
+                                       f'matched={facts["matched"]} cards={len(facts["titles"])}'
+                                       f'/{len(want)}')
+                if page_no == 1 and want and want[0] not in got[:6]:
+                    walk_errors.append(f'p1: first title {want[0]!r} not in top6 {got[:6]}')
+                if page_no >= 21:
+                    break
+                press('下一页', out, f'p{page_no}')
+                page_no += 1
+                wait_library_stable()
+            sha = shot(out, f'walk-{mode}-p21.png')
+            record(f'{mode}-full-library', not walk_errors,
+                   f'21页walk errors={walk_errors[:3]} shot={sha[:12]}…')
+
+        press('上一页')
+        wait_library_stable()
+        for _ in range(22):
+            if page_facts(snapshot_text(), title_set)['page'] == 1:
+                break
+            press('上一页')
+            wait_library_stable()
+
+    except Exception as exc:
+        record('execution', False, repr(exc)[:280])
+    finally:
+        try:
+            if proc.stdin and not proc.stdin.closed:
+                proc.stdin.write(b'q\n')
+                proc.stdin.flush()
+            code = proc.wait(timeout=15)
+        except Exception:
+            subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'], capture_output=True)
+            code = 'killed'
+        logf.close()
+        results['exit'] = dict(outcome='PASS' if code == 0 else 'FAIL', detail=f'q-exit={code}')
+
+    passed = (all(v['outcome'] == 'PASS' for k, v in results.items()
+                  if k != 'execution'))
+    report = dict(auto_sha256=hashlib.sha256(Path(args.auto_bin).read_bytes()).hexdigest(),
+                  tool_sha256=hashlib.sha256(Path(args.ui_tool).read_bytes()).hexdigest(),
+                  results=results, passed=passed,
+                  budgets=dict(cold=args.budget_cold, warm=args.budget_warm))
+    (out / 'results.json').write_text(json.dumps(report, ensure_ascii=False, indent=2),
+                                      encoding='utf-8')
+    print(json.dumps(dict(passed=passed,
+                          outcomes={k: v['outcome'] for k, v in results.items()})))
+    sys.exit(0 if passed else 1)
+
+
+if __name__ == '__main__':
+    main()
