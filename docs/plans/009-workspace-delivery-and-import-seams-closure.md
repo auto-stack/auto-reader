@@ -211,6 +211,16 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 - **系统诊断**（t02/diag-*、ui-probe-02/snap-stable.txt、nocache-run4、diag-oldui、diag-focus、diag-inspect）：①time-series：3本与1000件两app、t+3/15/30/60s四时点typing共8次全部不达（query恒""）——非时序；②ui-cache删除重跑：不达——非缓存；③runtime对照：AUTO_UI_ROOT指ca4c8acd诊断检出重跑：不达（且tool 6ce87feb内嵌runtime不变——AUTO_UI_ROOT只影响生成源）；④**渲染树实证**：搜索input事件链完整（oninput: .QueryChanged，inspect规范化显示onchange→QueryChanged），dispatch ActionResult ok——但工具日志**无QueryChanged的CALL_HANDLER**、状态恒不变：**type_text的值写（write_state或通道文本）在VM-mode应用上静默未执行**，handler解析成功≠已派发；⑤对照：press类动作（排序/过滤/翻页）同队列真实派发生效——缺陷特定于type_text的值写臂。
 - 影响面：W-04.warm-query-budget、W-03元数据编辑UI腿、W-02/03 picker内手输腿（约4-6叶）；其余campaign（press驱动+数据门）不受阻。真实键盘路径有独立通道（channel文本由真实input回调写入），物理键盘未证不可用（Sky外部限制照旧具名）。
 - **修复域裁定建议**：缺陷位于auto-ui runtime（VM-mode MCP type_text值写臂）——009仓内无可修面（Reader消费侧已排除镜像/缓存/时序三假设）。先例：988/068均为用户授权的框架前置plan。**需用户裁定**：新开auto-ui小修plan（建议路径）vs 其他处置；009的typing阻塞叶在裁定前保持具名not_run，campaign其余部分继续。
+- stage: goal | plan_id: READER-009 | plan_revision: r3 | round: 22 | from: work | to: work | status: executing（3/8，T-03修复轮2/068 T08 phase） | outcome: partial | worktree: D:/autostack/.wt/reader-009/auto-reader | commit: 25a80ce6c956579ae340f6aa748e89dcbf43d0d1 | next: work cold-load perf专项（W-04仅剩真实红）→W-04门6/6后继续W-05~12。本轮根因定谳（clear_first双派发+in-flight guard；prefers写park为次要因素）、W-04门5/6绿（新增warm-query）、两实验测量否决已revert。修复轮计数1维持（本轮为其延续单元）。068 T08 phase进行中（runtime侧无改；缺陷定性为gate用法+perf）。
+
+
+### 2026-11-07 T-03修复轮2（068/T08 phase）：typing根因定谳=clear_first双派发+in-flight guard；W-04门5/6绿（25a80ce6）
+
+- stage: work | plan_id: READER-009（068/T08 phase消费侧） | plan_revision: r3 | outcome: partial | code_commit: **25a80ce6c956579ae340f6aa748e89dcbf43d0d1**（gate：单次派发+walks先行序） | current_step: 3/8 | next: cold-load perf专项（真实红）与W-05~12续。
+- **根因定谳**（推翻前轮"runtime值写臂"假设）：autoui_type `clear_first=true`=**clear+type两次op=input派发**；clear段（QueryChanged("")→store prefs写）在prefs POST上park（后端catalog全量序列化7-11s/次）；type派发撞VM**同handler in-flight guard**→日志实证`re-entry ignored (segment in flight)`→**中文值被丢弃**。clear_first=false单派发→0.27-0.31s即应用（matched=193/193）。既有pass旁证：sort/filter的handler参数在段内计算（不依赖输入payload）故一直绿。clear动作（MCP action=clear）对该输入同样静默不达（同写臂）；空text type被工具忽略。
+- **068/T08诊断基建**（plan-artifacts/plan-068/auto-ui/重建）：worktree重建于master tip+四sibling兄弟检出（lang92bbf298/down58ea33f6/web bf72baab于原pin；man不在UI workspace依赖内）——round-13清理时删除的兄弟检出导致ui workspace无法resolve（已复原）；instrumented tool（66a2889c，T08DBG trace）证实type值未达VM dispatch但**handler确实parked**——trace推翻"未派发"假设、确立"双派发+guard"真相。
+- **实验并否决**（catalog.at/jsonx.at已revert回committed态）：①prefs写splice直通（跳过books_text重序列化）——prefs POST仍14.5s（热点非重序列化而是canonical_ok重建比较×2）；②piecewise逐字canonical校验——读路径恶化（cold-load 40-49s；VM字符级扫描≫memcpy拼接），36门中34过但1000件case 30s超时。两实验均以测量否决，无残留。
+- **W-04 UI门终态**（ws-ui-vm-05/07/08，源=committed 595eb627+tool 6ce87feb）：**5/6绿**——grid/list 21页walk全oracle对（77e0f09c/e83f3a89/9caea134/d5202b80）、warm-query 0.27-0.31s（193/193）、warm-sort 0.45-0.65s、warm-filter 0.49-0.53s；**cold-load_budget FAIL（真实性能红）**：15.1-19.8s>15s（边界5s内，随系统负载浮动；两阶段books/catalog GET串行+缓存构建）。修为后项：cold-load perf专项（009 store域）待做；prefs写7-11s（后端catalog全量序列化）为同族性能观察。
 
 
 ## 10. 待澄清事项
