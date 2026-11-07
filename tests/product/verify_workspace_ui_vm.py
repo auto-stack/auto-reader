@@ -49,14 +49,22 @@ def snapshot_text():
 
 
 def find_control(snap_label):
-    """经autoui_find解析真实控件；find输出为根→匹配的祖先链，匹配节点在最后。"""
+    """经autoui_find解析真实控件。
+
+    find输出为根→匹配的祖先链。可按压节点选择：从链尾向根取第一个
+    button/input（条件标签按钮的find匹配落在其Text子件上——Text不可按压，
+    须取其button祖先；直标签按钮则链尾即button本身）。
+    """
     res = mcp('autoui_find', {'label': snap_label, 'limit': 5})
     if 'No nodes found' in res.get('text', ''):
         raise RuntimeError('control not found: ' + snap_label)
-    hits = re.findall(r'(?:button|input|row|col|text|scrollable) (vnode_\d+)', res.get('text', ''))
+    hits = re.findall(r'(button|input|row|col|text|scrollable) (vnode_\d+)', res.get('text', ''))
     if not hits:
         raise RuntimeError('control not found: ' + snap_label)
-    return hits[-1]
+    for kind, vid in reversed(hits):
+        if kind in ('button', 'input'):
+            return vid
+    raise RuntimeError('no pressable control for: ' + snap_label)
 
 
 def press(label, out_dir=None, tag=''):
@@ -205,7 +213,10 @@ def main():
         while time.monotonic() < deadline:
             try:
                 snap = snapshot_text()
-                ok = ('下一页' in snap) and ('正在加载' not in snap)
+                # 目录应用后分组chips才渲染：typed值在catalog覆盖窗口会被持久
+                # 偏好重置，稳定信号必须包含chips（两阶段装载完成的真信号）。
+                ok = (('下一页' in snap) and ('正在加载' not in snap)
+                      and ('全部分组' in snap))
             except Exception:
                 ok = False
             streak = streak + 1 if ok else 0
@@ -234,7 +245,8 @@ def main():
             while time.monotonic() < deadline:
                 try:
                     snap = snapshot_text()
-                    if ('下一页' in snap) and ('正在加载' not in snap):
+                    if (('下一页' in snap) and ('正在加载' not in snap)
+                            and ('全部分组' in snap)):
                         ok_streak += 1
                         if ok_streak >= 2:
                             return True
