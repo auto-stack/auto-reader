@@ -591,3 +591,13 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **W-07 harness落地+新框架阻断（069家族候选）**：五叶harness（点段记位置→＋注释/书签→添加注释→保存注释→编辑/删除/回访→返回保持，oracle=annotations API独立读回）就绪；实阻于**TapParagraph onclick在vm会话快照不渲染**（run40/41 fail-dump实证：chrome按钮onclick全渲染、shelf循环节点CardClick onclick渲染、段落col的onclick缺失→点段面不可达；引擎canonical选区=EPUB-only且fixture无EPUB=既有具名GAP）。069 T-00新调查项候选：VM渲染桥对「循环节点+条件style数组」的onclick绑定/快照缺失（真窗口可点性未测——需真实OS点击验证，MCP/UIA树均不可见）。W-07独立try不毒化W-05证据链。
 - **W-04六叶**：37..41五run稳定5绿1红（cold 16.1-21.2s）。
 - **状态**：T-03/T-05继续；§10无新增待答（三红均有具名owner：069×2、995×1）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-05/T-07续：W-09两叶harness落地——抽屉经混合通道打开成功；active态快照不可观测，主题态读回通道待建（autoui_state格式或像素oracle）） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **ea7c903**（W-09 harness：样式抽屉混合通道+shelf独立性/重启持久流+放宽按钮匹配+失败dump） | dependency_revisions: auto cb31bc2a/tool 6ce87feb（冻结pin不变） | task_ids: T-03进行中（3/8不变） | evidence: t03/{ws-ui-vm-42..44-w09} | blockers: ①W-09两叶=主题active态不可观测（条件style数组快照缺失——069家族数据点+1；读回通道=autoui_state格式或像素oracle，待建）②host-family-mode-roundtrip/solarized-light=宿主主题切换面未定位（008合同语义在案）③W-07/W-05详情腿维持069④remove-restore维持995 | next_responsible_role: work（主题态读回通道→W-09两叶闭环；W-08键盘/IME/几何域后续）
+
+2026-11-08 round32 判定（三run矩阵ws-ui-vm-42..44，全部实测，证据留t03）：
+
+- **W-09 harness落地（ea7c903）**：样式抽屉经**混合通道**（MCP press优先/UIA invoke+sendclick兜底）打开成功——run44实证Aa（ToggleStyle）经**MCP派发成功**（阅读主题/亮/米/暗/栏宽全部渲染）——**positive：reading页顶层按钮MCP派发正常**（推翻"reading页派发整体不达"假设）；失效面精确收窄为循环节点onclick（TapParagraph）。
+- **active态快照不可观测（069家族数据点+1）**：主题按钮style为三元数组（active="bg-primary text-primary-foreground"）——run44 fail-dump实证按钮块内**style行完全不渲染**（同.body_style模型引用style/TapParagraph循环节点onclick缺失家族）。两叶oracle待主题态读回通道：autoui_state模型态格式（route已在场可作先例探查）或autoui_screenshot像素采样（真实渲染真值，合§6像素标准）。
+- **W-07/W-05详情腿/run44其余**：与41轮一致（W-07阻TapParagraph、W-05阻detail Init RC、remove-restore 503抽签、batch-cancel五连绿、select-filtered-all-pages六连绿、W-04稳定5绿1红 cold 16.1-18.9s）。
+- **宿主主题两叶**（host-family-mode-roundtrip/solarized-light）：008合同语义已锚定（壳token跟随宿主family+mode、solarized-light既有消费回归面、正文独立偏好优先级）——宿主主题切换surface在vm会话内未定位，具名pending（定位属运行时/069域调查）。
+- **状态**：T-03继续；§10无新增待答。
