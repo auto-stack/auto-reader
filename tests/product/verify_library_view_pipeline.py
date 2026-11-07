@@ -25,6 +25,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--auto-bin', required=True)
     ap.add_argument('--out-dir', required=True)
+    ap.add_argument('--server', choices=('vm', 'rust'), default='vm',
+                    help='backend for the probe service (rust enables dual-profile runs)')
     args = ap.parse_args()
     out = Path(args.out_dir).resolve()
     out.mkdir(parents=True, exist_ok=False)
@@ -94,7 +96,7 @@ pub fn visible(case_id int) str {
 
     try:
         with (out/'service.log').open('w', encoding='utf-8') as log:
-            proc = subprocess.Popen([args.auto_bin, 'service', '--server', 'vm', '-B', str(port)],
+            proc = subprocess.Popen([args.auto_bin, 'service', '--server', args.server, '-B', str(port)],
                                     cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT,
                                     creationflags=subprocess.CREATE_NO_WINDOW)
             deadline = time.monotonic()+60

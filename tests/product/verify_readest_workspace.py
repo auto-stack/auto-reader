@@ -39,6 +39,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PORT = 17827
 BASE = f"http://127.0.0.1:{PORT}"
 PROFILE = None
+TOOLCHAIN_ROOT = ""
 
 RECORDS = []
 
@@ -257,17 +258,17 @@ def w02(out_dir, corpus_dir):
            f"original_path={op!r}")
     record("W-02.managed-bytes", "PASS" if managed_ok else "FAIL", f"managed={mp!r}")
 
-    # EPUB 经 web picker 字节导入 = 框架能力边界（VM str UTF-8 强制 + 无动态
-    # 字节列表构造，双探针记录）→ 具名拒绝 + GAP 登记（owner: auto-lang）。
-    # EPUB 自身导入链由路径导入腿覆盖（W-02 路径族 + 007 P-02 cohort）。
+    # 文本通道对EPUB的具名拒绝 = 既有边界行为（988交付后，EPUB字节真实通道为
+    # uploads传输套件：W-02.binary-transport-suite 叶由 verify_import_transport
+    # gate生产）。本叶断言：content_text通道拒绝EPUB且不落假书。
     st, r = jpost("/api/library/import-bytes", {
         "name": "product-alpha.epub",
         "content_text": "binary-gap-probe",
         "author": "", "force": False}, timeout=60)
-    gap_refused = st == 200 and r.get("code") == "unsupported_bytes_epub"
-    record("W-02.epub-bytes-gap", "GAP" if gap_refused else "FAIL",
-           f"具名拒绝={gap_refused}（EPUB 字节通道=框架前置 owner: auto-lang；"
-           f"EPUB 导入链由路径导入/007 cohort 覆盖）")
+    refused = st == 200 and r.get("code") == "unsupported_bytes_epub" and not r.get("book_id")
+    record("W-02.legacy-text-epub-refused", "PASS" if refused else "FAIL",
+           f"named_refusal={refused} code={r.get('code')}（真实EPUB字节通道见"
+           f"binary-transport-suite叶）")
     alpha_bid = ""
     # 路径导入腿：EPUB 经 /api/library/import（真实本机路径，vm/vue 通用）
     st, r = jpost("/api/library/import", {"path": alpha, "author": "", "force": False}, timeout=300)
@@ -431,6 +432,103 @@ def w10(out_dir):
     return {"catalog_path": cp, "data_dir": data_dir}
 
 
+# ─────────────────────── 永久门叶生产者（T-03）：独立执行冻结gate，按显式映射回填必需叶 ───────────────────────
+# 每个映射表项对应gate源码里的真实断言（见各verify_*.py）；gate缺case/非PASS/未运行
+# → 对应叶FAIL。不得静默not_run、不得沿用旧成绩、不得以计算腿冒充UI腿。
+
+GATE_VIEW_PIPELINE_MAP = {
+    # verify_library_view_pipeline.py：真实1000件夹具+生产libview纯函数在VM/Rust服务
+    # 中执行，ordered book_id 全序列与独立Python自然token oracle逐一相等。
+    # scenario 顺序由源码决定：sort×asc 6种（title/imported/recent）→7查询→组合。
+    'scenario-0': ['W-04.natural-title-asc'],
+    'scenario-1': ['W-04.natural-title-desc'],
+    'scenario-2': ['W-04.added-asc'],
+    'scenario-3': ['W-04.added-desc'],
+    'scenario-4': ['W-04.recent-asc'],
+    'scenario-5': ['W-04.recent-desc'],
+    'scenario-6': ['W-04.query-full-oracle'],
+    'scenario-7': ['W-04.stable-same-title'],
+    'scenario-8': ['W-04.query-full-oracle'],
+    'scenario-9': ['W-04.query-full-oracle'],
+    'scenario-10': ['W-04.query-full-oracle'],
+    'scenario-11': ['W-04.no-match'],
+    'scenario-12': ['W-04.no-match'],
+    'scenario-13': ['W-04.combined-filter'],
+}
+
+GATE_READ_CONTRACT_MAP = {
+    # verify_library_read_contract.py：canonical/版本/变异/恢复控制后，真实生成1000件
+    # 合法夹具并经生产服务实际读取：全1000唯一book_id集合 + 第0/499/999章冷读回 +
+    # 全1000原件与metadata复验。actual-1000-index/actual-chapter-*为夹具合法性与
+    # 服务端真实读回的断言 → W-04.valid-1000-fixture。
+    'actual-1000-index': ['W-04.valid-1000-fixture'],
+    'actual-chapter-0': ['W-04.valid-1000-fixture'],
+    'actual-chapter-499': ['W-04.valid-1000-fixture'],
+    'actual-chapter-999': ['W-04.valid-1000-fixture'],
+}
+
+GATE_PRODUCERS = [
+    dict(name='view-pipeline', script='verify_library_view_pipeline.py',
+         server_arg=True, toolchain=False, case_map=GATE_VIEW_PIPELINE_MAP),
+    dict(name='read-contract', script='verify_library_read_contract.py',
+         server_arg=True, toolchain=True, case_map=GATE_READ_CONTRACT_MAP),
+]
+
+
+def run_gate_producers(out_dir, auto_bin, server):
+    """逐个独立执行冻结gate（自带服务/夹具/finally清理），解析results并映射必需叶。
+
+    gate以子进程运行于 <out>/gates/<name>/；任何非零退出/缺case/非PASS都使映射叶FAIL。
+    gate级状态进报告meta（不进RECORDS——RECORDS只承载声明的必需叶）。
+    """
+    gates_dir = os.path.join(out_dir, "gates")
+    os.makedirs(gates_dir, exist_ok=False)
+    gate_meta = {}
+    for spec in GATE_PRODUCERS:
+        name = spec["name"]
+        gout = os.path.join(gates_dir, name)
+        cmd = [sys.executable, os.path.join(HERE, spec["script"]),
+               "--auto-bin", auto_bin, "--out-dir", gout]
+        if spec["server_arg"]:
+            cmd += ["--server", server]
+        if spec["toolchain"]:
+            cmd += ["--toolchain-root", TOOLCHAIN_ROOT]
+        began = time.monotonic()
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                                  timeout=1800)
+        except subprocess.TimeoutExpired:
+            proc = None
+        elapsed = time.monotonic() - began
+        cases = {}
+        if proc is not None and proc.returncode == 0:
+            res_path = os.path.join(gout, "results.json")
+            if os.path.exists(res_path):
+                with open(res_path, encoding="utf-8") as f:
+                    cases = {item.get("case"): item.get("outcome")
+                             for item in json.load(f).get("results", [])}
+        mapped = {}
+        for case_id, leaves in spec["case_map"].items():
+            for leaf in leaves:
+                mapped.setdefault(leaf, []).append((case_id, cases.get(case_id)))
+        for leaf, pairs in sorted(mapped.items()):
+            failed = [c for c, o in pairs if o != "PASS"]
+            record(leaf, "PASS" if not failed else "FAIL",
+                   f"gate={name} cases={len(pairs)} failed_cases={failed} elapsed={elapsed:.1f}s")
+        unmapped = sorted(set(cases) - set(spec["case_map"])
+                          - {"unicode-fold", "execution"})
+        gate_meta[name] = dict(exit=(proc.returncode if proc is not None else "timeout"),
+                               cases=len(cases), elapsed_seconds=round(elapsed, 1),
+                               mapped_leaves=sorted(mapped), unmapped_cases=unmapped)
+        print(f"[gate:{name}] exit={gate_meta[name]['exit']} cases={len(cases)} "
+              f"elapsed={elapsed:.1f}s unmapped={unmapped[:8]}")
+        if proc is None or proc.returncode != 0:
+            tail = ((proc.stderr or "") + (proc.stdout or ""))[-300:] if proc else "timeout"
+            gate_meta[name]["error_tail"] = tail
+            print(f"[gate:{name}] FAILED tail={tail!r}")
+    return gate_meta
+
+
 # ─────────────────────── 主流程 ───────────────────────
 
 def main():
@@ -440,10 +538,12 @@ def main():
     ap.add_argument("--server", choices=("rust", "vm"), help="default: rust for vue, vm for vm")
     ap.add_argument("--port", type=int, default=0, help="0 selects an unused local port; occupied explicit ports fail")
     ap.add_argument("--auto-bin", default="D:/autostack/auto-man/target/debug/auto.exe")
+    ap.add_argument("--toolchain-root", default="D:/autostack/plan-artifacts/plan-009/t01/toolchain-target")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
     PROFILE = args.profile
+    TOOLCHAIN_ROOT = args.toolchain_root
     server = args.server or ("rust" if PROFILE == "vue" else "vm")
     if not 0 <= args.port <= 65535:
         ap.error("--port must be between 0 and 65535")
@@ -491,6 +591,9 @@ def main():
         subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
         proc.wait()
         logf.close()
+    # Gates run after the main service is torn down: each gate spawns its own
+    # service on its own port and owns its full lifecycle.
+    gate_meta = run_gate_producers(out_dir, args.auto_bin, server)
 
     # A successful API child never closes its unexecuted UI siblings. Keep the
     # exact leaves visible until their real producers are attached.
@@ -501,7 +604,8 @@ def main():
     ok, findings, not_run = aggregate(PROFILE)
     with open(os.path.join(out_dir, 'results.json'), 'w', encoding='utf-8') as report:
         json.dump(dict(profile=PROFILE, backend=server, port=PORT, records=RECORDS,
-                       ok=ok, findings=findings, not_run=not_run), report, ensure_ascii=False, indent=2)
+                       ok=ok, findings=findings, not_run=not_run, gates=gate_meta),
+                  report, ensure_ascii=False, indent=2)
     print(f"\naggregate: ok={ok} findings={len(findings)} not_run={not_run}")
     for f in findings:
         print("  finding:", f)
