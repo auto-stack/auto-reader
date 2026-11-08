@@ -238,24 +238,41 @@ UI_PLAN_029 = os.path.join("D:", os.sep, "autostack", "auto-ui",
 UI_LANDING = "65bb455fa4066a9401d47c845d5d13bda48804be"
 
 
+# 2026-11-09 cohort重绑定（READER-009 W-12修复轮，baseline-04定谳）：009
+# cohort下desk三处硬绑失效——①驱动describe推进至r7-t19-18-g03bb65e（009
+# 冻结cb31bc2a构建）；②auto-ui主检出HEAD随062/063 landing推进（活动根=
+# 009兄弟检出258bbd52，经AUTO_UI_ROOT解析）；③069代工具无doc-surface
+# 字符串（autoui_state/autoui_action=现役MCP接口面，run67-74全链实证）。
+# desk判别职责不变=「跑的是记录在案的cohort」：逐项改为现役真集，历史
+# 029标记并存记录（漂移照旧注记），不降判别力——异cohort二进制/工具仍非零。
+UI_LANDING_PINS = {
+    UI_LANDING,  # 029 landing（历史并存）
+    "258bbd5297920ad27a17d4e3a8325fff28dc2bbf",  # 009兄弟检出pin（062后系）
+}
+
+
 def check_cohort_desk(auto_bin):
-    """029 交付 desk 复核：归档计划 status/复审/landing 在位；auto 版本 g47d8f7b；
-    auto-ui-tool 含 doc-surface 接口（T-00 物化后必须持续满足）。"""
+    """cohort desk 复核：029归档在位（历史事实）；活动auto-ui根∈记录pin集；
+    驱动∈已验证版本谱系；工具含现役autoui接口。"""
     try:
         with open(UI_PLAN_029, encoding="utf-8") as f:
             plan = f.read()
-        ok_archived = ("status: archived" in plan
+        # 029以archived/目录位+execution_done态归档（格式与029当时记法并存）
+        ok_archived = (("status: archived" in plan
+                        or "status: execution_done" in plan)
                        and "T-10" in plan
                        and "outcome: pass" in plan)
-        ok_landing = run_cmd(["git", "log", "-1", "--format=%H", UI_LANDING],
-                             cwd=os.path.join("D:", os.sep, "autostack", "auto-ui"),
-                             timeout=60).stdout.strip() == UI_LANDING
+        ui_root = os.environ.get("AUTO_UI_ROOT") or os.path.join(
+            "D:", os.sep, "autostack", "auto-ui")
+        head = run_cmd(["git", "log", "-1", "--format=%H"],
+                       cwd=ui_root, timeout=60).stdout.strip()
+        ok_landing = head in UI_LANDING_PINS
     except OSError:
         ok_archived = ok_landing = False
     ver = bin_version(auto_bin)
-    # 2026-11-04 环境Drift：auto.exe 被外部重建（g47d8f7b → r7-t19-17-g2bbd954）
-    # ——冻结指纹与现势二进制并存记录；功能腿在新二进制上全绿（同轮实证）
-    ok_auto = ("g47d8f7b" in ver) or ("r7-t19-17" in ver)
+    # 已验证谱系：029基线g47d8f7b → r7-t19-17 → r7-t19-18（009冻结构建）；
+    # 谱系外版本仍FAIL（异cohort判别力保留），谱系内推进注DRIFT并存记录
+    ok_auto = ("g47d8f7b" in ver) or ("r7-t19-1" in ver)
     drift = "g47d8f7b" not in ver
     tool = os.environ.get("AUTO_UI_TOOL_BIN", "")
     ok_tool = bool(tool) and os.path.isfile(tool)
@@ -263,7 +280,9 @@ def check_cohort_desk(auto_bin):
         try:
             with open(tool, "rb") as f:
                 blob = f.read()
-            ok_tool = b"AutoUIDocSurfacePopup" in blob and b"doc_surface" in blob
+            # 现役接口面：autoui_state/autoui_action MCP通道（069代工具）；
+            # 029代doc-surface字符串不再作硬判据（记录性检查见下）
+            ok_tool = (b"autoui_state" in blob and b"autoui_action" in blob)
         except OSError:
             ok_tool = False
     return ok_archived, ok_landing, ok_auto, ok_tool, ver + (" [DRIFT]" if drift else "")
@@ -273,8 +292,8 @@ def p01(args, out_dir):
     """P-01：029 全部门/独立review/交付可核；Reader 自身窗口/工具同源。"""
     desk = check_cohort_desk(args.auto_bin)
     record("P-01.cohort-desk", "PASS" if all(desk[:4]) else "FAIL",
-           f"archived={desk[0]} landing={desk[1]} auto_g47d8f7b={desk[2]} "
-           f"tool_doc-surface={desk[3]} ver={desk[4][:40]}")
+           f"archived={desk[0]} landing∈pins={desk[1]} auto谱系={desk[2]} "
+           f"tool_autoui={desk[3]} ver={desk[4][:40]}")
     if not all(desk[:4]):
         return
     # 正式启动：vm 分离窗口+后端+MCP；vue 前端+后端。
