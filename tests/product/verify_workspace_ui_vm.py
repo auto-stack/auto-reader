@@ -1024,6 +1024,12 @@ def main():
         except Exception as w07exc:
             w07_blocker = repr(w07exc)[:200]
             (out / 'w07-blocked.txt').write_text(w07_blocker, encoding='utf-8')
+            # 无名缺失修复（baseline-04实证：中断时五叶静默缺席=清单空洞）——
+            # 如实落FAIL，阻断点留证w07-blocked.txt
+            for lf in ('real-selection-save', 'edit-revisit', 'save-reselect',
+                       'delete-revisit', 'return-library-preserves-state'):
+                if lf not in results:
+                    record(lf, False, f'W-07流中断: {w07_blocker}')
 
         # ══ W-09 UI腿（阅读主题独立与重启持久）——像素直证oracle ══
         # 主题底色为精确hex字面量（reading_page.at theme_body_of：sepia=

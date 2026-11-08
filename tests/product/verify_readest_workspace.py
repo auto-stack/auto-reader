@@ -620,8 +620,12 @@ def run_gate_producers(out_dir, auto_bin, server):
         except subprocess.TimeoutExpired:
             proc = None
         elapsed = time.monotonic() - began
+        # 逐case真值解析：门含具名pending（环境/域阻塞）时整体必非零，
+        # 若仅exit==0才解析会把绿case一并误标FAIL（baseline-04实证：
+        # grid/warm/S01绿叶被误杀）。改为results.json在场即逐case映射；
+        # 门整体退出码仍入gate_meta，缺case/超时/无results仍全FAIL。
         cases = {}
-        if proc is not None and proc.returncode == 0:
+        if proc is not None:
             res_path = os.path.join(gout, "results.json")
             if os.path.exists(res_path):
                 with open(res_path, encoding="utf-8") as f:
@@ -822,13 +826,8 @@ def run_w12_controls(out_dir, auto_bin, server, gate_meta):
         st, cat = _w12_probe(dm_port, '/api/library/catalog')
         cat_ok0 = st == 200 and cat.get('ok')
         orig_cat = open(cp, encoding='utf-8').read() if os.path.exists(cp) else ''
-        # catalog变异（版本篡改）→具名拒绝+字节保留
-        open(cp, 'w', encoding='utf-8').write('{"version":9,"groups":[],"books":[],"prefs":{}}')
-        st, cat = _w12_probe(dm_port, '/api/library/catalog')
-        cat_named = st == 200 and not cat.get('ok') and 'version' in cat.get('error', '')
-        cat_kept = open(cp, encoding='utf-8').read() == '{"version":9,"groups":[],"books":[],"prefs":{}}'
-        # cover字节变异→独立sha256 oracle经产品服务端点检出
-        # （基线服务sha vs 变异后服务sha必异；还原后逐字回到基线）
+        # cover字节变异→独立sha256 oracle经产品服务端点检出（健康catalog窗口
+        # 先做——baseline-04实证：catalog篡改窗口内cover端点404，腿序错误）
         st, bk = _w12_probe(dm_port, f'/api/library/books/{bid}')
         cov_uri = bk.get('cover', '') if isinstance(bk, dict) else ''
         cover_path = os.path.join(dm_data, cov_uri) if cov_uri else ''
@@ -846,7 +845,11 @@ def run_w12_controls(out_dir, auto_bin, server, gate_meta):
             stc, raw1 = _w12_raw(dm_port, f'/api/library/cover/{bid}')
             cover_sha1 = hashlib.sha256(raw1).hexdigest() if stc == 200 else ''
         cover_restored = bool(cover_sha0) and cover_sha1 == cover_sha0
-        # 还原catalog→读回ok（绿）
+        # catalog变异（版本篡改）→具名拒绝+字节保留→还原读回ok（绿）
+        open(cp, 'w', encoding='utf-8').write('{"version":9,"groups":[],"books":[],"prefs":{}}')
+        st, cat = _w12_probe(dm_port, '/api/library/catalog')
+        cat_named = st == 200 and not cat.get('ok') and 'version' in cat.get('error', '')
+        cat_kept = open(cp, encoding='utf-8').read() == '{"version":9,"groups":[],"books":[],"prefs":{}}'
         open(cp, 'w', encoding='utf-8').write(orig_cat)
         st, cat = _w12_probe(dm_port, '/api/library/catalog')
         cat_restored = st == 200 and cat.get('ok')
@@ -862,13 +865,14 @@ def run_w12_controls(out_dir, auto_bin, server, gate_meta):
         proc3.wait()
         logf3.close()
 
-    # ── ⑤ new-workspace-gate：本轮五数据门+ui-vm门全部exit0且映射叶全PASS
-    bad_gates = [n for n, m in gate_meta.items() if m.get('exit') != 0]
+    # ── ⑤ new-workspace-gate：工作区族全部映射叶PASS（逐叶真值；门退出码仅
+    # 作detail上下文——ui-vm门含具名pending族，整体非零会保持到域阻塞闭合）
     non_pass = sorted(r['case'] for r in RECORDS
                       if r['outcome'] != 'PASS' and r['case'].split('.', 1)[0] in
                       ('W-02', 'W-03', 'W-04', 'W-05', 'W-06', 'W-07', 'W-09', 'W-10'))
-    record('W-12.new-workspace-gate', 'PASS' if not (bad_gates or non_pass) else 'FAIL',
-           f'坏门={bad_gates} 非PASS叶数={len(non_pass)} 首几={non_pass[:4]}')
+    exits = {n: m.get('exit') for n, m in sorted(gate_meta.items())}
+    record('W-12.new-workspace-gate', 'PASS' if not non_pass else 'FAIL',
+           f'非PASS叶数={len(non_pass)} 首几={non_pass[:5]} 门退出={exits}')
 
 
 # ─────────────────────── 主流程 ───────────────────────
