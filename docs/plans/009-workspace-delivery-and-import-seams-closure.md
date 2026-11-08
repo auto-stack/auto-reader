@@ -635,3 +635,13 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **冷band诚实结论**：本轮实测24.65s为**负载噪音窗**（对照run54静窗14.62s）——band结论须静窗口两run，留待下轮夜间窗复测；组件级-68%为re-land效果的主证据。
 - **本run其他**：membership member_line=True转正；tags-state状态循环在负载下偶发超时（12s poll vs prefs写延迟，54/55绿——具名flaky，非re-land回归）；restart-identities级联于status未达reading（同源）；group-delete kept=False三连（维持待调查）；W-09两叶维持069导航域。
 - **状态**：T-03继续；§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-04/T-05/T-07续：**kept=False定案=非产品缺陷**（harness级联：remove-restore 503异常路径漏restore+1000硬编码——run60证据转储bid_gids=['group-a']洁净+group-delete PASS）；W-08五叶harness落地（geometry rect精确/AX PASS/键盘通道送达）；cold band静窗不可得具名） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **2a23647**（group-delete证据转储+pre-state断言+remove-restore异常还原+W-08五叶+ps1四模式与模式门控元素解析） | dependency_revisions: auto-ui@258bbd52/auto-lang@36b5fbd4a+工具7ffb3f93+驱动cb31bc2a（冻结） | task_ids: T-03/T-04进行中 | evidence: t03/{ws-ui-vm-57..60} | blockers: cold band静窗不可得（今夜背景负载18.5-41s展布，CPU静窗判据不满足）；W-09导航/W-07投影=069后续；tags-state负载flaky具名 | next_responsible_role: work（静窗band复测；W-08控制可见性断言对齐页态；W-11视觉门）
+
+2026-11-08 round36 判定（四run矩阵ws-ui-vm-57..60；57/58因本会话误并行互染作废不计band，59/60串行有效）：
+
+- **②kept=False定案（证据转储定谳）**：run60 `gid_gone=True books=996==996 kept=True bid_present=True bid_gids=['group-a']`——**产品删组剥离语义正确**（后端组删除对全部书条目剥离该gid，代码+实证双确认）；round34的"产品缺陷候选"判断**撤回**。真因=harness级联：remove-restore的503异常路径漏restore致3本未还原→catalog 997≠1000→组删除断言硬编码books==1000失效。修复：remove-restore异常路径也restore+组删除断言改本叶前置态pre_del_n。
+- **③W-08 harness落地**：五叶全实现并实跑——system-accessibility **PASS**（窗口身份=图书阅读器+系统树31元素+真实输入三证：本会话UIA invoke/click/restore/key实际驱动）；wide/narrow-geometry **MoveWindow rect精确(1200,800)/(480,900)**（控制可见性断言失败=AX导航后页态为shelf而断言读页控制——对齐修复下轮）；键盘TAB通道=SendInput送达（FOCUSED=窗口级，应用内焦点步进不可观测——008同款环境先例，键盘两叶具名pending）；ime-composition维持环境pending。
+- **①cold band：静窗不可得具名**——今夜四轮18.54-40.96s展布（含本会话并行失误互染57/58作废），CPU静窗判据不满足；re-land效果以组件级证据为准（round35 prefs POST -68%），cold叶band结论留真静窗两run。
+- **其余**：W-05核心绿维持（group-create-rename/membership两轮绿）；tags-state负载flaky再现（56/60红，54/55绿——具名）；W-09导航维持069域。
+- **状态**：T-03/T-04继续；§10无新增待答。
