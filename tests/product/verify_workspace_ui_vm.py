@@ -1277,6 +1277,193 @@ def main():
                 if lf not in results:
                     record(lf, False, repr(w08exc)[:200])
 
+        # ══ W-11 视觉门（S01~S12 × wide/narrow × light/dark）══
+        # 008合同口径：实际渲染截图+区域/控制/数据结构oracle（不只看截图像、
+        # 无死按钮）。dim=宽1200×800/窄480×900（MoveWindow实测）；明暗=阅读
+        # 主题（页框随宿主——S02~S08书架dark待宿主family+mode面=具名pending，
+        # 同W-09）。本节可达：S02/S03/S04/S05（书架light两尺寸）+S06/S07
+        # （详情light两尺寸）+S09/S10/S12（阅读light+dark两尺寸）。S08
+        # （picker导入反馈）/S11（选区弹层=069投影域）具名pending。
+        def w11_set_size(width):
+            if width == 'wide':
+                mv = move_window(1200, 800)
+            else:
+                mv = move_window(480, 900)
+            time.sleep(1.2)
+            return mv
+
+        def w11_shot(scen, width, mode):
+            ensure_window()
+            return shot(out, f'w11-{scen}-{width}-{mode}.png')
+
+        def w11_record(scen, width, mode, ok, detail):
+            record(f'S{scen:02d}-{width}-{mode}', ok, detail)
+
+        try:
+            if '☰ Contents' not in snapshot_text():
+                # 回家链（run62教训：前置W-08曾导航——任意页→shelf→开书）
+                if '下一页' not in snapshot_text():
+                    uia(ui_pid(), 'invoke', '←')
+                    time.sleep(2.5)
+                if '下一页' not in snapshot_text():
+                    uia(ui_pid(), 'invoke', '← 书库')
+                if not wait_library_stable(timeout=60):
+                    raise RuntimeError('shelf not reached (W-11 pre)')
+                time.sleep(1.0)
+                mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                if '☰ Contents' not in snapshot_text():
+                    raise RuntimeError('reading page not reached (W-11)')
+            # ── 阅读页三场景 × 4态（dark=阅读主题暗，页框随宿主如实注记）
+            for width in ('wide', 'narrow'):
+                w11_set_size(width)
+                # S09 目录侧栏：☰ Contents→章节树抽屉
+                press_exact('☰ Contents')
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline and 'Chapter' not in snapshot_text():
+                    time.sleep(0.4)
+                s09_ok = ('Chapter' in snapshot_text() or '目录' in snapshot_text())
+                w11_shot(9, width, 'light')
+                press_exact('☰ Contents')  # 关抽屉
+                # S10 书内搜索：🔍→面板+命中计数
+                press_exact('🔍 搜索')
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline and '输入关键词' not in snapshot_text():
+                    time.sleep(0.4)
+                type_placeholder_vm('输入关键词（精确子串）', 'Fixture book')
+                press_exact('搜索')
+                time.sleep(2.0)
+                s10_snap = snapshot_text()
+                s10_ok = ('处' in s10_snap and '共 ' in s10_snap)
+                if not s10_ok:
+                    (out / f'w11-S10-{width}-drawer.txt').write_text(
+                        s10_snap[-2500:], encoding='utf-8')
+                w11_shot(10, width, 'light')
+                press_exact('🔍 搜索')  # 关搜索抽屉
+                # S12 外观：Aa→阅读主题面板；dark态像素oracle后切回
+                press_exact('Aa')
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline and '阅读主题' not in snapshot_text():
+                    time.sleep(0.4)
+                s12_ok = '阅读主题' in snapshot_text()
+                w11_shot(12, width, 'light')
+                press_exact('暗')
+                time.sleep(0.8)
+                th_dark = theme_from_shot(f'w11-S12-{width}-dark.png')
+                press_exact('亮')
+                time.sleep(0.8)
+                press_exact('Aa')
+                w11_record(12, width, 'dark', th_dark[0] == 'dark',
+                           f'像素={th_dark[0]} 计数={th_dark[1]}')
+                w11_record(12, width, 'light', s12_ok, '阅读主题面板在场')
+                w11_record(10, width, 'light', s10_ok,
+                           '搜索面板+命中计数在场' if s10_ok else s10_snap[:80])
+                w11_record(9, width, 'light', s09_ok, '目录抽屉在场')
+            # ── 书架四场景（light两尺寸；dark=宿主域pending）
+            w11_set_size('wide')
+            # 两跳回家（run61教训：reading页无←书库——←→detail→←书库→shelf）
+            uia(ui_pid(), 'invoke', '←')
+            time.sleep(2.5)
+            if '下一页' not in snapshot_text():
+                uia(ui_pid(), 'invoke', '← 书库')
+            if not wait_library_stable(timeout=60):
+                raise RuntimeError('shelf not reached (W-11)')
+            for width in ('wide', 'narrow'):
+                w11_set_size(width)
+                wait_library_stable(timeout=30)
+                # S02 网格（默认视图）
+                s02_snap = snapshot_text()
+                s02_ok = all(k in s02_snap for k in ('⊞ 网格', '下一页', '全部分组')) and \
+                    'row #vnode_' in s02_snap
+                w11_shot(2, width, 'light')
+                # S03 列表视图
+                press_exact('☰ 列表')
+                wait_library_stable(timeout=30)
+                s03_snap = snapshot_text()
+                s03_ok = 'row #vnode_' in s03_snap
+                w11_shot(3, width, 'light')
+                press_exact('⊞ 网格')
+                wait_library_stable(timeout=30)
+                # S04 搜索即时过滤
+                type_placeholder('搜索书籍', '中文')
+                deadline = time.monotonic() + 60
+                s04_ok = False
+                while time.monotonic() < deadline:
+                    if page_facts(snapshot_text(), title_set)['matched'] not in (1000, -1):
+                        s04_ok = True
+                        break
+                    time.sleep(1.0)
+                w11_shot(4, width, 'light')
+                # S05 批量选择：选择模式→批量操作条+计数
+                press_exact('选择')
+                press_exact('全选当前结果')
+                deadline = time.monotonic() + 10
+                n_sel = -1
+                while time.monotonic() < deadline:
+                    n_sel = sel_n_of(snapshot_text())
+                    if n_sel >= 0:
+                        break
+                    time.sleep(0.4)
+                s05_snap = snapshot_text()
+                s05_ok = (n_sel > 0 and '清除选择' in s05_snap and '移除（可恢复）' in s05_snap)
+                w11_shot(5, width, 'light')
+                w11_record(5, width, 'light', s05_ok,
+                           f'已选={n_sel} 批量条在场={s05_ok}')
+                w11_record(4, width, 'light', s04_ok, '即时过滤命中变化')
+                w11_record(3, width, 'light', s03_ok, '列表行渲染')
+                w11_record(2, width, 'light', s02_ok, '网格卡行+分页+筛选chips在场')
+                press_exact('清除选择')
+                press_exact('退出选择')
+                clear_query_input()
+                if width == 'wide':
+                    # S06/S07 详情light（宽）；清query后reload间隙first_card
+                    # 单发可空（run63）——重试至45s
+                    deadline = time.monotonic() + 45
+                    card_pressed = False
+                    while time.monotonic() < deadline and not card_pressed:
+                        try:
+                            mcp('autoui_action', {'element_id': first_card(),
+                                                  'action': 'press'})
+                            card_pressed = True
+                        except RuntimeError:
+                            time.sleep(1.0)
+                    if not card_pressed:
+                        raise RuntimeError('first card not pressed (W-11 S06 hop)')
+                    deadline = time.monotonic() + 30
+                    while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                        time.sleep(0.5)
+                    uia(ui_pid(), 'invoke', '←')
+                    time.sleep(2.5)
+                    s06_snap = snapshot_text()
+                    s06_ok = ('继续阅读' in s06_snap and '编辑' in s06_snap)
+                    w11_shot(6, width, 'light')
+                    press_exact('编辑')
+                    deadline = time.monotonic() + 8
+                    while time.monotonic() < deadline and '保存' not in snapshot_text():
+                        time.sleep(0.4)
+                    s07_snap = snapshot_text()
+                    s07_ok = ('取消' in s07_snap or '✕' in s07_snap)
+                    w11_shot(7, width, 'light')
+                    if '✕' in snapshot_text():
+                        press_exact('✕')
+                    w11_record(6, width, 'light', s06_ok,
+                               '详情字段+操作组在场' if s06_ok else s06_snap[:80])
+                    w11_record(7, width, 'light', s07_ok,
+                               '编辑表单+取消在场' if s07_ok else s07_snap[:80])
+                    back_to_shelf()
+        except Exception as w11exc:
+            import traceback as _tb
+            (out / 'w11-traceback.txt').write_text(_tb.format_exc(), encoding='utf-8')
+            w11_detail = repr(w11exc)[:200]
+            for scen in range(1, 13):
+                for width in ('wide', 'narrow'):
+                    for mode in ('light', 'dark'):
+                        lf = f'S{scen:02d}-{width}-{mode}'
+                        if lf not in results:
+                            record(lf, False, f'W-11流中断: {w11_detail}')
+
         w05_blocker = ''
         try:
             # shelf前置守卫（run51教训：前段会话停在阅读页时first_card必败）
