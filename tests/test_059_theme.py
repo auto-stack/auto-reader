@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """auto-os/PLAN-059 theme-adoption counter-controls for 018-book-reader.
 
-Legs (vue track, `auto run --server=vm`; frozen os-059 chain via env roots):
+Legs (vue track, `auto run --server=vm`; 009 cohort chain via env roots —
+2026-11-09 rebinding, see CHAIN_ENV note; os-059 historical pins retired):
 
   A  explicit override track: AUTO_UI_THEME=dark -> Auto family dark applied:
      shell root #09090b exact; engine port readback theme=dark; foliate
@@ -37,8 +38,15 @@ import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-ART = r"D:\autostack\plan-artifacts\plan-059\auto-os\reader"
-CORPUS = r"D:\autostack\plan-artifacts\plan-059\auto-os\corpus"
+# 2026-11-09 009 cohort重绑定（W-12修复轮）：os-059冻结链已不存在（.wt/os-059
+# 兄弟检出/旧工具/旧语料目录全缺——merge清理后消亡）；默认换现役009 cohort
+# （兄弟检出+reader-069-ui.exe+冻结驱动cb31bc2a构建），env可覆盖；ART/CORPUS
+# 迁至009 scope（他计划scope不写入）。判别结构不变：坏digest拒绝/重开采纳/
+# 显式override压follow三合同腿原样保留。
+ART = os.environ.get(
+    "THEME59_ART",
+    r"D:\autostack\plan-artifacts\plan-009\t03\theme-gate-01")
+CORPUS = os.environ.get("THEME59_CORPUS", os.path.join(ART, "corpus"))
 BOOK_TITLE = "山月与潮声"
 
 # Official package tokens (vendor/themes 0.2.0, digest 9fa07742..bef838e)
@@ -49,9 +57,13 @@ ENGINE_DARK_BG = "rgb(31, 36, 48)"     # engine-adapter.js dark CSS
 ENGINE_SEPIA_BG = "rgb(244, 236, 216)"  # engine-adapter.js sepia CSS
 
 CHAIN_ENV = {
-    "AUTO_LANG_ROOT": r"D:\autostack\.wt\os-059\auto-lang",
-    "AUTO_WEB_ROOT": r"D:\autostack\.wt\os-059\auto-web",
-    "AUTO_UI_TOOL_BIN": r"D:\autostack\.wt\os-059\auto-ui\target\debug\auto-ui-tool.exe",
+    "AUTO_LANG_ROOT": os.environ.get(
+        "AUTO_LANG_ROOT", r"D:\autostack\.wt\reader-009\auto-lang"),
+    "AUTO_WEB_ROOT": os.environ.get(
+        "AUTO_WEB_ROOT", r"D:\autostack\.wt\reader-009\auto-web"),
+    "AUTO_UI_TOOL_BIN": os.environ.get(
+        "AUTO_UI_TOOL_BIN",
+        r"D:\autostack\plan-artifacts\plan-009\t04\reader-069-ui.exe"),
     "AUTO_HTTP_STEP_BUDGET": "1000000000",
     "AUTO_HTTP_REQUEST_TIMEOUT_MS": "300000",
 }
@@ -504,7 +516,9 @@ def main() -> int:
     write_solarized_config(cfg_f)
     if run("F"):
         vm_leg("F", {"AUTOOS_DESKTOP_CONFIG": cfg_f,
-                     "AUTOOS_THEME_PACKAGE_DIR": r"D:\autostack\.wt\os-059\auto-ui\packages\themes"},
+                     "AUTOOS_THEME_PACKAGE_DIR": os.environ.get(
+                          "AUTOOS_THEME_PACKAGE_DIR",
+                          r"D:\autostack\.wt\reader-009\auto-ui\packages\themes")},
                {"state": [("dark_mode: true", "host policy derived mode dark")],
                 "pixel": "#002b36", "open_book": True,
                 "state_post": [("theme: \"dark\"", "reading default derived dark (no explicit choice)")]},
@@ -515,7 +529,9 @@ def main() -> int:
     write_solarized_config(cfg_bad, digest="0" * 64)
     if run("FB"):
         vm_leg("FB", {"AUTOOS_DESKTOP_CONFIG": cfg_bad,
-                      "AUTOOS_THEME_PACKAGE_DIR": r"D:\autostack\.wt\os-059\auto-ui\packages\themes"},
+                      "AUTOOS_THEME_PACKAGE_DIR": os.environ.get(
+                          "AUTOOS_THEME_PACKAGE_DIR",
+                          r"D:\autostack\.wt\reader-009\auto-ui\packages\themes")},
                {"state": [("dark_mode: false", "bad candidate rejected, legacy light kept")],
                 "pixel": "#ffffff"},
                failures, os.path.join(ART, "data-FB"), "boot-FB.log",
@@ -526,7 +542,9 @@ def main() -> int:
     write_solarized_config(cfg_fr, family="Auto", mode="dark")
     if run("FR"):
         vm_leg("FR", {"AUTOOS_DESKTOP_CONFIG": cfg_fr,
-                      "AUTOOS_THEME_PACKAGE_DIR": r"D:\autostack\.wt\os-059\auto-ui\packages\themes"},
+                      "AUTOOS_THEME_PACKAGE_DIR": os.environ.get(
+                          "AUTOOS_THEME_PACKAGE_DIR",
+                          r"D:\autostack\.wt\reader-009\auto-ui\packages\themes")},
                {"state": [("dark_mode: true", "reopen adopts latest policy")],
                 "pixel": "#09090b"},
                failures, os.path.join(ART, "data-FR"), "boot-FR.log")
@@ -536,7 +554,9 @@ def main() -> int:
     write_solarized_config(cfg_sl, mode="light")
     if run("SL"):
         vm_leg("SL", {"AUTOOS_DESKTOP_CONFIG": cfg_sl,
-                      "AUTOOS_THEME_PACKAGE_DIR": r"D:\autostack\.wt\os-059\auto-ui\packages\themes"},
+                      "AUTOOS_THEME_PACKAGE_DIR": os.environ.get(
+                          "AUTOOS_THEME_PACKAGE_DIR",
+                          r"D:\autostack\.wt\reader-009\auto-ui\packages\themes")},
                {"state": [("dark_mode: false", "Solarized light derived mode")],
                 "pixel": "#fdf6e2", "pixel_tol": 2},
                failures, os.path.join(ART, "data-SL"), "boot-SL.log")
@@ -554,7 +574,9 @@ def main() -> int:
     cfg_s = os.path.join(ART, "cfg-follow", "config.at")
     if run("S2"):
         vm_leg("S2", {"AUTOOS_DESKTOP_CONFIG": cfg_s,
-                      "AUTOOS_THEME_PACKAGE_DIR": r"D:\autostack\.wt\os-059\auto-ui\packages\themes"},
+                      "AUTOOS_THEME_PACKAGE_DIR": os.environ.get(
+                          "AUTOOS_THEME_PACKAGE_DIR",
+                          r"D:\autostack\.wt\reader-009\auto-ui\packages\themes")},
                {"state": [("dark_mode: true", "host policy dark applied")],
                 "pixel": "#002b36", "open_book": True,
                 "state_post": [("theme: \"sepia\"", "explicit reading choice beats follow")]},
