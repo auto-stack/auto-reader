@@ -853,9 +853,12 @@ def run_w12_controls(out_dir, auto_bin, server, gate_meta):
         cat_ok0 = st == 200 and cat.get('ok')
         orig_cat = open(cp, encoding='utf-8').read() if os.path.exists(cp) else ''
         # cover字节变异→独立sha256 oracle经产品服务端点检出（健康catalog窗口
-        # 先做——baseline-04实证：catalog篡改窗口内cover端点404，腿序错误）
-        st, bk = _w12_probe(dm_port, f'/api/library/books/{bid}')
-        cov_uri = bk.get('cover', '') if isinstance(bk, dict) else ''
+        # 先做——baseline-04实证：catalog篡改窗口内cover端点404，腿序错误；
+        # baseline-06实证：cover uri来源=catalog books列表（w03同款），
+        # books/<bid>详情响应无cover字段→guard曾短路不执行变异）
+        st, catc = _w12_probe(dm_port, '/api/library/catalog')
+        cov_uri = next((it.get('cover', '') for it in catalog_books_of(catc)
+                        if it.get('book_id') == bid), '')
         cover_path = os.path.join(dm_data, cov_uri) if cov_uri else ''
         stc, raw0 = _w12_raw(dm_port, f'/api/library/cover/{bid}')
         cover_sha0 = hashlib.sha256(raw0).hexdigest() if stc == 200 else ''
