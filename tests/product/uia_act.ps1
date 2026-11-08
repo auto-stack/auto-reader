@@ -99,6 +99,18 @@ public class Win32Input {
 }
 '@
 
+if ($Mode -eq 'restore') {
+  # 窗口还原（新工具：窗口最小化时MCP截图跳过——截图前先还原）
+  $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+  if ($hwnd -eq [IntPtr]::Zero) { Write-Output 'NO HWND'; exit 3 }
+  $wasIconic = [Win32Input]::IsIconic($hwnd)
+  if ($wasIconic) { [Win32Input]::ShowWindow($hwnd, 9) | Out-Null; Start-Sleep -Milliseconds 600 }
+  [Win32Input]::SetForegroundWindow($hwnd) | Out-Null
+  Start-Sleep -Milliseconds 250
+  Write-Output ("RESTORE OK iconic_before={0}" -f $wasIconic)
+  exit 0
+}
+
 if ($Mode -eq 'click' -or $Mode -eq 'sendclick') {
   # 真实OS输入点击（卡行等无InvokePattern的元素——run28实证题名Text命中但
   # NO INVOKE/TOGGLE）：

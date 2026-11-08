@@ -647,6 +647,18 @@ def main():
             return {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                     for p in (out / 'fixture' / 'data').glob('*.meta.json')}
 
+        def ensure_select_mode_off():
+            """select_mode残留兜底（run53教训：503级联后退出选择可能失败，
+            工具栏只剩退出选择，后续选择按钮不可见）。"""
+            for _ in range(2):
+                if '退出选择' not in snapshot_text():
+                    return
+                try:
+                    press_exact('退出选择', timeout=6)
+                except Exception:
+                    return
+                time.sleep(0.5)
+
         def card_rows_n(n):
             snap = snapshot_text()
             rows = re.findall(r'row #vnode_(\d+) \[for: book', snap)
@@ -766,34 +778,29 @@ def main():
         except Exception as rrexc:
             rr_ok = False
             rr_detail = repr(rrexc)[:200]
-            try:
-                press_exact('清除选择')
-                press_exact('退出选择')
-            except Exception:
-                pass
+            ensure_select_mode_off()
         record('batch-remove-restore', rr_ok, rr_detail)
-        try:
-            press_exact('清除选择')
-            press_exact('退出选择')
-        except Exception:
-            pass
+        ensure_select_mode_off()
 
         # ── batch-cancel：A确认框取消（未提交，目录/副本不动）＋
         # B移除循环内停止后续移除（X+Y+Z=选择数、取消≥1、目录=1000-成功）。
-        pre_ids = catalog_ids()
-        press_exact('选择')
-        for el in card_rows_n(3):
-            mcp('autoui_action', {'element_id': el, 'action': 'press'})
-            time.sleep(0.3)
-        press_exact('移除（可恢复）')
-        press_exact('取消操作')
-        line_ca = wait_op_line()
-        ok_a = ('已取消，未提交操作' in line_ca and catalog_ids() == pre_ids
-                and book_blobs() == pre_blobs and book_metas() == pre_metas)
-        press_exact('清除选择')
+        # run53教训：段内任何异常须落记录后继续（不毒化execution）。
+        line_ca = 'skipped'
+        ok_a = False
         ok_b = False
         detail_b = 'skipped'
         try:
+            pre_ids = catalog_ids()
+            press_exact('选择')
+            for el in card_rows_n(3):
+                mcp('autoui_action', {'element_id': el, 'action': 'press'})
+                time.sleep(0.3)
+            press_exact('移除（可恢复）')
+            press_exact('取消操作')
+            line_ca = wait_op_line()
+            ok_a = ('已取消，未提交操作' in line_ca and catalog_ids() == pre_ids
+                    and book_blobs() == pre_blobs and book_metas() == pre_metas)
+            press_exact('清除选择')
             base_ids = catalog_ids()
             type_placeholder('搜索书籍', '中文')
             wait_library_stable()
@@ -815,27 +822,26 @@ def main():
             else:
                 detail_b = f'op_line-unparsed={line_cb!r}'
             restore_books(gone if mx else [])
-        except Exception as bexc:
-            detail_b = repr(bexc)[:200]
-            try:
-                restore_books(sorted(set(catalog_ids()) ^ set(base_ids)))
-            except Exception:
-                pass
-        press_exact('退出选择')
-        clear_query_input()
-        # 收尾best-effort全量还原（cancel-B清理超时503的兜底，run35实证）：
-        # 缺的id全部restore，保证W-05/后续以满库1000起步
-        try:
+            press_exact('退出选择')
+            clear_query_input()
+            # 收尾best-effort全量还原（cancel-B清理超时503的兜底，run35实证）：
+            # 缺的id全部restore，保证W-05/后续以满库1000起步
             final_missing = sorted(set(pre_ids) - set(catalog_ids()))
             if final_missing:
                 restore_books(final_missing)
-        except Exception:
-            pass
+            record('batch-cancel', ok_a and ok_b,
+                   f'A(确认框取消)={ok_a} op_line={line_ca!r} | B(停止后续移除)={ok_b} {detail_b}')
+        except Exception as bcexc:
+            ensure_select_mode_off()
+            try:
+                restore_books(sorted(set(catalog_ids()) ^ set(pre_ids)))
+            except Exception:
+                pass
+            record('batch-cancel', ok_a and ok_b,
+                   f'A={ok_a} B={ok_b} exc={repr(bcexc)[:160]}')
         (out / 'w06-op-lines.txt').write_text(
             f'cancel-A={line_ca}\ncancel-B={detail_b}\nremove-restore={line_rr}\n',
             encoding='utf-8')
-        record('batch-cancel', ok_a and ok_b,
-               f'A(确认框取消)={ok_a} op_line={line_ca!r} | B(停止后续移除)={ok_b} {detail_b}')
 
         w07_blocker = ''
         try:
@@ -1008,7 +1014,15 @@ def main():
         # 内按期望色精确计数（±6容差），无快照样式依赖（run44实证条件style
         # 数组不渲染）。host-family-mode-roundtrip/solarized-light两叶维持
         # 具名pending（宿主主题切换面未定位，008合同语义在案）。
+        def ensure_window():
+            """新工具：窗口最小化时MCP截图跳过（run51实证）——截图前还原。"""
+            r = uia(ui_pid(), 'restore')
+            if 'RESTORE OK' not in r:
+                raise RuntimeError(f'window restore failed: {r[:120]}')
+            time.sleep(0.5)
+
         def theme_from_shot(name):
+            ensure_window()
             shot(out, name)  # 截图落盘（run46-48教训：改路径时误删唯一shot调用）
             pth = Path(out) / name
             from PIL import Image
@@ -1159,6 +1173,17 @@ def main():
 
         w05_blocker = ''
         try:
+            # shelf前置守卫（run51教训：前段会话停在阅读页时first_card必败）
+            if '下一页' not in snapshot_text():
+                r = uia(ui_pid(), 'invoke', '←')
+                if 'INVOKE OK' not in r and 'TOGGLE OK' not in r:
+                    lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"',
+                                   snapshot_text())
+                    if lm:
+                        mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1),
+                                              'action': 'press'})
+                if not wait_library_stable(timeout=45):
+                    raise RuntimeError('shelf precondition failed (W-05)')
             open_detail()
 
             # ── group-create-rename（创建=真实UI输入；改名=API+UI重进反映）
@@ -1205,7 +1230,32 @@ def main():
             # ── tags-state（UI加标签+状态循环→catalog读回）
             type_placeholder('添加标签', '核心')
             press_visible('＋')
-            press_visible('未读')
+            # 状态循环至reading（run52教训：打开书即标reading→按钮label=当前
+            # 态未读/在读/已读，按可见者循环，catalog读回为准）
+            for _ in range(3):
+                me_now = next((b for b in catalog_read()['books']
+                               if b['book_id'] == bid), None)
+                if me_now is not None and me_now['status'] == 'reading':
+                    break
+                prev_status = (me_now or {}).get('status')
+                pressed = False
+                for lb in ('未读', '在读', '已读'):
+                    try:
+                        if lb in snapshot_text():
+                            press_visible(lb)
+                            pressed = True
+                            break
+                    except RuntimeError:
+                        continue
+                if not pressed:
+                    break
+                dl2 = time.monotonic() + 12
+                while time.monotonic() < dl2:
+                    me2 = next((b for b in catalog_read()['books']
+                                if b['book_id'] == bid), None)
+                    if me2 is not None and me2.get('status') != prev_status:
+                        break
+                    time.sleep(0.5)
             deadline = time.monotonic() + 15
             tags_ok = False
             status_ok = False
