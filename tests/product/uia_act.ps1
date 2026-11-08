@@ -66,15 +66,23 @@ public class DlgClick {
   exit 0
 }
 
-$elCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
-$el = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $elCond)
-if (-not $el) {
-  $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-  foreach ($cand in $all) { if ($cand.Current.Name -like "*$Name*") { $el = $cand; break } }
+$needsEl = @('click', 'sendclick', 'invoke', 'focus', 'rect', 'dump').Contains($Mode)
+$el = $null
+if ($needsEl) {
+  # move/focusinfo/key/restore等模式无需目标元素——仅这些模式解析元素
+  # （run59教训：move的Name=几何串，元素解析ELEMENT NOT FOUND会先行退出）
+  $elCond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $Name)
+  $el = $win.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $elCond)
+  if (-not $el) {
+    $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($cand in $all) { if ($cand.Current.Name -like "*$Name*") { $el = $cand; break } }
+  }
 }
-if (-not $el) { Write-Output "ELEMENT NOT FOUND: $Name"; exit 2 }
-$c = $el.Current
-Write-Output ("TARGET: {0} Name='{1}' Enabled={2} HasKeyboardFocus={3}" -f $c.ControlType.ProgrammaticName, ($c.Name -replace "`n", '\n'), $c.IsEnabled, $c.HasKeyboardFocus)
+if ($needsEl -and -not $el) { Write-Output "ELEMENT NOT FOUND: $Name"; exit 2 }
+if ($needsEl) {
+  $c = $el.Current
+  Write-Output ("TARGET: {0} Name='{1}' Enabled={2} HasKeyboardFocus={3}" -f $c.ControlType.ProgrammaticName, ($c.Name -replace "`n", '\n'), $c.IsEnabled, $c.HasKeyboardFocus)
+}
 
 if ($Mode -eq 'focus') {
   $el.SetFocus()
@@ -98,6 +106,73 @@ public class Win32Input {
   [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }
 }
 '@
+
+if ($Mode -eq 'move') {
+  # 窗口几何：MoveWindow到-name编码的x,y,w,h（"x,y,w,h"传入Name参数）
+  $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+  if ($hwnd -eq [IntPtr]::Zero) { Write-Output 'NO HWND'; exit 3 }
+  $parts = $Name.Split(',')
+  if ($parts.Count -lt 4) { Write-Output 'BAD GEOM'; exit 3 }
+  Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class WinMove {
+  [DllImport("user32.dll")] public static extern bool MoveWindow(IntPtr h, int x, int y, int w, int hh, bool repaint);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int L; public int T; public int R; public int B; }
+}
+'@
+  $x = [int]$parts[0]; $y = [int]$parts[1]; $w = [int]$parts[2]; $hh = [int]$parts[3]
+  if ([Win32Input]::IsIconic($hwnd)) { [Win32Input]::ShowWindow($hwnd, 9) | Out-Null; Start-Sleep -Milliseconds 400 }
+  [WinMove]::MoveWindow($hwnd, $x, $y, $w, $hh, $true) | Out-Null
+  Start-Sleep -Milliseconds 900
+  $wr = New-Object Win32Input+RECT
+  [Win32Input]::GetWindowRect($hwnd, [ref]$wr) | Out-Null
+  Write-Output ("MOVE OK rect=[{0},{1},{2},{3}]" -f $wr.L, $wr.T, $wr.R, $wr.B)
+  exit 0
+}
+
+if ($Mode -eq 'focusinfo') {
+  # 当前系统焦点元素（键盘焦点证据：TAB后FocusedElement应变化）
+  Add-Type -AssemblyName UIAutomationClient
+  $fe = [System.Windows.Automation.AutomationElement]::FocusedElement
+  if (-not $fe) { Write-Output 'NO FOCUSED ELEMENT'; exit 0 }
+  $c = $fe.Current
+  Write-Output ("FOCUSED {0} Name='{1}' Pid={2}" -f $c.ControlType.ProgrammaticName, ($c.Name -replace "`n", '
+'), $c.ProcessId)
+  exit 0
+}
+
+if ($Mode -eq 'key') {
+  # 真实键盘输入：SendInput VK序列（Name=逗分隔VK码，如"9,9"=TAB TAB）
+  $hwnd = [IntPtr]$win.Current.NativeWindowHandle
+  if ($hwnd -ne [IntPtr]::Zero) {
+    if ([Win32Input]::IsIconic($hwnd)) { [Win32Input]::ShowWindow($hwnd, 9) | Out-Null; Start-Sleep -Milliseconds 400 }
+    [Win32Input]::SetForegroundWindow($hwnd) | Out-Null
+    Start-Sleep -Milliseconds 300
+  }
+  Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class KeySend {
+  [StructLayout(LayoutKind.Sequential)] public struct INPUT { public uint type; public ushort vk; public ushort scan; public uint flags; public uint time; public IntPtr extra; public ushort pad1; public ushort pad2; }
+  [DllImport("user32.dll")] public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  public static void Tap(ushort vk) {
+    INPUT[] inp = new INPUT[2];
+    inp[0].type = 1; inp[0].vk = vk; inp[0].scan = 0; inp[0].flags = 0;
+    inp[1].type = 1; inp[1].vk = vk; inp[1].scan = 0; inp[1].flags = 2;
+    SendInput(2, inp, Marshal.SizeOf(typeof(INPUT)));
+  }
+}
+'@
+  $vks = $Name.Split(',')
+  foreach ($v in $vks) {
+    $vv = 0
+    if ([uint16]::TryParse($v, [ref]$vv)) { [KeySend]::Tap($vv); Start-Sleep -Milliseconds 220 }
+  }
+  Write-Output ("KEY OK n={0}" -f $vks.Count)
+  exit 0
+}
 
 if ($Mode -eq 'restore') {
   # 窗口还原（新工具：窗口最小化时MCP截图跳过——截图前先还原）

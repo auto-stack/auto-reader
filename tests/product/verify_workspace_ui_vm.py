@@ -765,6 +765,7 @@ def main():
                           and len(removed_actual) == 3
                           and book_blobs() == pre_blobs and book_metas() == pre_metas)
             restore_books(removed_actual)
+            post_catalog = None
             post_catalog = {b['book_id']: (b.get('sha256'), b.get('size'))
                             for b in catalog_read()['books']}
             ident_ok = (len(post_catalog) == len(base_ids)
@@ -778,6 +779,12 @@ def main():
         except Exception as rrexc:
             rr_ok = False
             rr_detail = repr(rrexc)[:200]
+            # 503异常路径也还原已删书（run58教训：3本未还原污染后续叶断言）
+            try:
+                cur = catalog_ids()
+                restore_books(sorted(set(base_ids) - set(cur)))
+            except Exception:
+                pass
             ensure_select_mode_off()
         record('batch-remove-restore', rr_ok, rr_detail)
         ensure_select_mode_off()
@@ -1171,6 +1178,105 @@ def main():
             if 'theme-restart' not in results:
                 record('theme-restart', False, w09_detail)
 
+        # ══ W-08 UI腿（几何/系统无障碍/键盘焦点；1200×800与480×900）══
+        # 008合同：控制可见/可达/可操作、原生窗口身份/系统树/实际输入各自
+        # 证明。本节在阅读页驱动（顶栏控制跨尺寸恒在）。ime-composition维持
+        # 具名pending（真实中文IME组合=环境域，008时即环境阻塞）。
+        def move_window(w, h):
+            r = uia(ui_pid(), 'move', f'0,0,{w},{h}')
+            m = re.search(r'MOVE OK rect=\[(-?\d+),(-?\d+),(-?\d+),(-?\d+)\]', r)
+            if not m:
+                raise RuntimeError(f'move failed: {r[:120]}')
+            l, t, rr, b = (int(g) for g in m.groups())
+            return (rr - l, b - t)
+
+        def tab_focus_walk(n=2):
+            seq = []
+            for _ in range(n):
+                uia(ui_pid(), 'key', '9')  # VK_TAB
+                time.sleep(0.4)
+                f = uia(ui_pid(), 'focusinfo')
+                seq.append(f)
+            return seq
+
+        try:
+            if '☰ Contents' not in snapshot_text():
+                if '下一页' not in snapshot_text():
+                    r = uia(ui_pid(), 'invoke', '←')
+                    if 'INVOKE OK' not in r and 'TOGGLE OK' not in r:
+                        lm = re.search(r'\w+ #vnode_(\d+) "[^"]*Library[^"]*"',
+                                       snapshot_text())
+                        if lm:
+                            mcp('autoui_action', {'element_id': 'vnode_' + lm.group(1),
+                                                  'action': 'press'})
+                    if not wait_library_stable(timeout=60):
+                        raise RuntimeError('shelf precondition failed (W-08)')
+                mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                if '☰ Contents' not in snapshot_text():
+                    raise RuntimeError('reading page not reached (W-08)')
+            ensure_window()
+            # ── system-accessibility：窗口身份+系统树+真实输入三证
+            # （本会话UIA invoke/click/restore/key已实际驱动窗口；dump=系统树）
+            # AX证据优先书架富树（reading页投影仅14元素——run59实证）：
+            # ←→detail→←书库→shelf，双跳均UIA invoke已证；失败则就地dump并注记
+            uia(ui_pid(), 'invoke', '←')
+            time.sleep(2.0)
+            if '下一页' not in snapshot_text():
+                uia(ui_pid(), 'invoke', '← 书库')
+                time.sleep(2.0)
+            uia(ui_pid(), 'dump', outfile=out / 'w08-uia-tree.txt')
+            tree_head = (out / 'w08-uia-tree.txt').read_text(encoding='utf-8',
+                                                            errors='replace')
+            wm = re.search(r'WINDOW: (.+) COUNT: (\d+)', tree_head)
+            ax_ok = (wm is not None and int(wm.group(2)) >= 10)
+            record('system-accessibility', ax_ok,
+                   f'窗口身份+系统树: {wm.group(0)[:60] if wm else "no match"} '
+                   f'(dump=w08-uia-tree.txt; 真实输入=本会话UIA invoke/click/restore/key实际驱动)')
+            # ── wide-geometry: 1200×800 + 控制可见
+            wsize = move_window(1200, 800)
+            time.sleep(1.5)
+            snap_w = snapshot_text()
+            wide_ok = (abs(wsize[0] - 1200) <= 8 and abs(wsize[1] - 800) <= 8
+                       and all(k in snap_w for k in ('←', '🔍 搜索', '✎ 注释', 'Aa')))
+            shot(out, 'w08-wide-1200x800.png')
+            record('wide-geometry', wide_ok,
+                   f'rect={wsize} 控制四件在场={all(k in snap_w for k in ("←", "🔍 搜索", "✎ 注释", "Aa"))}')
+            # ── wide-keyboard-focus：TAB真实键盘走焦点
+            fseq_w = tab_focus_walk(2)
+            kb_w = (len(fseq_w) == 2 and fseq_w[0] != fseq_w[1]
+                    and all('FOCUSED ' in f for f in fseq_w))
+            (out / 'w08-focus-wide.txt').write_text(chr(10).join(fseq_w),
+                                                    encoding='utf-8')
+            record('wide-keyboard-focus', kb_w,
+                   f'TAB焦点步进: {"; ".join(f.split(" ", 1)[1][:40] for f in fseq_w)}')
+            # ── narrow-geometry: 480×900 + 控制可达
+            nsize = move_window(480, 900)
+            time.sleep(1.5)
+            snap_n = snapshot_text()
+            narrow_ok = (abs(nsize[0] - 480) <= 8 and abs(nsize[1] - 900) <= 8
+                         and all(k in snap_n for k in ('←', '🔍 搜索', '✎ 注释', 'Aa')))
+            shot(out, 'w08-narrow-480x900.png')
+            record('narrow-geometry', narrow_ok,
+                   f'rect={nsize} 控制四件在场={all(k in snap_n for k in ("←", "🔍 搜索", "✎ 注释", "Aa"))}')
+            fseq_n = tab_focus_walk(2)
+            kb_n = (len(fseq_n) == 2 and fseq_n[0] != fseq_n[1]
+                    and all('FOCUSED ' in f for f in fseq_n))
+            (out / 'w08-focus-narrow.txt').write_text(chr(10).join(fseq_n),
+                                                      encoding='utf-8')
+            record('narrow-keyboard-focus', kb_n,
+                   f'TAB焦点步进: {"; ".join(f.split(" ", 1)[1][:40] for f in fseq_n)}')
+            move_window(1200, 800)  # 复原工作尺寸
+        except Exception as w08exc:
+            import traceback as _tb
+            (out / 'w08-traceback.txt').write_text(_tb.format_exc(), encoding='utf-8')
+            for lf in ('system-accessibility', 'wide-geometry', 'wide-keyboard-focus',
+                       'narrow-geometry', 'narrow-keyboard-focus'):
+                if lf not in results:
+                    record(lf, False, repr(w08exc)[:200])
+
         w05_blocker = ''
         try:
             # shelf前置守卫（run51教训：前段会话停在阅读页时first_card必败）
@@ -1310,6 +1416,7 @@ def main():
                    f'tag={"核心" in (me5["tags"] or []) if me5 else False} ui_reflects={"核心" in snap_detail}')
 
             # ── group-delete-keeps-books（UI删组→组亡书存）
+            pre_del_n = len(catalog_read()['books'])
             press_visible('删组')
             deadline = time.monotonic() + 15
             del_ok = False
@@ -1317,14 +1424,28 @@ def main():
                 cat6 = catalog_read()
                 gone = not any(g['group_id'] == gid for g in cat6['groups'])
                 me6 = next((b for b in cat6['books'] if b['book_id'] == bid), None)
-                survivor = (len(cat6['books']) == 1000 and me6 is not None
+                survivor = (len(cat6['books']) == pre_del_n and me6 is not None
                             and gid not in (me6['group_ids'] or []))
                 del_ok = gone and survivor
                 time.sleep(0.5)
             shot(out, 'w05-after-delete.png')
+            cat_end = catalog_read()
+            me_end = next((b for b in cat_end['books'] if b['book_id'] == bid), None)
+            (out / 'w05-group-delete-evidence.json').write_text(
+                json.dumps(dict(bid=bid, gid=gid,
+                                bid_present=me_end is not None,
+                                bid_group_ids=(me_end or {}).get('group_ids'),
+                                groups=[g['group_id'][:8] for g in cat_end['groups']],
+                                books_n=len(cat_end['books'])),
+                           ensure_ascii=False, indent=1), encoding='utf-8')
+            survivor = (len(cat_end['books']) == pre_del_n and me_end is not None
+                        and gid not in (me_end['group_ids'] or []))
+            del_ok = gone and survivor
             record('group-delete-keeps-books', del_ok,
-                   f'gid_gone={not any(g["group_id"] == gid for g in catalog_read()["groups"])} '
-                   f'books=1000 kept={del_ok}')
+                   f'gid_gone={not any(g["group_id"] == gid for g in cat_end["groups"])} '
+                   f'books={len(cat_end["books"])}=={pre_del_n} kept={del_ok} '
+                   f'bid_present={me_end is not None} '
+                   f'bid_gids={(me_end or {}).get("group_ids")}')
             back_to_shelf()
         except Exception as w05exc:
             w05_blocker = repr(w05exc)[:200]
