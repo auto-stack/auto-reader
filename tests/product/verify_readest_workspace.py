@@ -32,7 +32,8 @@ import time
 import urllib.request
 import zlib
 
-from workspace_contract import REQUIRED_LEAVES, validate_cases
+from workspace_contract import (COHORT_FIELDS, REQUIRED_LEAVES, validate_cases,
+                                validate_report)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
@@ -556,7 +557,22 @@ GATE_UI_VM_MAP = {
     'return-library-preserves-state': ['W-07.return-library-preserves-state'],
     'reading-shell-theme-independent': ['W-09.reading-shell-theme-independent'],
     'theme-restart': ['W-09.theme-restart'],
+    # W-08 UI腿（round59/60起）：AX窗口身份+系统树/两尺寸geometry精确rect/
+    # 键盘TAB通道；ime-composition=环境域具名（ui-vm门如实落FAIL/PASS）。
+    'system-accessibility': ['W-08.system-accessibility'],
+    'wide-geometry': ['W-08.wide-geometry'],
+    'narrow-geometry': ['W-08.narrow-geometry'],
+    'wide-keyboard-focus': ['W-08.wide-keyboard-focus'],
+    'narrow-keyboard-focus': ['W-08.narrow-keyboard-focus'],
+    'ime-composition': ['W-08.ime-composition'],
 }
+# W-11 状态矩阵（S01~S12 × wide/narrow × light/dark）：ui-vm门以
+# 'S{n:02d}-{width}-{mode}'为case名如实落四态；域阻塞叶（宿主dark/picker/
+# 投影）按门内具名pending落FAIL，不静默not_run。
+for _s in range(1, 13):
+    for _w in ('wide', 'narrow'):
+        for _m in ('light', 'dark'):
+            GATE_UI_VM_MAP[f'S{_s:02d}-{_w}-{_m}'] = [f'W-11.S{_s:02d}-{_w}-{_m}']
 
 GATE_PRODUCERS = [
     dict(name='view-pipeline', script='verify_library_view_pipeline.py',
@@ -638,6 +654,223 @@ def run_gate_producers(out_dir, auto_bin, server):
     return gate_meta
 
 
+# ─────────────────────── W-12 完整聚合门（008合同 T-09） ───────────────────────
+# 新旧双端门聚合 + 缺case/错cohort/占口/数据变异红→还原对照：聚合非零有区分力
+# →还原绿。对照必须打在真实校验器（workspace_contract）/真实服务/真实字节上，
+# 不得以计算腿冒充；域阻塞叶（picker/IME/宿主dark/投影）照实FAIL，不降门槛。
+
+def _w12_probe(port, path, timeout=30):
+    """端口参数化探针（W-12自带服务与占口对照用，不动全局BASE）。"""
+    url = f"http://127.0.0.1:{port}{path}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status, _unwrap(r.status, r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, _unwrap(e.code, e.read())
+    except Exception as e:
+        return None, {"_err": str(e)[:120]}
+
+
+def _w12_raw(port, path, timeout=30):
+    """字节探针（cover sha oracle用）。"""
+    url = f"http://127.0.0.1:{port}{path}"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except Exception:
+        return None, b""
+
+
+def _w12_post(port, path, body, timeout=120):
+    url = f"http://127.0.0.1:{port}{path}"
+    data = json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, _unwrap(r.status, r.read())
+    except urllib.error.HTTPError as e:
+        return e.code, _unwrap(e.code, e.read())
+    except Exception as e:
+        return None, {"_err": str(e)[:120]}
+
+
+def _w12_spawn_service(auto_bin, server, port, data_dir, log_path):
+    tmp = os.path.join(data_dir, "TMP")
+    os.makedirs(tmp, exist_ok=True)
+    env = dict(os.environ, AUTO_READER_DATA=data_dir, TEMP=tmp.upper(), TMP=tmp.upper(),
+               AUTO_READER_ENGINE_ASSETS=os.path.join(ROOT, 'src/assets/engine-assets'),
+               AUTO_READER_PUBLIC_BASE=f"http://127.0.0.1:{port}")
+    for name in ('lang', 'ui', 'man', 'down', 'web'):
+        env['AUTO_' + name.upper() + '_ROOT'] = os.path.join(os.path.dirname(ROOT), 'auto-' + name)
+    env.pop('AUTO_HTTP_STEP_BUDGET', None)
+    env.pop('AUTO_HTTP_REQUEST_TIMEOUT_MS', None)
+    logf = open(log_path, "w", encoding="utf-8", errors="replace")
+    proc = subprocess.Popen([auto_bin, "service", "--server", server, "-B", str(port)],
+                            cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT,
+                            creationflags=subprocess.CREATE_NO_WINDOW)
+    return proc, logf
+
+
+def run_w12_controls(out_dir, auto_bin, server, gate_meta):
+    """W-12 对照组：聚合器/COHORT真语义红→还原 + 占口 + 实际数据变异。"""
+    # ── ① 缺例/重复：validate_cases真语义——还原态ok，缺例/重复必须非ok+具名
+    def full_pass():
+        return [dict(case=c, profile=PROFILE, outcome='PASS', detail='w12-control')
+                for c in sorted(REQUIRED_LEAVES)]
+
+    ok_full, _, _ = validate_cases(full_pass(), PROFILE)
+    miss_recs = [r for r in full_pass() if r['case'] != sorted(REQUIRED_LEAVES)[0]]
+    ok_miss, f_miss, _ = validate_cases(miss_recs, PROFILE)
+    miss_named = any(f[0] == 'missing' for f in f_miss)
+    record('W-12.missing-case-red-restore',
+           'PASS' if (ok_full and not ok_miss and miss_named) else 'FAIL',
+           f'还原ok={ok_full} 缺例非ok={not ok_miss} finding=missing:{miss_named}')
+    dup_recs = full_pass()
+    dup_recs.append(dict(dup_recs[0]))
+    ok_dup, f_dup, _ = validate_cases(dup_recs, PROFILE)
+    dup_named = any(f[0] == 'duplicate' for f in f_dup)
+    record('W-12.duplicate-case-red-restore',
+           'PASS' if (not ok_dup and dup_named) else 'FAIL',
+           f'重复非ok={not ok_dup} finding=duplicate:{dup_named}')
+
+    # ── ② 错cohort：validate_report真语义——同cohort ok，异cohort必须非ok+具名
+    cohort = {n: f'w12-{n}' for n in sorted(COHORT_FIELDS)}
+    rep = dict(profile=PROFILE, records=full_pass(), cohort=dict(cohort))
+    ok_same, _, _ = validate_report(rep, cohort, PROFILE)
+    bad = dict(cohort)
+    bad['auto_sha256'] = 'WRONG-COHORT-BINARY'
+    ok_bad, f_bad, _ = validate_report(rep, bad, PROFILE)
+    wc_named = any(f[0] == 'wrong_cohort' for f in f_bad)
+    record('W-12.wrong-cohort-red-restore',
+           'PASS' if (ok_same and not ok_bad and wc_named) else 'FAIL',
+           f'同cohort ok={ok_same} 异cohort非ok={not ok_bad} finding=wrong_cohort:{wc_named}')
+
+    # ── ③ 占口：显式端口被占→服务不得接管（探针不通+日志具名）→释放→同端口可服务
+    w12_dir = os.path.join(out_dir, "w12")
+    os.makedirs(w12_dir, exist_ok=True)
+    blocker = socket.socket()
+    blocker.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+    blocker.bind(('127.0.0.1', 0))
+    bport = blocker.getsockname()[1]
+    blocker.listen(1)
+    occ_data = os.path.join(w12_dir, "occupied-data")
+    os.makedirs(occ_data)
+    proc, logf = _w12_spawn_service(auto_bin, server, bport, occ_data,
+                                    os.path.join(w12_dir, "occupied-service.log"))
+    try:
+        time.sleep(6.0)
+        st, _ = _w12_probe(bport, '/api/library/books', timeout=8)
+        took_over = st == 200
+        log_tail = open(os.path.join(w12_dir, "occupied-service.log"),
+                        encoding='utf-8', errors='replace').read()[-400:]
+    finally:
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        proc.wait()
+        logf.close()
+    blocker.close()
+    # 还原：释放后同端口服务可起（真服务green）
+    rst, _ = _w12_probe(bport, '/api/library/books', timeout=5)
+    restored_free = rst is None  # 端口确已释放（无监听）
+    proc2, logf2 = _w12_spawn_service(auto_bin, server, bport, occ_data,
+                                      os.path.join(w12_dir, "restored-service.log"))
+    up2 = False
+    try:
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60:
+            st2, _ = _w12_probe(bport, '/api/library/books', timeout=8)
+            if st2 == 200:
+                up2 = True
+                break
+            time.sleep(1.5)
+    finally:
+        subprocess.run(["taskkill", "/PID", str(proc2.pid), "/T", "/F"], capture_output=True)
+        proc2.wait()
+        logf2.close()
+    record('W-12.occupied-port', 'PASS' if (not took_over and up2) else 'FAIL',
+           f'占口未接管={not took_over} 还原同端口服务up={up2} '
+           f'释放后无监听={restored_free} 占口日志尾={log_tail[-120:]!r}')
+
+    # ── ④ 数据变异：真实服务+真实字节——catalog变异具名拒绝+原件保留；
+    # cover字节变异经独立sha256 oracle检出；还原后读回全等（绿）
+    dm_data = os.path.join(w12_dir, "mutation-data")
+    os.makedirs(dm_data)
+    dm_port = 0
+    with socket.socket() as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        s.bind(('127.0.0.1', 0))
+        dm_port = s.getsockname()[1]
+    proc3, logf3 = _w12_spawn_service(auto_bin, server, dm_port, dm_data,
+                                      os.path.join(w12_dir, "mutation-service.log"))
+    try:
+        up3 = False
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < 60:
+            st3, _ = _w12_probe(dm_port, '/api/library/books', timeout=8)
+            if st3 == 200:
+                up3 = True
+                break
+            time.sleep(1.5)
+        cover_epub_path = cover_epub(w12_dir)
+        st, r = _w12_post(dm_port, '/api/library/import',
+                          {"path": cover_epub_path, "author": "", "force": False})
+        bid = r.get('book_id', '') if isinstance(r, dict) else ''
+        imported = up3 and st == 200 and r.get('code') == 'ok' and bid
+        cp = os.path.join(dm_data, "library-catalog.json")
+        st, cat = _w12_probe(dm_port, '/api/library/catalog')
+        cat_ok0 = st == 200 and cat.get('ok')
+        orig_cat = open(cp, encoding='utf-8').read() if os.path.exists(cp) else ''
+        # catalog变异（版本篡改）→具名拒绝+字节保留
+        open(cp, 'w', encoding='utf-8').write('{"version":9,"groups":[],"books":[],"prefs":{}}')
+        st, cat = _w12_probe(dm_port, '/api/library/catalog')
+        cat_named = st == 200 and not cat.get('ok') and 'version' in cat.get('error', '')
+        cat_kept = open(cp, encoding='utf-8').read() == '{"version":9,"groups":[],"books":[],"prefs":{}}'
+        # cover字节变异→独立sha256 oracle经产品服务端点检出
+        # （基线服务sha vs 变异后服务sha必异；还原后逐字回到基线）
+        st, bk = _w12_probe(dm_port, f'/api/library/books/{bid}')
+        cov_uri = bk.get('cover', '') if isinstance(bk, dict) else ''
+        cover_path = os.path.join(dm_data, cov_uri) if cov_uri else ''
+        stc, raw0 = _w12_raw(dm_port, f'/api/library/cover/{bid}')
+        cover_sha0 = hashlib.sha256(raw0).hexdigest() if stc == 200 else ''
+        cover_mutated = False
+        cover_sha1 = ''
+        if cover_path and os.path.exists(cover_path) and cover_sha0:
+            oc = open(cover_path, 'rb').read()
+            open(cover_path, 'wb').write(oc[:-1] + bytes([oc[-1] ^ 0xFF]))
+            stc, rawm = _w12_raw(dm_port, f'/api/library/cover/{bid}')
+            cover_mutated = (stc == 200
+                             and hashlib.sha256(rawm).hexdigest() != cover_sha0)
+            open(cover_path, 'wb').write(oc)
+            stc, raw1 = _w12_raw(dm_port, f'/api/library/cover/{bid}')
+            cover_sha1 = hashlib.sha256(raw1).hexdigest() if stc == 200 else ''
+        cover_restored = bool(cover_sha0) and cover_sha1 == cover_sha0
+        # 还原catalog→读回ok（绿）
+        open(cp, 'w', encoding='utf-8').write(orig_cat)
+        st, cat = _w12_probe(dm_port, '/api/library/catalog')
+        cat_restored = st == 200 and cat.get('ok')
+        record('W-12.data-mutation-red-restore',
+               'PASS' if (imported and cat_ok0 and cat_named and cat_kept
+                          and cover_mutated and cover_restored
+                          and cat_restored) else 'FAIL',
+               f'import={imported} baseline_ok={cat_ok0} catalog具名拒绝={cat_named} '
+               f'字节保留={cat_kept} cover变异检出={cover_mutated} '
+               f'cover还原sha等={cover_restored} catalog还原ok={cat_restored}')
+    finally:
+        subprocess.run(["taskkill", "/PID", str(proc3.pid), "/T", "/F"], capture_output=True)
+        proc3.wait()
+        logf3.close()
+
+    # ── ⑤ new-workspace-gate：本轮五数据门+ui-vm门全部exit0且映射叶全PASS
+    bad_gates = [n for n, m in gate_meta.items() if m.get('exit') != 0]
+    non_pass = sorted(r['case'] for r in RECORDS
+                      if r['outcome'] != 'PASS' and r['case'].split('.', 1)[0] in
+                      ('W-02', 'W-03', 'W-04', 'W-05', 'W-06', 'W-07', 'W-09', 'W-10'))
+    record('W-12.new-workspace-gate', 'PASS' if not (bad_gates or non_pass) else 'FAIL',
+           f'坏门={bad_gates} 非PASS叶数={len(non_pass)} 首几={non_pass[:4]}')
+
+
 # ─────────────────────── 主流程 ───────────────────────
 
 def main():
@@ -706,11 +939,24 @@ def main():
     # service on its own port and owns its full lifecycle.
     gate_meta = run_gate_producers(out_dir, args.auto_bin, server)
 
+    # W-12 对照组：聚合器/cohort红→还原+占口+实际数据变异+new-workspace-gate。
+    # 在not_run sweep之前落record，使缺例计数只反映真实未生产者。
+    run_w12_controls(out_dir, args.auto_bin, server, gate_meta)
+
     # A successful API child never closes its unexecuted UI siblings. Keep the
     # exact leaves visible until their real producers are attached.
     present = {r['case'] for r in RECORDS}
     for case in sorted(REQUIRED_LEAVES - present):
         record(case, "not_run", "required producer not executed in this run")
+
+    # W-12.full-required-set：其前全部必需叶唯一、无缺例、无not_run/FAIL/GAP
+    # （收敛追踪器——域阻塞叶在册时如实FAIL，不降门槛）。
+    pre = [r for r in RECORDS if r['case'] != 'W-12.full-required-set']
+    pre_cases = [r['case'] for r in pre]
+    outstanding = sorted({c['case'] for c in pre if c['outcome'] != 'PASS'}
+                         | (REQUIRED_LEAVES - set(pre_cases)))
+    record('W-12.full-required-set', 'PASS' if not outstanding else 'FAIL',
+           f'在册非PASS/缺例={len(outstanding)} 首几={outstanding[:6]}')
 
     ok, findings, not_run = aggregate(PROFILE)
     with open(os.path.join(out_dir, 'results.json'), 'w', encoding='utf-8') as report:
