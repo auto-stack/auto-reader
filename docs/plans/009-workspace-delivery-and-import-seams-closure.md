@@ -664,3 +664,13 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **新断点（069派发域同族）**：S06步reading→detail的←invoke在1200×800偶发不达（run66：'编辑'不在场=未离阅读页）——与W-09回家失败/W-07 TapParagraph同属reading页派发/投影族，归069后续。
 - **W-11绿维持12叶**（S12×4/S09×2/S10-narrow/S02-S05-wide-light×4+AX跨域实证）；S10-wide本run偶发（搜索面板超时，负载相关，具名）。
 - **状态**：T-07继续；§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-05/T-07续：**S01空库mini-session落地+具名pending sweep+早期窗口强制布局**；run67-70撞**桌面锁屏环境墙**（008已记载）——band与W-11验证暂停待解锁） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **60db7e0**（S01空数据respawn+hero轮询+具名pending sweep+_respawn守卫/logf保活+早期MoveWindow强制布局+ps1标题匹配窗解析） | dependency_revisions: 同前 | task_ids: T-05/T-07进行中 | evidence: t03/{ws-ui-vm-67..70} | blockers: **桌面锁屏**（run70中后段全部截图跳过+导航失败——008已记载环境限制：真实输入族与窗口族暂停，解锁后即刻可跑）；cold band静窗亦被其污染 | next_responsible_role: user（**解锁桌面会话**）→work（解锁后：S01验证+band两run+W-11剩余叶一轮收口）
+
+2026-11-08 round39 判定（四run矩阵ws-ui-vm-67..70）：
+
+- **S01空库mini-session落地（60db7e0）**：空数据目录冷启（fixture还原三段式会话切换）→S01两尺寸light态+截图；hero轮询修正（'导入书籍'工具栏常在不可作装载判据→'从电脑中选择'hero文案）；具名pending sweep（S08 picker/S11投影/书架dark宿主域/S01-dark——20叶如实落record不留无名缺失）；_respawn守卫（旧proc自退出后q写入OSError 22——run68实证）+logf句柄保活。
+- **桌面锁屏环境墙（本round主发现）**：run70中后段全部'window size is zero (minimized or not yet laid out)'截图跳过+导航失败——与008计划记载的桌面锁屏环境限制逐字吻合（LogonUI下真实输入族/窗口族全部暂停，008当时同因暂停S02~S12参考态采集与W-11视觉对照）。今夜band四轮18.5-41s展布与导航偶发失败同源（锁屏前后混合窗口）。**008先例：解锁后驱动脚本即刻可跑**。
+- **早期窗口强制布局**（对新工具窗口摆放不定）：TargetPid=0按标题匹配根子窗（ps1新增）+MoveWindow显式尺寸强制WM_SIZE触发布局——ShowWindow不足以治运行时零布局态（run70实证）。
+- **run67正面**：reading-shell-theme-independent首次PASS（导航间歇缓解实证）+theme-restart抓到**真实产品发现**（重启后主题回light——阅读状态持久化不含主题，具名待查）。
+- **状态**：T-03/T-05/T-07继续；§10无新增待答；**阻塞=桌面锁屏（环境域，须用户解锁）**。
