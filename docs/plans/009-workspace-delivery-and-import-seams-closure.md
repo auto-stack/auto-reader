@@ -674,3 +674,14 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **早期窗口强制布局**（对新工具窗口摆放不定）：TargetPid=0按标题匹配根子窗（ps1新增）+MoveWindow显式尺寸强制WM_SIZE触发布局——ShowWindow不足以治运行时零布局态（run70实证）。
 - **run67正面**：reading-shell-theme-independent首次PASS（导航间歇缓解实证）+theme-restart抓到**真实产品发现**（重启后主题回light——阅读状态持久化不含主题，具名待查）。
 - **状态**：T-03/T-05/T-07继续；§10无新增待答；**阻塞=桌面锁屏（环境域，须用户解锁）**。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-05/T-07续：**解锁后复验**——绿叶全复现（W-05三叶/S02-S05-wide/S09-narrow/S10-narrow/S12×4/AX/kept）；W-11'编辑'断点**解锁后依旧**=非锁屏所致，坐实069派发域间歇；tags-state负载flaky持续；S01 oracle二次解包修复（a93ccf0）待下轮验证） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **a93ccf0**（S01 books API包装串二次解包+快照转储） | dependency_revisions: 同前 | task_ids: T-03/T-05/T-07进行中 | evidence: t03/{ws-ui-vm-71,72-final} | blockers: S06/S07 hop+W-09导航=069派发域间歇（解锁后依旧复现——非锁屏，定谳）；theme-restart=主题不持久（产品发现）；tags-state=负载flaky；S01=oracle修复待验 | next_responsible_role: work（S01验证一轮；剩余叶随069后续）
+
+2026-11-08 round40 判定（两run矩阵ws-ui-vm-71/72，解锁后复验）：
+
+- **解锁后绿叶全复现**：W-05三叶（group-create-rename/membership/group-delete-keeps-books含kept=True）、S02-S05-wide-light×4、S09/S10-narrow、S12×4像素、system-accessibility——**消费矩阵稳定面成立**。
+- **关键定谳：W-11'编辑'断点解锁后依旧**（run71/72同败）——非锁屏所致，**坐实069派发域间歇**（reading→detail←导航偶发不达）。同run内W-05的back_to_shelf（'← 书库'invoke）多次成功——失效面收窄至**reading页顶栏←（短导航）**。
+- **tags-state持续flaky**（71/72红：status循环在当前延迟 economy下不稳定；54/55/62绿）——具名，候选修=状态断言轮询窗口放宽或循环上限提高。
+- **theme-restart产品发现维持**（run67：重启后主题回light——阅读状态持久化不含主题）。
+- **S01**：mini-session机制运行正常（空数据会话+还原链），oracle的books API包装串解包缺失已修（a93ccf0）——下轮一轮闭环。
+- **状态**：T-03/T-05/T-07继续；§10无新增待答。
