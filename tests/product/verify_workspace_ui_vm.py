@@ -272,6 +272,14 @@ def main():
                f'(snapshot判定: 连续2次渲染含分页, 两阶段books/catalog+缓存构建)')
         if first_stable is None:
             raise RuntimeError('library grid never stably rendered (下一页 pagination absent)')
+        # 窗口先于一切截图强制布局（run69/70教训：新工具窗口摆放不定，最小化
+        # /未布局启动时运行时自身截图跳过，ShowWindow不够——MoveWindow显式
+        # 尺寸强制WM_SIZE触发布局；TargetPid=0按标题匹配，此处ensure_window
+        # 闭包尚未定义）
+        try:
+            uia(0, 'move', '60,60,1280,860')
+        except Exception:
+            pass
         time.sleep(1.0)
 
         def expected_titles(query='', status='all', fmt='all', group='', sort='title', asc=True):
@@ -1470,13 +1478,106 @@ def main():
             import traceback as _tb
             (out / 'w11-traceback.txt').write_text(_tb.format_exc(), encoding='utf-8')
             w11_detail = repr(w11exc)[:200]
-            for scen in range(1, 13):
+            for scen in range(2, 13):  # S01由专属空库mini-session块record
                 for width in ('wide', 'narrow'):
                     for mode in ('light', 'dark'):
                         lf = f'S{scen:02d}-{width}-{mode}'
                         if lf not in results:
                             record(lf, False, f'W-11流中断: {w11_detail}')
 
+        # ══ S01 空库 mini-session（独立空数据冷启；dark=宿主域pending）══
+        # 008 S01：全新启动→空库hero（导入按钮/搜索占位/hero提示）。
+        # 会话切换：q→空数据目录冷启→S01两尺寸→q→fixture目录冷启还原（W-05用）。
+        _s01_logfs = []
+
+        def _respawn(data_dir, logname):
+            # run68教训：旧proc可能已自退出——q写入需守卫（OSError 22）
+            try:
+                if proc.poll() is None:
+                    proc.stdin.write(b'q\n')
+                    proc.stdin.flush()
+                    proc.wait(timeout=20)
+            except Exception:
+                try:
+                    subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'],
+                                   capture_output=True)
+                except Exception:
+                    pass
+            ui_pid_cache.clear()
+            e2 = dict(env)
+            if data_dir is not None:
+                e2['AUTO_READER_DATA'] = data_dir.as_posix()
+            lf = (out / logname).open('w', encoding='utf-8', errors='replace')
+            _s01_logfs.append(lf)  # 句柄保活（run67：过早GC→OSError 22）
+            newp = subprocess.Popen(
+                [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
+                 '-B', str(ports['backend']), '-F', str(ports['front'])],
+                cwd=reader, env=e2, stdin=subprocess.PIPE, stdout=lf,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+            return newp
+
+        try:
+            empty_data = out / 'fixture' / 'empty-data'
+            empty_data.mkdir(exist_ok=True)
+            proc = _respawn(empty_data, 'app4.log')
+            deadline = time.monotonic() + 120
+            s01_base = ''
+            while time.monotonic() < deadline:
+                try:
+                    s01_base = snapshot_text()
+                    # 轮询hero文案本身（run68教训：'导入书籍'工具栏常在，装载
+                    # 中即会提前破轮——hero未渲染时缺'从电脑中选择'）
+                    if '从电脑中选择' in s01_base:
+                        break
+                except Exception:
+                    pass
+                time.sleep(0.5)
+            for width in ('wide', 'narrow'):
+                w11_set_size(width)
+                time.sleep(1.0)
+                ensure_window()
+                s01_snap = snapshot_text()
+                s01_ok = ('导入书籍' in s01_snap and '下一页' not in s01_snap
+                          and '从电脑中选择' in s01_snap)
+                w11_shot(1, width, 'light')
+                w11_record(1, width, 'light', s01_ok,
+                           f'空库hero+导入按钮+拖放提示在场={s01_ok} (dark=宿主域pending)')
+        except Exception as s01exc:
+            s01_detail = repr(s01exc)[:200]
+            for width in ('wide', 'narrow'):
+                lf = f'S01-{width}-light'
+                if lf not in results:
+                    record(lf, False, s01_detail)
+        # 还原fixture会话（W-05依赖满库）
+        try:
+            if proc.poll() is None:
+                proc.stdin.write(b'q\n')
+                proc.stdin.flush()
+                proc.wait(timeout=15)
+        except Exception:
+            pass
+        ui_pid_cache.clear()
+        proc = _respawn(None, 'app5.log')
+        if not wait_library_stable(timeout=150):
+            raise RuntimeError('fixture session not restored (post-S01)')
+
+        # 具名pending叶登记（域依赖如实落record，不留无名缺失）
+        _pend = {}
+        for width in ('wide', 'narrow'):
+            for mode in ('light', 'dark'):
+                _pend[f'S08-{width}-{mode}'] = 'S08导入反馈=picker域（W-02/03同源）'
+                _pend[f'S11-{width}-{mode}'] = 'S11选区弹层=069渲染投影域'
+                _pend[f'S01-{width}-dark'] = 'S01 dark=宿主family+mode面（W-09同源）'
+            for scen in (2, 3, 4, 5, 7):
+                _pend[f'S{scen:02d}-{width}-dark'] = '书架dark=宿主family+mode面（W-09同源）'
+            for scen in (6, 7):
+                _pend[f'S{scen:02d}-{width}-dark'] = '详情dark=宿主面+069导航域'
+        for lf, why in _pend.items():
+            if lf not in results:
+                record(lf, False, f'具名pending: {why}')
+
+        w05_blocker = ''
         w05_blocker = ''
         try:
             # shelf前置守卫（run51教训：前段会话停在阅读页时first_card必败）

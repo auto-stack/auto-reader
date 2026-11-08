@@ -7,9 +7,17 @@ param(
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $root = [System.Windows.Automation.AutomationElement]::RootElement
-$cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
-$win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
-if (-not $win) { Write-Output "NO WINDOW for pid $TargetPid"; exit 1 }
+if ($TargetPid -gt 0) {
+  $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
+  $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
+  if (-not $win) { Write-Output "NO WINDOW for pid $TargetPid"; exit 1 }
+} else {
+  # TargetPid=0：按Name匹配根子窗标题（gate早期还原——闭包pid解析未就绪场景）
+  $win = $null
+  $wins = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+  foreach ($w in $wins) { if ($w.Current.Name -like "*$Name*") { $win = $w; break } }
+  if (-not $win) { Write-Output "NO WINDOW for title $Name"; exit 1 }
+}
 
 if ($Mode -eq 'dump') {
   $all = $win.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
