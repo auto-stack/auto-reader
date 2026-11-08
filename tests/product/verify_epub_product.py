@@ -323,7 +323,15 @@ def p01(args, out_dir):
             f"--remote-debugging-port={os.environ.get('AUTO_CDP_PORT', '9333')} "
             f"--force-renderer-accessibility")
         env["AUTO_VM_WINDOW"] = "1000x720"
-        cmd = [args.auto_bin, "run", "-r", "vm", "--no-merge", "-B", "17825"]
+        # 2026-11-09 cohort适配（bootprobe实证）：--no-merge在009 cohort
+        # 破坏Rust后端生成（catalog.at transpile type mismatch，
+        # epub-gate-vm-01/02+bootprobe-no-merge.log）；cohort已证boot=
+        # ui-vm harness同式（--server vm -B -F，probe harness-flags绿）
+        with socket.socket() as _s:
+            _s.bind(("127.0.0.1", 0))
+            _front = _s.getsockname()[1]
+        cmd = [args.auto_bin, "run", "-r", "vm", "--server", "vm",
+               "-B", "17825", "-F", str(_front)]
     else:
         cmd = [args.auto_bin, "run", "--server=vm"]
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=logf,
@@ -871,7 +879,15 @@ def _boot_app(args, out_dir, data_subdir=None):
             f"--remote-debugging-port={os.environ.get('AUTO_CDP_PORT', '9333')} "
             f"--force-renderer-accessibility")
         env["AUTO_VM_WINDOW"] = "1000x720"
-        cmd = [args.auto_bin, "run", "-r", "vm", "--no-merge", "-B", "17825"]
+        # 2026-11-09 cohort适配（bootprobe实证）：--no-merge在009 cohort
+        # 破坏Rust后端生成（catalog.at transpile type mismatch，
+        # epub-gate-vm-01/02+bootprobe-no-merge.log）；cohort已证boot=
+        # ui-vm harness同式（--server vm -B -F，probe harness-flags绿）
+        with socket.socket() as _s:
+            _s.bind(("127.0.0.1", 0))
+            _front = _s.getsockname()[1]
+        cmd = [args.auto_bin, "run", "-r", "vm", "--server", "vm",
+               "-B", "17825", "-F", str(_front)]
     else:
         cmd = [args.auto_bin, "run", "--server=vm"]
     proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=logf,
