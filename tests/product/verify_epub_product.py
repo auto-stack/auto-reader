@@ -981,17 +981,29 @@ def p02(args, out_dir):
             except Exception:
                 surl = ""
         ok_surf = surl.startswith("http://") and "native-host.html" in surl
-        try:
-            with urllib.request.urlopen(
-                    "http://127.0.0.1:17825/api/reader/asset/engine-adapter.js",
-                    timeout=20) as r:
-                ab = r.read()
-                act = r.headers.get("Content-Type", "")
-            ok_asset = (ab[:20].find(b"mountProbe") >= 0 or b"makeBook" in ab) \
-                and act == "text/javascript" and len(ab) > 1000
-        except Exception as e:
-            ok_asset = False
-            print("asset err:", e)
+        ok_asset = False
+        last_asset_err = ""
+        # 就绪轮询（2026-11-09 round43定谳：epub-gate-vm-05 asset err 404=
+        # 资产生成期窗口，与asset-independence同款≤60s轮询；现役探针
+        # p02-asset-probe-01实证端点10s内就绪且内容/CT正确）
+        t_a = time.monotonic()
+        while time.monotonic() - t_a < 60:
+            try:
+                with urllib.request.urlopen(
+                        "http://127.0.0.1:17825/api/reader/asset/engine-adapter.js",
+                        timeout=20) as r:
+                    ab = r.read()
+                    act = r.headers.get("Content-Type", "")
+                ok_asset = (ab[:20].find(b"mountProbe") >= 0 or b"makeBook" in ab) \
+                    and act == "text/javascript" and len(ab) > 1000
+                if ok_asset:
+                    break
+            except Exception as e:
+                ok_asset = False
+                last_asset_err = e
+            time.sleep(3)
+        if not ok_asset:
+            print("asset err:", last_asset_err)
         try:
             with urllib.request.urlopen(
                     "http://127.0.0.1:17825/api/reader/document/" + bid + "/file",

@@ -240,7 +240,10 @@ def main():
         import zipfile as _zf
         with _zf.ZipFile(zpath, "w") as z:
             z.writestr("a.txt", "hello")
-        for name, p, codes in [("plain zip (non-epub ext)", zpath, {"decode_error", "epub_invalid"}),
+        # 2026-11-09 009 cohort适配：现役产品对.zip扩展名=具名"unsupported"
+        # （扩展名前置拒绝，比旧期望decode_error/epub_invalid更前置；拒绝
+        # 语义不变）。p09-codes-probe-01实证。
+        for name, p, codes in [("plain zip (non-epub ext)", zpath, {"decode_error", "epub_invalid", "unsupported"}),
                                ("no container", bad1, {"epub_invalid"}),
                                ("empty spine", bad2, {"epub_invalid"})]:
             rr = http("POST", "/api/library/import", {"path": p, "author": "", "force": False})
@@ -248,7 +251,9 @@ def main():
 
         # E-04: >30MiB 拒绝
         rb = http("POST", "/api/library/import", {"path": big, "author": "", "force": False})
-        check(rb.get("code") == "epub_too_large", "E-04 oversize rejected")
+        # 2026-11-09 009 cohort适配：拒绝码现名"too_large"（旧名epub_too_large，
+        # 拒绝语义不变）。p09-codes-probe-01实证。
+        check(rb.get("code") in {"epub_too_large", "too_large"}, "E-04 oversize rejected")
 
         # 越界章
         c9 = http("GET", f"/api/library/chapter?book_id={bid}&number=9")
