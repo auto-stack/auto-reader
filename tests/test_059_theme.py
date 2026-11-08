@@ -122,7 +122,7 @@ def boot(app_env_extra, data_dir, log_name):
     env.update(app_env_extra)
     proc = subprocess.Popen(
         [os.environ.get("AUTO_BIN",
-                        r"D:\autostack\auto-man\target\debug\auto.exe"),
+                        r"D:\autostack\plan-artifacts\plan-009\t01\toolchain-target\debug\auto.exe"),
          "run", "--server=vm"],
         cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT)
     proc.__logf = logf
@@ -218,6 +218,12 @@ def interior_pixel(png_path):
     return tuple(round(sum(c[i] for c in px) / n) for i in range(3))
 
 
+def _free_port():
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 def boot_vm(app_env_extra, data_dir, log_name):
     """VM 轨 boot（007 verify_epub_product vm 同式：-r vm --no-merge -B）。
 
@@ -239,8 +245,12 @@ def boot_vm(app_env_extra, data_dir, log_name):
     env["AUTOUI_MCP_PORT"] = mcp_port
     proc = subprocess.Popen(
         [os.environ.get("AUTO_BIN",
-                        r"D:\autostack\auto-man\target\debug\auto.exe"),
-         "run", "-r", "vm", "--no-merge", "-B", "17825"],
+                        r"D:\autostack\plan-artifacts\plan-009\t01"
+                        r"\toolchain-target\debug\auto.exe"),
+         # 2026-11-09 cohort适配（bootprobe实证同epub门）：--no-merge破坏
+         # 009 cohort后端生成；cohort已证boot=--server vm -B -F
+         "run", "-r", "vm", "--server", "vm", "-B", "17825",
+         "-F", str(_free_port())],
         cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT)
     proc.__logf = logf
     t0 = time.time()
@@ -490,7 +500,7 @@ def main() -> int:
         print("[-] corpus missing (run gen_product_corpus.py first)")
         return 2
     auto_bin_env = {"AUTO_BIN": os.environ.get(
-        "AUTO_BIN", r"D:\autostack\auto-man\target\debug\auto.exe")}
+        "AUTO_BIN", r"D:\autostack\plan-artifacts\plan-009\t01\toolchain-target\debug\auto.exe")}
 
     # A: explicit override (AUTO_UI_THEME=dark)
     only = os.environ.get("T59_LEGS", "")
