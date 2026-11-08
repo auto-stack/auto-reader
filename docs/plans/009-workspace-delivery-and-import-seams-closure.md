@@ -612,3 +612,15 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **host-family-mode-roundtrip/solarized-light**：维持具名pending（宿主主题切换面未定位）。
 - **其余**：W-04稳定5绿1红（cold 15.8-18.6s）；batch-cancel六连绿；select-filtered-all-pages七连绿。
 - **状态**：T-03继续；§10无新增待答（具名红owner：069×3、995×2）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03/T-04/T-05消费轮：**069消费验证成功**——详情腿修复实证（W-05四叶两轮稳定绿+canary归零）；**cold首次破预算14.62s但band骑跨**（14.62/16.66）；canonical_ok re-land为cold/503剩余杠杆） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **280f4e7**（消费适配：窗口还原模式/shelf前置守卫/状态循环按可见label/W-06故障隔离/截图src重试） | dependency_revisions: **auto-ui@258bbd52（069，master）+ auto-lang@36b5fbd4a（995，master）——兄弟检出已换pin**；工具=**reader-069-ui.exe（7ffb3f937bb6b699**，t04/toolchain-target新构建，替6ce87feb）；驱动=t01冻结auto.exe（cb31bc2a，**重建被PLAN-062后续会话在main auto-ui的未提交WIP阻塞**——drain_resource_releases/ResourceRelease trait/enum半成品，E0277×13，已surface待其owner落地） | task_ids: T-03进行中 | evidence: t03/{ws-ui-vm-51..55-consume069,shot-probe-01}+t04/{reader-069-ui.exe,build-auto-newpin.log} | blockers: 见剩余问题清单 | next_responsible_role: work（canonical_ok re-land→cold/503闭环；group-delete kept缺陷调查；W-09导航残断随069后续）
+
+2026-11-08 round34 判定（消费验证五run矩阵ws-ui-vm-51..55，新工具全门重测）：
+
+- **交付核验**：069=auto-ui master 258bbd52（archived r1：F1/F2嵌套绑定+单派发4fa4673c、F3路由页类型精确实例解析+route派发oracle 4214340c、**root-state UAF修复bb6eab9a**、F-01/02收尾d0e1a688）；995=auto-lang master 36b5fbd4a（VM json natives parse-30%/stringify-36%、H1-H6 hazard处置、canonical_ok单parse化**参考实现**（probe h8，009侧re-land口径注明——plan-artifacts已随merge清理，仅存plan文件摘要））。
+- **069域消费验证成功**：①**RC canary归零**（run51=0，此前单run最高1.7万次边界panic——UAF修复实证）；②**详情腿修复实证**：W-05四叶两轮稳定绿（group-create-rename/membership/tags-state/restart-identities——open_detail×2/3循环、重命名API+UI反映、**冷重启后身份/详情链路完好**）；③F1/F2 typing/query绑定实证（warm-query 193/193稳定）。
+- **995消费现状**：工具侧front build吃到VM改进——**cold首次破预算14.62s（run54）**，但band确认轮16.66s（**两run骑跨15s线，不以单run宣称**）；995自陈e2e用旧工具故未见改善，本round新工具使其显现。剩余杠杆=**canonical_ok re-land**（995明确口径：prefs POST 7.7-8.1s的重建比较×2消除由009自施——本轮remove-restore 503与该热点同源，re-land为下单元）。
+- **新发现：group-delete-keeps-books kept=False两轮确定性复现**（gid_gone✓ books=1000✓ 但成员书group_ids仍含已删gid——删组悬挂引用，产品缺陷候选，009 catalog.at域，待专项调查）。
+- **维持具名**：W-07五叶（TapParagraph快照缺失——069未覆盖渲染投影域）；W-09两叶（切暗后←/Library回家导航不提交——069派发域残留）；host主题两叶（宿主切换面未定位）；W-03 picker腿未动。
+- **gate鲁棒性增量**（280f4e7）：新工具窗口最小化跳过截图→uia restore模式；W-05 shelf前置守卫；详情页状态按钮label=当前态（打开即reading）→按可见者循环至reading；W-06各叶独立try+select_mode兜底关闭+收尾全量restore。
+- **状态**：T-03继续；§10无新增待答；剩余问题均有归属（re-land=009下单元、kept=009调查、导航/投影=069后续、宿主主题=运行时定位）。
