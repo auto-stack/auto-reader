@@ -1559,14 +1559,20 @@ def main():
                         bv = json.loads(bv)
                 books_n = len(bv.get('books', [])) if isinstance(bv, dict) else len(bv)
                 hero = ('从电脑中选择' in s01_snap or '开启你的书库' in s01_snap)
+                # 空库三truth（run73定谳：分页条cache_ready即渲染，'下一页'
+                # 在0本时也在场（禁用态）——空库判据=分页真相'第 1 / 1 页'+
+                # 无真实书卡（.CardClick仅真实书，Demo卡=.OpenDemo带示例标注）
                 s01_ok = (books_n == 0 and '导入书籍' in s01_snap
-                          and '下一页' not in s01_snap)
+                          and '第 1 / 1 页' in s01_snap
+                          and 'CardClick' not in s01_snap)
                 (out / f'w11-S01-{width}-snap.txt').write_text(
-                    s01_snap[-2000:], encoding='utf-8')
+                    s01_snap[:1500] + '\n…\n' + s01_snap[-1500:], encoding='utf-8')
                 w11_shot(1, width, 'light')
                 w11_record(1, width, 'light', s01_ok,
                            f'API空库={books_n == 0} 导入按钮在场={"导入书籍" in s01_snap} '
-                           f'无分页={"下一页" not in s01_snap} hero={hero} (dark=宿主域pending)')
+                           f'空库分页1/1={"第 1 / 1 页" in s01_snap} '
+                           f'无真实书卡={"CardClick" not in s01_snap} hero={hero} '
+                           f'(dark=宿主域pending)')
         except Exception as s01exc:
             s01_detail = repr(s01exc)[:200]
             for width in ('wide', 'narrow'):
