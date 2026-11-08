@@ -627,7 +627,8 @@ def run_gate_producers(out_dir, auto_bin, server):
         for extra in spec.get("extra_args", lambda: [])():
             cmd += [extra]
         genv = dict(os.environ, AUTO_UI_TOOL_BIN=UI_TOOL)
-        genv.update(spec.get("extra_env", {})())
+        _ee = spec.get("extra_env", {})
+        genv.update(_ee() if callable(_ee) else _ee)
         began = time.monotonic()
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
