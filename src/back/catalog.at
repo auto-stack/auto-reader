@@ -159,6 +159,11 @@ fn assemble(groups_t str, books_t str, prefs str) str {
 /// container/element types and scalar spellings must survive reconstruction
 /// byte-for-byte; enums and array caps are checked separately. Anything else
 /// retains the original validator, including its named rejection messages.
+/// 单parse化（PLAN-995 re-land）：一次parse供语义检查与三段物化——段构建
+/// 内联（方言约束：动态值不可跨函数边界，T-02冻结实测，故不能拆段函数），
+/// 替代原 groups/books/prefs_text 的三次raw重parse。逐字节等价性：段序列
+/// 化器（group_json/entry_json/prefs_json_text）与写路径恒同，json.parse
+/// 确定性 ⇒ rebuilt与旧路径逐字节一致（995 T-03 h8-canonical同口径）。
 fn catalog_canonical_ok(raw str) bool {
     if raw.len() > 1048576 { return false }
     try {
@@ -181,9 +186,48 @@ fn catalog_canonical_ok(raw str) bool {
         let st str = "" + pf.filter_status
         let fmt str = "" + pf.filter_format
         if prefs_enum_ok(vm, sb, st, fmt) != "" { return false }
-        let gs str = groups_text(raw)
-        let bs str = books_text(raw)
-        let ps str = prefs_text(raw)
+        var gs str = "["
+        var gn int = 0
+        for g_it in c.groups {
+            if gn > 0 {
+                gs = gs + ","
+            }
+            gs = gs + group_json("" + g_it.group_id, "" + g_it.name, g_it.created_at)
+            gn = gn + 1
+        }
+        gs = gs + "]"
+        var bs str = "["
+        var bn int = 0
+        for it in c.books {
+            if bn > 0 {
+                bs = bs + ","
+            }
+            var cur_tags str = ""
+            for t in it.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "\n"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "\n"
+                }
+                cur_gids = cur_gids + gv
+            }
+            bs = bs + entry_json("" + it.book_id, "" + it.cover, "" + it.cover_source, "" + it.title_override, "" + it.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it.status, it.last_opened_at, it.added_order)
+            bn = bn + 1
+        }
+        bs = bs + "]"
+        let p2 = c.prefs
+        var asc_s str = "false"
+        if p2.sort_asc {
+            asc_s = "true"
+        }
+        let ps str = prefs_json_text("" + p2.view_mode, "" + p2.sort_by, asc_s, "" + p2.filter_status, "" + p2.filter_format, "" + p2.filter_group, "" + p2.query)
         let rebuilt str = assemble(gs, bs, ps)
         return rebuilt == raw.trim()
     } catch {
@@ -359,6 +403,29 @@ fn catalog_commit(groups_t str, books_t str, prefs str) str {
     return ""
 }
 
+/// 可信组装提交（PLAN-995 re-land）：仅供段文本自canonical_ok既证文档
+/// 物化的调用方使用——段序列化器与写路径恒同，组装canonical-by-construction，
+/// 故免重建比较门（负例仍由调用方的语义+字节门先行拒绝，见
+/// catalog_set_prefs_json单parse化路径）。其余调用方一律走catalog_commit。
+fn catalog_commit_trusted(groups_t str, books_t str, prefs str) str {
+    let doc str = assemble(groups_t, books_t, prefs)
+    let dd str = data_dir()
+    let mrc int = mkdirs(dd)
+    if mrc != 0 {
+        var m2 str = "catalog 目录创建失败 rc="
+        m2 = m2 + mrc.to_string()
+        return m2
+    }
+    let cp str = catalog_path()
+    let wrc int = write_with_backup(cp, doc)
+    if wrc != 0 {
+        var m3 str = "catalog 写入失败 rc="
+        m3 = m3 + wrc.to_string()
+        return m3
+    }
+    return ""
+}
+
 /// prefs 枚举服务端校验。
 fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
     if view_mode != "grid" {
@@ -395,6 +462,11 @@ fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
 }
 
 /// POST /api/library/catalog/prefs —— 偏好整体写（冷重启保留面）。
+/// 单parse化（PLAN-995 re-land）：parse一次→语义检查→段物化→canonical
+/// 判定与段输出共享；canonical-by-construction（段序列化器与写路径恒同，
+/// 语义+字节门在上，组装免重建比较门）——动态值不可跨函数边界（T-02冻结
+/// 实测），故语义检查/段构建/判定全内联。负例路径保持旧行为（valid_catalog
+/// 具名拒绝；valid但非canonical→旧重建路径走全门catalog_commit）。
 pub fn catalog_set_prefs_json(view_mode str, sort_by str, asc bool, fstatus str, fformat str, fgroup str, query str) str {
     var asc_s str = "false"
     if asc {
@@ -404,18 +476,115 @@ pub fn catalog_set_prefs_json(view_mode str, sort_by str, asc bool, fstatus str,
     if eerr != "" {
         return err_json(eerr)
     }
-    let raw str = catalog_raw_or_err()
-    if raw.substr(0, 1) == "!" {
-        return err_json(raw.substr(1, raw.len() - 1))
+    let cp str = catalog_path()
+    var raw str = ""
+    if fs.exists(cp) {
+        raw = fs.read_text(cp)
     }
-    let g str = groups_text(raw)
-    let b str = books_text(raw)
-    let pf str = prefs_json_text(view_mode, sort_by, asc_s, fstatus, fformat, fgroup, query)
-    let cerr str = catalog_commit(g, b, pf)
-    if cerr != "" {
-        return err_json(cerr)
+    if raw == "" {
+        let g0 str = groups_text("")
+        let b0 str = books_text("")
+        let pf0 str = prefs_json_text(view_mode, sort_by, asc_s, fstatus, fformat, fgroup, query)
+        let cerr0 str = catalog_commit(g0, b0, pf0)
+        if cerr0 != "" {
+            return err_json(cerr0)
+        }
+        return ok_json("")
     }
-    return ok_json("")
+    try {
+        let c = json.parse(raw)
+        var sem_ok bool = true
+        for it in c.books {
+            let st str = "" + it.status
+            if st != "unread" && st != "reading" && st != "finished" {
+                sem_ok = false
+            }
+        }
+        if !sem_ok {
+            // 语义非法：valid_catalog具名拒绝；valid但语义外（不可能经本模块
+            // 写入）同样拒绝——维持旧行为不静默提交
+            let verr str = valid_catalog(raw)
+            if verr != "" {
+                return err_json(verr)
+            }
+            return err_json("catalog 语义校验失败")
+        }
+        var gs str = "["
+        var gn int = 0
+        for g_it in c.groups {
+            if gn > 0 {
+                gs = gs + ","
+            }
+            gs = gs + group_json("" + g_it.group_id, "" + g_it.name, g_it.created_at)
+            gn = gn + 1
+        }
+        gs = gs + "]"
+        var bs str = "["
+        var bn int = 0
+        for it2 in c.books {
+            if bn > 0 {
+                bs = bs + ","
+            }
+            var cur_tags str = ""
+            for t in it2.tags {
+                let tv str = "" + t
+                if cur_tags != "" {
+                    cur_tags = cur_tags + "\n"
+                }
+                cur_tags = cur_tags + tv
+            }
+            var cur_gids str = ""
+            for g in it2.group_ids {
+                let gv str = "" + g
+                if cur_gids != "" {
+                    cur_gids = cur_gids + "\n"
+                }
+                cur_gids = cur_gids + gv
+            }
+            bs = bs + entry_json("" + it2.book_id, "" + it2.cover, "" + it2.cover_source, "" + it2.title_override, "" + it2.author_override, strarr_from_lines(cur_tags), strarr_from_lines(cur_gids), "" + it2.status, it2.last_opened_at, it2.added_order)
+            bn = bn + 1
+        }
+        bs = bs + "]"
+        let pf_old = c.prefs
+        var old_asc str = "false"
+        if pf_old.sort_asc {
+            old_asc = "true"
+        }
+        let ps_cur str = prefs_json_text("" + pf_old.view_mode, "" + pf_old.sort_by, old_asc, "" + pf_old.filter_status, "" + pf_old.filter_format, "" + pf_old.filter_group, "" + pf_old.query)
+        let rebuilt str = assemble(gs, bs, ps_cur)
+        let pf str = prefs_json_text(view_mode, sort_by, asc_s, fstatus, fformat, fgroup, query)
+        if rebuilt == raw.trim() {
+            // canonical-by-construction：gs/bs自canonical既证文档逐字节物化，
+            // pf_new经enum门+恒同序列化器——组装免重建比较门。
+            let cerr str = catalog_commit_trusted(gs, bs, pf)
+            if cerr != "" {
+                return err_json(cerr)
+            }
+            return ok_json("")
+        }
+        // valid但非canonical：旧重建路径走全门catalog_commit（重序列化提交）
+        let g str = groups_text(raw)
+        let b str = books_text(raw)
+        let cerr2 str = catalog_commit(g, b, pf)
+        if cerr2 != "" {
+            return err_json(cerr2)
+        }
+        return ok_json("")
+    } catch {
+        let verr2 str = valid_catalog(raw)
+        if verr2 != "" {
+            return err_json(verr2)
+        }
+        // JSON可解析但语义异常（catch到结构访问失败）：旧重建路径+全门
+        let g2 str = groups_text(raw)
+        let b2 str = books_text(raw)
+        let pf2 str = prefs_json_text(view_mode, sort_by, asc_s, fstatus, fformat, fgroup, query)
+        let cerr3 str = catalog_commit(g2, b2, pf2)
+        if cerr3 != "" {
+            return err_json(cerr3)
+        }
+        return ok_json("")
+    }
 }
 
 /// POST /api/library/catalog/metadata —— 覆盖元数据（空串=清除覆盖）。
