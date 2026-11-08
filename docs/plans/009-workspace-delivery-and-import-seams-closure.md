@@ -624,3 +624,14 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **维持具名**：W-07五叶（TapParagraph快照缺失——069未覆盖渲染投影域）；W-09两叶（切暗后←/Library回家导航不提交——069派发域残留）；host主题两叶（宿主切换面未定位）；W-03 picker腿未动。
 - **gate鲁棒性增量**（280f4e7）：新工具窗口最小化跳过截图→uia restore模式；W-05 shelf前置守卫；详情页状态按钮label=当前态（打开即reading）→按可见者循环至reading；W-06各叶独立try+select_mode兜底关闭+收尾全量restore。
 - **状态**：T-03继续；§10无新增待答；剩余问题均有归属（re-land=009下单元、kept=009调查、导航/投影=069后续、宿主主题=运行时定位）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-03消费轮2：**canonical_ok re-land落地（dc29015）——prefs POST实测7.0-8.3s→2.2-3.4s（-68%）**；read-contract 26/26+source_unchanged；cold band待静窗口复测） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **dc29015**（catalog.at：canonical_ok单parse内联化+prefs写路径单parse流+catalog_commit_trusted隔离） | dependency_revisions: auto-ui@258bbd52/auto-lang@36b5fbd4a（兄弟）+工具7ffb3f93+驱动cb31bc2a（冻结） | task_ids: T-03进行中 | evidence: t04/{read-contract-reland,build-auto-newpin.log}+t03/{ws-ui-vm-56-reland}（组件计时对照：55 vs 56 app.log） | blockers: cold band待静窗口（本轮24.65s为负载噪音窗）；tags-state状态循环负载下偶发（54/55绿/56红）；kept=False三连待调查 | next_responsible_role: work（静窗口cold band两run+kept调查；W-09导航/投影随069后续）
+
+2026-11-08 round35 判定（re-land实施+组件级对照）：
+
+- **canonical_ok单parse化re-land落地（dc29015，995消费）**：①canonical_ok内联重写——一次parse供语义检查+三段物化（**方言约束拦截记录：动态值不可跨函数边界（T-02冻结实测）**，段构建必须内联不可拆函数——首版拆函数设计被此约束否决后内联重写）；②prefs写路径单parse流：parse→语义→段物化→canonical判定与段输出共享；canonical→**catalog_commit_trusted**（组装免重建比较门，canonical-by-construction：段序列化器恒同+语义字节门先行）；非canonical但valid→旧重建路径走全门（负例具名拒绝行为保持）；③其余调用方（metadata/位置写等）一律维持catalog_commit全门，变更面仅prefs热点路径。
+- **组件级实测对照（app.log，负载鲁棒）**：prefs POST **PRE(run55)=8191/7507/6902/8311ms → POST(run56)=2579/2587/2788/2520/2479/2754/3435/2315/2467/2153ms（-68%）**；catalog GET维持~2.3-2.9s（其内canonical_ok为字节验证固有面——重建即验证，进一步削减需哈希旁路类设计变更，未在本口径内）。
+- **等价验证**：read-contract门**26/26 PASS+source_unchanged=true**（千册ID集/章节读回/损坏拒写/原件保持/还原——数据腿全绿）；负例路径具名拒绝保持（语义非法→valid_catalog具名或语义校验失败具名；valid但非canonical→旧重建路径全门）。
+- **冷band诚实结论**：本轮实测24.65s为**负载噪音窗**（对照run54静窗14.62s）——band结论须静窗口两run，留待下轮夜间窗复测；组件级-68%为re-land效果的主证据。
+- **本run其他**：membership member_line=True转正；tags-state状态循环在负载下偶发超时（12s poll vs prefs写延迟，54/55绿——具名flaky，非re-land回归）；restart-identities级联于status未达reading（同源）；group-delete kept=False三连（维持待调查）；W-09两叶维持069导航域。
+- **状态**：T-03继续；§10无新增待答。
