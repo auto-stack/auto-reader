@@ -288,6 +288,16 @@ def check_cohort_desk(auto_bin):
     return ok_archived, ok_landing, ok_auto, ok_tool, ver + (" [DRIFT]" if drift else "")
 
 
+def group_env():
+    """009组兄弟pin（worktree组解析）。2026-11-09 W-12修复轮：验证器spawn
+    此前未设AUTO_*_ROOT——解析到主检出auto-lang（已前进），transpile拒绝
+    009 worktree的catalog.at（epub-gate-vm-01实证type mismatch）。无条件
+    组内解析（ui-vm harness同式）。"""
+    parent = os.path.dirname(ROOT)
+    return {f"AUTO_{n}_ROOT": os.path.join(parent, f"auto-{n}")
+            for n in ("man", "down", "lang", "ui", "web")}
+
+
 def p01(args, out_dir):
     """P-01：029 全部门/独立review/交付可核；Reader 自身窗口/工具同源。"""
     desk = check_cohort_desk(args.auto_bin)
@@ -302,6 +312,8 @@ def p01(args, out_dir):
                AUTO_READER_DATA=data_dir,
                AUTO_HTTP_STEP_BUDGET="1000000000",
                AUTO_HTTP_REQUEST_TIMEOUT_MS="300000")
+    env.update(group_env())
+    env.update(group_env())
     logf = open(os.path.join(out_dir, f"boot-{args.profile}.log"), "w",
                 encoding="utf-8", errors="replace")
     if args.profile == "vm":
@@ -845,6 +857,7 @@ def _boot_app(args, out_dir, data_subdir=None):
                AUTO_READER_DATA=data_dir,
                AUTO_HTTP_STEP_BUDGET="1000000000",
                AUTO_HTTP_REQUEST_TIMEOUT_MS="300000")
+    env.update(group_env())
     # 固定资产 root 显式不设 PROBE_ASSETS_DIR/PROBE_DATA_DIR——产品端点缺省
     # 走应用自有 src/assets/engine-assets(资产独立腿的运行时条件)。
     env.pop("PROBE_ASSETS_DIR", None)
@@ -2702,8 +2715,8 @@ def main():
         # not_run（严格聚合器照常非零——完整判定以全量跑为准）
         desk = check_cohort_desk(args.auto_bin)
         record("P-01.cohort-desk", "PASS" if all(desk[:4]) else "FAIL",
-               f"archived={desk[0]} landing={desk[1]} auto_g47d8f7b={desk[2]} "
-               f"tool_doc-surface={desk[3]}")
+               f"archived={desk[0]} landing∈pins={desk[1]} auto谱系={desk[2]} "
+               f"tool_autoui={desk[3]}")
         p04_ui_create(args, out_dir)
         p12_structure(args, out_dir)
         register_pending()
@@ -2727,22 +2740,28 @@ def main():
         return 3 if not findings else 1
     p01(args, out_dir)
     time.sleep(3)
-    # 数据族先跑（新起 app，避开 run_ui 宿主长存活期不稳定面——
-    # 2026-11-03 gate-vue6 实测 ~12min 后 tool host 控制流关闭）
-    p05_data_family(args, out_dir)
-    time.sleep(3)
-    p02(args, out_dir)
-    time.sleep(3)
-    p03(args, out_dir)
-    time.sleep(3)
-    p04_ui_create(args, out_dir)
-    time.sleep(3)
-    p07_t07_legs(args, out_dir)
-    time.sleep(3)
-    p08_p11_legs(args, out_dir)
-    time.sleep(3)
-    p09_import_legs(args, out_dir)
-    p12_structure(args, out_dir)
+    # 家族序列护栏（2026-11-09 W-12修复轮：epub-gate-vm-01实证p05裸抛
+    # 崩溃整门——异常具名留证后照常聚合，未跑族经register_pending落
+    # not_run，不冒充不崩溃）
+    try:
+        # 数据族先跑（新起 app，避开 run_ui 宿主长存活期不稳定面——
+        # 2026-11-03 gate-vue6 实测 ~12min 后 tool host 控制流关闭）
+        p05_data_family(args, out_dir)
+        time.sleep(3)
+        p02(args, out_dir)
+        time.sleep(3)
+        p03(args, out_dir)
+        time.sleep(3)
+        p04_ui_create(args, out_dir)
+        time.sleep(3)
+        p07_t07_legs(args, out_dir)
+        time.sleep(3)
+        p08_p11_legs(args, out_dir)
+        time.sleep(3)
+        p09_import_legs(args, out_dir)
+        p12_structure(args, out_dir)
+    except Exception as fam_exc:
+        print(f"[gate] family sequence interrupted: {fam_exc!r:.200}")
     register_pending()
 
     ok, findings, n_not_run = aggregate(args.profile, RECORDS)
