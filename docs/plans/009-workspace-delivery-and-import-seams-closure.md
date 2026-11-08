@@ -655,3 +655,12 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **具名pending**：S01空库（独立空数据mini-session未实施）；S08导入反馈（picker域）；S11选区弹层（069投影域）；S02~S08书架dark（宿主family+mode面=W-09 pending）。
 - **其余维持**：W-04稳定5绿1红（cold 18.5-25.7s负载窗）；W-05五叶全绿（run62：kept修复+状态循环修复双双稳定）；W-08五叶维持（AX PASS/geometry/键盘pending）；remove-restore 503（DELETE路径热点，未在本轮re-land面）；W-09导航两叶维持。
 - **状态**：T-03/T-05/T-07继续；§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-07续：W-11诊断轮（2dfb1c5）——**S06hop根因定谳=1200×800响应式布局卡容器row→col**（run65转储实证），first_card/card_rows_n双匹配修复后hop通过；新断点=reading→detail←导航偶发不达（069派发域）） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **2dfb1c5**（row|col双匹配+S06hop失败标记转储+robust回家守卫+S06重试） | dependency_revisions: 同前（工具7ffb3f93/驱动cb31bc2a冻结） | task_ids: T-07进行中 | evidence: t03/{ws-ui-vm-65-w11diag,66-w11}（w11-S06hop-fail-snap.txt定谳转储） | blockers: S06/S07=←导航偶发不达（069派发域，与W-09/W-07同族）；S01空库mini-session待实施；S08/S11/书架dark域依赖 | next_responsible_role: work（S06/S07随069派发修复一轮补齐；S01空库session；W-12聚合门）
+
+2026-11-08 round38 判定（两run矩阵ws-ui-vm-65/66，W-11诊断）：
+
+- **S06hop根因定谳（run65转储实证）**：1200×800响应式布局下书架卡容器=**col [for: book, N = <vmref>]**（大窗默认尺寸=row）——first_card/card_rows_n正则只认row致45s重试必败。修复=row|col双匹配（2dfb1c5），run66实证hop通过（流程推进至S06编辑步）。
+- **新断点（069派发域同族）**：S06步reading→detail的←invoke在1200×800偶发不达（run66：'编辑'不在场=未离阅读页）——与W-09回家失败/W-07 TapParagraph同属reading页派发/投影族，归069后续。
+- **W-11绿维持12叶**（S12×4/S09×2/S10-narrow/S02-S05-wide-light×4+AX跨域实证）；S10-wide本run偶发（搜索面板超时，负载相关，具名）。
+- **状态**：T-07继续；§10无新增待答。
