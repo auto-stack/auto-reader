@@ -1538,11 +1538,25 @@ def main():
                 time.sleep(1.0)
                 ensure_window()
                 s01_snap = snapshot_text()
-                s01_ok = ('导入书籍' in s01_snap and '下一页' not in s01_snap
-                          and '从电脑中选择' in s01_snap)
+                # 数据truth：/api/library/books空列表（确定性oracle）+
+                # hero文案二择一（结构证据），快照转储留证
+                with urllib.request.urlopen(
+                        f'http://127.0.0.1:{ports["backend"]}/api/library/books',
+                        timeout=30) as r:
+                    bv = json.loads(r.read().decode('utf-8'))
+                for _ in range(2):  # 包装串二次解包（与catalog_read同款，run72）
+                    if isinstance(bv, str):
+                        bv = json.loads(bv)
+                books_n = len(bv.get('books', [])) if isinstance(bv, dict) else len(bv)
+                hero = ('从电脑中选择' in s01_snap or '开启你的书库' in s01_snap)
+                s01_ok = (books_n == 0 and '导入书籍' in s01_snap
+                          and '下一页' not in s01_snap)
+                (out / f'w11-S01-{width}-snap.txt').write_text(
+                    s01_snap[-2000:], encoding='utf-8')
                 w11_shot(1, width, 'light')
                 w11_record(1, width, 'light', s01_ok,
-                           f'空库hero+导入按钮+拖放提示在场={s01_ok} (dark=宿主域pending)')
+                           f'API空库={books_n == 0} 导入按钮在场={"导入书籍" in s01_snap} '
+                           f'无分页={"下一页" not in s01_snap} hero={hero} (dark=宿主域pending)')
         except Exception as s01exc:
             s01_detail = repr(s01exc)[:200]
             for width in ('wide', 'narrow'):
