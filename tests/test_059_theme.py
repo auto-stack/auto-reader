@@ -494,6 +494,20 @@ def leg(name, app_env, expect, failures, data_dir, log_name, log_grep=None):
 
 
 def main() -> int:
+    # gate-runner协议（2026-11-09 W-12接线）：--auto-bin=驱动（默认冻结009
+    # 构建），--out-dir=本腿证据与results.json落位（缺省=ART）。
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--auto-bin", default=None)
+    ap.add_argument("--out-dir", default=None)
+    args, _ = ap.parse_known_args()
+    if args.auto_bin:
+        os.environ["AUTO_BIN"] = args.auto_bin
+    global ART
+    art_override = args.out_dir or os.environ.get("THEME59_ART")
+    if art_override:
+        ART = art_override
+
     failures = []
     os.makedirs(ART, exist_ok=True)
     if not os.path.isfile(os.path.join(CORPUS, "product-alpha.epub")):
@@ -592,6 +606,17 @@ def main() -> int:
                 "state_post": [("theme: \"sepia\"", "explicit reading choice beats follow")]},
                failures, os.path.join(ART, "data-S"), "boot-S2.log")
 
+    # gate-runner协议：逐腿outcome落results.json（leg名前缀→PASS/FAIL）
+    leg_out = {}
+    for leg_name in ("A", "B", "F", "FB", "FR", "SL", "S1", "S2"):
+        if not run(leg_name):
+            continue
+        bad = [f for f in failures if f.startswith(leg_name + ":")]
+        leg_out[leg_name] = {"outcome": "FAIL" if bad else "PASS",
+                             "detail": (bad[0] if bad else "all sentinels ok")[:200]}
+    os.makedirs(ART, exist_ok=True)
+    with open(os.path.join(ART, "results.json"), "w", encoding="utf-8") as f:
+        json.dump({"results": leg_out}, f, ensure_ascii=False, indent=2)
     if failures:
         print("[-] FAILURES:", flush=True)
         for f in failures:

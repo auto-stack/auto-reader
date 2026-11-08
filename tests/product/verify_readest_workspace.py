@@ -588,6 +588,19 @@ GATE_PRODUCERS = [
     dict(name='ui-vm', script='verify_workspace_ui_vm.py',
          server_arg=False, toolchain=False, case_map=GATE_UI_VM_MAP, profiles=('vm',),
          extra_args=lambda: ['--ui-tool', UI_TOOL]),
+    # 旧门整门叶（2026-11-09 cohort修复轮接线，52d2054/19b4d78/d24a288/
+    # 8f9d33b）：007 EPUB门vm档（数据/资源/迁移族在009 cohort绿，UI族=
+    # CDP工具链域GAP具名，P-02资产两腿/P-09旧例两case/P-12证据年龄FAIL）
+    # + 059主题合同门vm腿（FB具名拒绝/FR重开采纳绿；F腿派生哨兵+导航
+    # =069派发域具名）。整门exit0才PASS——旧门未收敛=叶如实FAIL。
+    dict(name='epub-gate-vm', script='verify_epub_product.py',
+         server_arg=False, toolchain=False, case_map={},
+         whole_gate_leaf='W-12.epub-gate',
+         extra_args=lambda: ['--profile', 'vm']),
+    dict(name='theme-gate', script=os.path.join('..', 'test_059_theme.py'),
+         server_arg=False, toolchain=False, case_map={},
+         whole_gate_leaf='W-12.theme-gate',
+         extra_env=lambda: {'T59_LEGS': 'F,FB,FR'}),
 ]
 
 
@@ -613,10 +626,12 @@ def run_gate_producers(out_dir, auto_bin, server):
             cmd += ["--toolchain-root", TOOLCHAIN_ROOT]
         for extra in spec.get("extra_args", lambda: [])():
             cmd += [extra]
+        genv = dict(os.environ, AUTO_UI_TOOL_BIN=UI_TOOL)
+        genv.update(spec.get("extra_env", {})())
         began = time.monotonic()
         try:
             proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
-                                  timeout=1800)
+                                  timeout=1800, env=genv)
         except subprocess.TimeoutExpired:
             proc = None
         elapsed = time.monotonic() - began
@@ -649,6 +664,16 @@ def run_gate_producers(out_dir, auto_bin, server):
         gate_meta[name] = dict(exit=(proc.returncode if proc is not None else "timeout"),
                                cases=len(cases), elapsed_seconds=round(elapsed, 1),
                                mapped_leaves=sorted(mapped), unmapped_cases=unmapped)
+        if spec.get("whole_gate_leaf"):
+            # 旧门整门叶：旧oracle的门语义=整体判定（严格聚合器自身exit码），
+            # 非逐case映射。leaf=门exit0且无任何case非PASS；非PASS清单入detail
+            # （GAP=工具链域具名，FAIL=待修面——如实落FAIL，不拆散冒充绿）。
+            wgl = spec["whole_gate_leaf"]
+            bad_cases = sorted(c for c, o in cases.items() if o != "PASS")
+            record(wgl, "PASS" if (proc is not None and proc.returncode == 0
+                                   and not bad_cases) else "FAIL",
+                   f"gate={name} exit={gate_meta[name]['exit']} "
+                   f"cases={len(cases)} non-PASS={len(bad_cases)} 首几={bad_cases[:4]}")
         print(f"[gate:{name}] exit={gate_meta[name]['exit']} cases={len(cases)} "
               f"elapsed={elapsed:.1f}s unmapped={unmapped[:8]}")
         if proc is None or proc.returncode != 0:
