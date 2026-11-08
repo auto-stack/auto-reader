@@ -263,7 +263,7 @@ def check_cohort_desk(auto_bin):
                        and "T-10" in plan
                        and "outcome: pass" in plan)
         ui_root = os.environ.get("AUTO_UI_ROOT") or os.path.join(
-            "D:", os.sep, "autostack", "auto-ui")
+            os.path.dirname(ROOT), "auto-ui")  # 组兄弟默认（主检出已前进，不在pin集）
         head = run_cmd(["git", "log", "-1", "--format=%H"],
                        cwd=ui_root, timeout=60).stdout.strip()
         ok_landing = head in UI_LANDING_PINS
