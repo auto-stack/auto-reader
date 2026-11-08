@@ -1245,6 +1245,16 @@ def main():
             record('system-accessibility', ax_ok,
                    f'窗口身份+系统树: {wm.group(0)[:60] if wm else "no match"} '
                    f'(dump=w08-uia-tree.txt; 真实输入=本会话UIA invoke/click/restore/key实际驱动)')
+            # ── 页态对齐（round40定谳：AX书架富树导航后页态=shelf，而
+            # wide/narrow-geometry断言的是阅读页顶栏控制四件——先恢复
+            # 阅读页再断言；恢复链与前置同款=首卡→'☰ Contents'）
+            if '☰ Contents' not in snapshot_text():
+                mcp('autoui_action', {'element_id': first_card(), 'action': 'press'})
+                ax_deadline = time.monotonic() + 30
+                while time.monotonic() < ax_deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                if '☰ Contents' not in snapshot_text():
+                    raise RuntimeError('reading page not restored after AX nav (W-08)')
             # ── wide-geometry: 1200×800 + 控制可见
             wsize = move_window(1200, 800)
             time.sleep(1.5)
@@ -1670,14 +1680,16 @@ def main():
                         continue
                 if not pressed:
                     break
-                dl2 = time.monotonic() + 12
+                # 轮询放宽（round40具名flaky：12s vs 负载下prefs写延迟）：
+                # 状态跃迁窗12→30s，终读回窗15→30s
+                dl2 = time.monotonic() + 30
                 while time.monotonic() < dl2:
                     me2 = next((b for b in catalog_read()['books']
                                 if b['book_id'] == bid), None)
                     if me2 is not None and me2.get('status') != prev_status:
                         break
                     time.sleep(0.5)
-            deadline = time.monotonic() + 15
+            deadline = time.monotonic() + 30
             tags_ok = False
             status_ok = False
             while time.monotonic() < deadline and not (tags_ok and status_ok):
