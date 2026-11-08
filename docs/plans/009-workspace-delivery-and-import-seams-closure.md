@@ -645,3 +645,13 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **①cold band：静窗不可得具名**——今夜四轮18.54-40.96s展布（含本会话并行失误互染57/58作废），CPU静窗判据不满足；re-land效果以组件级证据为准（round35 prefs POST -68%），cold叶band结论留真静窗两run。
 - **其余**：W-05核心绿维持（group-create-rename/membership两轮绿）；tags-state负载flaky再现（56/60红，54/55绿——具名）；W-09导航维持069域。
 - **状态**：T-03/T-04继续；§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-05/T-07续：**W-11视觉门phase-1落地（e00e04f）——11叶绿**（S12×4像素dark/S09×2/S10×2/书架wide-light×4）；S06 hop状态间隙具名；S01空库/S08 picker/S11投影/书架dark=具名pending） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **e00e04f**（W-11段：状态矩阵流+robust回家守卫+S10诊断转储+S06 hop重试+逐态截图归档） | dependency_revisions: auto-ui@258bbd52/auto-lang@36b5fbd4a+工具7ffb3f93+驱动cb31bc2a | task_ids: T-05/T-07进行中 | evidence: t03/{ws-ui-vm-61..64-w11}（w11-*.png逐态截图+w11-traceback+S10抽屉dump） | blockers: S06/S07及narrow/dark变体=S05后shelf状态间隙（first_card 45s重试仍空——证据w11-traceback）；S01空库mini-session未实施；S08/S11/书架dark=域依赖 | next_responsible_role: work（S06 hop状态间隙诊断→剩余可达叶；S01空库session；W-12聚合门）
+
+2026-11-08 round37 判定（四run矩阵ws-ui-vm-61..64，W-11 phase-1）：
+
+- **绿11叶**：S12-wide/narrow-light（阅读主题面板）+S12-wide/narrow-dark（**像素dark=精确#1f2430 26291px**——w09像素oracle复用）；S09-wide/narrow-light（目录抽屉）；S10-wide/narrow-light（搜索面板+命中计数——run62诊断转储后修复）；S02/S03/S04/S05-wide-light（网格卡行/列表行/即时过滤/批量条已选=191）。
+- **S06 hop状态间隙具名**：S05序列（清选择/退选择/清query）后shelf快照结构性缺row[for:book]（run63单发即空、run64 45s重试仍空——非瞬态reload间隙；traceback+现场留存）。S06/S07及全部narrow/dark下游变体（约15叶）待此间隙诊断后一轮补齐。
+- **具名pending**：S01空库（独立空数据mini-session未实施）；S08导入反馈（picker域）；S11选区弹层（069投影域）；S02~S08书架dark（宿主family+mode面=W-09 pending）。
+- **其余维持**：W-04稳定5绿1红（cold 18.5-25.7s负载窗）；W-05五叶全绿（run62：kept修复+状态循环修复双双稳定）；W-08五叶维持（AX PASS/geometry/键盘pending）；remove-restore 503（DELETE路径热点，未在本轮re-land面）；W-09导航两叶维持。
+- **状态**：T-03/T-05/T-07继续；§10无新增待答。
