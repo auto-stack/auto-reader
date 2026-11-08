@@ -554,7 +554,9 @@ def main():
             """首卡行vnode（row[for:book]+.CardClick）——排序无关
             （warm-sort曾循环持久排序，首卡不一定是title-asc第一位）。"""
             snap = snapshot_text()
-            m = re.search(r'row #vnode_(\d+) \[for: book', snap)
+            # row|col双匹配（run65定谳：1200×800响应式布局卡容器=col，
+            # 大窗默认尺寸=row）
+            m = re.search(r'(?:row|col) #vnode_(\d+) \[for: book', snap)
             if not m:
                 raise RuntimeError('first card row not found in snapshot')
             return 'vnode_' + m.group(1)
@@ -661,7 +663,7 @@ def main():
 
         def card_rows_n(n):
             snap = snapshot_text()
-            rows = re.findall(r'row #vnode_(\d+) \[for: book', snap)
+            rows = re.findall(r'(?:row|col) #vnode_(\d+) \[for: book', snap)
             if len(rows) < n:
                 raise RuntimeError(f'card rows {len(rows)} < {n}')
             return ['vnode_' + r for r in rows[:n]]
@@ -1430,7 +1432,18 @@ def main():
                         except RuntimeError:
                             time.sleep(1.0)
                     if not card_pressed:
-                        raise RuntimeError('first card not pressed (W-11 S06 hop)')
+                        snap_fail = snapshot_text()
+                        (out / 'w11-S06hop-fail-snap.txt').write_text(
+                            snap_fail[-3000:], encoding='utf-8')
+                        raise RuntimeError(
+                            f'first card not pressed (W-11 S06 hop) '
+                            f'markers: 下一页={"下一页" in snap_fail} '
+                            f'网格={"⊞ 网格" in snap_fail} '
+                            f'列表={"☰ 列表" in snap_fail} '
+                            f'选择={"选择" in snap_fail} '
+                            f'退出选择={"退出选择" in snap_fail} '
+                            f'row[for:book={"row #vnode_" in snap_fail} '
+                            f'len={len(snap_fail)}')
                     deadline = time.monotonic() + 30
                     while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
                         time.sleep(0.5)
