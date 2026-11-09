@@ -25,3 +25,10 @@ dep themes {
 dep stylekit {
     path: "vendor/stylekit"
 }
+
+# READER-013 T-02：FeaturePack 可嵌入组件消费（NOTES-006 发布面，
+# auto-notes 48e0fc9 src/front/components；库形态 dep——round-1 fpv0 先例：
+# path-only + 点名 use）。路径=兄弟检出解析序（AGENTS §2）。
+dep notesfp {
+    path: "../auto-notes/src/front/components"
+}

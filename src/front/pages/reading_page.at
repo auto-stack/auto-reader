@@ -30,6 +30,7 @@
 // 持久化——SD-02 可选键，缺位=默认）。快捷键裁决（T-00）：无全局键盘
 // handler，搜索 onenter / 对话框按钮 widget 级触发，不抢输入框/IME。
 use store: BooksStore
+use notesfp.fp_editor: FpNoteEditor
 use fmt: pct1
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
@@ -413,7 +414,7 @@ fn tags_json_of(input str) str {
 }
 
 widget reading_page {
-    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str) }
+    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase }
 
     model {
         var book_id int = 0
@@ -496,6 +497,18 @@ widget reading_page {
         var sel_note str = ""
         // READER-007 T-04：引擎表面流模式（分页/滚动；显示用）
         var epub_flow str = "paged"
+        // ── FeaturePack 共享笔记（READER-013 T-02）──
+        var fp_show bool = false
+        var fp_state str = "idle"
+        var fp_note_id str = ""
+        var fp_rev int = 0
+        var fp_draft str = ""
+        var fp_server_body str = ""
+        var fp_conflict_rev int = 0
+        var fp_items List = []
+        var fp_edit_text str = ""
+        var fp_edit_state str = "idle"
+        var fp_error str = ""
     }
 
     view {
@@ -526,6 +539,11 @@ widget reading_page {
                     text "✎ 注释" {}
                 }
                 button {
+                    onclick: .ToggleFp
+                    style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                    text "共同笔记" {}
+                }
+                button {
                     onclick: .ToggleStyle
                     style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
                     text "Aa" {}
@@ -537,6 +555,65 @@ widget reading_page {
                 }
             }
 
+            // ── FeaturePack 共享笔记抽屉（READER-013 T-02）──────────────
+            if .fp_show {
+                col {
+                    style: "absolute right-0 top-14 bottom-0 w-96 bg-card border-l border-border z-40 overflow-y-auto p-4 gap-3"
+                    row {
+                        style: "items-center justify-between w-auto"
+                        text "共享笔记（Notes FeaturePack）" { style: "text-sm font-semibold" }
+                        button {
+                            onclick: .ToggleFp
+                            text "×" { style: "text-sm" }
+                        }
+                    }
+                    if .fp_error != "" {
+                        text .fp_error { style: "text-xs text-destructive" }
+                    }
+                    row {
+                        style: "items-center gap-2 w-auto"
+                        button {
+                            onclick: .FpSeed
+                            text "用当前选区" { style: "text-xs" }
+                        }
+                        button {
+                            onclick: .FpListLoad
+                            text "刷新列表" { style: "text-xs" }
+                        }
+                    }
+                    FpNoteEditor (mode: "create",
+                                  note_label: "",
+                                  draft_text: .fp_draft,
+                                  save_state: .fp_state,
+                                  conflict_revision: .fp_conflict_rev,
+                                  server_body: .fp_server_body,
+                                  on_draft_edit: .FpDraftEdit,
+                                  on_submit_text: .FpCreateSubmit,
+                                  on_rebase: .FpRebase) {}
+                    text "本书共享笔记" { style: "text-xs font-semibold text-muted-foreground" }
+                    for it in .fp_items {
+                        row {
+                            style: "items-center gap-2 px-2 py-1 rounded-md hover:bg-accent w-auto"
+                            button {
+                                onclick: .FpEditStart(it.note_id)
+                                text it.title { style: "text-xs text-foreground flex-1" }
+                            }
+                            text it.revision { style: "text-xs text-muted-foreground" }
+                        }
+                    }
+                    if .fp_note_id != "" {
+                        FpNoteEditor (mode: "edit",
+                                      note_label: .fp_note_id,
+                                      draft_text: .fp_edit_text,
+                                      save_state: .fp_edit_state,
+                                      conflict_revision: .fp_conflict_rev,
+                                      server_body: .fp_server_body,
+                                      on_draft_edit: .FpEditDraft,
+                                      on_submit_text: .FpEditSubmit,
+                                      on_rebase: .FpRebase) {}
+                    }
+                }
+            }
             // Body: TOC drawer + search/annotations/style drawers + reading column
             row {
                 style: "flex-1 min-h-0 items-stretch relative overflow-hidden"
@@ -2170,6 +2247,164 @@ widget reading_page {
         // 提交：quote/comment/tags 走顶层字段直传（多字节安全，F-08 同源）；
         // 锚核验在服务端（quote 非子串/出现序不足诚实拒绝——对话框回显
         // 错误消息，不假保存）。前置校验失败同样诚实提示。
+        // ── FeaturePack 共享笔记（READER-013 T-02）──────────────────────
+        // 双层解码：代理端点返回上游 str 信封（JSON 字符串套 JSON）。
+        // operation_id v0：create=书+章+正文（同选区重试同意图幂等）；
+        // edit=note_id+期望修订。冲突：宿主不写回 fp_edit_text = 保输入；
+        // Rebase 认领 fp_conflict_rev（由冲突臂重读写入）。
+        .ToggleFp -> {
+            .fp_show = !.fp_show
+            if .fp_show {
+                .FpListLoad()
+            }
+        }
+
+        .FpSeed -> {
+            .fp_draft = .ann_quote
+        }
+
+        .FpDraftEdit(v) -> {
+            .fp_draft = v
+        }
+
+        .FpCreateSubmit(text) -> {
+            .fp_state = "saving"
+            .fp_error = ""
+            var src = { book_id: .route_id, book_version: "v1", author: "", quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator }
+            var resp str = ""
+            try {
+                resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "fp-" + .route_id + "-" + .chapter_num + "-" + text, source_json: json.encode(src), text: text })
+            } catch {
+                resp = ""
+            }
+            var okv bool = false
+            var ec str = ""
+            try {
+                let e0 = json.parse(resp)
+                let e = json.parse(e0)
+                okv = e.ok == true
+                ec = "" + e.err_code
+            } catch {
+                okv = false
+            }
+            if okv {
+                .fp_state = "saved"
+                .fp_draft = ""
+                .FpListLoad()
+            } else {
+                .fp_state = "conflict"
+                .fp_error = "保存失败：" + ec
+            }
+        }
+
+        .FpListLoad -> {
+            var resp str = ""
+            try {
+                resp = Http.post("/api/fp/note/list", { book_id: .route_id, cursor: 0, limit: 50 })
+            } catch {
+                resp = ""
+            }
+            try {
+                let e0 = json.parse(resp)
+                let e = json.parse(e0)
+                if e.ok == true {
+                    .fp_items = e.items
+                    .fp_error = ""
+                } else {
+                    .fp_error = "列表失败：" + e.err_code
+                }
+            } catch {
+                .fp_error = "列表失败：Notes 服务未响应"
+            }
+        }
+
+        .FpEditStart(nid) -> {
+            var resp str = ""
+            try {
+                resp = Http.post("/api/fp/note/get", { note_id: nid })
+            } catch {
+                resp = ""
+            }
+            try {
+                let e0 = json.parse(resp)
+                let e = json.parse(e0)
+                if e.ok == true {
+                    .fp_note_id = nid
+                    .fp_edit_text = e.note.body
+                    .fp_rev = e.note.revision
+                    .fp_edit_state = "idle"
+                    .fp_server_body = ""
+                    .fp_conflict_rev = 0
+                    .fp_error = ""
+                } else {
+                    .fp_error = "读取失败：" + e.err_code
+                }
+            } catch {
+                .fp_error = "读取失败：Notes 服务未响应"
+            }
+        }
+
+        .FpEditDraft(v) -> {
+            .fp_edit_text = v
+        }
+
+        .FpEditSubmit(text) -> {
+            .fp_edit_state = "saving"
+            var resp str = ""
+            try {
+                resp = Http.post("/api/fp/note/update", { attempt_id: "fp-edit", note_id: .fp_note_id, expected_revision: .fp_rev, text: text, operation_id: "fp-edit-" + .fp_note_id + "-" + .fp_rev })
+            } catch {
+                resp = ""
+            }
+            var okv bool = false
+            var conflictv bool = false
+            try {
+                let e0 = json.parse(resp)
+                let e = json.parse(e0)
+                okv = e.ok == true
+                conflictv = e.err_code == "revision_conflict"
+            } catch {
+                okv = false
+            }
+            if okv {
+                .fp_edit_state = "saved"
+                try {
+                    let g0 = json.parse(resp)
+                    let g = json.parse(g0)
+                    .fp_rev = g.note.revision
+                } catch {
+                    .fp_rev = .fp_rev + 1
+                }
+                .FpListLoad()
+            } else {
+                if conflictv {
+                    .fp_edit_state = "conflict"
+                    var gr str = ""
+                    try {
+                        gr = Http.post("/api/fp/note/get", { note_id: .fp_note_id })
+                    } catch {
+                        gr = ""
+                    }
+                    try {
+                        let h0 = json.parse(gr)
+                        let h = json.parse(h0)
+                        .fp_conflict_rev = h.note.revision
+                        .fp_server_body = h.note.body
+                    } catch {
+                        .fp_conflict_rev = 0
+                    }
+                } else {
+                    .fp_edit_state = "conflict"
+                }
+            }
+        }
+
+        .FpRebase -> {
+            // 认领服务器修订为新基底；用户输入（fp_edit_text）不动。
+            .fp_rev = .fp_conflict_rev
+            .fp_edit_state = "idle"
+        }
+
         .AnnSubmit -> {
             let occv int = .ann_occ_str.trim().to_int()
             var pre_ok bool = true
