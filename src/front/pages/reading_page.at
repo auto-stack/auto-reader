@@ -2270,7 +2270,7 @@ widget reading_page {
         .FpCreateSubmit(text) -> {
             .fp_state = "saving"
             .fp_error = ""
-            var src = { book_id: .route_id, book_version: "v1", author: "", quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator }
+            var src = { book_id: "book:" + .route_id, book_version: "v1", author: "", quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator }
             var resp str = ""
             try {
                 resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "fp-" + .route_id + "-" + .chapter_num + "-" + text, source_json: json.encode(src), text: text })
@@ -2300,7 +2300,7 @@ widget reading_page {
         .FpListLoad -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/list", { book_id: .route_id, cursor: 0, limit: 50 })
+                resp = Http.post("/api/fp/note/list", { book_id: "book:" + .route_id, cursor: 0, limit: 50 })
             } catch {
                 resp = ""
             }
