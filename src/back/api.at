@@ -30,6 +30,7 @@ use epub: epub_img_type_of
 use importers: ChapterRec
 use annotations
 use pathx: json_escape
+use hashx: ph1
 
 /// GET /api/books — list every book in the library.
 #[api(method = "GET", path = "/api/books")]
@@ -397,6 +398,11 @@ fn fp_post(path str, body_json str) str {
 /// 捕获（source_json 由本代理组装；locator 为 v2 JSON 串原样嵌入）
 #[api(method = "POST", path = "/api/fp/note/capture")]
 pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str, chapter int, locator str, text str) str {
+    var op str = operation_id
+    if op == "" {
+        var payload str = book_id + "|" + quote + "|" + text
+        op = ph1(payload, payload.len())
+    }
     var loc str = locator
     if loc == "" {
         loc = "\"\""
@@ -407,7 +413,7 @@ pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str,
     src = src + ",\"chapter\":" + ch + ",\"locator\":" + loc + "}"
     var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
     b = b + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
-    b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\""
+    b = b + ",\"operation_id\":\"" + json_escape(op) + "\""
     b = b + ",\"source_json\":\"" + json_escape(src) + "\""
     b = b + ",\"text\":\"" + json_escape(text) + "\"}"
     return fp_post("/api/fp/v1/capture", b)

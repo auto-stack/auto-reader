@@ -2255,6 +2255,9 @@ widget reading_page {
         // Rebase 认领 fp_conflict_rev（由冲突臂重读写入）。
         .ToggleFp -> {
             .fp_show = !.fp_show
+            // 共享笔记抽屉与注释对话框互斥（G-1 实测：对话框开启态下抽屉
+            // 切换/编辑器渲染受扰）；开抽屉即收对话框。
+            .ann_dialog = false
             if .fp_show {
                 .FpListLoad()
             }
@@ -2271,10 +2274,9 @@ widget reading_page {
         .FpCreateSubmit(text) -> {
             .fp_state = "saving"
             .fp_error = ""
-            .fp_op_seq = .fp_op_seq + 1
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "fp-c-" + .route_id + "-" + .chapter_num + "-" + .fp_op_seq, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, text: text })
+                resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "", book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, text: text })
             } catch {
                 resp = ""
             }
