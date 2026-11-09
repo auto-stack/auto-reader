@@ -8,10 +8,20 @@ import sys
 import time
 import urllib.request
 
-ROOT = r"D:\autostack\auto-reader"
-AUTO = r"D:\autostack\auto-man\target\debug\auto.exe"
+# 2026-11-09 009 cohort适配（round44）：ROOT从__file__解析（worktree组），
+# 驱动默认冻结009构建（env T06_AUTO_BIN可覆盖），OUT/证据路径迁至009 scope
+# （env T06_OUT/T06_EVIDENCE_PATH；不再写reader-007他计划scope）。
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+AUTO = os.environ.get(
+    "T06_AUTO_BIN",
+    r"D:\autostack\plan-artifacts\plan-009\t01\toolchain-target\debug\auto.exe")
 STAMP = str(int(time.time()))
-OUT = rf"D:\autostack\plan-artifacts\reader-007\t06\smoke-{STAMP}"
+OUT = os.environ.get(
+    "T06_OUT",
+    rf"D:\autostack\plan-artifacts\plan-009\t03\t06-smoke-{STAMP}")
+T06_EVIDENCE_PATH = os.environ.get(
+    "T06_EVIDENCE_PATH",
+    r"D:\autostack\plan-artifacts\plan-009\t03\t06-smoke-evidence.json")
 sys.path.insert(0, os.path.join(ROOT, "tests", "product"))
 
 REPEAT_A = "产品重复句甲🦊：琥珀色的狐狸跃过懒狗时携带三枚星形饼干，并轻声数到十七✨，随后沿对角线穿过整段跨度以便在窄栏里真实换行。"
@@ -341,8 +351,7 @@ def main():
         with open(os.path.join(OUT, "smoke-evidence.json"), "w", encoding="utf-8") as f:
             json.dump(ev, f, ensure_ascii=False, indent=1)
         import shutil as _sh
-        _sh.copy(os.path.join(OUT, "smoke-evidence.json"),
-                 "D:/autostack/plan-artifacts/reader-007/t06/smoke-evidence.json")
+        _sh.copy(os.path.join(OUT, "smoke-evidence.json"), T06_EVIDENCE_PATH)
         print(f"\nSMOKE: {len(fails)} failures" + (": " + ", ".join(fails) if fails else ""))
         return 1 if fails else 0
     finally:

@@ -1295,9 +1295,12 @@ def _t05_books_by(data_dir, needle):
 
 # ─────────────────────── P-04.ui-create：真实产品 UI 选区→批注→编辑/删除（T-06 腿） ───────────────────────
 
-T06_SMOKE_EVIDENCE = os.path.join(
-    "D:", os.sep, "autostack", "plan-artifacts", "reader-007", "t06",
-    "smoke-evidence.json")
+# 2026-11-09 round44：证据路径env化（T06_EVIDENCE_PATH）并迁至009 scope
+# （t06冒烟已适配009 cohort同默认；007硬路径退役）
+T06_SMOKE_EVIDENCE = os.environ.get(
+    "T06_EVIDENCE_PATH",
+    os.path.join("D:", os.sep, "autostack", "plan-artifacts", "plan-009",
+                 "t03", "t06-smoke-evidence.json"))
 
 
 def t06_smoke_evidence():
