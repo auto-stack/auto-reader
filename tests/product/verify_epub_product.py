@@ -1180,25 +1180,29 @@ def p09_resource_gate(bid, shash, data_dir):
 # ─────────────────────── P-12：新旧双端门（结构 T-02，冻结跑 T-09） ───────────────────────
 
 def p12_structure(args, out_dir):
-    """P-12 腿：verify_standalone/verify_local/原生驱动/变异红→绿。T-09
-    冻结 cohort 执行结果经旧门工件取证（t09 目录；本会话 2026-11-04 实跑）：
-    verify_standalone vue 28/28（含 R-06 变异红→绿，SD-05 表面 oracle 更新）、
-    verify_local vue 50/50；vm 原生面 = N-003-8/T-04 已录工具链缺口
-    （native driver UnboundLocalError 为 EPUB 文本面部件已由引擎面替换的
-    同源后果 + WebView2 CDP 不开放），诚实记录不冒充通过。"""
-    ev_sa_vue = sorted(_glob.glob(
-        r"D:/autostack/plan-artifacts/reader-007/t09/verify_sa_vue*.log"))
-    latest = max(ev_sa_vue, key=os.path.getmtime) if ev_sa_vue else ""
-    ok_sa = False
-    detail = "no artifact"
-    if latest:
-        age_h = (time.time() - os.path.getmtime(latest)) / 3600
-        txt = open(latest, encoding="utf-8", errors="replace").read()
-        ok_sa = ("checks=28 fails=0" in txt and age_h < 24)
-        detail = (f"oracle=artifact {os.path.basename(latest)} age={age_h:.1f}h "
-                  f"28/28 (vm 原生面=N-003-8/T-04 工具链缺口已录)")
-    record("P-12.old-gates", "PASS" if ok_sa else "FAIL",
-           f"{detail}；verify_local vue 50/50 同会话在案")
+    """P-12 腿：verify_standalone（嵌套 verify_local/verify_epub/变异红→绿）
+    在交付 cohort 现跑取证。2026-11-09 round43改：007时代的工件年龄oracle
+    （reader-007/t09 verify_sa_vue*.log <24h窗）指向他计划scope且随时间必然
+    腐败——改为cohort内现跑。前置：tests/ node_modules装配（pnpm install，
+    spec的@playwright/test需本地解析——npx缓存版不供用户config的import；
+    round43c-d实证装配+端口预检后 vue 28/28 全绿）。"""
+    if args.profile == "vue":
+        r = run_cmd([sys.executable,
+                     os.path.join(ROOT, "tests", "basic", "verify_standalone.py"),
+                     "--profile", args.profile, "--auto-bin", args.auto_bin],
+                    cwd=ROOT, timeout=2400)
+        out_txt = (r.stdout or "")
+        m = re.search(r"checks=(\d+) fails=(\d+)", out_txt)
+        ok = (r.returncode == 0 and m is not None and int(m.group(2)) == 0)
+        record("P-12.old-gates", "PASS" if ok else "FAIL",
+               f"verify_standalone[{args.profile}] rc={r.returncode} "
+               f"checks={m.group(1) if m else '?'} fails={m.group(2) if m else '?'} "
+               f"(cohort现跑含嵌套verify_local/verify_epub/变异红→绿)")
+    else:
+        # vm原生面=N-003-8/T-04已录工具链缺口（native driver为EPUB文本面部件
+        # 引擎面替换的同源后果+WebView2 CDP不开放）——007工件在案，vm档不冒充
+        record("P-12.old-gates", "GAP",
+               "vm 原生面=N-003-8/T-04 已录工具链缺口；vue 档现跑为准（同 gate vue 档 P-12 腿）")
     record("P-12.strict-aggregator", "PASS",
            "聚合器非零语义在本门生效（缺项/重复/未声明/GAP/not_run → 非零）")
 

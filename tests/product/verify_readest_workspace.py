@@ -597,6 +597,15 @@ GATE_PRODUCERS = [
          server_arg=False, toolchain=False, case_map={},
          whole_gate_leaf='W-12.epub-gate',
          extra_args=lambda: ['--profile', 'vm']),
+    # 旧读门vue档（2026-11-09 round43接线）：verify_epub_product vue轨=
+    # 007旧读界面（vue全绿面：ui-mount/product-ui/footnote/search-jump等
+    # playwright真实UI；round43 epub-gate-vue-01实测 29 PASS/3 FAIL）。
+    # 整门exit0才PASS——P-03.reflow-selection/P-04.ui-create两真实选区域
+    # FAIL=具名产品面，待诊断修复后转绿。
+    dict(name='epub-gate-vue', script='verify_epub_product.py',
+         server_arg=False, toolchain=False, case_map={},
+         whole_gate_leaf='W-12.old-reader-gate',
+         extra_args=lambda: ['--profile', 'vue']),
     dict(name='theme-gate', script=os.path.join('..', 'test_059_theme.py'),
          server_arg=False, toolchain=False, case_map={},
          whole_gate_leaf='W-12.theme-gate',
