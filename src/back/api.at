@@ -372,12 +372,10 @@ pub fn library_import_bytes(name str, content_text str, author str, force bool) 
 
 // ═══════════════════════════════════════════════════════════
 // FeaturePack v0 宿主代理（READER-013 T-02）：front → 本 back（VM 服务）→
-// Notes 服务（notes.fpack/1）。凭据只在本进程 env（NOTES_FP_CRED，桌面
-// ensure 链注入面；缺省空 → 上游 permission_denied 诚实拒绝），不进 front
-// 代码/日志。基址 NOTES_DAEMON env 覆盖，缺省冻结端口（featurepack-v0 §3
-// 独立启动面）。响应为上游仓储信封 JSON 串原样透传（双层编码，front 二次
-// 解析）。VM 服务形态（N-003-8 绕行面）：Env/http 原生 + pathx.json_escape
-// （os-config daemon 消费先例同款）。
+// Notes 服务（notes.fpack/1）。凭据只在本进程 env（NOTES_FP_CRED）；基址
+// NOTES_DAEMON env 覆盖，缺省冻结端口。字符串字段经 pathx.json_escape 后
+// 必须再手工包引号（json_escape 只产转义内容不产引号——T-03 实测）；
+// 整数字段裸数字。响应为上游信封 JSON 串原样透传（双层编码）。
 // ═══════════════════════════════════════════════════════════
 
 fn fp_base() str {
@@ -396,42 +394,53 @@ fn fp_post(path str, body_json str) str {
     return http.post_json(fp_base() + path, body_json)
 }
 
-/// 捕获（来源快照 + 正文；幂等按 operation_id）
+/// 捕获（source_json 由本代理组装；locator 为 v2 JSON 串原样嵌入）
 #[api(method = "POST", path = "/api/fp/note/capture")]
-pub fn fp_note_capture(attempt_id str, operation_id str, source_json str, text str) str {
-    var body str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
-    body = body + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
-    body = body + ",\"operation_id\":\"" + json_escape(operation_id) + "\""
-    body = body + ",\"source_json\":\"" + json_escape(source_json) + "\""
-    body = body + ",\"text\":\"" + json_escape(text) + "\"}"
-    return fp_post("/api/fp/v1/capture", body)
+pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str, chapter int, locator str, text str) str {
+    var loc str = locator
+    if loc == "" {
+        loc = "\"\""
+    }
+    var ch str = "" + chapter
+    var src str = "{\"book_id\":\"" + json_escape(book_id) + "\""
+    src = src + ",\"book_version\":\"v1\",\"author\":\"\",\"quote\":\"" + json_escape(quote) + "\""
+    src = src + ",\"chapter\":" + ch + ",\"locator\":" + loc + "}"
+    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
+    b = b + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
+    b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\""
+    b = b + ",\"source_json\":\"" + json_escape(src) + "\""
+    b = b + ",\"text\":\"" + json_escape(text) + "\"}"
+    return fp_post("/api/fp/v1/capture", b)
 }
 
 /// 读取（含来源字段）
 #[api(method = "POST", path = "/api/fp/note/get")]
 pub fn fp_note_get(note_id str) str {
-    var body str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
-    body = body + ",\"note_id\":\"" + json_escape(note_id) + "\"}"
-    return fp_post("/api/fp/v1/get", body)
+    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
+    b = b + ",\"note_id\":\"" + json_escape(note_id) + "\"}"
+    return fp_post("/api/fp/v1/get", b)
 }
 
-/// 按书分页（cursor=上一页末行 seq，0=首页）
+/// 按书分页
 #[api(method = "POST", path = "/api/fp/note/list")]
 pub fn fp_note_list(book_id str, cursor int, limit int) str {
-    var body str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
-    body = body + ",\"book_id\":\"" + json_escape(book_id) + "\""
-    body = body + ",\"cursor\":" + json_escape(cursor) + ",\"limit\":" + json_escape(limit) + "}"
-    return fp_post("/api/fp/v1/list", body)
+    var cu str = "" + cursor
+    var lm str = "" + limit
+    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
+    b = b + ",\"book_id\":\"" + json_escape(book_id) + "\""
+    b = b + ",\"cursor\":" + cu + ",\"limit\":" + lm + "}"
+    return fp_post("/api/fp/v1/list", b)
 }
 
-/// 条件更新（仅正文；expected_revision 不符 → revision_conflict）
+/// 条件更新（仅正文）
 #[api(method = "POST", path = "/api/fp/note/update")]
 pub fn fp_note_update(attempt_id str, note_id str, expected_revision int, text str, operation_id str) str {
-    var body str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
-    body = body + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
-    body = body + ",\"note_id\":\"" + json_escape(note_id) + "\""
-    body = body + ",\"expected_revision\":" + json_escape(expected_revision)
-    body = body + ",\"text\":\"" + json_escape(text) + "\""
-    body = body + ",\"operation_id\":\"" + json_escape(operation_id) + "\"}"
-    return fp_post("/api/fp/v1/update", body)
+    var er str = "" + expected_revision
+    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
+    b = b + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
+    b = b + ",\"note_id\":\"" + json_escape(note_id) + "\""
+    b = b + ",\"expected_revision\":" + er
+    b = b + ",\"text\":\"" + json_escape(text) + "\""
+    b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\"}"
+    return fp_post("/api/fp/v1/update", b)
 }

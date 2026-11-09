@@ -2270,18 +2270,16 @@ widget reading_page {
         .FpCreateSubmit(text) -> {
             .fp_state = "saving"
             .fp_error = ""
-            var src = { book_id: "book:" + .route_id, book_version: "v1", author: "", quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator }
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "fp-" + .route_id + "-" + .chapter_num + "-" + text, source_json: json.encode(src), text: text })
+                resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "fp-" + .route_id + "-" + .chapter_num + "-" + text, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, text: text })
             } catch {
                 resp = ""
             }
             var okv bool = false
             var ec str = ""
             try {
-                let e0 = json.parse(resp)
-                let e = json.parse(e0)
+                let e = json.parse(resp)
                 okv = e.ok == true
                 ec = "" + e.err_code
             } catch {
@@ -2305,8 +2303,7 @@ widget reading_page {
                 resp = ""
             }
             try {
-                let e0 = json.parse(resp)
-                let e = json.parse(e0)
+                let e = json.parse(resp)
                 if e.ok == true {
                     .fp_items = e.items
                     .fp_error = ""
@@ -2326,8 +2323,7 @@ widget reading_page {
                 resp = ""
             }
             try {
-                let e0 = json.parse(resp)
-                let e = json.parse(e0)
+                let e = json.parse(resp)
                 if e.ok == true {
                     .fp_note_id = nid
                     .fp_edit_text = e.note.body
@@ -2359,8 +2355,7 @@ widget reading_page {
             var okv bool = false
             var conflictv bool = false
             try {
-                let e0 = json.parse(resp)
-                let e = json.parse(e0)
+                let e = json.parse(resp)
                 okv = e.ok == true
                 conflictv = e.err_code == "revision_conflict"
             } catch {
@@ -2369,8 +2364,7 @@ widget reading_page {
             if okv {
                 .fp_edit_state = "saved"
                 try {
-                    let g0 = json.parse(resp)
-                    let g = json.parse(g0)
+                    let g = json.parse(resp)
                     .fp_rev = g.note.revision
                 } catch {
                     .fp_rev = .fp_rev + 1
@@ -2386,8 +2380,7 @@ widget reading_page {
                         gr = ""
                     }
                     try {
-                        let h0 = json.parse(gr)
-                        let h = json.parse(h0)
+                        let h = json.parse(gr)
                         .fp_conflict_rev = h.note.revision
                         .fp_server_body = h.note.body
                     } catch {
