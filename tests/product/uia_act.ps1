@@ -75,9 +75,10 @@ public class DlgClick {
 }
 
 if ($Mode -eq 'dialog-open') {
-  # round48：OS打开对话框文件选择自动化——EnumChildWindows找pid的#32770→
-  # 文件名Edit WM_SETTEXT（$Name=引号多路径或单路径）→打开按钮BM_CLICK。
-  # 轮询等对话框出现（picker异步弹出）。
+  # round48：OS打开对话框文件选择自动化——pid的#32770→ComboBox内文件名
+  # Edit（run80教训：对话框搜索框也是Edit且Z序靠前，误设致Open空跑+宿主
+  # 窗口消失）→WM_SETTEXT→WM_GETTEXT回读校验→打开按钮BM_CLICK→对话框
+  # 在场复查（仍开=输入被拒，如实输出DIAG）。
   Add-Type @'
 using System;
 using System.Text;
@@ -86,6 +87,7 @@ public class DlgOpen {
   public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lp);
   [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
   [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr h, EnumWindowsProc cb, IntPtr lp);
+  [DllImport("user32.dll")] public static extern IntPtr GetParent(IntPtr h);
   [DllImport("user32.dll")] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
@@ -113,6 +115,7 @@ public class DlgOpen {
   }
   if ($dlg -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
   $edit = [IntPtr]::Zero
+  $diag = New-Object System.Collections.Generic.List[string]
   $ecb = [DlgOpen+EnumWindowsProc]{
     param($h, $l)
     $p = 0
@@ -120,14 +123,31 @@ public class DlgOpen {
     if ([int]$p -eq $TargetPid -and [DlgOpen]::IsWindowVisible($h)) {
       $sb = New-Object System.Text.StringBuilder 64
       [DlgOpen]::GetClassName($h, $sb, 64) | Out-Null
-      if ($sb.ToString() -eq 'Edit') { $script:edit = $h; return $false }
+      $cls = $sb.ToString()
+      $pt = [DlgOpen]::GetParent($h)
+      $sbp = New-Object System.Text.StringBuilder 64
+      if ($pt -ne [IntPtr]::Zero) { [DlgOpen]::GetClassName($pt, $sbp, 64) | Out-Null }
+      $diag.Add(('{0}|parent={1}' -f $cls, $sbp.ToString())) | Out-Null
+      if ($cls -eq 'Edit' -and $sbp.ToString() -eq 'ComboBox' -and $edit -eq [IntPtr]::Zero) {
+        $script:edit = $h
+      }
     }
     return $true
   }
   [DlgOpen]::EnumChildWindows($dlg, $ecb, [IntPtr]::Zero) | Out-Null
-  if ($edit -eq [IntPtr]::Zero) { Write-Output 'NO FILENAME EDIT'; exit 3 }
+  if ($edit -eq [IntPtr]::Zero) {
+    Write-Output ('NO FILENAME EDIT DIAG=' + (($diag | Select-Object -First 10) -join ';'))
+    exit 3
+  }
   [DlgOpen]::SendMessageString($edit, 0x000C, [IntPtr]::Zero, $Name) | Out-Null  # WM_SETTEXT
   Start-Sleep -Milliseconds 500
+  $sbR = New-Object System.Text.StringBuilder 512
+  [DlgOpen]::SendMessage($edit, 0x000D, 512, $sbR) | Out-Null  # WM_GETTEXT
+  $readback = $sbR.ToString()
+  if ($readback -ne $Name) {
+    Write-Output ('SETTEXT MISMATCH readback=' + $readback.Substring(0, [Math]::Min(80, $readback.Length)))
+    exit 5
+  }
   $openBtn = [IntPtr]::Zero
   $bcb = [DlgOpen+EnumWindowsProc]{
     param($h, $l)
@@ -148,7 +168,22 @@ public class DlgOpen {
   [DlgOpen]::EnumChildWindows($dlg, $bcb, [IntPtr]::Zero) | Out-Null
   if ($openBtn -eq [IntPtr]::Zero) { Write-Output 'NO OPEN BUTTON'; exit 4 }
   [DlgOpen]::SendMessage($openBtn, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null  # BM_CLICK
-  Start-Sleep -Milliseconds 900
+  Start-Sleep -Milliseconds 1500
+  $still = [IntPtr]::Zero
+  $scb = [DlgOpen+EnumWindowsProc]{
+    param($h, $l)
+    $p = 0
+    [DlgOpen]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
+    if ([int]$p -eq $TargetPid -and $h -eq $script:dlg -and [DlgOpen]::IsWindowVisible($h)) {
+      $script:still = $h; return $false
+    }
+    return $true
+  }
+  [DlgOpen]::EnumWindows($scb, [IntPtr]::Zero) | Out-Null
+  if ($still -ne [IntPtr]::Zero) {
+    Write-Output 'OPEN CLICKED BUT DIALOG STILL OPEN (input rejected?)'
+    exit 6
+  }
   Write-Output 'OPEN CLICKED'
   exit 0
 }
