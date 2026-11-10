@@ -7,8 +7,8 @@ param(
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $root = [System.Windows.Automation.AutomationElement]::RootElement
-if ($Mode -eq 'dialog-open' -and $TargetPid -le 0) {
-  # dialog-open的pid按reader标题解析（须在顶层门之前——ui_pid同路径）
+if (($Mode -eq 'dialog-open' -or $Mode -eq 'dialog-type') -and $TargetPid -le 0) {
+  # dialog-open/dialog-type的pid按reader标题解析（须在顶层门之前——ui_pid同路径）
   $wins0 = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
   foreach ($w0 in $wins0) {
     $n0 = $w0.Current.Name
