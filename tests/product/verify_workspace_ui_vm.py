@@ -959,7 +959,7 @@ def main():
             t0 = time.monotonic()
             press_visible('导入书籍')
             r_open = _popen([str(f_new1), str(f_alpha), str(f_bad)])
-            opened = 'OPEN CLICKED' in r_open
+            opened = ('TYPED+ENTER' in r_open) or ('OPEN CLICKED' in r_open)
             lat = {}
             deadline = time.monotonic() + 300
             while time.monotonic() < deadline and len(lat) < 2:
@@ -985,7 +985,7 @@ def main():
             record('picker-mixed-batch', mixed_ok,
                    f'opened={opened} new1={bool(b_new1)} alpha={bool(b_alpha)} '
                    f'bad_absent={bad_absent} managed_ident={managed_ok} '
-                   f'lat={lat} total={dt_batch}s')
+                   f'lat={lat} total={dt_batch}s dlg={r_open.strip()[:60]}')
             budget_ok = mixed_ok and dt_batch <= 240 and all(
                 v <= 240 for v in lat.values())
             record('small-batch-budget', budget_ok,
@@ -1034,7 +1034,7 @@ def main():
                     return False, 'detail page not present'
                 press_visible('替换封面')
                 r_o = _popen([str(f_img)])
-                if 'OPEN CLICKED' not in r_o:
+                if not (('TYPED+ENTER' in r_o) or ('OPEN CLICKED' in r_o)):
                     return False, f'dialog: {r_o.strip()[:30]}'
                 t0c = time.monotonic()
                 while time.monotonic() - t0c < 30:
