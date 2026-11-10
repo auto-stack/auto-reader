@@ -961,7 +961,8 @@ def main():
             r_open = _popen([str(f_new1), str(f_alpha), str(f_bad)])
             opened = ('TYPED+ENTER' in r_open) or ('OPEN CLICKED' in r_open)
             lat = {}
-            deadline = time.monotonic() + 300
+            # 快速失败（baseline-13教训：对话框不生成时300s轮询烧满门超时）
+            deadline = time.monotonic() + (300 if opened else 10)
             while time.monotonic() < deadline and len(lat) < 2:
                 b1 = _book_by('original_path', 'file:picker-new-jia.txt')
                 if b1 and 'new1' not in lat:
@@ -996,7 +997,8 @@ def main():
             mid_n = len(catalog_read()['books'])
             press_visible('导入书籍')
             r_open2 = _popen([str(f_alpha), str(f_new2), str(f_bad)])
-            deadline = time.monotonic() + 240
+            opened2 = 'TYPED+ENTER' in r_open2
+            deadline = time.monotonic() + (240 if opened2 else 10)
             got2 = False
             while time.monotonic() < deadline and not got2:
                 got2 = _book_by('original_path', 'file:picker-new-yi.txt') is not None
