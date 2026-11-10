@@ -722,3 +722,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **锁屏污染证据链**：ui-vm门focus检查读到`ControlType.Pane Name=锁屏界面`（baseline-08 Pid 19540与本run同Pid再 现）→W-07 TapParagraph不可见/W-05 restart-identities退化/cold 18.38s全为锁期采样；锁前数据门+epub/theme门（headless/HTTP面）不受影响照常出证。**ui-vm门在当前代码态的干净样本=run74（b1dd8d9后脚本未再改）**，manifest的ui-vm采样被锁=具名环境条件。
 - **events 0→0机理定位**：engine-adapter.js:343——events数组=locator POST回传面（POST失败也计数）；0→0=选区监听未触发。029时代已录headless合成拖选不动（engine可信输入域）；shift-click链同败=同域。腿设计自带oracle-b接受路径（headed真实输入冒烟<6h新鲜+cases.reflow-selection）——t06冒烟已适配009 cohort（b31c7b5），解锁后headed再生成证据即可按腿设计走oracle-b转绿；live路径修复归引擎/输入域后续。
 - **状态**：T-09继续；§10待答=user解除自动锁屏。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round45——W-12.old-reader-gate转绿（六/十叶PASS）**；t06冒烟headed 0 failures=oracle-b按腿设计生效） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **b31c7b5**（无新代码——本轮纯证据轮） | dependency_revisions: 同前 | task_ids: T-09进行中 | evidence: t03/{t06-smoke-round45.log,t06-smoke-evidence.json,ws-vm-baseline-11-round45} | blockers: epub-gate叶=CDP工具链域GAP族（7+腿，007已录：WebView2调试端口不开放——跨计划工具链域）；theme-gate叶=F腿派生哨兵（W-09宿主域）；ui-vm门本轮采样=用户侧活动致产品窗口丢失（窗口树现PixPin——需独占桌面~50min出干净采样；干净参照=run74，当前代码态不变）；995写503/069派发族回归待交付 | next_responsible_role: work（theme F腿诊断；epub-vm CDP域随工具链；独占桌面ui-vm采样择机；995/069交付后回归）
+2026-11-10 round45 判定（t06冒烟headed+manifest baseline-11，桌面全程未锁）：
+- **t06冒烟headed 0 failures**（009 cohort适配后首采）：import/disk-v2/verify-ann/drag2-locate/cross-quote/reflow-selection（font=True真实引文捕获）全PASS——**产品选区→提案→批注回传链在可信输入下完好**；门内live路径失败定谳=纯headless合成输入域（029时代在案），oracle-b证据新鲜落位（cases.reflow-selection=true+p04-ui-create-core=true）。
+- **W-12.old-reader-gate转绿**（epub-gate-vue exit0——009 cohort首个全绿旧门）：oracle-b让P-03/P-04按腿设计PASS+P-12现跑28/28维持→vue门32/32全绿。**W-12十叶现状=6 PASS**（old-reader-gate+五harness自有叶）/4 FAIL（epub-gate=CDP工具链域具名/theme-gate=F腿具名/new-workspace-gate=域收敛追踪/full-required-set=收敛追踪）。
+- **ui-vm本轮采样=用户侧窗口丢失污染**（非锁屏：LogonUI全程0）：窗树现PixPin+产品窗口标题匹配失效→W-07起快照失卡行、窗口族腿全败——真实输入门需独占桌面；干净参照维持run74（ui-vm脚本当前代码态不变）。
+- **epub-vm门**：exit1=纯CDP GAP族维持（P-02资产轮询修复后无新增FAIL——0682703生效）；跨计划工具链域闭合前该叶如实FAIL。
+- **状态**：T-09继续；§10无新增待答；W-12剩余=theme F腿+epub-vm CDP域（工具链）+独占桌面ui-vm采样+995/069回归。
