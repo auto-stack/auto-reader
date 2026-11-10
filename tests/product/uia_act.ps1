@@ -86,82 +86,50 @@ public class DlgClick {
 }
 
 if ($Mode -eq 'dialog-type') {
-  # round48：IFileDialog文件名框为DirectUI无真实HWND Edit（probe-13 DIAG：
-  # 对话框内Edit子件=Explorer搜索带）——文件输入唯一可靠通道=真实键盘
-  # 输入：前台化对话框→SendInput Unicode逐字（$Name=引号多路径或单路径）
-  # →Enter。对话框轮询等待45s。
-  Add-Type @'
-using System;
-using System.Runtime.InteropServices;
-public class DlgType {
-  [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls, string title);
-  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
-  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-  [DllImport("user32.dll")] public static extern bool SetFocus(IntPtr h);
-  [DllImport("user32.dll")]
-  public static extern uint SendInput(uint n, INPUT[] inputs, int size);
-  [StructLayout(LayoutKind.Sequential)]
-  public struct INPUT { public uint type; public KEYBDINPUT ki; public long pad1; public long pad2; }
-  [StructLayout(LayoutKind.Sequential)]
-  public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
-  public const uint KEYEVENTF_UNICODE = 0x0004;
-  public const uint KEYEVENTF_KEYUP = 0x0002;
-  public static void TypeChar(char c) {
-    var down = new INPUT(); down.type = 1; down.ki.wScan = c; down.ki.dwFlags = KEYEVENTF_UNICODE;
-    var up = new INPUT(); up.type = 1; up.ki.wScan = c; up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
-    INPUT[] arr = { down, up };
-    SendInput(2, arr, System.Runtime.InteropServices.Marshal.SizeOf(typeof(INPUT)));
-  }
-  public static void Key(ushort vk) {
-    var down = new INPUT(); down.type = 1; down.ki.wVk = vk;
-    var up = new INPUT(); up.type = 1; up.ki.wVk = vk; up.ki.dwFlags = KEYEVENTF_KEYUP;
-    INPUT[] arr = { down, up };
-    SendInput(2, arr, System.Runtime.InteropServices.Marshal.SizeOf(typeof(INPUT)));
-  }
-}
-'@
+  # round48最终通道：IFileDialog文件名框=DirectUI无HWND Edit（probe-13
+  # DIAG）且对话框生成依赖完整harness会话上下文（最小demo三次不生成，
+  # run80/82/84全量上下文4/4生成）——本通道=对话框出现后纯UIA：
+  # 树内找Edit(ValuePattern)→SetValue→找打开按钮(InvokePattern)→Invoke。
+  # 全程无焦点/无键盘/无HWND消息，不与用户桌面抢焦点。
+  Add-Type -AssemblyName UIAutomationClient
+  Add-Type -AssemblyName UIAutomationTypes
+  $rootD = [System.Windows.Automation.AutomationElement]::RootElement
   if ($TargetPid -le 0) {
-    $root3 = [System.Windows.Automation.AutomationElement]::RootElement
-    $wins3 = $root3.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($w3 in $wins3) {
-      $n3 = $w3.Current.Name
-      if ($n3 -like '*图书阅读器*' -or $n3 -like '*Book Reader*') { $TargetPid = $w3.Current.ProcessId; break }
+    $winsD = $rootD.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($wD in $winsD) {
+      $nD = $wD.Current.Name
+      if ($nD -like '*图书阅读器*' -or $nD -like '*Book Reader*') { $TargetPid = $wD.Current.ProcessId; break }
     }
   }
-  $deadline3 = (Get-Date).AddSeconds(45)
-  $dlgH = [IntPtr]::Zero
-  while (($dlgH -eq [IntPtr]::Zero) -and ((Get-Date) -lt $deadline3)) {
-    $r3p = 0
-    $all3 = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
-      [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($e3 in $all3) {
-      if ($e3.Current.ProcessId -eq $TargetPid -and $e3.Current.ClassName -eq '#32770') {
-        $dlgH = [IntPtr]$e3.Current.NativeWindowHandle; break
-      }
+  $deadlineD = (Get-Date).AddSeconds(45)
+  $dlgD = $null
+  while (($dlgD -eq $null) -and ((Get-Date) -lt $deadlineD)) {
+    $allD = $rootD.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($eD in $allD) {
+      if ($eD.Current.ProcessId -eq $TargetPid -and $eD.Current.ClassName -eq '#32770') { $dlgD = $eD; break }
     }
-    if ($dlgH -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
+    if ($dlgD -eq $null) { Start-Sleep -Milliseconds 500 }
   }
-  if ($dlgH -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
-  # 前台化：SetForegroundWindow从后台powershell被前台锁拒绝（round45实观
-  # ——对话框开着无输入）——改UIA SetFocus（跨进程可靠，元素已持有）
-  $dlgEl = $null
-  $allDlg = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
-    [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-  foreach ($eD in $allDlg) {
-    if ($eD.Current.ProcessId -eq $TargetPid -and $eD.Current.ClassName -eq '#32770') {
-      $dlgEl = $eD; break
+  if ($dlgD -eq $null) { Write-Output 'NO DIALOG'; exit 2 }
+  $kidsD = $dlgD.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+  $editD = $null; $openD = $null
+  foreach ($kD in $kidsD) {
+    $cD = $kD.Current
+    if ($editD -eq $null -and $cD.ControlType.ProgrammaticName -like '*Edit*') {
+      try { [void]$kD.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $editD = $kD } catch {}
+    }
+    if ($openD -eq $null -and ($cD.Name -like '*打开*' -or $cD.Name -like '*Open*') -and $cD.ControlType.ProgrammaticName -like '*Button*') {
+      try { [void]$kD.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $openD = $kD } catch {}
     }
   }
-  if ($dlgEl -ne $null) {
-    try { $dlgEl.SetFocus() } catch { [DlgType]::SetForegroundWindow($dlgH) | Out-Null }
-  } else {
-    [DlgType]::SetForegroundWindow($dlgH) | Out-Null
-  }
-  Start-Sleep -Milliseconds 600
-  foreach ($ch in $Name.ToCharArray()) { [DlgType]::TypeChar($ch) }
+  if ($editD -eq $null) { Write-Output 'NO EDIT VIA UIA'; exit 3 }
+  $vpD = $editD.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
+  $vpD.SetValue($Name)
   Start-Sleep -Milliseconds 400
-  [DlgType]::Key(0x0D)  # VK_RETURN
-  Start-Sleep -Milliseconds 1200
+  Write-Output ('SET OK value=' + $vpD.Current.Value.Substring(0, [Math]::Min(60, $vpD.Current.Value.Length)))
+  if ($openD -eq $null) { Write-Output 'NO OPEN BUTTON'; exit 4 }
+  ($openD.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
+  Start-Sleep -Milliseconds 1500
   Write-Output 'TYPED+ENTER'
   exit 0
 }
