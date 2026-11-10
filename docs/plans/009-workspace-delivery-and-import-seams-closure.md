@@ -730,3 +730,9 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **ui-vm本轮采样=用户侧窗口丢失污染**（非锁屏：LogonUI全程0）：窗树现PixPin+产品窗口标题匹配失效→W-07起快照失卡行、窗口族腿全败——真实输入门需独占桌面；干净参照维持run74（ui-vm脚本当前代码态不变）。
 - **epub-vm门**：exit1=纯CDP GAP族维持（P-02资产轮询修复后无新增FAIL——0682703生效）；跨计划工具链域闭合前该叶如实FAIL。
 - **状态**：T-09继续；§10无新增待答；W-12剩余=theme F腿+epub-vm CDP域（工具链）+独占桌面ui-vm采样+995/069回归。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round46——独占桌面干净采样run75落地+theme F腿根因定谳（跨计划：auto-ui运行时种子链）**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **b31c7b5**（无新代码——证据+诊断轮） | dependency_revisions: 同前 | task_ids: T-09进行中 | evidence: t03/{ws-ui-vm-75-exclusive,theme-gate-01/state-F.txt} | blockers: theme-gate F腿=宿主策略→阅读页保留字段种子链导航后未达（书架dark_mode=true已种子/阅读页=false；产品派生逻辑在位且正确reading_page.at:1439-1443——**auto-ui运行时域，随069+**）；其余维持（995写503/069派发族/键盘环境域/cold经济学/epub-vm CDP域/picker族） | next_responsible_role: work（W-12剩余四叶均为域态：随069/995/工具链交付回归；本plan harness面无缺口）
+2026-11-10 round46 判定（独占桌面run75+theme F腿源码级诊断）：
+- **run75独占干净采样**：75 case/26 PASS/49 FAIL——无锁屏（键盘=窗口级具名签名非`锁屏界面`）、无窗口丢失；FAIL全落具名域（batch-remove-restore 503+tags-state/restart-identities=995族、W-07五叶TapParagraph+reading-shell/theme-restart shelf不达=069派发族、键盘两叶=环境域、cold 17.67s=冷载经济学、S族36叶=宿主dark域+编辑断点+S10负载flake）——与run73/74轮廓一致，**当前代码态干净参照成立**。
+- **theme-gate F腿根因定谳**（state-F.txt转储+源码）：书架dark_mode=true已种子（壳像素#002b36过）、阅读页theme=light且theme_explicit=false——**宿主策略→阅读页保留字段dark_mode的种子链在页面导航后未达**；产品侧派生逻辑在位且正确（reading_page.at:1439-1443 `!theme_explicit && dark_mode → theme=dark`），非本仓缺陷——**auto-ui运行时域（069兄弟+）**，跨计划具名随其交付回归。
+- **状态**：T-09继续；§10无新增待答；W-12十叶=6 PASS+4域态FAIL（epub-gate=CDP工具链域/theme-gate=F腿auto-ui域/new-workspace-gate+full-required-set=收敛追踪器）。
