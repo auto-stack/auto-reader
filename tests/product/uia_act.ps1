@@ -85,6 +85,73 @@ public class DlgClick {
   exit 0
 }
 
+if ($Mode -eq 'dialog-type') {
+  # round48：IFileDialog文件名框为DirectUI无真实HWND Edit（probe-13 DIAG：
+  # 对话框内Edit子件=Explorer搜索带）——文件输入唯一可靠通道=真实键盘
+  # 输入：前台化对话框→SendInput Unicode逐字（$Name=引号多路径或单路径）
+  # →Enter。对话框轮询等待45s。
+  Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class DlgType {
+  [DllImport("user32.dll")] public static extern IntPtr FindWindow(string cls, string title);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetFocus(IntPtr h);
+  [DllImport("user32.dll")]
+  public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [StructLayout(LayoutKind.Sequential)]
+  public struct INPUT { public uint type; public KEYBDINPUT ki; public long pad1; public long pad2; }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  public const uint KEYEVENTF_UNICODE = 0x0004;
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+  public static void TypeChar(char c) {
+    var down = new INPUT(); down.type = 1; down.ki.wScan = c; down.ki.dwFlags = KEYEVENTF_UNICODE;
+    var up = new INPUT(); up.type = 1; up.ki.wScan = c; up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+    INPUT[] arr = { down, up };
+    SendInput(2, arr, System.Runtime.InteropServices.Marshal.SizeOf(typeof(INPUT)));
+  }
+  public static void Key(ushort vk) {
+    var down = new INPUT(); down.type = 1; down.ki.wVk = vk;
+    var up = new INPUT(); up.type = 1; up.ki.wVk = vk; up.ki.dwFlags = KEYEVENTF_KEYUP;
+    INPUT[] arr = { down, up };
+    SendInput(2, arr, System.Runtime.InteropServices.Marshal.SizeOf(typeof(INPUT)));
+  }
+}
+'@
+  if ($TargetPid -le 0) {
+    $root3 = [System.Windows.Automation.AutomationElement]::RootElement
+    $wins3 = $root3.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($w3 in $wins3) {
+      $n3 = $w3.Current.Name
+      if ($n3 -like '*图书阅读器*' -or $n3 -like '*Book Reader*') { $TargetPid = $w3.Current.ProcessId; break }
+    }
+  }
+  $deadline3 = (Get-Date).AddSeconds(45)
+  $dlgH = [IntPtr]::Zero
+  while (($dlgH -eq [IntPtr]::Zero) -and ((Get-Date) -lt $deadline3)) {
+    $r3p = 0
+    $all3 = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+      [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($e3 in $all3) {
+      if ($e3.Current.ProcessId -eq $TargetPid -and $e3.Current.ClassName -eq '#32770') {
+        $dlgH = [IntPtr]$e3.Current.NativeWindowHandle; break
+      }
+    }
+    if ($dlgH -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
+  }
+  if ($dlgH -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
+  [DlgType]::SetForegroundWindow($dlgH) | Out-Null
+  Start-Sleep -Milliseconds 600
+  foreach ($ch in $Name.ToCharArray()) { [DlgType]::TypeChar($ch) }
+  Start-Sleep -Milliseconds 400
+  [DlgType]::Key(0x0D)  # VK_RETURN
+  Start-Sleep -Milliseconds 1200
+  Write-Output 'TYPED+ENTER'
+  exit 0
+}
+
 if ($Mode -eq 'dialog-open') {
   # round48：OS打开对话框文件选择自动化——pid的#32770→ComboBox内文件名
   # Edit（run80教训：对话框搜索框也是Edit且Z序靠前，误设致Open空跑+宿主
