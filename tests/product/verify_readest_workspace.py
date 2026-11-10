@@ -617,16 +617,19 @@ GATE_PRODUCERS = [
     # Edit（probe-13 DIAG）——合成输入通道全部无法触达，文件选择由用户手点
     # （round30先例同型：真实picker最本真形态），oracle=脚本侧独立catalog/
     # API读回+受管字节身份。每腿600s轮询；会话需桌面在场。
-    dict(name='picker-gate', script='picker_session.py',
-         server_arg=False, toolchain=False,
-         case_map={'picker-mixed-batch': ['W-02.picker-mixed-batch'],
-                   'small-batch-budget': ['W-02.small-batch-budget'],
-                   'picker-duplicate-bad': ['W-02.picker-duplicate-bad'],
-                   'picker-cancel': ['W-02.picker-cancel'],
-                   'picker-png': ['W-03.picker-png'],
-                   'picker-jpg': ['W-03.picker-jpg'],
-                   'picker-webp': ['W-03.picker-webp'],
-                   'picker-cancel-w03': ['W-03.picker-cancel']}),
+    # round49暂摘：H驱动（d0e1a688 bridge）上对话框不生成（PickFiles park
+    # 45s无#32770，2/2；e0b6339a上3/3秒弹）——与teardown-cancel修复同包
+    # （auto-ui owner），修复落地后本spec原样接回，其8叶暂not_run（如实）。
+    # dict(name='picker-gate', script='picker_session.py',
+    #      server_arg=False, toolchain=False,
+    #      case_map={'picker-mixed-batch': ['W-02.picker-mixed-batch'],
+    #                'small-batch-budget': ['W-02.small-batch-budget'],
+    #                'picker-duplicate-bad': ['W-02.picker-duplicate-bad'],
+    #                'picker-cancel': ['W-02.picker-cancel'],
+    #                'picker-png': ['W-03.picker-png'],
+    #                'picker-jpg': ['W-03.picker-jpg'],
+    #                'picker-webp': ['W-03.picker-webp'],
+    #                'picker-cancel-w03': ['W-03.picker-cancel']}),
     # W-09壳侧宿主面接线（round48）：宿主family×mode矩阵（F=solarized/dark
     # follow壳哨兵、FR=Auto/dark重开、SL=solarized/light含像素±2）→
     # host-family-mode-roundtrip；SL→solarized-light。F-derive（阅读派生
