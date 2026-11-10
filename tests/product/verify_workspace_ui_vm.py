@@ -935,8 +935,10 @@ def main():
                              png=f_png, jpg=f_jpg, webp=f_webp)
 
             def _popen(paths):
+                # IFileDialog文件名框=DirectUI无HWND Edit（probe-13 DIAG）——
+                # 文件输入=dialog-type真实键盘通道（SendInput Unicode+Enter）
                 quoted = ' '.join(f'"{p}"' for p in paths)
-                return uia(ui_pid(), 'dialog-open', quoted)
+                return uia(ui_pid(), 'dialog-type', quoted)
 
             def _book_by(field, val):
                 return next((b for b in catalog_read()['books']
