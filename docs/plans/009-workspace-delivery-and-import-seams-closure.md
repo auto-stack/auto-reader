@@ -756,3 +756,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **本轮已落非阻塞项**：transport两映射（inflight-cancel/cover-write-recovery，case语义精确同构）+theme SL接线（W-09.solarized-light+roundtrip壳侧；state_post拆-derive子case）+picker harness全部就位（8叶+session独立会话版）。
 - **状态**：T-09继续；§10新增：picker叶验证待①②任一定谳后一轮。
 - **移交包已落**（round48补）：plan-009/handoff-autolang/README.md——驱动漂移回归的精确复现命令+锁路径+裁定请求（哪个依赖致死或提供等价锁），交auto-lang会话执行；009侧batch-remove-restore叶的阻塞口径更新为「503注入后drift驱动后端死亡（2/2 vs冻结0/4）」，与995后域同记。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round49——七臂二分裁定消费+H配方落地+三叶新翻转**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **5857cdf系列+picker快速失败**（本轮新码=picker快速失败+gate暂摘+纯UIA通道，见round48链） | dependency_revisions: **H配方落地——auto-ui@d0e1a688+auto-lang@0b3fc9063+驱动82f27bc3（bisect H臂实测82叶零死）+工具7ffb3f93不变** | task_ids: T-09进行中 | evidence: t03/{ws-ui-vm-87/88-h-cohort,ws-vm-baseline-13/14-round49,bisect-autolang/}+handoff-autolang/RESPONSE-bisect-verdict.md | blockers: picker叶=H驱动对话框不生成（PickFiles park 45s无#32770，2/2；e0b6339a上3/3——与teardown-cancel owner-filter修复同包，owner auto-ui；picker-gate已暂摘、8叶如实not_run）；W-09.host-family-mode-roundtrip=F腿壳哨兵本轮败（run48时过——间歇，H bridge域具名）；S族/batch区=069族修复在致死组合捆绑的auto-ui内（auto-ui owner以owner-filter修复后再交付）；theme-gate F-derive=auto-ui种子链域 | next_responsible_role: work（H配方为009消费基线直至auto-ui owner-filter修复交付；其后再消费修复版+picker门接回+manifest终收口）
+2026-11-11 round49 判定（H消费两run+manifest两run）：
+- **H配方消费验证成立**：run87/88双run **82叶零死亡**；run88 fail集（53）为bisect-H fail集（55）的**严格子集**且零新增——tags-state/restart-identities在pre-995写路径**转绿**（995伤亡叶实际修复）；run87多出的10叶窗口零尺寸级联未在干净run88复现=用户侧窗口干扰定谳。
+- **baseline-14三叶新翻转保持**：W-09.solarized-light+W-02.inflight-cancel+W-03.cover-write-recovery全PASS；ui-vm门快速失败生效（77 case/838s不再超时）。
+- **manifest矩阵现状**：五数据门exit0；ui-vm门exit1（77 case，H轮廓=具名域）；epub两门exit1（CDP GAP域+选区两FAIL具名）；theme-gate exit1（F-derive=auto-ui种子链域具名+本轮F壳哨兵间歇败）；picker门暂摘（8叶not_run）。
+- **W-12十叶**：5 PASS（五harness对照）+5 FAIL（epub-gate=CDP域/old-reader-gate=选区两FAIL/theme-gate=F-derive域/new-workspace-gate+full-required-set=收敛追踪器）——全具名，owner在案。
+- **状态**：T-09继续；§10待外部=auto-ui（owner-filter修复+对话框生成flake+种子链）、995后（write 503残余若复现）、W-01参考采集轮。
