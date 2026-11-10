@@ -755,3 +755,4 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **定谳二（驱动域）**：e0b6339a（accesskit族锁漂移重建）后端间歇死亡4/5（run81 batch区/run85 boot卡死/run86 S01后拒绝连接）vs旧驱动0/5——**漂移依赖入VM构建的回归，owner=auto-lang/995后**；cb31bc2a字节不可复现（t01构建锁未存档——教训已录：构建须存实际解析锁）。
 - **本轮已落非阻塞项**：transport两映射（inflight-cancel/cover-write-recovery，case语义精确同构）+theme SL接线（W-09.solarized-light+roundtrip壳侧；state_post拆-derive子case）+picker harness全部就位（8叶+session独立会话版）。
 - **状态**：T-09继续；§10新增：picker叶验证待①②任一定谳后一轮。
+- **移交包已落**（round48补）：plan-009/handoff-autolang/README.md——驱动漂移回归的精确复现命令+锁路径+裁定请求（哪个依赖致死或提供等价锁），交auto-lang会话执行；009侧batch-remove-restore叶的阻塞口径更新为「503注入后drift驱动后端死亡（2/2 vs冻结0/4）」，与995后域同记。
