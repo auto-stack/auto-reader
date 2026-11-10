@@ -7,6 +7,17 @@ param(
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $root = [System.Windows.Automation.AutomationElement]::RootElement
+if ($Mode -eq 'dialog-open' -and $TargetPid -le 0) {
+  # dialog-open的pid按reader标题解析（须在顶层门之前——ui_pid同路径）
+  $wins0 = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+  foreach ($w0 in $wins0) {
+    $n0 = $w0.Current.Name
+    if ($n0 -like '*图书阅读器*' -or $n0 -like '*Book Reader*') {
+      $TargetPid = $w0.Current.ProcessId
+      break
+    }
+  }
+}
 if ($TargetPid -gt 0) {
   $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $TargetPid)
   $win = $root.FindFirst([System.Windows.Automation.TreeScope]::Children, $cond)
@@ -78,7 +89,20 @@ if ($Mode -eq 'dialog-open') {
   # round48：OS打开对话框文件选择自动化——pid的#32770→ComboBox内文件名
   # Edit（run80教训：对话框搜索框也是Edit且Z序靠前，误设致Open空跑+宿主
   # 窗口消失）→WM_SETTEXT→WM_GETTEXT回读校验→打开按钮BM_CLICK→对话框
-  # 在场复查（仍开=输入被拒，如实输出DIAG）。
+  # 在场复查（仍开=输入被拒，如实输出DIAG）。TargetPid=0时按reader标题
+  # 解析窗口pid（ui_pid同路径：图书阅读器/Book Reader）。
+  if ($TargetPid -le 0) {
+    $root2 = [System.Windows.Automation.AutomationElement]::RootElement
+    $wins2 = $root2.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($w2 in $wins2) {
+      $n2 = $w2.Current.Name
+      if ($n2 -like '*图书阅读器*' -or $n2 -like '*Book Reader*') {
+        $TargetPid = $w2.Current.ProcessId
+        break
+      }
+    }
+    if ($TargetPid -le 0) { Write-Output 'NO READER WINDOW'; exit 1 }
+  }
   Add-Type @'
 using System;
 using System.Text;
@@ -114,7 +138,9 @@ public class DlgOpen {
     if ($dlg -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 400 }
   }
   if ($dlg -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
-  $edit = [IntPtr]::Zero
+  # 候选Edit收集（ComboBox子优先；run81教训：对话框内多个ComboBox/Edit，
+  # 首个未必是文件名框——逐一试设+回读匹配为准）
+  $cands = New-Object System.Collections.Generic.List[IntPtr]
   $diag = New-Object System.Collections.Generic.List[string]
   $ecb = [DlgOpen+EnumWindowsProc]{
     param($h, $l)
@@ -127,25 +153,34 @@ public class DlgOpen {
       $pt = [DlgOpen]::GetParent($h)
       $sbp = New-Object System.Text.StringBuilder 64
       if ($pt -ne [IntPtr]::Zero) { [DlgOpen]::GetClassName($pt, $sbp, 64) | Out-Null }
-      $diag.Add(('{0}|parent={1}' -f $cls, $sbp.ToString())) | Out-Null
-      if ($cls -eq 'Edit' -and $sbp.ToString() -eq 'ComboBox' -and $edit -eq [IntPtr]::Zero) {
-        $script:edit = $h
+      $sbT = New-Object System.Text.StringBuilder 256
+      [DlgOpen]::GetWindowText($h, $sbT, 256) | Out-Null
+      $diag.Add(('{0}|parent={1}|text={2}' -f $cls, $sbp.ToString(),
+                 $sbT.ToString().Substring(0, [Math]::Min(40, $sbT.Length)))) | Out-Null
+      if ($cls -eq 'Edit') {
+        if ($sbp.ToString() -eq 'ComboBox') { $cands.Insert(0, $h) }
+        else { $cands.Add($h) }
       }
     }
     return $true
   }
   [DlgOpen]::EnumChildWindows($dlg, $ecb, [IntPtr]::Zero) | Out-Null
-  if ($edit -eq [IntPtr]::Zero) {
+  if ($cands.Count -eq 0) {
     Write-Output ('NO FILENAME EDIT DIAG=' + (($diag | Select-Object -First 10) -join ';'))
     exit 3
   }
-  [DlgOpen]::SendMessageString($edit, 0x000C, [IntPtr]::Zero, $Name) | Out-Null  # WM_SETTEXT
-  Start-Sleep -Milliseconds 500
-  $sbR = New-Object System.Text.StringBuilder 512
-  [DlgOpen]::SendMessage($edit, 0x000D, 512, $sbR) | Out-Null  # WM_GETTEXT
-  $readback = $sbR.ToString()
-  if ($readback -ne $Name) {
-    Write-Output ('SETTEXT MISMATCH readback=' + $readback.Substring(0, [Math]::Min(80, $readback.Length)))
+  $edit = [IntPtr]::Zero
+  foreach ($cand in $cands) {
+    [DlgOpen]::SendMessageString($cand, 0x000C, [IntPtr]::Zero, $Name) | Out-Null  # WM_SETTEXT
+    Start-Sleep -Milliseconds 400
+    $sbR = New-Object System.Text.StringBuilder 1024
+    [DlgOpen]::SendMessage($cand, 0x000D, 1024, $sbR) | Out-Null  # WM_GETTEXT
+    $rb = $sbR.ToString()
+    if ($rb -eq $Name) { $edit = $cand; break }
+    $diag.Add(('setfail|readback=' + $rb.Substring(0, [Math]::Min(40, $rb.Length)))) | Out-Null
+  }
+  if ($edit -eq [IntPtr]::Zero) {
+    Write-Output ('SETTEXT ALL-FAILED DIAG=' + (($diag | Select-Object -Last 6) -join ';'))
     exit 5
   }
   $openBtn = [IntPtr]::Zero
