@@ -613,6 +613,20 @@ GATE_PRODUCERS = [
          server_arg=False, toolchain=False, case_map={},
          whole_gate_leaf='W-12.old-reader-gate',
          extra_args=lambda: ['--profile', 'vue']),
+    # picker门（round48用户协助协议）：IFileDialog文件名框=DirectUI无HWND
+    # Edit（probe-13 DIAG）——合成输入通道全部无法触达，文件选择由用户手点
+    # （round30先例同型：真实picker最本真形态），oracle=脚本侧独立catalog/
+    # API读回+受管字节身份。每腿600s轮询；会话需桌面在场。
+    dict(name='picker-gate', script='picker_session.py',
+         server_arg=False, toolchain=False,
+         case_map={'picker-mixed-batch': ['W-02.picker-mixed-batch'],
+                   'small-batch-budget': ['W-02.small-batch-budget'],
+                   'picker-duplicate-bad': ['W-02.picker-duplicate-bad'],
+                   'picker-cancel': ['W-02.picker-cancel'],
+                   'picker-png': ['W-03.picker-png'],
+                   'picker-jpg': ['W-03.picker-jpg'],
+                   'picker-webp': ['W-03.picker-webp'],
+                   'picker-cancel-w03': ['W-03.picker-cancel']}),
     # W-09壳侧宿主面接线（round48）：宿主family×mode矩阵（F=solarized/dark
     # follow壳哨兵、FR=Auto/dark重开、SL=solarized/light含像素±2）→
     # host-family-mode-roundtrip；SL→solarized-light。F-derive（阅读派生
