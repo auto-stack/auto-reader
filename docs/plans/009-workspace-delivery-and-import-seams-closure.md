@@ -764,3 +764,4 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **manifest矩阵现状**：五数据门exit0；ui-vm门exit1（77 case，H轮廓=具名域）；epub两门exit1（CDP GAP域+选区两FAIL具名）；theme-gate exit1（F-derive=auto-ui种子链域具名+本轮F壳哨兵间歇败）；picker门暂摘（8叶not_run）。
 - **W-12十叶**：5 PASS（五harness对照）+5 FAIL（epub-gate=CDP域/old-reader-gate=选区两FAIL/theme-gate=F-derive域/new-workspace-gate+full-required-set=收敛追踪器）——全具名，owner在案。
 - **状态**：T-09继续；§10待外部=auto-ui（owner-filter修复+对话框生成flake+种子链）、995后（write 503残余若复现）、W-01参考采集轮。
+- **round49补：PLAN-079已立项**（auto-ui@5713cdc3，docs/plans/079-vm-teardown-cancel-owner-filter-picker-spawn-theme-seed.md，r1 drafting）——三缺陷打包（teardown-cancel owner-filter/picker对话框生成/阅读主题种子链），T-01..T-07+AC-01..04+证据锚点全绑，基线d0e1a688；009待其交付后换pin终收口（picker门接回+S族/batch区再消费）。
