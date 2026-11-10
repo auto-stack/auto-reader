@@ -746,3 +746,12 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **cohort决策**：009维持消费=新驱动e0b6339a（995 natives收益兑现）+旧工具7ffb3f93+兄弟258bbd52/df55a6289；工具@d0e1a688回退具名auto-ui owner待二分修复后重消费。
 - **关键事实**：995/069交付**未闭合**009的具名域（run77 fail集≈run75——write 503与派发族维持）——round28已知：069的F3/F4（route_id/合成派发根因）为T-00有界定谳前不实施项；write 503为069后框架债。009剩余域态回归的解锁仍待这些后续框架交付。
 - **状态**：T-09继续；§10无新增待答。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round48——picker harness三版迭代+两映射+theme SL接线落地；picker叶验证被两间歇故障夹击=具名收口**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **5857cdf+cd8fede+b31c7b5系列**（uia_act dialog-open/dialog-type两模式+harness picker段8叶+transport两映射+theme SL接线+marker修复） | dependency_revisions: 同round47（驱动e0b6339a/工具7ffb3f93；兄弟258bbd52/df55a6289后回退36b5fbd4a→最终85043223考古后未定） | task_ids: T-09进行中 | evidence: t03/{picker-probe-02..18,picker-demo-01..04,ws-ui-vm-80..86-picker} | blockers: **①驱动e0b6339a后端间歇死亡（4/5运行batch区后死亡；旧cb31bc2a=0/5；漂移源=accesskit族依赖进入VM构建——auto-lang/995后域）②对话框生成flake（完整harness上下文4/4生成、最小会话0/4——根因未定谳）③IFileDialog文件名框=DirectUI无HWND Edit（probe-13 DIAG）——纯UIA ValuePattern通道已建未端到端验证** | next_responsible_role: work（picker叶=纯UIA通道待稳定cohort上端到端验证；accesskit漂移崩溃与restore崩溃具名auto-lang/995后owner；W-01×3+metadata×2未阻Leaf续）
+2026-11-10 round48 判定（picker通道三版迭代+最小demo四轮+全矩阵六run）：
+- **用户协助协议定谳与放弃**：用户手点对话框（round30先例）可行但无法接入manifest的gate-producer协议（gate在无人值守语境运行）——改全自动通道迭代。
+- **通道三版**：①WM_SETTEXT（run80：对话框搜索框也是Edit类且Z序靠前——误设致Open空跑+宿主窗口消失）②SendInput（SetForegroundWindow前台锁拒绝——用户实观"对话框开着无输入"）③**纯UIA ValuePattern**（SetValue+Invoke，零焦点/零键盘/零HWND消息——已提交，端到端未验证）。
+- **定谳一（对话框生成域）**：完整harness上下文4/4生成（run80/82/84+demo-01用户实观），最小fresh会话0/4（probe-12/15/16/17+demo-03/04全窗口差分扫描40s无新窗）——根因未定谳（长会话上下文依赖？），具名。
+- **定谳二（驱动域）**：e0b6339a（accesskit族锁漂移重建）后端间歇死亡4/5（run81 batch区/run85 boot卡死/run86 S01后拒绝连接）vs旧驱动0/5——**漂移依赖入VM构建的回归，owner=auto-lang/995后**；cb31bc2a字节不可复现（t01构建锁未存档——教训已录：构建须存实际解析锁）。
+- **本轮已落非阻塞项**：transport两映射（inflight-cancel/cover-write-recovery，case语义精确同构）+theme SL接线（W-09.solarized-light+roundtrip壳侧；state_post拆-derive子case）+picker harness全部就位（8叶+session独立会话版）。
+- **状态**：T-09继续；§10新增：picker叶验证待①②任一定谳后一轮。
