@@ -364,7 +364,10 @@ def vm_leg(name, app_env, expect, failures, data_dir, log_name, log_grep=None):
                     failures.append(f"{name}: pixel {hexv} != {want}")
             else:
                 failures.append(f"{name}: screenshot not saved")
-        # 走查进阅读页后的哨兵（theme 派生/恢复在页 Init 时落位）
+        # 走查进阅读页后的哨兵（theme 派生/恢复在页 Init 时落位）。
+        # 2026-11-10 round48：state_post失败拆为'{name}-derive'子case——壳侧
+        # 哨兵（dark_mode/像素=宿主family+mode面）与阅读派生面（auto-ui种子
+        # 链域，round46定谳）分别可见，映射互不牵连，失败均不洗白。
         if expect.get("open_book"):
             if open_reading_page(client, failures, name):
                 state2 = client.state() or ""
@@ -372,7 +375,7 @@ def vm_leg(name, app_env, expect, failures, data_dir, log_name, log_grep=None):
                     if needle in state2:
                         print(f"  [+] state ok: {why}", flush=True)
                     else:
-                        failures.append(f"{name}: state sentinel missing: {needle} ({why})")
+                        failures.append(f"{name}-derive: state sentinel missing: {needle} ({why})")
         with open(os.path.join(ART, f"state-{name}.txt"), "w", encoding="utf-8") as f:
             f.write(state)
         if log_grep:
@@ -606,10 +609,13 @@ def main() -> int:
                 "state_post": [("theme: \"sepia\"", "explicit reading choice beats follow")]},
                failures, os.path.join(ART, "data-S"), "boot-S2.log")
 
-    # gate-runner协议：逐腿outcome落results.json（leg名前缀→PASS/FAIL）
+    # gate-runner协议：逐腿outcome落results.json（leg名前缀→PASS/FAIL；
+    # '-derive'子case独立成条——壳侧与阅读派生面分别可见）
     leg_out = {}
-    for leg_name in ("A", "B", "F", "FB", "FR", "SL", "S1", "S2"):
-        if not run(leg_name):
+    for leg_name in ("A", "B", "F", "FB", "FR", "SL", "S1", "S2",
+                     "F-derive", "FR-derive", "S2-derive"):
+        base = leg_name.replace("-derive", "")
+        if not run(base):
             continue
         bad = [f for f in failures if f.startswith(leg_name + ":")]
         leg_out[leg_name] = {"outcome": "FAIL" if bad else "PASS",

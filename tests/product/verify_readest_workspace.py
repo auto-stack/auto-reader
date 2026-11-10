@@ -523,12 +523,19 @@ GATE_TRANSPORT_MAP = {
     'cover_jpeg': ['W-02.binary-transport-suite'],
     'cover_webp': ['W-02.binary-transport-suite'],
     'cover_bad_magic': ['W-02.binary-transport-suite'],
-    'cover_catalog_write_failure': ['W-02.binary-transport-suite'],
-    'cover_clear_write_failure': ['W-02.binary-transport-suite'],
+    # round48接线：cover写失败恢复=具名拒绝+旧封面字节/catalog双保持+备份还原
+    # （set与clear两路径均断言，合取映射）
+    'cover_catalog_write_failure': ['W-02.binary-transport-suite',
+                                    'W-03.cover-write-recovery'],
+    'cover_clear_write_failure': ['W-02.binary-transport-suite',
+                                  'W-03.cover-write-recovery'],
     'cover_clear': ['W-02.binary-transport-suite'],
     'book_size_boundary': ['W-02.binary-transport-suite'],
     'cover_size_boundary': ['W-02.binary-transport-suite'],
     'cancel_late_receive': ['W-02.binary-transport-suite'],
+    # round48接线：inflight取消=真实receiving态观察+中途cancel+防伪提交+
+    # 原件/staging双保持（verify_import_transport源码语义精确同构）
+    'cancel_inflight': ['W-02.binary-transport-suite', 'W-02.inflight-cancel'],
     'orphan_expiry': ['W-02.binary-transport-suite'],
 }
 
@@ -606,10 +613,18 @@ GATE_PRODUCERS = [
          server_arg=False, toolchain=False, case_map={},
          whole_gate_leaf='W-12.old-reader-gate',
          extra_args=lambda: ['--profile', 'vue']),
+    # W-09壳侧宿主面接线（round48）：宿主family×mode矩阵（F=solarized/dark
+    # follow壳哨兵、FR=Auto/dark重开、SL=solarized/light含像素±2）→
+    # host-family-mode-roundtrip；SL→solarized-light。F-derive（阅读派生
+    # 哨兵=auto-ui种子链域）独立成case不映射，失败可见不洗白。
     dict(name='theme-gate', script=os.path.join('..', 'test_059_theme.py'),
-         server_arg=False, toolchain=False, case_map={},
+         server_arg=False, toolchain=False,
+         case_map={'F': ['W-09.host-family-mode-roundtrip'],
+                   'FR': ['W-09.host-family-mode-roundtrip'],
+                   'SL': ['W-09.host-family-mode-roundtrip',
+                          'W-09.solarized-light']},
          whole_gate_leaf='W-12.theme-gate',
-         extra_env=lambda: {'T59_LEGS': 'F,FB,FR'}),
+         extra_env=lambda: {'T59_LEGS': 'F,FB,FR,SL'}),
 ]
 
 
