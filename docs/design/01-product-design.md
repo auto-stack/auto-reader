@@ -1,6 +1,6 @@
 # AutoReader：产品总设计与 Readest 覆盖目标
 
-状态：proposed（目标设计）；更新：2026-11-05；Readest coverage v7。现实现仍以docs/specs与代码为准，本文描述产品目标与后续设计。
+状态：proposed（目标设计）；更新：2026-11-10；Readest coverage v8。现实现仍以docs/specs与代码为准，本文描述产品目标与后续设计。
 
 ## 1. 产品定位与成功定义
 
@@ -28,7 +28,9 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 
 当前[008](../plans/archived/008-readest-workspace-and-library-parity.md)已在代码/归档落地，但头部archived/9-of-12、同会话T-10与exit3/pending不证明全门完成。W-04仅22条查询/部分导入，W-12仅API变异补录，不能替代原合同完整千条/双端门。canonical Spec的delivered与pending冲突由009实施按实证修正，本轮不改Spec，也不重写旧验收标准。
 
-现建立四份drafting/r1、0/8后继计划：[009交付与导入收口](../plans/009-workspace-delivery-and-import-seams-closure.md)→[010排版与控制](../plans/010-reading-typography-and-controls-parity.md)→[011标注笔记本](../plans/011-annotations-notebook-and-interoperability.md)→[012 PDF](../plans/012-pdf-product-reading-and-page-locators.md)。范围/参考页面/RDT/兼容分工见[04批次设计](04-readest-follow-on-program.md)。后续CBZ与更多格式、词典翻译/TTS/双书、书源备份和同步继续属于本里程碑。
+当前待实施合同按FeaturePack修订：[010 r2](../plans/010-reading-typography-and-controls-parity.md)补重排/草稿/来源接缝；[011 r4](../plans/011-annotations-notebook-and-interoperability.md)将共享正文/编辑/查询/互操作统一复用Notes；[012 r2](../plans/012-pdf-product-reading-and-page-locators.md)补PDF typed来源扩展与跨应用回访。009仍走原收口，不新增Notes依赖。已执行的[013 r2](../plans/013-notes-featurepack-host.md)由[OS067](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md)/[NOTES006](../../../auto-notes/docs/plans/006-featurepack-service-and-editor.md)首包链承接，不等010/011，也不能用OS065归档代替联合实证。
+
+分工/参考状态与有条件依赖见[04批次设计](04-readest-follow-on-program.md)和[05影响核对](05-notes-featurepack-plan-impact.md)。Readest大多数能力与界面目标、旧数据兼容及双端真实验收不变。CBZ与更多格式、公共查询/翻译/TTS/双书、书源备份和同步仍在里程碑内。
 
 ## 3. 对标能力域
 
@@ -47,7 +49,7 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 
 ## 4. 架构与所有权
 
-书库/资产层拥有book_id、source_hash、受管原件、覆盖元数据和索引。文档/引擎适配层按格式提供资源、目录、排版、选区、查找与定位。阅读交互层承载壳、工具栏、侧栏、选区与偏好。标注/引用层拥有annotation_id、原句/上下文和格式定位器；服务层隔离词典、翻译、TTS、书源、同步及跨app交接。不同引擎不能各建一套书库或注释身份。
+书库/资产层拥有book_id、source_hash、受管原件、覆盖元数据和索引。文档/引擎适配层按格式提供资源、目录、排版、选区、查找与定位。阅读交互层承载壳、工具栏、侧栏、选区与偏好。Reader标注/引用层拥有旧annotation_id、原句/上下文、格式定位器与显示样式；新增共享笔记由Notes服务持有note_id、正文、修订与回执，Reader不另造共享正文库。服务层按公共契约接词典、翻译、TTS、书源、同步及跨app交接。不同引擎不能各建一套书库或注释身份。
 
 继续采用应用数据/服务主干.at + AutoUI壳 + 成熟文档引擎。007已经将[02 EPUB设计](02-epub-engine-reading.md)产品化，不再停留于“先做嵌入探针”的决策阶段。Readest及其foliate-js fork与上游库不是等价物，沿[代码地图](../research/readest/code-map.md)/[决策](../research/readest/decisions.md)核许可和实际能力；业务不移植成React/Tauri，不手改生成Rust/Vue，运行时不依赖研究检出。
 
@@ -67,7 +69,7 @@ Reader主导产品UI、资产/数据、定位核验与消费者验收；UI拥有
 
 008的组织关系/视图偏好已用book_id关联的版本化catalog sidecar；元数据为用户覆盖，不重写出版物。缺新文件可默认读旧库，损坏文件须保留和具名报错，不用空数组假装空库。封面受管复制、路径/类型/大小校验；批导入沿逐书事务和去重，取消停尚未开始项，部分成功明确，不承诺未证明的跨文件原子性。后继新增偏好/笔记/页锚的协议、API、资源/性能profile在各自T-01先冻结再写入。
 
-Notes/Jade仍围绕稳定实体/资产/来源引用、CaptureEnvelope及持久回执设计；这些是系统协作候选，不宣称已有API。通道复用AutoOS公共通信与DevTools（[通信RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/auto-app-communication-v0.6.md)、[DevTools RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/system-devtools-v0.6.md)），保留本地导出，不重开002-B。
+Notes FeaturePack首包已开始实现并由OS067/NOTES006/READER013待验收合同收口：固定版本构建时共享组件与单一笔记后台；当前实现/冒烟不等于全部双端/来源回访通过。Reader验来源语义、Notes验结构/权限并持久正文/修订/回执，旧本地标注/纯书签保留，持久草稿/冲突复用Notes公共适配。Jade知识组织、全量旧库迁移、AutoLens/附件和查询能力按后继公共契约分包。通道复用AutoOS公共通信与DevTools（[通信RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/auto-app-communication-v0.6.md)、[DevTools RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/system-devtools-v0.6.md)），保留本地导出，不重开002-B。
 
 ## 7. 质量、覆盖与交付
 
@@ -75,6 +77,6 @@ Notes/Jade仍围绕稳定实体/资产/来源引用、CaptureEnvelope及持久�
 
 新旧必需门完整全PASS，缺项/GAP/not_run/零选择非零，保有区分力的坏数据/错会话/拒写等反例红→还原绿。性能先按固定机器/语料/冷热状态实测并冻结资源边界，不凭空继承旧延迟数字。出版物/格式不支持要具名，不静默丢内容后称兼容。独立上下文final review先于交付/归档，内检不替代终审。
 
-开发/顺序复审在D:/autostack/auto-reader独立clone main，同一app一写入者；OS子模块仅组合pin，应用交付与系统装配分开，跨仓禁junction/symlink。009～012仍为草案，本次不修改产品源码、canonical Spec或旧ledger，不实施、不推送或升级OS pin。
+计划簿记留主检出；开发/顺序复审按各Plan及当前有效规约使用同一权威树，独立上下文复审期间暂停实现写入；OS子模块仅组合pin，应用交付与系统装配分开，跨仓禁junction/symlink。010～012仅修订计划、009/013在途工作原样保留，本次不修改产品源码、canonical Spec或旧ledger，不实施、不推送或升级OS pin。
 
 [规划入口](../README.md) · [路线图](../roadmap-v0.6.md) · [当前实现](../specs/reader/epub-engine-reading.md)
