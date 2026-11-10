@@ -142,7 +142,21 @@ public class DlgType {
     if ($dlgH -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
   }
   if ($dlgH -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
-  [DlgType]::SetForegroundWindow($dlgH) | Out-Null
+  # 前台化：SetForegroundWindow从后台powershell被前台锁拒绝（round45实观
+  # ——对话框开着无输入）——改UIA SetFocus（跨进程可靠，元素已持有）
+  $dlgEl = $null
+  $allDlg = [System.Windows.Automation.AutomationElement]::RootElement.FindAll(
+    [System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+  foreach ($eD in $allDlg) {
+    if ($eD.Current.ProcessId -eq $TargetPid -and $eD.Current.ClassName -eq '#32770') {
+      $dlgEl = $eD; break
+    }
+  }
+  if ($dlgEl -ne $null) {
+    try { $dlgEl.SetFocus() } catch { [DlgType]::SetForegroundWindow($dlgH) | Out-Null }
+  } else {
+    [DlgType]::SetForegroundWindow($dlgH) | Out-Null
+  }
   Start-Sleep -Milliseconds 600
   foreach ($ch in $Name.ToCharArray()) { [DlgType]::TypeChar($ch) }
   Start-Sleep -Milliseconds 400
