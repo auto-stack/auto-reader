@@ -780,3 +780,10 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **run97（无picker全矩阵）**：75叶完整走完零死亡，26 PASS/49 FAIL=H轮廓一致（S族/batch/W-09域态维持；tags/restart本轮503抽签回Fail——间歇）。
 - **picker_session两launch未完成**：①用户离席全腿超时②③两次boot后数秒后端静默死亡（app.log无panic截断，证据已存t03/picker-session-bootdeath-app.log）——**机器并行活动（plan-1005会话同窗运行）干扰嫌疑**，非cohort定谳；指引修正=每导入腿需先点"导入书籍"（原指引缺失该步）。
 - **状态**：T-09继续；§10待外部=用户在场完成picker_session（脚本+指引就绪）→manifest终收口。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round53——picker_case逐用例跑通前两腿（mixed-batch PASS+duplicate-bad PASS），cancel-w02具名取消态未观测（点击动作脚本侧不可证实），封面三腿待用户**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **picker_case.py逐用例执行器+断言三轮修正（original_path全路径匹配/detail端点题名解析/managed存在性断言/确定性夹具/state变量面取消断言）——全部已提交** | dependency_revisions: 同round50（PLAN-079 cohort） | task_ids: T-09进行中 | evidence: t03/{case-mixed4..9.log,case-dup.log,case-cancelw02*.log,picker-uia-dump-r92.txt,picker-session-bootdeath-app.log} | blockers: cancel-w02=对话框确认弹出后60s内import_results状态面未现"已取消文件选择"（点击动作脚本侧不可证实——toast时长/是否点击均不可观测）；封面三腿+cancel-w03待用户在对话框操作 | next_responsible_role: work（用户在场时picker_case逐用例补跑剩余5腿→manifest终收口；观测通道改进=若state面永不出现则具名断言降级为count不变+无导入POST，或以宿主日志grep为证——待下一轮定）
+2026-11-11 round53 判定（picker_case逐用例验证）：
+- **picker-mixed-batch PASS**（new1=True bad_absent=True managed_ident=True，0.1/0.2s即中——书已在库）：断言三轮修正定谳=①picker导入的original_path为**完整所选路径**（非import-bytes的file:前缀）②catalog条目仅含覆盖字段，title/original_path须**detail端点解析**③managed身份=存在性断言（跨跑同名书积累为共享数据目录设计；夹具确定性化后sha稳定）。用户对话框导入全程真实（含epub_invalid正确拒绝）。
+- **picker-duplicate-bad PASS**：alpha唯一（不重建）+new2入库+bad缺席。
+- **cancel-w02 FAIL（本轮真态）**：Win32确认对话框弹出后，60s×1s轮询autoui_state的import_results未现"已取消文件选择"——本数不变✓。可能=用户未及点击/toast时长短于1s采样/state面另有覆写——脚本侧不可判别。改进项已记（宿主日志grep或取消POST探针——下一轮定）。
+- **状态**：T-09继续；§10待外部=用户在场完成cancel-w02（点取消）+封面三腿（粘贴三路径）+cancel-w03（点取消）。
