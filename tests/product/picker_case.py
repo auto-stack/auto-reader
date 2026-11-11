@@ -118,6 +118,63 @@ def merge_results(case, ok, detail):
     print(f"{'PASS' if ok else 'FAIL'} {case} :: {str(detail)[:160]}", flush=True)
 
 
+def _win32_wait_dialog(b):
+    """Win32 EnumWindows等reader进程的#32770对话框（180s；ctypes实现）。"""
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+
+    title_pid = 0
+    books_ = []
+    proto = []
+
+    def top_cb(h, lp):
+        n = wintypes.MINMAXINFO  # noqa — 占位避免告警
+        return True
+
+    # 找reader主窗pid（标题=图书阅读器）
+    found_pid = []
+    EnumProc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def enum_top(h, lp):
+        length = user32.GetWindowTextLengthW(h)
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(h, buf, length + 1)
+        pid = wintypes.DWORD()
+        user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+        if "图书阅读器" in buf.value:
+            found_pid.append(pid.value)
+            return False
+        return True
+    user32.EnumWindows(EnumProc(enum_top), 0)
+    if not found_pid:
+        return ""
+    target = found_pid[0]
+
+    seen = []
+    deadline = time.monotonic() + 180
+    while time.monotonic() < deadline:
+        dlg_h = []
+        isv = wintypes.BOOL(1)
+
+        def child_top(h, lp):
+            if not user32.IsWindowVisible(h):
+                return True
+            cls = ctypes.create_unicode_buffer(64)
+            user32.GetClassNameW(h, cls, 64)
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if cls.value == "#32770" and pid.value == target:
+                dlg_h.append(h)
+                return False
+            return True
+        user32.EnumWindows(EnumProc(child_top), 0)
+        if dlg_h:
+            return f"pid={target} hwnd={dlg_h[0]}"
+        time.sleep(2)
+    return ""
+
+
 def boot():
     data = ART / "session" / "data"
     data.mkdir(parents=True, exist_ok=True)
@@ -336,9 +393,13 @@ def main():
         elif case == "cancel-w02":
             pre_n = len(books(b))
             press_import(mcp_port)
-            prompt(case, "请直接点击对话框的【取消】按钮。")
-            # 具名取消态在autoui_state变量面（import_results="已取消文件选择"
-            # ——快照渲染树不含toast文案，round52实测）——轮询state变量
+            # 先Win32确证对话框真的生成（spawn flake 50%——区分"没弹"与"没点"）
+            dlg_found = _win32_wait_dialog(b)
+            if not dlg_found:
+                merge_results("picker-cancel", False,
+                              "对话框生成flake（180s无#32770）——非取消问题")
+                return 1
+            prompt(case, "对话框已确认弹出——请直接点击【取消】按钮。")
             deadline_c = time.monotonic() + WAIT_S
             cancel_seen = False
             post_n = pre_n
@@ -352,8 +413,7 @@ def main():
                 time.sleep(1.0)
             merge_results("picker-cancel",
                           cancel_seen and pre_n == post_n,
-                          f"具名取消态={cancel_seen} 本数不变={pre_n == post_n} "
-                          f"state尾={state_txt[-60:] if state_txt else ''!r}")
+                          f"具名取消态={cancel_seen} 本数不变={pre_n == post_n}")
         elif case in ("cover-png", "cover-jpg", "cover-webp"):
             fmt = case.split("-")[1]
             f_img = fx[fmt]
