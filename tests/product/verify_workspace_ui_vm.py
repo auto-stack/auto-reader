@@ -957,6 +957,12 @@ def main():
             # ── W-02.picker-mixed-batch + small-batch-budget ──
             pre_n = len(catalog_read()['books'])
             t0 = time.monotonic()
+            # 前台化宿主窗（对话框生成对前台态敏感——run94 50% flake缓解）
+            try:
+                uia(ui_pid(), 'restore', '')
+            except Exception:
+                pass
+            time.sleep(1.0)
             press_visible('导入书籍')
             r_open = _popen([str(f_new1), str(f_alpha), str(f_bad)])
             opened = ('TYPED+ENTER' in r_open) or ('OPEN CLICKED' in r_open)
@@ -995,6 +1001,11 @@ def main():
             # ── W-02.picker-duplicate-bad ──
             alpha_bid = (b_alpha or {}).get('book_id', '')
             mid_n = len(catalog_read()['books'])
+            try:
+                uia(ui_pid(), 'restore', '')
+            except Exception:
+                pass
+            time.sleep(1.0)
             press_visible('导入书籍')
             r_open2 = _popen([str(f_alpha), str(f_new2), str(f_bad)])
             opened2 = 'TYPED+ENTER' in r_open2
