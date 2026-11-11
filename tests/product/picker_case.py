@@ -30,7 +30,7 @@ ROOT = HERE.parent.parent
 ART = Path(os.environ.get(
     "PICKER_ART", r"D:\autostack\plan-artifacts\plan-009\picksession"))
 RESULTS = ART / "results.json"
-WAIT_S = int(os.environ.get("PICKER_WAIT", "180"))
+WAIT_S = int(os.environ.get("PICKER_WAIT", "60"))
 
 
 def jget(b, path, timeout=30):
@@ -195,17 +195,25 @@ def fixtures():
            '<dc:creator>picker-case</dc:creator>'
            '<meta property="dcterms:modified">2026-11-10T00:00:00Z</meta>'
            '</metadata><manifest><item id="c1" href="c1.xhtml" '
-           'media-type="application/xhtml+xml"/></manifest>'
+           'media-type="application/xhtml+xml"/>'
+           '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" '
+           'properties="nav"/></manifest>'
            '<spine><itemref idref="c1"/></spine></package>')
     c1 = ('<?xml version="1.0" encoding="UTF-8"?><html '
           'xmlns="http://www.w3.org/1999/xhtml"><head><title>c1</title></head>'
           '<body><h1>Picker混合批甲</h1><p>picker通道正文。</p></body></html>')
+    nav = ('<?xml version="1.0" encoding="UTF-8"?><html '
+           'xmlns="http://www.w3.org/1999/xhtml" '
+           'xmlns:epub="http://www.idpf.org/2007/ops"><head><title>nav</title>'
+           '</head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">c1'
+           '</a></li></ol></nav></body></html>')
     with zipfile.ZipFile(f_alpha, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/epub+zip",
                    compress_type=zipfile.ZIP_STORED)
         z.writestr("META-INF/container.xml", container)
         z.writestr("OEBPS/content.opf", opf)
         z.writestr("OEBPS/c1.xhtml", c1)
+        z.writestr("OEBPS/nav.xhtml", nav)
     f_bad = fx / "picker-bad.epub"
     f_bad.write_bytes(b"this is not an epub container at all")
     import struct as _s, zlib as _z
