@@ -257,13 +257,15 @@ def main():
             press_import(mcp_port)
             prompt(case, "粘贴三路径整串→打开(O)：\n"
                    + " ".join(f'"{p}"' for p in (fx["new1"], fx["alpha"], fx["bad"])))
+            def _by_op(c, frag):
+                return next((it for it in c
+                             if frag in (it.get("original_path") or "")), None)
             lat = wait_books(b, [
-                ("new1", lambda c: book_by(b, "original_path",
-                                           "file:picker-new-jia.txt"),
+                ("new1", lambda c: _by_op(c, "picker-new-jia.txt"),
                  lambda it: True),
                 ("alpha", lambda c: book_by(b, "title", "Picker混合批甲"),
                  lambda it: True)])
-            b_new1 = book_by(b, "original_path", "file:picker-new-jia.txt")
+            b_new1 = _by_op(books(b), "picker-new-jia.txt")
             b_alpha = book_by(b, "title", "Picker混合批甲")
             bad_absent = not any("picker-bad" in (it.get("original_path") or "")
                                  for it in books(b))
@@ -284,8 +286,7 @@ def main():
             prompt(case, "粘贴三路径整串→打开(O)（epub=重复、新txt乙、坏epub）：\n"
                    + " ".join(f'"{p}"' for p in (fx["alpha"], fx["new2"], fx["bad"])))
             lat = wait_books(b, [
-                ("new2", lambda c: book_by(b, "original_path",
-                                           "file:picker-new-yi.txt"),
+                ("new2", lambda c: _by_op(c, "picker-new-yi.txt"),
                  lambda it: True)])
             b_alpha = book_by(b, "title", "Picker混合批甲")
             alphas = [it for it in books(b) if it.get("title") == "Picker混合批甲"]
