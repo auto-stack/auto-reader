@@ -73,6 +73,11 @@ def book_by(b, field, val):
     return next((it for it in books(b) if (it.get(field) or "") == val), None)
 
 
+def prompt(case, msg):
+    print(f"\n{'='*62}\n【{case}】{msg}\n（完成或取消后脚本自动检测；{WAIT_S}s超时）\n{'='*62}",
+          flush=True)
+
+
 def merge_results(case, ok, detail):
     results = {}
     if RESULTS.exists():
