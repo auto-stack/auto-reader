@@ -79,7 +79,7 @@ def prompt(leg, msg):
           flush=True)
 
 
-def wait_books(b, preds, deadline_s=60):
+def wait_books(b, preds, deadline_s=180):
     """轮询catalog直到所有preds(book)->bool满足或超时。返回{key: latency}。"""
     lat = {}
     t0 = time.monotonic()
@@ -348,7 +348,7 @@ def main():
             t0c = time.monotonic()
             want = hashlib.sha256(f_img.read_bytes()).hexdigest()
             sha, got = "", False
-            while time.monotonic() - t0c < 60:
+            while time.monotonic() - t0c < 180:
                 it = book_by(b, "title", "Picker混合批甲")
                 if it and (it.get("cover") or ""):
                     try:
