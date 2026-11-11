@@ -152,6 +152,24 @@ public class DlgType2 {
     if ($dlgT -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
   }
   if ($dlgT -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
+  if ($env:PICKER_UIA_DUMP) {
+    # 诊断转储（round51：文件名框定位——对话框全后代aid/ct/cls/name/VP）
+    Add-Type -AssemblyName UIAutomationClient
+    $dlgElD = [System.Windows.Automation.AutomationElement]::FromHandle($dlgT)
+    if ($dlgElD -ne $null) {
+      $kidsX = $dlgElD.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
+      $lines = New-Object System.Collections.Generic.List[string]
+      $lines.Add('DESC=' + $kidsX.Count) | Out-Null
+      foreach ($kX in $kidsX) {
+        $cX = $kX.Current
+        $hVP = $false
+        try { [void]$kX.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $hVP = $true } catch {}
+        $nmX = $cX.Name; if ($nmX.Length -gt 30) { $nmX = $nmX.Substring(0,30) }
+        $lines.Add('ct=' + $cX.ControlType.ProgrammaticName + ' aid=[' + $cX.AutomationId + '] cls=' + $cX.ClassName + ' name=' + $nmX + ' VP=' + $hVP) | Out-Null
+      }
+      Set-Content -Path $env:PICKER_UIA_DUMP -Value $lines -Encoding UTF8
+    }
+  }
   # 前台化：AttachThreadInput绕前台锁
   $tidDlg = 0
   [DlgType2]::GetWindowThreadProcessId($dlgT, [ref]$tidDlg) | Out-Null
