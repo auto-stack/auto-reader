@@ -86,50 +86,85 @@ public class DlgClick {
 }
 
 if ($Mode -eq 'dialog-type') {
-  # round48最终通道：IFileDialog文件名框=DirectUI无HWND Edit（probe-13
-  # DIAG）且对话框生成依赖完整harness会话上下文（最小demo三次不生成，
-  # run80/82/84全量上下文4/4生成）——本通道=对话框出现后纯UIA：
-  # 树内找Edit(ValuePattern)→SetValue→找打开按钮(InvokePattern)→Invoke。
-  # 全程无焦点/无键盘/无HWND消息，不与用户桌面抢焦点。
-  Add-Type -AssemblyName UIAutomationClient
-  Add-Type -AssemblyName UIAutomationTypes
-  $rootD = [System.Windows.Automation.AutomationElement]::RootElement
+  # round50终版：检测=Win32 EnumWindows（run89定谳：IFileDialog在场时UIA根
+  # 子窗扫描不可见而Win32可见——picker-cancel腿BM_CLICK 3/3同款）；前台化=
+  # AttachThreadInput经典绕前台锁（SetForegroundWindow后台拒绝、UIA SetFocus
+  # 对该DirectUI对话框不可达）；输入=SendInput Unicode引号多路径+Enter。
+  Add-Type @'
+using System;
+using System.Text;
+using System.Runtime.InteropServices;
+public class DlgType2 {
+  public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lp);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lp);
+  [DllImport("user32.dll")] public static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern bool SetFocus(IntPtr h);
+  [DllImport("user32.dll")] public static extern uint GetCurrentThreadId();
+  [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint a, uint b, bool attach);
+  [DllImport("user32.dll")]
+  public static extern uint SendInput(uint n, INPUT[] inputs, int size);
+  [StructLayout(LayoutKind.Sequential)]
+  public struct INPUT { public uint type; public KEYBDINPUT ki; public long pad1; public long pad2; }
+  [StructLayout(LayoutKind.Sequential)]
+  public struct KEYBDINPUT { public ushort wVk; public ushort wScan; public uint dwFlags; public uint time; public IntPtr dwExtraInfo; }
+  public const uint KEYEVENTF_UNICODE = 0x0004;
+  public const uint KEYEVENTF_KEYUP = 0x0002;
+  public static void TypeChar(char c) {
+    var down = new INPUT(); down.type = 1; down.ki.wScan = c; down.ki.dwFlags = KEYEVENTF_UNICODE;
+    var up = new INPUT(); up.type = 1; up.ki.wScan = c; up.ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+    INPUT[] arr = { down, up };
+    SendInput(2, arr, System.Runtime.InteropServices.Marshal.SizeOf(typeof(INPUT)));
+  }
+  public static void Key(ushort vk) {
+    var down = new INPUT(); down.type = 1; down.ki.wVk = vk;
+    var up = new INPUT(); up.type = 1; up.ki.wVk = vk; up.ki.dwFlags = KEYEVENTF_KEYUP;
+    INPUT[] arr = { down, up };
+    SendInput(2, arr, System.Runtime.InteropServices.Marshal.SizeOf(typeof(INPUT)));
+  }
+}
+'@
   if ($TargetPid -le 0) {
-    $winsD = $rootD.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($wD in $winsD) {
-      $nD = $wD.Current.Name
-      if ($nD -like '*图书阅读器*' -or $nD -like '*Book Reader*') { $TargetPid = $wD.Current.ProcessId; break }
+    $rootT = [System.Windows.Automation.AutomationElement]::RootElement
+    $winsT = $rootT.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($wT in $winsT) {
+      $nT = $wT.Current.Name
+      if ($nT -like '*图书阅读器*' -or $nT -like '*Book Reader*') { $TargetPid = $wT.Current.ProcessId; break }
     }
   }
-  $deadlineD = (Get-Date).AddSeconds(45)
-  $dlgD = $null
-  while (($dlgD -eq $null) -and ((Get-Date) -lt $deadlineD)) {
-    $allD = $rootD.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
-    foreach ($eD in $allD) {
-      if ($eD.Current.ProcessId -eq $TargetPid -and $eD.Current.ClassName -eq '#32770') { $dlgD = $eD; break }
+  $deadlineT = (Get-Date).AddSeconds(45)
+  $dlgT = [IntPtr]::Zero
+  while (($dlgT -eq [IntPtr]::Zero) -and ((Get-Date) -lt $deadlineT)) {
+    $cbT = [DlgType2+EnumWindowsProc]{
+      param($h, $l)
+      $p = 0
+      [DlgType2]::GetWindowThreadProcessId($h, [ref]$p) | Out-Null
+      if ([int]$p -eq $TargetPid -and [DlgType2]::IsWindowVisible($h)) {
+        $sb = New-Object System.Text.StringBuilder 64
+        [DlgType2]::GetClassName($h, $sb, 64) | Out-Null
+        if ($sb.ToString() -eq '#32770') { $script:dlgT = $h; return $false }
+      }
+      return $true
     }
-    if ($dlgD -eq $null) { Start-Sleep -Milliseconds 500 }
+    [DlgType2]::EnumWindows($cbT, [IntPtr]::Zero) | Out-Null
+    if ($dlgT -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 500 }
   }
-  if ($dlgD -eq $null) { Write-Output 'NO DIALOG'; exit 2 }
-  $kidsD = $dlgD.FindAll([System.Windows.Automation.TreeScope]::Descendants, [System.Windows.Automation.Condition]::TrueCondition)
-  $editD = $null; $openD = $null
-  foreach ($kD in $kidsD) {
-    $cD = $kD.Current
-    if ($editD -eq $null -and $cD.ControlType.ProgrammaticName -like '*Edit*') {
-      try { [void]$kD.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern); $editD = $kD } catch {}
-    }
-    if ($openD -eq $null -and ($cD.Name -like '*打开*' -or $cD.Name -like '*Open*') -and $cD.ControlType.ProgrammaticName -like '*Button*') {
-      try { [void]$kD.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $openD = $kD } catch {}
-    }
-  }
-  if ($editD -eq $null) { Write-Output 'NO EDIT VIA UIA'; exit 3 }
-  $vpD = $editD.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern)
-  $vpD.SetValue($Name)
+  if ($dlgT -eq [IntPtr]::Zero) { Write-Output 'NO DIALOG'; exit 2 }
+  # 前台化：AttachThreadInput绕前台锁
+  $tidDlg = 0
+  [DlgType2]::GetWindowThreadProcessId($dlgT, [ref]$tidDlg) | Out-Null
+  $tidMine = [DlgType2]::GetCurrentThreadId()
+  [DlgType2]::AttachThreadInput($tidMine, [uint32]$tidDlg, $true) | Out-Null
+  [DlgType2]::SetForegroundWindow($dlgT) | Out-Null
+  [DlgType2]::SetFocus($dlgT) | Out-Null
+  [DlgType2]::AttachThreadInput($tidMine, [uint32]$tidDlg, $false) | Out-Null
+  Start-Sleep -Milliseconds 600
+  foreach ($ch in $Name.ToCharArray()) { [DlgType2]::TypeChar($ch) }
   Start-Sleep -Milliseconds 400
-  Write-Output ('SET OK value=' + $vpD.Current.Value.Substring(0, [Math]::Min(60, $vpD.Current.Value.Length)))
-  if ($openD -eq $null) { Write-Output 'NO OPEN BUTTON'; exit 4 }
-  ($openD.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)).Invoke()
-  Start-Sleep -Milliseconds 1500
+  [DlgType2]::Key(0x0D)  # VK_RETURN
+  Start-Sleep -Milliseconds 1200
   Write-Output 'TYPED+ENTER'
   exit 0
 }
