@@ -296,18 +296,25 @@ def main():
                 ("alpha", lambda c: find_book_title(b, "Picker混合批甲"),
                  lambda it: True)])
             b_new1 = find_book_op(b, "picker-new-jia.txt")
-            b_alpha = find_book_title(b, "Picker混合批甲")
             bad_absent = not any("picker-bad" in (it.get("original_path") or "")
                                  for it in books(b))
+            # managed身份=存在性断言：同名书历次导入可能积累多本（共享数据
+            # 目录设计），任一本的managed字节==当前夹具字节（fx已确定性化，
+            # sha跨跑稳定）即证picker导入的受管字节身份
+            want_sha = hashlib.sha256(fx["alpha"].read_bytes()).hexdigest()
             managed_ok = False
-            if b_alpha:
-                mp = b_alpha.get("managed_path") or ""
-                managed_ok = (mp and os.path.exists(mp)
-                              and open(mp, "rb").read() == fx["alpha"].read_bytes())
+            for it in books(b):
+                d = book_detail(b, it)
+                mp = d.get("managed_path") or ""
+                if mp and os.path.exists(mp) and (
+                        hashlib.sha256(open(mp, "rb").read()).hexdigest()
+                        == want_sha):
+                    managed_ok = True
+                    break
             merge_results("picker-mixed-batch",
-                          bool(b_new1 and b_alpha and bad_absent and managed_ok),
-                          f"new1={bool(b_new1)} alpha={bool(b_alpha)} "
-                          f"bad_absent={bad_absent} managed_ident={managed_ok} lat={lat}")
+                          bool(b_new1 and bad_absent and managed_ok),
+                          f"new1={bool(b_new1)} bad_absent={bad_absent} "
+                          f"managed_ident={managed_ok} lat={lat}")
             merge_results("small-batch-budget",
                           bool(b_new1 and b_alpha) and all(v <= 240 for v in lat.values()),
                           f"逐书分账={lat}")
