@@ -337,12 +337,22 @@ def main():
             pre_n = len(books(b))
             press_import(mcp_port)
             prompt(case, "请直接点击对话框的【取消】按钮。")
-            time.sleep(8)
-            post_n = len(books(b))
-            snap = mcp_call(mcp_port, "autoui_snapshot", {"include_styles": False})
+            # toast短暂显示——取消后立即抓快照（8s晚拍会错过toast）
+            deadline_c = time.monotonic() + WAIT_S
+            cancel_seen = False
+            post_n = pre_n
+            snap = ""
+            while time.monotonic() < deadline_c:
+                snap = mcp_call(mcp_port, "autoui_snapshot",
+                                {"include_styles": False})
+                post_n = len(books(b))
+                if "已取消" in snap:
+                    cancel_seen = True
+                    break
+                time.sleep(1.0)
             merge_results("picker-cancel",
-                          pre_n == post_n and "已取消" in snap,
-                          f"本数不变={pre_n == post_n} 具名取消态={'已取消' in snap}")
+                          cancel_seen and pre_n == post_n,
+                          f"具名取消态={cancel_seen} 本数不变={pre_n == post_n}")
         elif case in ("cover-png", "cover-jpg", "cover-webp"):
             fmt = case.split("-")[1]
             f_img = fx[fmt]
