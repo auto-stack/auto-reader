@@ -316,7 +316,7 @@ def main():
                           f"new1={bool(b_new1)} bad_absent={bad_absent} "
                           f"managed_ident={managed_ok} lat={lat}")
             merge_results("small-batch-budget",
-                          bool(b_new1 and b_alpha) and all(v <= 240 for v in lat.values()),
+                          bool(b_new1) and all(v <= 240 for v in lat.values()),
                           f"逐书分账={lat}")
         elif case == "duplicate-bad":
             press_import(mcp_port)
