@@ -337,22 +337,23 @@ def main():
             pre_n = len(books(b))
             press_import(mcp_port)
             prompt(case, "请直接点击对话框的【取消】按钮。")
-            # toast短暂显示——取消后立即抓快照（8s晚拍会错过toast）
+            # 具名取消态在autoui_state变量面（import_results="已取消文件选择"
+            # ——快照渲染树不含toast文案，round52实测）——轮询state变量
             deadline_c = time.monotonic() + WAIT_S
             cancel_seen = False
             post_n = pre_n
-            snap = ""
+            state_txt = ""
             while time.monotonic() < deadline_c:
-                snap = mcp_call(mcp_port, "autoui_snapshot",
-                                {"include_styles": False})
+                state_txt = mcp_call(mcp_port, "autoui_state")
                 post_n = len(books(b))
-                if "已取消" in snap:
+                if "已取消文件选择" in state_txt:
                     cancel_seen = True
                     break
                 time.sleep(1.0)
             merge_results("picker-cancel",
                           cancel_seen and pre_n == post_n,
-                          f"具名取消态={cancel_seen} 本数不变={pre_n == post_n}")
+                          f"具名取消态={cancel_seen} 本数不变={pre_n == post_n} "
+                          f"state尾={state_txt[-60:] if state_txt else ''!r}")
         elif case in ("cover-png", "cover-jpg", "cover-webp"):
             fmt = case.split("-")[1]
             f_img = fx[fmt]
