@@ -73,6 +73,31 @@ def book_by(b, field, val):
     return next((it for it in books(b) if (it.get(field) or "") == val), None)
 
 
+def book_detail(b, it):
+    """catalog条目只含覆盖字段——title/original_path在详情端点。"""
+    d = jget(b, f"/api/library/books/{it.get('book_id')}")
+    return d if isinstance(d, dict) else {}
+
+
+def find_book_op(b, frag):
+    """按original_path子串定位书（详情端点解析）。"""
+    for it in books(b):
+        d = book_detail(b, it)
+        if frag in (d.get("original_path") or ""):
+            return d
+    return None
+
+
+def find_book_title(b, title):
+    """按有效题名定位书（title_override优先，缺省回源题名）。"""
+    for it in books(b):
+        d = book_detail(b, it)
+        t = d.get("title", "")
+        if t == title:
+            return d
+    return None
+
+
 def prompt(case, msg):
     print(f"\n{'='*62}\n【{case}】{msg}\n（完成或取消后脚本自动检测；{WAIT_S}s超时）\n{'='*62}",
           flush=True)
@@ -208,12 +233,17 @@ def fixtures():
            '</head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">c1'
            '</a></li></ol></nav></body></html>')
     with zipfile.ZipFile(f_alpha, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("mimetype", "application/epub+zip",
-                   compress_type=zipfile.ZIP_STORED)
-        z.writestr("META-INF/container.xml", container)
-        z.writestr("OEBPS/content.opf", opf)
-        z.writestr("OEBPS/c1.xhtml", c1)
-        z.writestr("OEBPS/nav.xhtml", nav)
+        # 确定性字节（固定ZipInfo日期——否则zip嵌入当前时间，managed sha
+        # 身份断言逐跑必败；managed目录名=源文件内容寻址sha256）
+        def _w(name, data, stored=False):
+            zi = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            zi.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+            z.writestr(zi, data)
+        _w("mimetype", "application/epub+zip", stored=True)
+        _w("META-INF/container.xml", container)
+        _w("OEBPS/content.opf", opf)
+        _w("OEBPS/c1.xhtml", c1)
+        _w("OEBPS/nav.xhtml", nav)
     f_bad = fx / "picker-bad.epub"
     f_bad.write_bytes(b"this is not an epub container at all")
     import struct as _s, zlib as _z
@@ -261,12 +291,12 @@ def main():
                 return next((it for it in c
                              if frag in (it.get("original_path") or "")), None)
             lat = wait_books(b, [
-                ("new1", lambda c: _by_op(c, "picker-new-jia.txt"),
+                ("new1", lambda c: find_book_op(b, "picker-new-jia.txt"),
                  lambda it: True),
-                ("alpha", lambda c: book_by(b, "title", "Picker混合批甲"),
+                ("alpha", lambda c: find_book_title(b, "Picker混合批甲"),
                  lambda it: True)])
-            b_new1 = _by_op(books(b), "picker-new-jia.txt")
-            b_alpha = book_by(b, "title", "Picker混合批甲")
+            b_new1 = find_book_op(b, "picker-new-jia.txt")
+            b_alpha = find_book_title(b, "Picker混合批甲")
             bad_absent = not any("picker-bad" in (it.get("original_path") or "")
                                  for it in books(b))
             managed_ok = False
@@ -286,10 +316,10 @@ def main():
             prompt(case, "粘贴三路径整串→打开(O)（epub=重复、新txt乙、坏epub）：\n"
                    + " ".join(f'"{p}"' for p in (fx["alpha"], fx["new2"], fx["bad"])))
             lat = wait_books(b, [
-                ("new2", lambda c: _by_op(c, "picker-new-yi.txt"),
+                ("new2", lambda c: find_book_op(b, "picker-new-yi.txt"),
                  lambda it: True)])
-            b_alpha = book_by(b, "title", "Picker混合批甲")
-            alphas = [it for it in books(b) if it.get("title") == "Picker混合批甲"]
+            b_alpha = find_book_title(b, "Picker混合批甲")
+            alphas = [b_alpha] if b_alpha else []
             dup_ok = (bool(lat) and len(alphas) == 1
                       and not any("picker-bad" in (it.get("original_path") or "")
                                   for it in books(b)))
