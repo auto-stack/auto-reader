@@ -765,3 +765,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **W-12十叶**：5 PASS（五harness对照）+5 FAIL（epub-gate=CDP域/old-reader-gate=选区两FAIL/theme-gate=F-derive域/new-workspace-gate+full-required-set=收敛追踪器）——全具名，owner在案。
 - **状态**：T-09继续；§10待外部=auto-ui（owner-filter修复+对话框生成flake+种子链）、995后（write 503残余若复现）、W-01参考采集轮。
 - **round49补：PLAN-079已立项**（auto-ui@5713cdc3，docs/plans/079-vm-teardown-cancel-owner-filter-picker-spawn-theme-seed.md，r1 drafting）——三缺陷打包（teardown-cancel owner-filter/picker对话框生成/阅读主题种子链），T-01..T-07+AC-01..04+证据锚点全绑，基线d0e1a688；009待其交付后换pin终收口（picker门接回+S族/batch区再消费）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round50——PLAN-079交付消费就绪+终版通道提交；终验证待独占桌面窗**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **dialog-type终版（Win32检测+AttachThreadInput前台化+SendInput，已提交）** | dependency_revisions: **PLAN-079消费cohort——auto-ui@9dd3fc27（009组兄弟已被079终审换pin）+auto-lang@0b3fc9063；本组自有构建驱动8d7dc2cf+工具9514beb6** | task_ids: T-09进行中 | evidence: t03/{ws-ui-vm-89-plan079,ws-ui-vm-90-plan079} | blockers: **机器并行活动（12:31-12:37他会话/用户进程同窗运行）致run90后端拒绝连接中途终止——终验证需独占桌面窗**；picker 8叶=纯UIA检测盲区已修（Win32 EnumWindows终版）待验证 | next_responsible_role: work（独占窗内run91终验证→picker门接回→manifest终收口）
+2026-11-11 round50 判定（PLAN-079消费准备+两run）：
+- **PLAN-079交付确认**：archived 7/7，master@8389a1e5；009组auto-ui兄弟已被其终审pin至9dd3fc27（=落地内容，可快进master）；终审T-07消费回归已由079会话代执行（82叶零死亡+picker 3连生成[DLG-DIAG]+F-derive/FR-derive翻绿，仪器26aeb35c/1fc06935随scope清理，哈希在案）。
+- **本组仪器重建**：驱动8d7dc2cf+工具9514beb6（自有构建，组兄弟9dd3fc27/0b3fc9063）。
+- **run89（PLAN-079 cohort全矩阵）**：**全程走完82叶零死亡**——PLAN-079 cohort稳定性首证；picker-mixed-batch/duplicate `dlg=NO DIALOG`=UIA探针盲区（PLAN-079回执line198同判定：对话框在场由host enter/exit+Win32 cancel腿确证）+文件名DirectUI输入限制（其范围外）；picker-cancel（W-02）PASS（Win32通道）。
+- **通道终版**（run90）：dialog-type检测改Win32 EnumWindows（#32770可见性已证）+AttachThreadInput绕前台锁+SendInput——run90遭并行活动中途终止（ConnectionRefused；12:31-12:37他会话进程同窗），未获验证。
+- **状态**：T-09继续；§10待外部=独占桌面窗（他会话并行活动期间全矩阵无法独占资源）。
