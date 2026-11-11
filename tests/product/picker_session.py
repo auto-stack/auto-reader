@@ -79,7 +79,7 @@ def prompt(leg, msg):
           flush=True)
 
 
-def wait_books(b, preds, deadline_s=600):
+def wait_books(b, preds, deadline_s=60):
     """轮询catalog直到所有preds(book)->bool满足或超时。返回{key: latency}。"""
     lat = {}
     t0 = time.monotonic()
@@ -225,7 +225,17 @@ def main():
         def q(paths):
             return " ".join(f'"{p}"' for p in paths)
 
+        def press_import():
+            st = mcp_call(mcp_port, "autoui_find", {"label": "导入书籍", "limit": 5})
+            btn = re.search(r"button vnode_(\d+)", st)
+            el = btn.group(1) if btn else (re.findall(r"vnode_(\d+)", st) or [""])[-1]
+            if el:
+                mcp_call(mcp_port, "autoui_action",
+                         {"element_id": "vnode_" + el, "action": "press"})
+            time.sleep(2.5)
+
         # ── 腿1+2：混合批 ──
+        press_import()
         prompt("picker-mixed-batch",
                "请把下面整串粘贴到文件名框后点【打开(O)】（3个文件：新txt+新epub+坏epub）：\n"
                + q([f_new1, f_alpha, f_bad]))
@@ -258,6 +268,7 @@ def main():
 
         # ── 腿3：重复批 ──
         alpha_bid = (b_alpha or {}).get("book_id", "")
+        press_import()
         prompt("picker-duplicate-bad",
                "请再次粘贴并【打开(O)】（epub=重复应拒、新txt乙、坏epub）：\n"
                + q([f_alpha, f_new2, f_bad]))
@@ -285,6 +296,7 @@ def main():
         if el:
             mcp_call(mcp_port, "autoui_action",
                      {"element_id": "vnode_" + el, "action": "press"})
+        press_import()
         prompt("picker-cancel(W-02)", "请直接点击对话框的【取消】按钮。")
         time.sleep(6)
         post_n = len(jget(b, "/api/library/catalog")
@@ -336,7 +348,7 @@ def main():
             t0c = time.monotonic()
             want = hashlib.sha256(f_img.read_bytes()).hexdigest()
             sha, got = "", False
-            while time.monotonic() - t0c < 600:
+            while time.monotonic() - t0c < 60:
                 it = book_by(b, "title", "Picker混合批甲")
                 if it and (it.get("cover") or ""):
                     try:
