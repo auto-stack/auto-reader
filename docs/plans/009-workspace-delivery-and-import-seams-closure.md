@@ -773,3 +773,10 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **run89（PLAN-079 cohort全矩阵）**：**全程走完82叶零死亡**——PLAN-079 cohort稳定性首证；picker-mixed-batch/duplicate `dlg=NO DIALOG`=UIA探针盲区（PLAN-079回执line198同判定：对话框在场由host enter/exit+Win32 cancel腿确证）+文件名DirectUI输入限制（其范围外）；picker-cancel（W-02）PASS（Win32通道）。
 - **通道终版**（run90）：dialog-type检测改Win32 EnumWindows（#32770可见性已证）+AttachThreadInput绕前台锁+SendInput——run90遭并行活动中途终止（ConnectionRefused；12:31-12:37他会话进程同窗），未获验证。
 - **状态**：T-09继续；§10待外部=独占桌面窗（他会话并行活动期间全矩阵无法独占资源）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round52——picker腿移出自动矩阵（用户裁定），picker-gate接回为唯一生产者；run97干净全矩阵；picker_session用户协助两launch未完成（用户离席+机器并行活动）**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **picker段中性化+picker-gate接回（已提交）** | dependency_revisions: 同round50（PLAN-079 cohort：auto-ui@9dd3fc27/auto-lang@0b3fc9063/驱动8d7dc2cf/工具9514beb6） | task_ids: T-09进行中 | evidence: t03/{ws-ui-vm-97-nopicker,picker-session-manual*.log,picker-session-bootdeath-app.log} | blockers: picker 8叶=用户协助会话待用户在场完成（脚本就绪；指引已修正——每导入腿需先点"导入书籍"）；机器并行活动（plan-1005会话17:26仍在跑）致独占验证间歇不可得 | next_responsible_role: work（用户在场时：picker_session重launch→7对话框→manifest baseline-16终收口）
+2026-11-11 round52 判定（用户裁定执行：picker腿移出自动矩阵）：
+- **用户裁定**：对话框生成flake+DirectUI输入问题反复消耗全矩阵运行——picker腿全部移出自动矩阵，ui-vm矩阵不再按压/轮询（不再烧门超时）；8叶移交picker_session.py用户协助会话（脚本已就绪，每腿600s+独立oracle），picker-gate为唯一生产者接回manifest。
+- **run97（无picker全矩阵）**：75叶完整走完零死亡，26 PASS/49 FAIL=H轮廓一致（S族/batch/W-09域态维持；tags/restart本轮503抽签回Fail——间歇）。
+- **picker_session两launch未完成**：①用户离席全腿超时②③两次boot后数秒后端静默死亡（app.log无panic截断，证据已存t03/picker-session-bootdeath-app.log）——**机器并行活动（plan-1005会话同窗运行）干扰嫌疑**，非cohort定谳；指引修正=每导入腿需先点"导入书籍"（原指引缺失该步）。
+- **状态**：T-09继续；§10待外部=用户在场完成picker_session（脚本+指引就绪）→manifest终收口。
