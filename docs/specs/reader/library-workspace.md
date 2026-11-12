@@ -11,7 +11,7 @@
 选择模式（卡片角标勾选/全选当前结果/清除）；批量加标签/标状态/移除（可恢复）/移入分组。参数 book_ids_json/arg 为 `["<id>]` 转义 JSON（**内层引号必须转义**——uuid 被误解析为科学计数数字的 T-04 缺陷修复）。
 
 ## 导入
-路径导入（/api/library/import，TXT/MD/EPUB，30MiB 闸）+ 字节导入（/api/library/import-bytes，TXT/MD content_text 严格 UTF-8，original_path=file:<name>）。EPUB web 字节通道=框架 GAP（VM str UTF-8 边界，owner auto-lang）。封面提取（EPUB cover-image/EPUB2 meta → covers/<bid>.<ext>）。用户封面（covers/<bid>.<ext>，magic byte 嗅探 png/jpeg/webp ≤8MiB，受控拷入/清除）。
+路径导入（/api/library/import，TXT/MD/EPUB，30MiB 闸）+ 字节导入（/api/library/import-bytes，TXT/MD content_text 严格 UTF-8，original_path=file:<name>）。旧 content_text JSON 通道不传 EPUB 二进制；Vue 文件选择使用有界原始字节 upload ticket，支持 TXT/MD/EPUB，文件名登记为 file:<name>，不把浏览器 File 伪装为本机绝对路径。封面提取（EPUB cover-image/EPUB2 meta → covers/<bid>.<ext>）。用户封面（covers/<bid>.<ext>，magic byte 嗅探 png/jpeg/webp ≤8MiB，受控拷入/清除）。
 
 
 ## File selection boundary (PLAN-082)
@@ -25,6 +25,9 @@ contract. Import transactions, duplicate detection, named bad-file results,
 30MiB book and 8MiB cover limits remain owned by Reader. Opening a selector does
 not start an import; cancellation leaves the catalog and managed bytes intact.
 Recoverable selector errors keep the selector open for correction.
+Cover writes and their readback keep replacement/clear controls busy until
+completion or failure; moving selection to a callback must not admit a second
+selection while the preceding accepted handler is parked.
 
 Vue retains the browser File picker and bounded raw-byte upload capability. Its
 picker-mode port rejects native event payloads; it does not convert local paths

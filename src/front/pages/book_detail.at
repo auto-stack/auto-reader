@@ -43,6 +43,7 @@ widget book_detail {
 
     model {
         var picker_open bool = false
+        var cover_updating bool = false
         var cover_picker_filters = [{id: "images", label: "图片", extensions: ["png", "jpg", "jpeg", "webp"]}]
         var book_id int = 0
         var route_id str = ""
@@ -124,12 +125,14 @@ widget book_detail {
                                         style: "gap-2"
                                         button {
                                             onclick: .PickCover
+                                            disabled: .cover_updating
                                             style: "px-3 py-1.5 border border-border rounded-lg text-xs text-foreground hover:bg-accent"
                                             text "替换封面" {}
                                         }
                                         if .cover_uri != "" {
                                             button {
                                                 onclick: .ClearCover
+                                                disabled: .cover_updating
                                                 style: "px-3 py-1.5 border border-border rounded-lg text-xs text-muted-foreground hover:bg-accent"
                                                 text "移除封面" {}
                                             }
@@ -499,7 +502,7 @@ var br str = ""
             .real_format = pv.format
         }
         .PickCover -> {
-            if .picker_open { return }
+            if .picker_open || .cover_updating { return }
             if usesNativeFileDialog() {
                 .picker_open = true
                 return
@@ -522,6 +525,7 @@ var br str = ""
         }
         .NativeCoverCancelled -> {
             .picker_open = false
+            .op_ok = true
             .op_result = "已取消图片选择"
         }
         .NativeCoverError(payload str) -> {
@@ -530,6 +534,9 @@ var br str = ""
             .op_result = "图片选择失败：" + failure.message
         }
         .ImportSelectedCover(files_json str) -> {
+            .cover_updating = true
+            .op_ok = true
+            .op_result = "正在更新封面"
             let files = json.parse(files_json)
             var count int = 0
             for f in files {
@@ -593,8 +600,13 @@ var br str = ""
             .src_author = pv.src_author
             .has_book = pv.has
             .real_format = pv.format
+            .cover_updating = false
         }
         .ClearCover -> {
+            if .picker_open || .cover_updating { return }
+            .cover_updating = true
+            .op_ok = true
+            .op_result = "正在移除封面"
             var ok3 bool = false
             var msg3 str = ""
             try {
@@ -641,6 +653,7 @@ var br str = ""
             .src_author = pv.src_author
             .has_book = pv.has
             .real_format = pv.format
+            .cover_updating = false
         }
         .CycleStatus -> {
             try {

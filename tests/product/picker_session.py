@@ -301,6 +301,14 @@ def run(args):
         session.open_detail('Picker混合批甲')
         for fmt in ['png','jpg','webp']:
             session.choose('替换封面',[fixtures[fmt]])
+            # Actual parked business work must retain the old operation's
+            # mutual exclusion after moving selection into its own callback.
+            busy = session.wait(lambda tree:bool(re.search(r'button #(?:vnode|aura)_\d+ "替换封面" \{[^}]*disabled: true',tree)),timeout=2)
+            error,text = session.call('autoui_action',allow_error=True,element_id=session.node('替换封面'),action='press')
+            require(error and ('disabled' in text.lower() or "No 'press' handler" in text),'Busy cover control must have no press action: '+text)
+            require('placeholder: "目录路径"' not in session.snapshot(),'Busy cover opened another selector')
+            meta['busy_reentry_'+fmt] = {'rejected':True,'response':text}
+
             want = sha(fixtures[fmt])
             got = False
             deadline = time.monotonic()+180

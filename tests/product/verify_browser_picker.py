@@ -111,6 +111,7 @@ def run(args):
             results['cover-decoded'] = 'PASS'
             browser.close()
     finally:
+        process_status = [{'command':proc.args, 'pid':proc.pid, 'before_cleanup':proc.poll()} for proc in processes]
         for proc in reversed(processes):
             if proc.poll() is None:
                 if os.name=='nt': subprocess.run(['taskkill','/PID',str(proc.pid),'/T','/F'],capture_output=True)
@@ -118,7 +119,8 @@ def run(args):
                 proc.wait(timeout=15)
         for log in logs: log.close()
         (out/'results.json').write_text(json.dumps({'results':results,'auto_sha256':sha(args.auto_bin),
-             'data':str(data)},ensure_ascii=False,indent=2),encoding='utf-8')
+             'data':str(data), 'processes':process_status,
+             'dependency_roots':{key:env.get(key) for key in ['AUTO_UI_ROOT','AUTO_LANG_ROOT','AUTO_WEB_ROOT','AUTO_DOWN_ROOT','AUTO_MAN_ROOT']}},ensure_ascii=False,indent=2),encoding='utf-8')
     require(set(results)=={'file-byte-import','cancel','cover-decoded'},str(results))
     print(json.dumps(results))
 

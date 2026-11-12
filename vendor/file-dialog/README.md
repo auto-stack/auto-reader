@@ -1,7 +1,16 @@
 # Official FileDialog vendor package
 
-Unmodified AutoUI package from PLAN-082, UI commit 4e025c30528be67775824184922e6744e6d60476.
+Unmodified AutoUI package from PLAN-082, UI package commit ea32c0cd3a116de1727edff44f54134a22ed984d.
 Source: packages/file-dialog/{file_dialog.at,package.at,pac.at}.
-file_dialog.at SHA256: 0b1b2375c684c2a2f0ee7b4a6a0ef7ab21eda7f7dc1c67262cf4be2e82059729.
+file_dialog.at SHA256: 71b1092136ef3379891a520ceeaafe3b91aa4ebd36e3a9c111ebb9999b0b6fc4.
+Minimum tested native host commit: face42c86028bc517a3ef84aa078f0c3b2f2a4c3 (AutoUI).
 
 Reader declares this path dependency in pac.at so native VM loads the official widget and Vue generates its SFC. Native filesystem capability remains in AutoUI runtime; browser imports retain File/byte authorization. Update the three upstream files together; do not fork selection logic here.
+
+## Reader-009 delivery handoff
+
+The Reader-009 owner must advance its AutoUI runtime/tool to the exact host pin above before using the native consumer. Its older sibling checkout/tool is not upgraded by this change. Build `cargo build -p auto-ui-tools --bin auto-ui-tool --locked` in that pinned UI cohort; point `AUTO_UI_TOOL_BIN` to the resulting tool. Set all five source roots (`AUTO_UI_ROOT`, `AUTO_LANG_ROOT`, `AUTO_WEB_ROOT`, `AUTO_DOWN_ROOT`, `AUTO_MAN_ROOT`) explicitly when invoking the CLI, then generate/build or run Reader. A copied tool alone does not pin source discovery.
+
+The verified cohort uses auto-lang f9fb3854beb3886338156cfa61d16f7f84893cc9, auto-web 8b1742a0f84c24173768265cb999a648039d1e2b, auto-down 58ea33f699efa5cb1194473a2d45dcec51006842, and auto-man source 54fe4070bdbd06015ea4521074479ae2e2f8b14f. The exercised Windows CLI binary is separately identified by SHA256 e762cec894a52f94ebb16da3499b7889ed8861ff8df4633418c31034d1022385; it is not claimed to equal that auto-man source revision.
+
+PLAN-082 hands this scoped consumer and library-workspace Spec delta to the existing Reader-009 branch. Its full regression is still red outside the eight picker leaves; this package does not declare Reader-009 delivered.
