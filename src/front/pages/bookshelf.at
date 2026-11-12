@@ -3,17 +3,19 @@
 // （catalog 错误条 / 空库 hero / 筛选空 / 正常集合）。数据面全走
 // BooksStore（catalog 视图管线见 book_store.at/libview.at）。
 // 文件选择：导入按钮 = pickLocalFiles（vue 轨 web picker 多选真实系统
-// 选择器；VM 轨同端口 = dialog_open_files 真实多文件，见 ports/file_host.*.at）；
+// 选择器；VM 轨由官方 FileDialog 事件消费完整原生多选结果）；
 // 「路径导入」对话框保留（vm 单文件显式路径 + 既有契约面）。
 // 多选/批操作条与分组管理 = T-05/T-04（store 端点已备）。
 use store: BooksStore
 use fmt: pct1
 use libview: esc_json
-// READER-008 T-03：真实文件选择端口（vue=web picker 多选；vm=dialog_open
+// READER-008 T-03：真实文件选择端口（vue=web picker 多选；vm=FileDialog
 // 多文件——同端口分轨实现，见 ports/file_host.*.at）。
 use.web pickLocalFiles from "src/front/ports/file_host.at"
 use.web transferLocalFile from "src/front/ports/file_host.at"
 use.web cancelActiveTransfer from "src/front/ports/file_host.at"
+use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
+use.web nativeSelectedFiles from "src/front/ports/picker_mode.at"
 
 style chip_st = "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs"
 
@@ -107,9 +109,12 @@ fn bulk_summary(payload str, requested str, expected_count int) str {
 }
 
 widget bookshelf {
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
+    use { package: file_dialog from "../../../vendor/file-dialog" }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
 
     model {
+        var picker_open bool = false
+        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub"]}]
         var show_add bool = false
         var new_title str = ""
         var new_author str = ""
@@ -662,6 +667,9 @@ widget bookshelf {
                     }
                 }
             }
+            if .picker_open {
+                FileDialog (open: true, title: "导入书籍", selectionMode: "multipleFiles", filters: .book_picker_filters, onaccepted: .NativeFilesAccepted($event), oncancelled: .NativeFilesCancelled, onerror: .NativeFilesError($event)) {}
+            }
         }
     }
 
@@ -705,7 +713,7 @@ widget bookshelf {
         .ViewList -> {
             store.SetView("list")
         }
-        // 真实文件选择：vue=web picker 多选；vm=dialog_open 单文件（同端口
+        // 真实文件选择：vue=web picker 多选；vm=FileDialog 多选（同端口
         // 分轨实现）。逐本入队（bytes 对 TXT/MD 真实通道；EPUB 由后端具名
         // 拒绝——GAP 登记 catalog.at）。
         .ToggleSelectMode -> {
@@ -892,10 +900,14 @@ widget bookshelf {
             let ignored str = cancelActiveTransfer().await
         }
         .PickFiles -> {
-            if .is_importing { return }
-            .is_importing = true
+            if .is_importing || .picker_open { return }
             .cancel_import = false
             .import_results = ""
+            if usesNativeFileDialog() {
+                .picker_open = true
+                return
+            }
+            .is_importing = true
             var files_json str = "[]"
             var picker_failed bool = false
             try {
@@ -904,6 +916,30 @@ widget bookshelf {
                 picker_failed = true
                 .import_results = "文件选择器不可用，请重试"
             }
+            if picker_failed {
+                .is_importing = false
+                store.Reload()
+            } else {
+                .ImportSelected(files_json)
+            }
+        }
+        .NativeFilesAccepted(payload str) -> {
+            if !usesNativeFileDialog() { return }
+            .picker_open = false
+            .ImportSelected(nativeSelectedFiles(payload))
+        }
+        .NativeFilesCancelled -> {
+            .picker_open = false
+            .is_importing = false
+            .import_results = "已取消文件选择"
+        }
+        .NativeFilesError(payload str) -> {
+            let failure = json.parse(payload)
+            .is_importing = false
+            .import_results = "文件选择失败：" + failure.message
+        }
+        .ImportSelected(files_json str) -> {
+            .is_importing = true
             var count int = 0
             try {
                 let files = json.parse(files_json)
@@ -970,7 +1006,7 @@ widget bookshelf {
             } catch {
                 .import_results = "文件选择结果无效，请重试"
             }
-            if count == 0 && !picker_failed { .import_results = "已取消文件选择" }
+            if count == 0 { .import_results = "已取消文件选择" }
             .is_importing = false
             store.Reload()
         }

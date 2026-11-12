@@ -12,3 +12,35 @@
 
 ## 导入
 路径导入（/api/library/import，TXT/MD/EPUB，30MiB 闸）+ 字节导入（/api/library/import-bytes，TXT/MD content_text 严格 UTF-8，original_path=file:<name>）。EPUB web 字节通道=框架 GAP（VM str UTF-8 边界，owner auto-lang）。封面提取（EPUB cover-image/EPUB2 meta → covers/<bid>.<ext>）。用户封面（covers/<bid>.<ext>，magic byte 嗅探 png/jpeg/webp ≤8MiB，受控拷入/清除）。
+
+
+## File selection boundary (PLAN-082)
+
+Native VM book import opens the official AutoUI FileDialog in multipleFiles mode
+for txt/md/markdown/epub. Cover replacement uses singleFile for png/jpg/jpeg/webp.
+Ordinary directory, checkbox, confirm and cancel controls produce component
+accepted/cancelled/error events; native import no longer waits on a system file
+dialog. The accepted envelope is adapted to the existing name/path/local_id
+contract. Import transactions, duplicate detection, named bad-file results,
+30MiB book and 8MiB cover limits remain owned by Reader. Opening a selector does
+not start an import; cancellation leaves the catalog and managed bytes intact.
+Recoverable selector errors keep the selector open for correction.
+
+Vue retains the browser File picker and bounded raw-byte upload capability. Its
+picker-mode port rejects native event payloads; it does not convert local paths
+into browser authorization. FileDialog's browser generation compatibility is not
+a browser directory-provider claim. The native widget is mounted only while its
+selector is open, and is released after its terminal callback.
+
+Cover URLs include the unique managed cover filename as a version query. This
+invalidates native/browser image caches when the same book receives new bytes;
+reopening the detail or library card uses that same catalog-derived version.
+The detail image has an explicit usable cover size in both renderers.
+
+The permanent unattended producer is tests/product/picker_session.py. It chooses
+through ordinary current MCP controls, then checks independent book/catalog API
+readback, cold managed bytes, unchanged originals, exact counts, duplicate IDs,
+named bad/cancel results, original 240-second budget and decoded cover pixels.
+It preserves all eight producer case keys, including picker-jpg; the canonical
+aggregate leaf for that key is W-03.picker-jpeg. These picker results do not
+establish READER-009's unrelated workspace/reading/visual acceptance.

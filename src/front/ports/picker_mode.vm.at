@@ -1,0 +1,18 @@
+use auto.json
+use libview: json_str_text
+
+fn usesNativeFileDialog() bool { return true }
+
+fn nativeSelectedFiles(payload str) str {
+    let selection = json.parse(payload)
+    var out str = "["
+    var count int = 0
+    for item in selection.files {
+        let path str = "" + item.path
+        if count > 0 { out = out + "," }
+        out = out + "{\"name\":" + json_str_text("" + item.name) + ",\"path\":" + json_str_text(path) + ",\"local_id\":\"\"}"
+        count = count + 1
+    }
+    return out + "]"
+}
+

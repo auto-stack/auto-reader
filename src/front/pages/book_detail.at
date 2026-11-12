@@ -9,6 +9,8 @@ use store: BooksStore
 use libview: esc_json, reload_detail
 // READER-008 T-03/T-04：真实文件选择端口（封面替换用；分轨见 ports/file_host.*.at）。
 use.web pickCoverFile from "src/front/ports/file_host.at"
+use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
+use.web nativeSelectedFiles from "src/front/ports/picker_mode.at"
 use.web transferLocalFile from "src/front/ports/file_host.at"
 
 /// 状态选择下一值。
@@ -36,9 +38,12 @@ fn status_txt(v str) str {
 /// 题名首字（fallback 封面）。
 
 widget book_detail {
-    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook }
+    use { package: file_dialog from "../../../vendor/file-dialog" }
+    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, NativeCoverAccepted(str), NativeCoverCancelled, NativeCoverError(str), ImportSelectedCover(str), ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook }
 
     model {
+        var picker_open bool = false
+        var cover_picker_filters = [{id: "images", label: "图片", extensions: ["png", "jpg", "jpeg", "webp"]}]
         var book_id int = 0
         var route_id str = ""
         var is_real bool = false
@@ -109,7 +114,7 @@ widget book_detail {
                                         if .cover_uri != "" {
                                             img {
                                                 src: .cover_uri
-                                                style: "w-full h-full object-cover"
+                                                style: "w-44 h-64 object-cover"
                                             }
                                         } else {
                                             text .cover_glyph { style: "text-6xl text-white/85 font-bold" }
@@ -337,6 +342,9 @@ widget book_detail {
                     }
                 }
             }
+            if .picker_open {
+                FileDialog (open: true, title: "替换封面", selectionMode: "singleFile", filters: .cover_picker_filters, onaccepted: .NativeCoverAccepted($event), oncancelled: .NativeCoverCancelled, onerror: .NativeCoverError($event)) {}
+            }
         }
     }
 
@@ -491,6 +499,11 @@ var br str = ""
             .real_format = pv.format
         }
         .PickCover -> {
+            if .picker_open { return }
+            if usesNativeFileDialog() {
+                .picker_open = true
+                return
+            }
             var files_json str = "[]"
             var picker_failed bool = false
             try {
@@ -500,6 +513,23 @@ var br str = ""
                 .op_ok = false
                 .op_result = "图片选择器不可用，请重试"
             }
+            if !picker_failed { .ImportSelectedCover(files_json) }
+        }
+        .NativeCoverAccepted(payload str) -> {
+            if !usesNativeFileDialog() { return }
+            .picker_open = false
+            .ImportSelectedCover(nativeSelectedFiles(payload))
+        }
+        .NativeCoverCancelled -> {
+            .picker_open = false
+            .op_result = "已取消图片选择"
+        }
+        .NativeCoverError(payload str) -> {
+            let failure = json.parse(payload)
+            .op_ok = false
+            .op_result = "图片选择失败：" + failure.message
+        }
+        .ImportSelectedCover(files_json str) -> {
             let files = json.parse(files_json)
             var count int = 0
             for f in files {
@@ -536,7 +566,7 @@ var br str = ""
                     .op_result = "封面请求失败，请重试"
                 }
             }
-            if count == 0 && !picker_failed { .op_result = "已取消图片选择" }
+            if count == 0 { .op_result = "已取消图片选择" }
 var br str = ""
             try {
                 br = Http.get_json("/api/library/books/" + .route_id)

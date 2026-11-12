@@ -408,7 +408,7 @@ fn build_visible(books_resp str, catalog_resp str, qx str, sb str, asc_s str, fs
                 var cover_uri str = ""
                 if cov != "" {
                     cover_uri = "/api/library/cover/"
-                    cover_uri = cover_uri + bid
+                    cover_uri = cover_uri + bid + "?v=" + cov
                 }
                 var card str = "{\"book_id\":"
                 card = card + json_str_text(bid)
@@ -610,7 +610,7 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
     var cover_uri str = ""
     if cov != "" {
         cover_uri = "/api/library/cover/"
-        cover_uri = cover_uri + rid
+        cover_uri = cover_uri + rid + "?v=" + cov
     }
     var h str = "false"
     if has == 1 {
@@ -737,7 +737,7 @@ pub fn build_view_cache(books_resp str, catalog_resp str) str {
                 let recent_key str = "" + f[6]
                 let added_key str = "" + f[7]
                 var cover_uri str = ""
-                if cover != "" { cover_uri = "/api/library/cover/" + bid }
+                if cover != "" { cover_uri = "/api/library/cover/" + bid + "?v=" + cover }
                 var card str = "{\"book_id\":" + json_str_text(bid)
                 card = card + ",\"initial\":"
                 card = card + json_str_text(cover_initial(title))

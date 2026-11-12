@@ -1,0 +1,3 @@
+// Browser never accepts native absolute paths. File selection stays in file_host.
+fn usesNativeFileDialog() bool { return false }
+fn nativeSelectedFiles(payload str) str { return "[]" }

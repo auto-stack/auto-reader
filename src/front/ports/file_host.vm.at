@@ -1,34 +1,12 @@
 // Native selected paths; both profiles expose the same selection envelope.
-use libview: json_str_text
-
-fn selected_path_json(path str) str {
-    let normal str = path.replace("\\", "/")
-    let parts = normal.split("/")
-    var name str = normal
-    for part in parts { name = "" + part }
-    var out str = "{\"name\":" + json_str_text(name)
-    out = out + ",\"path\":" + json_str_text(path)
-    return out + ",\"local_id\":\"\"}"
-}
-
 fn pickLocalFiles() str {
-    let paths_json str = dialog_open_files("txt,md,markdown,epub")
-    let paths = json.parse(paths_json)
-    var out str = "["
-    var count int = 0
-    for item in paths {
-        let path str = "" + item
-        if count > 0 { out = out + "," }
-        out = out + selected_path_json(path)
-        count = count + 1
-    }
-    return out + "]"
+    // Native pages consume FileDialog events. Keep the web-port binding for
+    // compilation compatibility, without a system-dialog fallback.
+    return "[]"
 }
 
 fn pickCoverFile() str {
-    let path str = dialog_open("png,jpg,jpeg,webp")
-    if path == "" { return "[]" }
-    return "[" + selected_path_json(path) + "]"
+    return "[]"
 }
 
 fn transferLocalFile(local_id str, kind str) str {
