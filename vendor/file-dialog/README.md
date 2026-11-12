@@ -2,7 +2,7 @@
 
 Unmodified AutoUI package from PLAN-082, UI package commit ea32c0cd3a116de1727edff44f54134a22ed984d.
 Source: packages/file-dialog/{file_dialog.at,package.at,pac.at}.
-file_dialog.at SHA256: 71b1092136ef3379891a520ceeaafe3b91aa4ebd36e3a9c111ebb9999b0b6fc4.
+file_dialog.at SHA256: 26bd598e3242ecd0aedbe7aba535d50395b8a5f9f91704a541dc47b1cad05276.
 Minimum tested native host commit: face42c86028bc517a3ef84aa078f0c3b2f2a4c3 (AutoUI).
 
 Reader declares this path dependency in pac.at so native VM loads the official widget and Vue generates its SFC. Native filesystem capability remains in AutoUI runtime; browser imports retain File/byte authorization. Update the three upstream files together; do not fork selection logic here.
@@ -14,3 +14,5 @@ The Reader-009 owner must advance its AutoUI runtime/tool to the exact host pin 
 The verified cohort uses auto-lang f9fb3854beb3886338156cfa61d16f7f84893cc9, auto-web 8b1742a0f84c24173768265cb999a648039d1e2b, auto-down 58ea33f699efa5cb1194473a2d45dcec51006842, and auto-man source 54fe4070bdbd06015ea4521074479ae2e2f8b14f. The exercised Windows CLI binary is separately identified by SHA256 e762cec894a52f94ebb16da3499b7889ed8861ff8df4633418c31034d1022385; it is not claimed to equal that auto-man source revision.
 
 PLAN-082 hands this scoped consumer and library-workspace Spec delta to the existing Reader-009 branch. Its full regression is still red outside the eight picker leaves; this package does not declare Reader-009 delivered.
+
+The recorded package hash uses the canonical LF bytes, matching the Git blob; CRLF checkout conversion does not change the package implementation.
