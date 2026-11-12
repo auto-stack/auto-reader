@@ -1,9 +1,9 @@
 # Official FileDialog vendor package
 
-Unmodified AutoUI package from PLAN-082, UI package commit ea32c0cd3a116de1727edff44f54134a22ed984d.
+Unmodified AutoUI package from PLAN-082, UI package commit a1bb69178b864a0b24afdbfa320977ee20b47545.
 Source: packages/file-dialog/{file_dialog.at,package.at,pac.at}.
 file_dialog.at SHA256: 26bd598e3242ecd0aedbe7aba535d50395b8a5f9f91704a541dc47b1cad05276.
-Minimum tested native host commit: face42c86028bc517a3ef84aa078f0c3b2f2a4c3 (AutoUI).
+Minimum tested native host commit: dad0514fcba24452d6f19217b12e29189698f772 (AutoUI).
 
 Reader declares this path dependency in pac.at so native VM loads the official widget and Vue generates its SFC. Native filesystem capability remains in AutoUI runtime; browser imports retain File/byte authorization. Update the three upstream files together; do not fork selection logic here.
 
