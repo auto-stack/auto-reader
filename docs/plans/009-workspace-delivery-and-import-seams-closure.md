@@ -795,4 +795,4 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **picker_case断言通道现状**：state变量面（import_results）通道本身可用——生成成功时即可观测；本轮未观测=生成未发生的正确反映。
 - **对auto-ui移交包的补充**：对话框生成flake（009消费窗~50%）与teardown-cancel错杀（7d3a73aa回归）是**两个独立缺陷**，owner-filter修复不覆盖前者；rfd/IFileDialog spawn路径的可靠性需单独定位（STA/MTA、前台态、线程模型候选）。
 - **状态**：T-09继续；§10待外部=auto-ui对话框生成可靠性修复；009侧non-picker未阻叶（W-01×3+metadata×2）可先行。
-- **round54补：PLAN-080已立项**（auto-ui@7baca276，docs/plans/080-vm-host-dialog-lifecycle-and-s-region-redelivery.md，r1 drafting）——两mode打包（mode A自毁1.1s插桩实证/mode B不生成）+D3 S区编辑链再交付，T-01..T-05+AC-01..04，基线master@8389a1e5；009待其交付后换pin终收口（picker门+S族/W-07消费）。
+- **round54补：修复计划已立项**（最初编号080→**重编号PLAN-081**——080与并行会话的080-age-node3d冲突，本计划先提交（10:46）对方后占（11:08）， cooperatively让号；auto-ui@ad9c05da，docs/plans/081-vm-host-dialog-lifecycle-and-s-region-redelivery.md，r1 drafting）——两mode打包（mode A自毁1.1s插桩实证/mode B不生成）+D3 S区编辑链再交付，T-01..T-05+AC-01..04，基线master@8389a1e5；009待其交付后换pin终收口（picker门+S族/W-07消费）。
