@@ -787,3 +787,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **picker-duplicate-bad PASS**：alpha唯一（不重建）+new2入库+bad缺席。
 - **cancel-w02 FAIL（本轮真态）**：Win32确认对话框弹出后，60s×1s轮询autoui_state的import_results未现"已取消文件选择"——本数不变✓。可能=用户未及点击/toast时长短于1s采样/state面另有覆写——脚本侧不可判别。改进项已记（宿主日志grep或取消POST探针——下一轮定）。
 - **状态**：T-09继续；§10待外部=用户在场完成cancel-w02（点取消）+封面三腿（粘贴三路径）+cancel-w03（点取消）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round54——cancel-w02根因定谳：对话框生成flake实证（独立Win32扫描70s零#32770）——auto-ui宿主对话框生成可靠性缺陷，非测试/用户问题**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **不 变（纯诊断轮）** | dependency_revisions: 同round50 | task_ids: T-09进行中 | evidence: t03/{case-cancelw02*.log,cancel-diag.log} | blockers: **picker腿全部阻塞于同一根因=host对话框生成可靠性（~50%/压，PLAN-079 AC-02在其验证窗3/3、009消费窗~50%——环境/时序敏感，owner auto-ui）**；诊断器=独立Win32 EnumWindows扫描（cancel-diag.log零命中） | next_responsible_role: work（移交包补此发现给auto-ui；009侧剩余non-picker叶W-01×3+metadata×2可先行）
+2026-11-12 round54 判定（决定性诊断跑）：
+- **对话框生成flake实证**：用户点“导入书籍”（press ok=PickFiles park确认）后，独立Win32 EnumWindows扫描70s（2s间隔）**零#32770**——对话框未生成，非UIA可见性问题（Win32/UIA双通道均无）；非用户操作问题（用户在场）。PLAN-079 AC-02验证窗内3/3生成 vs 009消费窗~50%——生成可靠性对环境/时序敏感，owner=auto-ui。
+- **cancel-w02判定修订**：非“用户没点”非“toast观测”——**对话框根本没弹**。本数不变=True（无导入）与此一致。
+- **picker_case断言通道现状**：state变量面（import_results）通道本身可用——生成成功时即可观测；本轮未观测=生成未发生的正确反映。
+- **对auto-ui移交包的补充**：对话框生成flake（009消费窗~50%）与teardown-cancel错杀（7d3a73aa回归）是**两个独立缺陷**，owner-filter修复不覆盖前者；rfd/IFileDialog spawn路径的可靠性需单独定位（STA/MTA、前台态、线程模型候选）。
+- **状态**：T-09继续；§10待外部=auto-ui对话框生成可靠性修复；009侧non-picker未阻叶（W-01×3+metadata×2）可先行。
