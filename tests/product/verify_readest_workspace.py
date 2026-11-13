@@ -627,6 +627,22 @@ GATE_PRODUCERS = [
                    'picker-jpg': ['W-03.picker-jpeg'],
                    'picker-webp': ['W-03.picker-webp'],
                    'picker-cancel-w03': ['W-03.picker-cancel']}),
+    # W-01 参考绑定腿（round57）：008 已闭参考物料（ref/ 23→26张点名牌架 +
+    # Readest v0.12.16 双算sha + v4隔离 + 离线采集）对本 cohort 的再核验。
+    # 纯文件核验：身份=二进制sha/尺寸+屏册精确点名；隔离=fs_scope锁portable+
+    # 零用户路径泄露；离线=updater双端点采集期失败。无UI无桌面依赖。
+    dict(name='w01-gate', script='verify_reference_collection.py',
+         server_arg=False, toolchain=False,
+         case_map={'reference-identity': ['W-01.reference-identity'],
+                   'reference-isolation': ['W-01.reference-isolation'],
+                   'reference-offline': ['W-01.reference-offline']}),
+    # W-03 metadata×2 UI腿（round57）：详情页编辑模态全MCP驱动（无OS对话框、
+    # 无人工等待）——取消=题名/作者/受管字节零变化；保存=q冷重启(exit0)后
+    # catalog override在册+详情页渲染有效题名+受管字节不动。oracle 独立读。
+    dict(name='metadata-gate', script='verify_metadata_ui.py',
+         server_arg=False, toolchain=False,
+         case_map={'metadata-edit-cancel': ['W-03.metadata-edit-cancel'],
+                   'metadata-save-restart': ['W-03.metadata-save-restart']}),
     # W-09壳侧宿主面接线（round48）：宿主family×mode矩阵（F=solarized/dark
     # follow壳哨兵、FR=Auto/dark重开、SL=solarized/light含像素±2）→
     # host-family-mode-roundtrip；SL→solarized-light。F-derive（阅读派生
