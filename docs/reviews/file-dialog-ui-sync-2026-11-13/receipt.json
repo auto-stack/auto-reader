@@ -1,0 +1,65 @@
+{
+  "date": "2026-11-13",
+  "ui_commit": "3219e7bcc6fe10029cfb4a14d92db21f5d9de869",
+  "reader_base": "f6ab049ab65e16de0f84a900a84a38400ee3e05f",
+  "roots": {
+    "ui": {
+      "path": "D:\\autostack\\auto-ui",
+      "commit": "3219e7bcc6fe10029cfb4a14d92db21f5d9de869"
+    },
+    "lang": {
+      "path": "D:\\autostack\\auto-lang",
+      "commit": "598fa1847878661e5636cbbd34769859a66d8017"
+    },
+    "web": {
+      "path": "D:\\autostack\\auto-web",
+      "commit": "8b1742a0f84c24173768265cb999a648039d1e2b"
+    },
+    "down": {
+      "path": "D:\\autostack\\auto-down",
+      "commit": "58ea33f699efa5cb1194473a2d45dcec51006842"
+    },
+    "man": {
+      "path": "D:\\autostack\\auto-man",
+      "commit": "54fe4070bdbd06015ea4521074479ae2e2f8b14f"
+    }
+  },
+  "ui_tool_sha256": "ac2405b5489a4c714549d3949422c391974e9d5dd597da576987ca3910f26b97",
+  "functional_results": {
+    "picker-mixed-batch": {
+      "outcome": "PASS",
+      "detail": "{'managed_bytes_equal': {'alpha': True, 'new1': True, 'md': True}, 'bad_absent': True, 'exact_catalog_count': 3, 'per_item_results': True}"
+    },
+    "small-batch-budget": {
+      "outcome": "PASS",
+      "detail": "{'selection_seconds': 6.642476200009696, 'import_seconds_per_file': {'alpha': 0.14013830001931638, 'new1': 0.42197699996177107, 'md': 0.4221341999946162}, 'end_to_end_seconds': 7.267440399969928, 'budget_seconds': 240}"
+    },
+    "picker-duplicate-bad": {
+      "outcome": "PASS",
+      "detail": "alpha ID unique/unchanged; one new managed TXT; bad EPUB absent; exact count 4; named duplicate and failure visible"
+    },
+    "picker-cancel": {
+      "outcome": "PASS",
+      "detail": "catalog, originals and managed hashes unchanged; named cancel; immediately reopened/cancelled through the same button"
+    },
+    "picker-png": {
+      "outcome": "PASS",
+      "detail": "{'http_bytes_equal': True, 'managed_bytes_equal': True, 'source_sha256': 'ce6b17e66f5ad6018e92a0c709a15f4a365335f0a07fb002ab6ae6935403f73d', 'visible_image_node': True}"
+    },
+    "picker-jpg": {
+      "outcome": "PASS",
+      "detail": "{'http_bytes_equal': True, 'managed_bytes_equal': True, 'source_sha256': 'ba55f3eb8e7018c2a6081ab7a6d2fa0544024a7471a906bcdfb43b8fb400843f', 'visible_image_node': True}"
+    },
+    "picker-webp": {
+      "outcome": "PASS",
+      "detail": "{'http_bytes_equal': True, 'managed_bytes_equal': True, 'source_sha256': '3084461e653b70b32eda96abd635f3f85d177a17b047040dd72d6f54823661e9', 'visible_image_node': True}"
+    },
+    "picker-cancel-w03": {
+      "outcome": "PASS",
+      "detail": "catalog and existing WebP cover bytes unchanged; named cancellation"
+    }
+  },
+  "raw_results_sha256": "c9c10f0c901c81e80a2e3a64b7bcf04eeb716060f58b0ca477237fed57c04039",
+  "visual_status": "open: partial missing label or filename glyphs in native Reader screenshots; see README",
+  "scope": "native Reader picker consumer only"
+}
