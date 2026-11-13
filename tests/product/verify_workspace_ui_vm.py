@@ -1741,11 +1741,77 @@ def main():
         if not wait_library_stable(timeout=150):
             raise RuntimeError('fixture session not restored (post-S01)')
 
+        # S08导入反馈（r4 §12.1.2 light两态收口）：原生FileDialog组件驱动
+        # 混合导入（2合法txt+1坏epub）→逐书结果反馈结构oracle+截图。dark两态
+        # 随宿主family+mode面维持pending（W-09同源）。
+        s08_dir = out / 's08-fix'
+        if not s08_dir.exists():
+            s08_dir.mkdir(parents=True)
+            (s08_dir / 's08-valid-jia.txt').write_text(
+                'S08导入反馈腿：合法txt甲。\n', encoding='utf-8')
+            (s08_dir / 's08-valid-yi.txt').write_text(
+                'S08导入反馈腿：合法txt乙。\n', encoding='utf-8')
+            (s08_dir / 's08-bad.epub').write_bytes(b'PK\x03\x04corrupted-not-a-real-epub')
+        for width in ('wide', 'narrow'):
+            try:
+                w11_set_size(width)
+                # 清前序腿残留查询（run102实证：IME/select腿在搜索框留下"中刘"
+                # 过滤态——过滤视图下导入反馈不可见）；clear_first直清。
+                mcp('autoui_type', {'element_id': find_control('搜索书籍'),
+                                     'text': '', 'clear_first': True})
+                wait_library_stable(timeout=30)
+                press_visible('导入书籍')
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline and \
+                        'placeholder: "目录路径"' not in snapshot_text():
+                    time.sleep(0.4)
+                if 'placeholder: "目录路径"' not in snapshot_text():
+                    raise RuntimeError('native picker page not reached (S08)')
+                type_placeholder('目录路径', str(s08_dir))
+                press_exact('转到')
+                deadline = time.monotonic() + 15
+                names = ('s08-valid-jia.txt', 's08-valid-yi.txt', 's08-bad.epub')
+                while time.monotonic() < deadline and not all(
+                        '"' + nm + '"' in snapshot_text() for nm in names):
+                    time.sleep(0.4)
+                for nm in names:
+                    msnap = snapshot_text()
+                    mm = re.search(r'checkbox #((?:vnode|aura)_\d+) "' + re.escape(nm) + '"', msnap)
+                    if not mm:
+                        raise RuntimeError('checkbox not found: ' + nm)
+                    mcp('autoui_action', {'element_id': mm.group(1), 'action': 'toggle'})
+                    time.sleep(0.3)
+                press_exact('打开')
+                deadline = time.monotonic() + 60
+                s08_snap = ''
+                while time.monotonic() < deadline:
+                    s08_snap = snapshot_text()
+                    if ('s08-bad.epub' in s08_snap and '导入失败' in s08_snap
+                            and 'placeholder: "目录路径"' not in s08_snap):
+                        break
+                    time.sleep(0.8)
+                s08_ok = ('s08-bad.epub' in s08_snap and '导入失败' in s08_snap
+                          and ('成功' in s08_snap or 's08-valid-jia' in s08_snap)
+                          and 'placeholder: "目录路径"' not in s08_snap)
+                if not s08_ok:
+                    (out / f'w11-S08-{width}-snap.txt').write_text(
+                        s08_snap[-2500:], encoding='utf-8')
+                w11_shot(8, width, 'light')
+                w11_record(8, width, 'light', s08_ok,
+                           '混合导入反馈（原生FileDialog组件通道）：坏书具名拒绝='
+                           + str('s08-bad.epub' in s08_snap)
+                           + ' 失败态=' + str('导入失败' in s08_snap)
+                           + ' 合法反馈=' + str('成功' in s08_snap or 's08-valid-jia' in s08_snap)
+                           + ' dialog_gone=' + str('目录路径' not in s08_snap))
+            except Exception as s08exc:
+                w11_record(8, width, 'light', False, repr(s08exc)[:200])
+
         # 具名pending叶登记（域依赖如实落record，不留无名缺失）
         _pend = {}
         for width in ('wide', 'narrow'):
             for mode in ('light', 'dark'):
-                _pend[f'S08-{width}-{mode}'] = 'S08导入反馈=picker域（W-02/03同源）'
+                if mode == 'dark':
+                    _pend[f'S08-{width}-dark'] = 'S08导入反馈dark=宿主family+mode面（W-09同源）'
                 _pend[f'S11-{width}-{mode}'] = 'S11选区弹层=069渲染投影域'
                 _pend[f'S01-{width}-dark'] = 'S01 dark=宿主family+mode面（W-09同源）'
             for scen in (2, 3, 4, 5, 7):
