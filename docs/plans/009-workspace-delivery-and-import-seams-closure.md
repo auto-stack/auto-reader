@@ -796,3 +796,11 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **对auto-ui移交包的补充**：对话框生成flake（009消费窗~50%）与teardown-cancel错杀（7d3a73aa回归）是**两个独立缺陷**，owner-filter修复不覆盖前者；rfd/IFileDialog spawn路径的可靠性需单独定位（STA/MTA、前台态、线程模型候选）。
 - **状态**：T-09继续；§10待外部=auto-ui对话框生成可靠性修复；009侧non-picker未阻叶（W-01×3+metadata×2）可先行。
 - **round54补：修复计划已立项**（最初编号080→**重编号PLAN-081**——080与并行会话的080-age-node3d冲突，本计划先提交（10:46）对方后占（11:08）， cooperatively让号；auto-ui@ad9c05da，docs/plans/081-vm-host-dialog-lifecycle-and-s-region-redelivery.md，r1 drafting）——两mode打包（mode A自毁1.1s插桩实证/mode B不生成）+D3 S区编辑链再交付，T-01..T-05+AC-01..04，基线master@8389a1e5；009待其交付后换pin终收口（picker门+S族/W-07消费）。
+
+- stage: work | plan_id: READER-009 | plan_revision: r3 | outcome: partial（T-09续：**round55——PLAN-081交付消费（run98全程82叶零死亡）+对话框生成flake跨四代cohort实证定性=桌面状态敏感环境依赖**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **picker段恢复（6e7ca0b块，run98）** | dependency_revisions: **PLAN-081消费cohort——auto-ui@7823ced3（master landed）+auto-lang@master(fed006f0d)；本组构建驱动66ece90d+工具7667e0b8** | task_ids: T-09进行中 | evidence: t03/{ws-ui-vm-98-plan081,run97b.log,cancel-diag.log} | blockers: **picker 8叶=对话框生成环境敏感性（独占窗生成可靠/竞争窗~50%或零——跨四代cohort实证：冻结/H/PLAN-079/PLAN-081全部同型），owner=auto-ui（rfd/IFileDialog spawn上下文）+运行环境独占性**；S族编辑链/详情导航=PLAN-079 D3未覆盖的S区修复（致死线捆绑，owner auto-ui再交付）；write 503抽签=995后域 | next_responsible_role: work（独占桌面窗一轮：ui-vm全矩阵（picker腿自动化v4通道）或picker_session用户协助→picker 8叶+S族消费→manifest终收口；或等auto-ui spawn可靠性修复）
+2026-11-12 round55 判定（PLAN-081 cohort消费run98）：
+- **PLAN-081交付消费成立**：auto-ui@7823ced3+auto-lang@master+本组构建（驱动66ece90d/工具7667e0b8）——run98全程82叶零死亡；H轮廓一致（tags 503抽签/S02编辑链/PNP导航域维持）。
+- **对话框生成flake跨四代cohort实证定性**：冻结/H/PLAN-079/PLAN-081全部同型——独占/安静窗生成可靠（PLAN-079验证窗3/3、run91生成+TYPED、run97b生成），竞争/并行窗~50%或零（run89/94/95/98 NO DIALOG、cancel-diag独立扫描零命中）。**运行环境独占性=第一变量，驱动版本非决定因素**。
+- **mode A自毁插桩实证（run97b，用户手点导入）**：enter@158998ms→pick_files→exit n=0@160144ms（1.146s自毁，无输入）+后段模态阻塞宿主（MCP全挂起）——IFileDialog生命周期缺陷（mode A）与生成flake（mode B）并存，owner=auto-ui（rfd/COM/父窗交互域）。PLAN-081的修复（two-frame anchor）未覆盖此形态。
+- **picker_case断言三轮修正后通道全通**：mixed-batch叶子断言在书已入库状态秒过（new1/alpha/managed存在性）——per-case runner机制就绪，只待生成可靠窗口。
+- **状态**：T-09继续；§10待外部=独占桌面窗（picker 8叶一轮闭合）+auto-ui（mode A/B与S区再交付）。
