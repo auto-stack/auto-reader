@@ -16,6 +16,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 
 HERE = Path(__file__).resolve().parent
@@ -34,8 +35,26 @@ def mcp(name, args=None, timeout=40):
                'params': {'name': name, 'arguments': args or {}}}
     req = urllib.request.Request(MCP_URL, data=json.dumps(payload).encode('utf-8'),
                                  headers={'Content-Type': 'application/json'})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        body = json.loads(resp.read().decode('utf-8'))
+    # PLAN-081 T-05: mem_guard冻结窗MCP瞬断（plan081 receipts移交面，run10
+    # W-09双叶实录）——连接拒绝=请求未达服务端（重发幂等安全），有界重试
+    # 30s；仍拒绝则如实抛出。非拒绝类URLError（超时/读断）不重试（按压
+    # 可能已送达，重发会双击）。
+    _retry_dl = time.monotonic() + 30
+    while True:
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                body = json.loads(resp.read().decode('utf-8'))
+            break
+        except urllib.error.URLError as e:
+            if (not isinstance(getattr(e, 'reason', None), ConnectionRefusedError)
+                    or time.monotonic() >= _retry_dl):
+                raise
+            REQ_ID += 1
+            payload['id'] = REQ_ID
+            req = urllib.request.Request(
+                MCP_URL, data=json.dumps(payload).encode('utf-8'),
+                headers={'Content-Type': 'application/json'})
+            time.sleep(1.0)
     if body.get('error'):
         raise RuntimeError(f'mcp {name}: {body["error"]}')
     out = {}
@@ -546,6 +565,59 @@ def main():
             (out / 'w05-shelf-invoke.txt').write_text(r, encoding='utf-8')
             wait_library_stable()
 
+        # 通用respawn（原S01块内定义；PLAN-081 T-05上移供W-09/W-08/W-11窗口
+        # 自愈复用——run6实录：宿主窗mid-run消失（UIA COUNT=0+截图零尺寸），
+        # ensure_window restore 不恢复，一次击杀抹掉60叶）
+        _respawn_logfs = []
+
+        def _respawn(data_dir, logname):
+            # run68教训：旧proc可能已自退出——q写入需守卫（OSError 22）
+            try:
+                if proc.poll() is None:
+                    proc.stdin.write(b'q\n')
+                    proc.stdin.flush()
+                    proc.wait(timeout=20)
+            except Exception:
+                try:
+                    subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'],
+                                   capture_output=True)
+                except Exception:
+                    pass
+            ui_pid_cache.clear()
+            e2 = dict(env)
+            if data_dir is not None:
+                e2['AUTO_READER_DATA'] = data_dir.as_posix()
+            lf = (out / logname).open('w', encoding='utf-8', errors='replace')
+            _respawn_logfs.append(lf)  # 句柄保活（run67：过早GC→OSError 22）
+            newp = subprocess.Popen(
+                [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
+                 '-B', str(ports['backend']), '-F', str(ports['front'])],
+                cwd=reader, env=e2, stdin=subprocess.PIPE, stdout=lf,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW)
+            return newp
+
+        def window_healthy():
+            """零尺寸窗探针：shot实测而非restore实测（run6：restore OK但
+            布局窗仍零尺寸——'minimized or not yet laid out'）。"""
+            try:
+                ensure_window()
+                shot(out, 'win-health-probe.png')
+                return True
+            except Exception:
+                return False
+
+        def recover_window(site, logname='app6.log'):
+            """窗口死亡自愈：q退旧proc→同数据冷启（同ports/env重绑）→回家链。
+            S01 respawn先例（run67/68）；site留证。"""
+            nonlocal proc
+            proc = _respawn(None, logname)
+            time.sleep(1.0)
+            ok = wait_library_stable(timeout=90)
+            (out / f'win-recovered-{site}.txt').write_text(
+                f'zero-size window at {site}; respawned shelf_stable={ok}',
+                encoding='utf-8')
+
         # warm-filter遗留状态筛选：状态按钮循环回all（清除按钮仅零匹配时渲染）。
         for _ in range(4):
             if page_facts(snapshot_text(), title_set)['matched'] == 1000:
@@ -581,7 +653,18 @@ def main():
             通道未达详情时再以MCP press显式对照复测——两通道结果均留证
             （route_id缺陷②A框架计划的通道无关性判据）。返回详情页快照。
             """
-            card_el = first_card()
+            # PLAN-081 T-05: fixture重启两阶段装载窗（分页chrome先渲染、卡
+            # 网格未现）——first_card单发落空→W-05/W-12五叶静默跳过（run10
+            # w05-blocked实录）。同run63/S06hop处方：有界重试45s
+            _fc_dl = time.monotonic() + 45
+            card_el = None
+            while card_el is None:
+                try:
+                    card_el = first_card()
+                except RuntimeError:
+                    if time.monotonic() >= _fc_dl:
+                        raise
+                    time.sleep(1.0)
             mcp('autoui_action', {'element_id': card_el, 'action': 'press'})
             deadline = time.monotonic() + 30
             while time.monotonic() < deadline:
@@ -968,7 +1051,18 @@ def main():
                    f'comment={"w07批注甲" if ann1 else "MISS"} quote_len={len((ann1 or {}).get("quote") or "")}')
 
             # ④编辑注释→API反映（edit-revisit）
-            press_exact('✎ 注释')
+            # PLAN-081: AnnSubmit 刷新链异步开面板——长等编辑按钮出现
+            # （30s；刷新链 park/resume 落地后 show_anns=true 面板开），
+            # 未现再翻转一次并短等（翻转过早会关掉正在打开的面板，
+            # w07-run1/3 竞态实录）。
+            _edit_dl = time.monotonic() + 30
+            while time.monotonic() < _edit_dl and '"编辑"' not in snapshot_text():
+                time.sleep(1.0)
+            if '"编辑"' not in snapshot_text():
+                press_exact('✎ 注释')
+                _edit_dl2 = time.monotonic() + 10
+                while time.monotonic() < _edit_dl2 and '"编辑"' not in snapshot_text():
+                    time.sleep(1.0)
             press_exact('编辑')
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and '编辑注释' not in snapshot_text():
@@ -989,7 +1083,10 @@ def main():
                    f'回访v1诚实注记在场={revisit_honest}')
 
             # ⑥保存后再选择（save-reselect：同段可再次进入保存流+第二条落库）
-            press_exact('✎ 注释')
+            # PLAN-081: 面板已开（＋注释按钮在场）则跳过翻转（同 ②）。
+            if '"＋ 注释/书签"' not in snapshot_text():
+                press_exact('✎ 注释')
+                time.sleep(1.5)
             press_exact('＋ 注释/书签')
             deadline = time.monotonic() + 10
             while time.monotonic() < deadline and '添加注释' not in snapshot_text():
@@ -1003,7 +1100,10 @@ def main():
                    f'同段再保存 anns={len(anns3)} 乙命中={any("w07批注乙" in (x.get("comment") or "") for x in anns3)}')
 
             # ⑦删除注释→API消失（delete-revisit）
-            press_exact('✎ 注释')
+            # PLAN-081: 面板已开（删除按钮在场）则跳过翻转。
+            if '"删除"' not in snapshot_text():
+                press_exact('✎ 注释')
+                time.sleep(1.5)
             press_exact('删除')
             anns4 = wait_anns(w07_bid, lambda a: len(a) == len(anns3) - 1)
             delete_ok = len(anns4) == len(anns3) - 1
@@ -1053,9 +1153,27 @@ def main():
                 raise RuntimeError(f'window restore failed: {r[:120]}')
             time.sleep(0.5)
 
+        def shot_resilient(name):
+            """零尺寸截图restore+重试自愈（PLAN-081 T-05）。
+
+            外部会话窗口扫掠（最小化竞争窗）致零尺寸单发击杀：run6（W-11
+            walk起跳）/run9（W-04区）/run11（S06hop）三实录，静默窗run10
+            零击杀。restore后布局需一帧——1.5s退避×4；真实缺陷照常抛出。"""
+            last = ''
+            for _ in range(4):
+                try:
+                    ensure_window()
+                    return shot(out, name)
+                except RuntimeError as e:
+                    last = str(e)
+                    if ('window size is zero' not in last
+                            and 'window restore failed' not in last):
+                        raise
+                    time.sleep(1.5)
+            raise RuntimeError(f'screenshot after 4 restore-retries: {last}')
+
         def theme_from_shot(name):
-            ensure_window()
-            shot(out, name)  # 截图落盘（run46-48教训：改路径时误删唯一shot调用）
+            shot_resilient(name)  # 截图落盘（run46-48教训：改路径时误删唯一shot调用）
             pth = Path(out) / name
             from PIL import Image
             im = Image.open(pth).convert('RGB')
@@ -1115,6 +1233,11 @@ def main():
                 f'channel={channel}\n' + '\n'.join(snapshot_text().splitlines()[-100:]),
                 encoding='utf-8')
             raise RuntimeError('style drawer not opened (阅读主题 absent)')
+
+        # PLAN-081 T-05: 窗口健康探针（run6实录：W-07后宿主窗消失→本节起
+        # 全域零尺寸FAIL 60叶）——不健康则respawn自愈后再走本节
+        if not window_healthy():
+            recover_window('w09')
 
         try:
             if '☰ Contents' not in snapshot_text():
@@ -1224,6 +1347,10 @@ def main():
                 seq.append(f)
             return seq
 
+        # PLAN-081 T-05: 同型窗口健康探针（run6：W-08全域零尺寸FAIL）
+        if not window_healthy():
+            recover_window('w08')
+
         try:
             if '☰ Contents' not in snapshot_text():
                 if '下一页' not in snapshot_text():
@@ -1328,11 +1455,15 @@ def main():
             return mv
 
         def w11_shot(scen, width, mode):
-            ensure_window()
-            return shot(out, f'w11-{scen}-{width}-{mode}.png')
+            return shot_resilient(f'w11-{scen}-{width}-{mode}.png')
 
         def w11_record(scen, width, mode, ok, detail):
             record(f'S{scen:02d}-{width}-{mode}', ok, detail)
+
+        # PLAN-081 T-05: 同型窗口健康探针（run6：W-11 walk起跳即零尺寸→
+        # 级联抹掉S02-S12全部叶）——try外自愈，防探针自身失败进级联
+        if not window_healthy():
+            recover_window('w11-pre')
 
         try:
             if '☰ Contents' not in snapshot_text():
@@ -1452,53 +1583,68 @@ def main():
                 press_exact('清除选择')
                 press_exact('退出选择')
                 clear_query_input()
-                if width == 'wide':
-                    # S06/S07 详情light（宽）；清query后reload间隙first_card
-                    # 单发可空（run63）——重试至45s
-                    deadline = time.monotonic() + 45
-                    card_pressed = False
-                    while time.monotonic() < deadline and not card_pressed:
-                        try:
-                            mcp('autoui_action', {'element_id': first_card(),
-                                                  'action': 'press'})
-                            card_pressed = True
-                        except RuntimeError:
-                            time.sleep(1.0)
-                    if not card_pressed:
-                        snap_fail = snapshot_text()
-                        (out / 'w11-S06hop-fail-snap.txt').write_text(
-                            snap_fail[-3000:], encoding='utf-8')
-                        raise RuntimeError(
-                            f'first card not pressed (W-11 S06 hop) '
-                            f'markers: 下一页={"下一页" in snap_fail} '
-                            f'网格={"⊞ 网格" in snap_fail} '
-                            f'列表={"☰ 列表" in snap_fail} '
-                            f'选择={"选择" in snap_fail} '
-                            f'退出选择={"退出选择" in snap_fail} '
-                            f'row[for:book={"row #vnode_" in snap_fail} '
-                            f'len={len(snap_fail)}')
-                    deadline = time.monotonic() + 30
-                    while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
-                        time.sleep(0.5)
-                    uia(ui_pid(), 'invoke', '←')
-                    time.sleep(2.5)
-                    s06_snap = snapshot_text()
-                    s06_ok = ('继续阅读' in s06_snap and '编辑' in s06_snap)
-                    w11_shot(6, width, 'light')
-                    press_exact('编辑')
-                    deadline = time.monotonic() + 8
-                    while time.monotonic() < deadline and '保存' not in snapshot_text():
-                        time.sleep(0.4)
-                    s07_snap = snapshot_text()
-                    s07_ok = ('取消' in s07_snap or '✕' in s07_snap)
-                    w11_shot(7, width, 'light')
-                    if '✕' in snapshot_text():
-                        press_exact('✕')
-                    w11_record(6, width, 'light', s06_ok,
-                               '详情字段+操作组在场' if s06_ok else s06_snap[:80])
-                    w11_record(7, width, 'light', s07_ok,
-                               '编辑表单+取消在场' if s07_ok else s07_snap[:80])
-                    back_to_shelf()
+                # S06/S07 详情light两尺寸都走（1399注释意图；PLAN-081 T-05前只宽
+                # ——S06/S07-narrow-light在无异常跑中永无记录=82叶结构洞）
+                # 清query后reload间隙first_card单发可空（run63）——重试至45s
+                deadline = time.monotonic() + 45
+                card_pressed = False
+                while time.monotonic() < deadline and not card_pressed:
+                    try:
+                        mcp('autoui_action', {'element_id': first_card(),
+                                              'action': 'press'})
+                        card_pressed = True
+                    except RuntimeError:
+                        time.sleep(1.0)
+                if not card_pressed:
+                    snap_fail = snapshot_text()
+                    (out / 'w11-S06hop-fail-snap.txt').write_text(
+                        snap_fail[-3000:], encoding='utf-8')
+                    raise RuntimeError(
+                        f'first card not pressed (W-11 S06 hop) '
+                        f'markers: 下一页={"下一页" in snap_fail} '
+                        f'网格={"⊞ 网格" in snap_fail} '
+                        f'列表={"☰ 列表" in snap_fail} '
+                        f'选择={"选择" in snap_fail} '
+                        f'退出选择={"退出选择" in snap_fail} '
+                        f'row[for:book={"row #vnode_" in snap_fail} '
+                        f'len={len(snap_fail)}')
+                deadline = time.monotonic() + 30
+                while time.monotonic() < deadline and '☰ Contents' not in snapshot_text():
+                    time.sleep(0.5)
+                uia(ui_pid(), 'invoke', '←')
+                # PLAN-081: 详情页数据链异步渲染（run3 w11-6-wide-light 现场：
+                # 顶栏在、正文空=loaded=false 窗口，app.log 6327 false→6506
+                # true 翻转实证）——wait_detail 长等正文装载（45s+失败现场
+                # dump）替代固定 2.5s 短睡。
+                s06_snap = wait_detail(timeout=45)
+                # run8定谳：详情页操作钮真实标签='编辑元数据'（S06截图正文满
+                # 载、编辑元数据链接在场）——'编辑'精确匹配永不命中（reading页
+                # 注释面板才有'编辑'），run3/8 两次级联的第二根因。
+                s06_ok = ('继续阅读' in s06_snap and '编辑元数据' in s06_snap)
+                w11_shot(6, width, 'light')
+                press_exact('编辑元数据')
+                deadline = time.monotonic() + 8
+                while time.monotonic() < deadline and not (
+                        '保存' in snapshot_text() or '取消' in snapshot_text()
+                        or '✕' in snapshot_text()):
+                    time.sleep(0.4)
+                s07_snap = snapshot_text()
+                s07_ok = ('保存' in s07_snap or '取消' in s07_snap or '✕' in s07_snap)
+                w11_shot(7, width, 'light')
+                # 表单关闭双通道（✕优先，取消兜底）——不关form则back_to_shelf断链
+                if '✕' in snapshot_text():
+                    press_exact('✕')
+                elif '取消' in snapshot_text():
+                    try:
+                        press_exact('取消')
+                    except RuntimeError:
+                        pass
+                time.sleep(1.0)
+                w11_record(6, width, 'light', s06_ok,
+                           '详情字段+操作组在场' if s06_ok else s06_snap[:80])
+                w11_record(7, width, 'light', s07_ok,
+                           '编辑表单+取消在场' if s07_ok else s07_snap[:80])
+                back_to_shelf()
         except Exception as w11exc:
             import traceback as _tb
             (out / 'w11-traceback.txt').write_text(_tb.format_exc(), encoding='utf-8')
@@ -1513,35 +1659,7 @@ def main():
         # ══ S01 空库 mini-session（独立空数据冷启；dark=宿主域pending）══
         # 008 S01：全新启动→空库hero（导入按钮/搜索占位/hero提示）。
         # 会话切换：q→空数据目录冷启→S01两尺寸→q→fixture目录冷启还原（W-05用）。
-        _s01_logfs = []
-
-        def _respawn(data_dir, logname):
-            # run68教训：旧proc可能已自退出——q写入需守卫（OSError 22）
-            try:
-                if proc.poll() is None:
-                    proc.stdin.write(b'q\n')
-                    proc.stdin.flush()
-                    proc.wait(timeout=20)
-            except Exception:
-                try:
-                    subprocess.run(['taskkill', '/PID', str(proc.pid), '/T', '/F'],
-                                   capture_output=True)
-                except Exception:
-                    pass
-            ui_pid_cache.clear()
-            e2 = dict(env)
-            if data_dir is not None:
-                e2['AUTO_READER_DATA'] = data_dir.as_posix()
-            lf = (out / logname).open('w', encoding='utf-8', errors='replace')
-            _s01_logfs.append(lf)  # 句柄保活（run67：过早GC→OSError 22）
-            newp = subprocess.Popen(
-                [args.auto_bin, 'run', '-r', 'vm', '--server', 'vm',
-                 '-B', str(ports['backend']), '-F', str(ports['front'])],
-                cwd=reader, env=e2, stdin=subprocess.PIPE, stdout=lf,
-                stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NO_WINDOW)
-            return newp
-
+        # （_respawn/_respawn_logfs 已上移至公共助手区——W-09/W-08/W-11自愈复用）
         try:
             empty_data = out / 'fixture' / 'empty-data'
             empty_data.mkdir(exist_ok=True)
@@ -1618,6 +1736,10 @@ def main():
                 _pend[f'S{scen:02d}-{width}-dark'] = '书架dark=宿主family+mode面（W-09同源）'
             for scen in (6, 7):
                 _pend[f'S{scen:02d}-{width}-dark'] = '详情dark=宿主面+069导航域'
+            # PLAN-081 T-05: 阅读抽屉dark两叶=同宿主mode面（dark走查只S12像素
+            # oracle；S09/S10-dark原依赖级联处理器填场=结构性洞）
+            for scen in (9, 10):
+                _pend[f'S{scen:02d}-{width}-dark'] = '阅读抽屉dark=宿主family+mode面（S12像素oracle同源）'
         for lf, why in _pend.items():
             if lf not in results:
                 record(lf, False, f'具名pending: {why}')
