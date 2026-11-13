@@ -25,6 +25,7 @@ import json
 import os
 import shutil
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -404,6 +405,146 @@ def w03(out_dir, corpus_dir, bids):
 def w10(out_dir):
     data_dir = os.path.join(out_dir, "reader-data-" + PROFILE)
     cp = os.path.join(data_dir, "library-catalog.json")
+
+    # ── round59 r4（§12.1.2）：W-10 后四腿——须在书仍在册时先跑
+    # （trio 的 recovery 会以空 books 收尾），trio 保持殿后不改序。 ──
+    prefs_body = {"view_mode": "grid", "sort_by": "title", "asc": True,
+                  "filter_status": "all", "filter_format": "all",
+                  "filter_group": "", "query": ""}
+    try:
+        st, r = jget("/api/library/books")
+        all_books = (r.get("books") or []) if isinstance(r, dict) else []
+        n_books = len(all_books)
+        pick = next((b for b in all_books
+                     if os.path.exists(str(b.get("original_path", "")))), None)
+        require_pick = pick is not None
+        bid = str(pick["book_id"]) if pick else ""
+        u_named = u_kept = u_refused = u_restored = False
+        if require_pick:
+            # ── W-10.unknown-version-preserved：真数据面专腿（corrupt腿为
+            # 空库version:9）——现网catalog改version=99：具名拒绝+字节逐字
+            # 保留+prefs写拒绝+原样还原恢复。 ──
+            orig = open(cp, "rb").read()
+            doc = json.loads(orig.decode("utf-8"))
+            doc["version"] = 99
+            mut = json.dumps(doc, ensure_ascii=False)
+            open(cp, "w", encoding="utf-8").write(mut)
+            st, r = jget("/api/library/catalog")
+            u_named = st == 200 and isinstance(r, dict) and not r.get("ok") \
+                and "version" in str(r.get("error", ""))
+            u_kept = open(cp, "rb").read() == mut.encode("utf-8")
+            st, r = jpost("/api/library/catalog/prefs", prefs_body)
+            u_refused = st == 200 and isinstance(r, dict) and not r.get("ok")
+            after_bytes = open(cp, "rb").read()
+            u_kept2 = after_bytes == mut.encode("utf-8")
+            open(cp, "w", encoding="utf-8").write(orig.decode("utf-8"))
+            st, r = jget("/api/library/catalog")
+            u_restored = st == 200 and isinstance(r, dict) and r.get("ok")
+            uv_ok = u_named and u_kept and u_refused and u_kept2 and u_restored
+            record("W-10.unknown-version-preserved",
+                   "PASS" if uv_ok else "FAIL",
+                   f"named={u_named} kept={u_kept} write_refused={u_refused} "
+                   f"kept_after_write={u_kept2} restored={u_restored}")
+
+            # ── W-10.write-failure-preserved：sidecar只读→prefs写具名拒绝+
+            # 字节不变+GET仍真数据（错误不变假空库）+.bak备份在册+恢复权限后
+            # 写成功（008 oracle：写失败前后catalog/原件/注释hash不变）。 ──
+            before = open(cp, "rb").read()
+            os.chmod(cp, stat.S_IREAD)
+            # 幂等写抑制（17e6b62）会短路同值prefs——用不同值逼出真实写路径
+            wf_prefs = dict(prefs_body, view_mode="list", sort_by="recent",
+                            asc=False, query="w10-write-failure")
+            st, r = jpost("/api/library/catalog/prefs", wf_prefs)
+            wf_err = str((r or {}).get("error", (r or {}).get("message", "")))[:60] if isinstance(r, dict) else ""
+            wf_refused = (st != 200 or not (isinstance(r, dict) and r.get("ok"))) and wf_err != ""
+            wf_kept = open(cp, "rb").read() == before
+            st, r = jget("/api/library/catalog")
+            wf_read_ok = st == 200 and isinstance(r, dict) and r.get("ok")
+            st, r = jget("/api/library/books")
+            wf_not_empty = len((r.get("books") or []) if isinstance(r, dict) else []) == n_books
+            wf_bak = os.path.exists(cp + ".bak")
+            os.chmod(cp, stat.S_IREAD | stat.S_IWRITE)
+            st, r = jpost("/api/library/catalog/prefs", prefs_body)
+            wf_recovered = st == 200 and isinstance(r, dict) and r.get("ok")
+            record("W-10.write-failure-preserved",
+                   "PASS" if (wf_refused and wf_kept and wf_read_ok and wf_not_empty and wf_recovered) else "FAIL",
+                   f"refused={wf_refused} err={wf_err!r} kept={wf_kept} read_ok={wf_read_ok} "
+                   f"not_fake_empty={wf_not_empty} bak={wf_bak} recovered={wf_recovered}")
+
+            # ── W-10.original-annotation-identities：v1锚（live_para裸切+trim
+            # 语义镜像）create→无关catalog写（prefs+同册metadata覆盖）前后：
+            # 注集合快照恒等+注文件磁盘hash恒等（008 oracle：注释hash不变）。 ──
+            st, r = jget(f"/api/library/chapter?book_id={bid}&number=1")
+            ch = r if isinstance(r, dict) else {}
+            body = str(ch.get("body", ""))
+            paras = body.split("\n")
+            pi = next((i for i, ln in enumerate(paras) if ln.strip()), -1)
+            quote = paras[pi].strip()[:24] if pi >= 0 else ""
+            st, r = jpost("/api/library/annotations", {
+                "book_id": bid, "op": "create", "annotation_id": "", "kind": "highlight",
+                "chapter_number": 1, "para_idx": pi, "occurrence": 1,
+                "comment": "W-10 identity probe", "tags_json": "[\"w10\"]",
+                "quote": quote, "locator_json": ""}, timeout=120)
+            ann_cnt = (r or {}).get("count", 0) if isinstance(r, dict) else 0
+            created = isinstance(r, dict) and r.get("ok") and ann_cnt >= 1
+            ann_file = os.path.join(data_dir, "annotations", bid + ".json")
+            h0 = hashlib.sha256(open(ann_file, "rb").read()).hexdigest() if os.path.exists(ann_file) else ""
+            st, r = jget(f"/api/library/annotations?book_id={bid}")
+            snap0 = json.dumps(r, ensure_ascii=False, sort_keys=True)
+            jpost("/api/library/catalog/prefs", prefs_body)
+            jpost("/api/library/catalog/metadata", {"book_id": bid, "title": "W-10扰动题名", "author": "w10"})
+            st, r = jget(f"/api/library/annotations?book_id={bid}")
+            snap1 = json.dumps(r, ensure_ascii=False, sort_keys=True)
+            h1 = hashlib.sha256(open(ann_file, "rb").read()).hexdigest() if os.path.exists(ann_file) else ""
+            ann_err = str((r or {}).get("error", (r or {}).get("message", "")))[:80] if isinstance(r, dict) else ""
+            record("W-10.original-annotation-identities",
+                   "PASS" if (bool(created) and snap0 == snap1 and h0 == h1) else "FAIL",
+                   f"created={bool(created)} ann_count={ann_cnt} ann_err={ann_err!r} anchor_pi={pi} "
+                   f"set_identical={snap0 == snap1} file_identical={h0 == h1}")
+
+            # ── W-10.cache-loss-rebuild（殿后：meta删除对该册终结）——meta
+            # 边车=章解析缓存（读路径不重解析，library.at:341/499 设计注记），
+            # 丢失→toc诚实降级"[]"（不造假索引）+库册数/读完好；重建路径=同源
+            # force重导入（产品无静默重建——dedup拒原书，force产独立新册，meta
+            # 边车重建且同源toc一致）。 ──
+            st, r = jget(f"/api/library/books/{bid}/toc")
+            toc0 = json.dumps(r, ensure_ascii=False, sort_keys=True)
+            sidecars = [os.path.join(data_dir, bid + ".meta.json"),
+                        os.path.join(data_dir, bid + ".epubmeta.json")]
+            sidecar = next((p2 for p2 in sidecars if os.path.exists(p2)), "")
+            had_meta = bool(sidecar)
+            if had_meta:
+                os.remove(sidecar)
+            st, r = jget(f"/api/library/books/{bid}/toc")
+            toc1v = r.get("_value") if isinstance(r, dict) and "_value" in r else r
+            degraded = had_meta and toc1v in ([], "[]", "")
+            st, r = jget("/api/library/catalog")
+            lib_intact = st == 200 and isinstance(r, dict) and r.get("ok")
+            st, r = jget("/api/library/books")
+            lib_count_kept = len((r.get("books") or []) if isinstance(r, dict) else []) == n_books
+            src = str(pick.get("original_path", ""))
+            st, r = jpost("/api/library/import", {"path": src, "author": "", "force": True}, timeout=300)
+            new_bid = str((r or {}).get("book_id", "")) if isinstance(r, dict) else ""
+            rebuilt_meta = bool(new_bid) and any(
+                os.path.exists(os.path.join(data_dir, new_bid + sfx))
+                for sfx in (".meta.json", ".epubmeta.json"))
+            st, r = jget(f"/api/library/books/{new_bid}/toc") if new_bid else (0, None)
+            toc2 = json.dumps(r, ensure_ascii=False, sort_keys=True)
+            record("W-10.cache-loss-rebuild",
+                   "PASS" if (degraded and lib_intact and lib_count_kept and rebuilt_meta and toc2 == toc0) else "FAIL",
+                   f"had_meta={had_meta} honest_degrade={degraded} lib_intact={lib_intact} "
+                   f"count_kept={lib_count_kept} force_reimport_meta={rebuilt_meta} "
+                   f"toc_rebuilt_match={toc2 == toc0}")
+        else:
+            for case in ("W-10.unknown-version-preserved", "W-10.write-failure-preserved",
+                         "W-10.original-annotation-identities", "W-10.cache-loss-rebuild"):
+                record(case, "FAIL", "no book with on-disk original_path to anchor the legs")
+    except Exception as w10exc:
+        for case in ("W-10.unknown-version-preserved", "W-10.write-failure-preserved",
+                     "W-10.original-annotation-identities", "W-10.cache-loss-rebuild"):
+            if not any(rec["case"] == case for rec in RECORDS):
+                record(case, "FAIL", f"first failure: {w10exc!r}"[:240])
+
     # 未知版本/坏 JSON 具名拒绝 + 原件保留 + 服务不写
     st, r = jget("/api/library/catalog")
     ok0 = st == 200 and r.get("ok")

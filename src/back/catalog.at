@@ -477,10 +477,11 @@ pub fn catalog_set_prefs_json(view_mode str, sort_by str, asc bool, fstatus str,
         return err_json(eerr)
     }
     let cp str = catalog_path()
-    var raw str = ""
-    if fs.exists(cp) {
-        raw = fs.read_text(cp)
-    }
+    // W-10.unknown-version-preserved（009 r4）：prefs 单parse化路径此前绕过
+    // catalog_raw_or_err 门——version≠1 文件在语义合法时被直通改写（GET 拒
+    // 而写通，写路径缺 version 冻结面）。接入同一门：损坏/未知版本具名拒绝
+    // 且原件零改写，与 GET/corrupt 腿语义对齐。
+    let raw str = catalog_raw_or_err()
     if raw == "" {
         let g0 str = groups_text("")
         let b0 str = books_text("")
@@ -490,6 +491,9 @@ pub fn catalog_set_prefs_json(view_mode str, sort_by str, asc bool, fstatus str,
             return err_json(cerr0)
         }
         return ok_json("")
+    }
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
     }
     try {
         let c = json.parse(raw)
