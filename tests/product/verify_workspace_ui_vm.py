@@ -811,16 +811,25 @@ def main():
         wait_library_stable()
         press_exact('选择')
         press_exact('全选当前结果')
-        deadline = time.monotonic() + 15
+        # baseline-17/run100实证：慢后端下首拍采到写回未落地的sel_n=0（p2=1000
+        # 证明全选确实落地——若按压被in-flight guard丢弃则p2同为0）——p1/p2
+        # 均轮询至==稳定N（相对oracle强度不变；持续0会超时如实FAIL）。
+        deadline = time.monotonic() + 30
         n_p1 = -1
         while time.monotonic() < deadline:
             n_p1 = sel_n_of(snapshot_text())
-            if n_p1 >= 0:
+            if n_p1 == n_stable:
                 break
-            time.sleep(0.4)
+            time.sleep(0.5)
         press_visible('下一页')
         wait_page(2)
-        n_p2 = sel_n_of(snapshot_text())
+        deadline = time.monotonic() + 15
+        n_p2 = -1
+        while time.monotonic() < deadline:
+            n_p2 = sel_n_of(snapshot_text())
+            if n_p2 == n_stable:
+                break
+            time.sleep(0.5)
         press_visible('上一页')
         wait_page(1)
         press_exact('清除选择')
