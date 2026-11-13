@@ -1500,9 +1500,16 @@ def main():
                     time.sleep(0.4)
                 type_placeholder_vm('输入关键词（精确子串）', 'Fixture book')
                 press_exact('搜索')
-                time.sleep(2.0)
-                s10_snap = snapshot_text()
-                s10_ok = ('处' in s10_snap and '共 ' in s10_snap)
+                # baseline-17实证：固定sleep 2s在慢后端下采到"搜索中…"（检索+
+                # 渲染未完成）——改有界轮询等命中计数出现，超时如实落FAIL。
+                deadline = time.monotonic() + 30
+                s10_snap = ''
+                while time.monotonic() < deadline:
+                    s10_snap = snapshot_text()
+                    s10_ok = ('处' in s10_snap and '共 ' in s10_snap)
+                    if s10_ok:
+                        break
+                    time.sleep(0.5)
                 if not s10_ok:
                     (out / f'w11-S10-{width}-drawer.txt').write_text(
                         s10_snap[-2500:], encoding='utf-8')
