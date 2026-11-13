@@ -22,6 +22,8 @@ touched_goals: []
 
 承接008已经落地的书库/工作区，完成真实多文件导入、二进制传输及双端全量验收。008归档存在不等于原合同全门通过；本计划不降低008标准，也不重复实现已交付功能。 当前executing/r3、2/8；T02及后续验收执行中，新增原生宿主前置由auto-ui/PLAN-068承接。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
+**r4（2026-11-14，用户裁定"收缩关闭线"）**：009完成定义收缩为库/存储接缝面全绿；打磨级红叶（dark视觉矩阵/W-08输入域/S11投影/epub CDP门等42叶）显式re-parent至归属计划作为各自关闭条件（§12移交表=登记处）；建立模块化门（library-data/library-ui/visual-matrix，§12），后续计划按模块跑门不再默认全manifest。cold-load维持round27-①A裁定语义（预算不修，红叶随框架perf交付消费重测）。剩余唯一009自主工作=W-10四数据腿+S08 light视觉轮。详见§12。
+
 ## 1. 目标
 
 将008的原生多选、EPUB web字节与封面文件选择链、W-01～12完整双端任务和独立复审闭合；把实际成绩与未完成项准确写回当前Spec及路线。
@@ -831,3 +833,49 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **baseline-18终收口**（新cohort，exit3，**99 PASS/43 FAIL**；baseline-17为97/45=+2恰为两修复翻转）：select-filtered/S10-wide-light在册绿；w01-gate 3/3（0.2s）+metadata-gate 2/2（19.2s）+picker-gate 8/8（38.7s exit0）在册；五数据门维持全绿；W-07五腿维持绿（S区死亡线闭合在新cohort保持）；run100=旧cohort+S10修38/75（翻转前基线对照）。W-12.full-required-set在册非PASS=47（49-2同两翻转）。
 - **证据哈希**：baseline-18 results.json=13a3e629065a759c…；baseline-18.log=976c01422c9970bc…；run100.log=5195b19aaea9f536…；run101.log=058bf662c68638e6…。
 - **状态**：T-09继续；**009侧无自主动作剩余**；剩余43叶=auto-ui宿主种子链（W-11 dark/W-09/theme F）+环境工具链域（W-08）+069投影（S11）+995写503+CDP工具链（epub门）+§10 cold预算裁定待user。下轮=外部交付消费回归（无则保持）。
+## 12. 收缩关闭线修订（r4，2026-11-14，用户裁定）
+
+**裁定**：用户判定打磨级测试面（性能预算/视觉矩阵）相对产品主线（010阅读排版、011批注笔记）过早冻结，且全manifest每轮烧屏时间不可持续。009关闭线收缩为**库/存储接缝面全绿**；打磨级红叶显式re-parent至归属计划作为各自关闭条件。本节=re-parent登记处（移交后各计划立项时必须消费本表作为具名基线，不得无名丢失）。
+
+### 12.1 收缩后的009关闭定义
+
+1. **接缝族全绿**：W-01×3、W-02×17、W-03×14、W-04（除cold-load）、W-05、W-06、W-07、W-10×7 —— 其中当前红叶按§12.2 re-parent后由归属owner关闭；
+2. **009自主剩余清零**：W-10四数据腿生产者落地绿（unknown-version-preserved / write-failure-preserved / cache-loss-rebuild / original-annotation-identities——自baseline-14起缺例，round59更正round58"队列清空"漏计）+ S08 light×2视觉轮；
+3. **re-parent叶全部在册**（§12.2表，各owner计划立项时消费）；
+4. T-09沉淀收口（Spec/矩阵写回）→ 独立终审 → merge归档。
+
+### 12.2 re-parent移交表（42叶+W-04 cold，共43项非009自主红）
+
+| 移交至 | 叶 | 关闭条件语义 |
+|---|---|---|
+| **auto-ui宿主主题种子链交付计划** | W-11 dark×22（S01-S12全dark变体）、W-09.reading-shell-theme-independent、W-09.theme-restart、W-09.host-family-mode-roundtrip(F腿)、W-12.theme-gate | 宿主family+mode→阅读主题种子链交付后，模块门复跑翻转（~26项，占红叶61%） |
+| **框架perf计划**（round27-①A已授权，995已交付部分：json natives -30%/-36%+canonical_ok参考实现，009 re-land dc29015 prefs写-68%） | W-04.cold-load-budget | 预算不修（round27裁定语义）；cold路径books/catalog大JSON单parse交付后消费重测；受round23 codegen hazard前置约束 |
+| **995后写路径** | W-05.tags-state、W-05.restart-identities、W-06.batch-remove-restore | write 503抽签（scope terminal/deadline/drain）；PLAN-1028观察作用域非同层未消之；写路径修复后模块门复跑 |
+| **011批注/选区计划**（069渲染投影域同源） | W-11.S11×4（选区弹层） | S11选区弹层属批注/选区功能面，随011交付关闭 |
+| **010/011阅读控件计划** | W-08×5（ime-composition、wide/narrow-geometry、wide/narrow-keyboard-focus） | 真实键鼠/IME/AX域，属阅读控件功能面；工具链CDP GAP同源 |
+| **S08 light视觉轮（009自留）** | W-11.S08-wide-light、S08-narrow-light | 导入反馈属009接缝面——light两态009自测；dark两态随主题链 |
+| **007侧CDP工具链** | W-12.epub-gate、W-12.old-reader-gate | WebView2调试端口不开放（007已录GAP）+vue选区两FAIL（慢性具名） |
+| **（自动翻转，不独立计）** | W-12.new-workspace-gate、full-required-set | 随上游叶绿自动翻转 |
+
+### 12.3 模块化门（后续计划的默认跑门规则）
+
+| 门 | 内容 | 屏幕占用 | 触发条件 |
+|---|---|---|---|
+| **library-data** | read-contract+transport+bulk-contract+w01-gate+W-10家族 | 无UI，~4分钟 | 凡动catalog/store/导入路径 |
+| **library-ui** | metadata-gate+picker-gate（原生组件）+S08视觉轮 | 真窗~3分钟 | 凡动书架/详情UI |
+| **reading-ui**（010落地时建立） | 阅读页/批注/笔记leg集 | 真窗 | 凡动阅读/批注 |
+| **visual-matrix** | ui-vm矩阵+theme-gate+epub-vue | ~35分钟 | 仅计划closeout/终审/外部主题交付消费 |
+
+全manifest只在计划closeout与合并后批量回归（按模块裁剪）运行。变更→模块映射由各计划Spec声明。
+
+### 12.4 口径更正（随本轮生效）
+
+- round56/57/58 stage行"§10 cold预算裁定待user"**过时**——round27（11-07）用户已裁两项①A/②A，§10无待答；cold红叶语义=①A执行剩余（见§12.2）。
+- round58"009侧可动队列已清空"**漏计**W-10×4（自baseline-14起not_run缺生产者）——已列§12.1.2为009自主剩余。
+
+- stage: work | plan_id: READER-009 | plan_revision: **r4** | outcome: partial（**round59——r4修订落地：收缩关闭线（用户裁定）+re-parent登记表+模块化门入§12；口径双更正（cold裁定round27已答/round58漏计W-10×4）**） | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: 不变（e18aad7+6f97abf系列） | dependency_revisions: PLAN-1028消费cohort（auto-lang@09119bd3c/驱动e18ce1f8/工具ab7ba483/auto-ui@7823ced3） | task_ids: T-09进行中（关闭线见§12.1） | evidence: 本文件§12+baseline-18在案 | blockers: 009自主剩余=W-10×4+S08 light×2；其余42叶+ cold按§12.2 re-parent至归属owner | next_responsible_role: work（W-10四腿生产者→library-data门→S08视觉轮→沉淀→终审→merge）
+2026-11-14 round59 判定（r4修订轮）：
+- **用户裁定"收缩关闭线"**：009完成定义收缩为库/存储接缝面全绿（§12.1），打磨级红叶42项+cold按§12.2表re-parent至auto-ui主题链/框架perf/995写路径/011批注选区/010阅读控件/007 CDP工具链各owner——本表=登记处，各计划立项时消费为具名基线。动机=用户判定打磨级测试过早冻结+全manifest屏幕时间不可持续；依据=009接缝族是010/011的地基（本周W-07/W-05翻转与503拦截均为接缝测试红利），而dark矩阵/W-08/S11/S08-dark/epub-CDP属010/011功能面与工具链域。
+- **模块化门入§12.3**：library-data（无UI~4min）/library-ui（真窗~3min）/reading-ui（010建）/visual-matrix（仅closeout）——后续计划按模块跑门，全manifest仅closeout与批量回归。
+- **口径双更正**：①cold-load裁定round27（11-07）已答①A/②A且两项均部分交付消费（995: parse-30%/stringify-36%+canonical_ok参考实现；009 re-land dc29015 prefs写-68%）——round56/57/58"待user裁定"表述作废，cold红=①A执行剩余；②round58"队列清空"漏计W-10×4（自baseline-14起not_run缺例）——列009自主剩余。
+- **状态**：T-09继续（r4关闭线）；009自主剩余=W-10×4+S08 light×2；下轮=W-10生产者→library-data门→S08视觉轮→沉淀→终审→merge。
