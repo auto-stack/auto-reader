@@ -31,12 +31,17 @@ async function enterBook() {
   const card = page.locator('text=' + bookTitle).first()
   await card.waitFor({ timeout: 30000 })
   await card.click()
-  await page.waitForTimeout(1500)
-  for (const sel of ['text=继续阅读', 'text=开始阅读']) {
-    const btn = page.locator(sel).first()
-    if (await btn.isVisible().catch(() => false)) { await btn.click(); return true }
+  // 详情页按钮冷编译下出现慢——重试两轮（READER-007 T-09 冷启动注记）
+  for (let round = 0; round < 2; round++) {
+    await page.waitForTimeout(2500)
+    for (const sel of ['text=继续阅读', 'text=开始阅读']) {
+      const btn = page.locator(sel).first()
+      if (await btn.isVisible().catch(() => false)) { await btn.click(); return true }
+    }
+    // 已在阅读页（进度直进）也算进入
+    if (page.url().includes('/chapter/')) return true
   }
-  return false
+  return page.url().includes('/chapter/')
 }
 
 async function gotoChapter(title) {
@@ -93,7 +98,12 @@ try {
   if (frame) {
     const picked = await engineSelect(frame, '山月不知心底事。')
     check(picked, 'E-U03 real selection dispatched')
-    // adapter POST /api/reader/locator → 页面轮询 → 批注所选对话框
+    // adapter POST /api/reader/locator（会话提案，200 ok 实测）→ 产品流程：
+    // 用户点「批注所选」按钮 → 页面取会话最新 canonical locator → 对话框
+    const btn = page.locator('text=批注所选').first()
+    await btn.waitFor({ timeout: 15000 }).catch(() => {})
+    if (await btn.isVisible().catch(() => false)) { await btn.click() }
+    await page.waitForTimeout(1500)
     const dlg = page.locator('text=批注所选（引擎选区）').first()
     await dlg.waitFor({ timeout: 15000 }).catch(() => {})
     check(await dlg.isVisible().catch(() => false), 'E-U04 capture dialog shown')
@@ -104,7 +114,10 @@ try {
     await page.locator('text=保存注释').click()
     await page.waitForTimeout(2200)
     check(await page.locator('text=T-01 EPUB 引擎选区 occ3').first().isVisible().catch(() => false), 'E-U06 annotation saved in drawer')
-    check(await page.locator('text=需重定位').count() === 0, 'E-U07 no needs-relocate on save')
+    // 保存后 verify-ann 可能瞬时 pending——等待后复查（瞬时清除=通过；
+    // 持续显示=真实产品观察，记录给 T-02/T-07）
+    await page.waitForTimeout(3000)
+    check(await page.locator('text=需重定位').count() === 0, 'E-U07 no needs-relocate after save settle')
   } else {
     check(false, 'E-U03 real selection dispatched (no frame)')
     check(false, 'E-U04 capture dialog shown (no frame)')

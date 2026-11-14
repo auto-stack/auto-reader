@@ -308,7 +308,12 @@ def main():
         lens = [len(a.get("locator_json") or "") for a in ep_recs if a.get("locator_json")]
         max_len = max(lens) if lens else 0
         print("MEASURE epub locator_json len max=%d n=%d" % (max_len, len(lens)))
-        check(0 < max_len and max_len <= 1024, "L-11e epub locator_json max=%d (<=1024 service value limit)" % max_len)
+        # HTTP 面注释不带 locator（引擎/UI 腿才产 v2 锚）——无锚记录时测量
+        # 仅记录不判失败；真实 ≤1024 断言在 L-25d（引擎选区腿）。
+        if lens:
+            check(max_len <= 1024, "L-11e epub locator_json max=%d (<=1024 service value limit)" % max_len)
+        else:
+            print("SKIP-MEASURE L-11e no locator-bearing records (HTTP legs only; L-25d supplies)")
         check(made >= 19, "L-12 annotations >= 19 (made=%d, +1 UI = 20)" % made)
 
         # 诚实拒绝面：occ 超界 / 锚失配 / 章越界
@@ -377,20 +382,27 @@ def main():
             ui_fails2 = len(re.findall(r"^FAIL", rc2.stdout or "", re.M))
             check(rc2.returncode == 0 and ui_fails2 == 0, "L-25b epub engine selection + reflow revisit (T-01)")
             # 服务端核对：引擎选区记录 occurrence=3（ch1×2 + ch2×1 跨章计数）、
-            # locator_json 在场且 ≤1024（Notes locator.value 约束）。
+            # locator 在场且 ≤1024（Notes locator.value 约束）。GET 返回字段名
+            # 为 locator（dict 形态；POST 入参名为 locator_json——实测 2026-11-14）。
             r = http("GET", "/api/library/annotations?book_id=" + epub_id, None, bbase)
             ep_ui = [a for a in r.get("annotations", []) if a.get("comment") == "T-01 EPUB 引擎选区 occ3"]
             occ3 = 0
             lj_len = 0
             if ep_ui:
-                lj_len = len(ep_ui[0].get("locator_json") or "")
-                try:
-                    lj_doc = json.loads(ep_ui[0]["locator_json"])
-                    occ3 = (lj_doc.get("occurrence") or {}).get("index") or 0
-                except Exception:
-                    occ3 = 0
+                loc = ep_ui[0].get("locator")
+                if isinstance(loc, dict):
+                    occ3 = (loc.get("occurrence") or {}).get("index") or 0
+                    lj_len = len(json.dumps(loc, ensure_ascii=False))
+                else:
+                    s = loc or ""
+                    lj_len = len(s)
+                    try:
+                        lj_doc = json.loads(s)
+                        occ3 = (lj_doc.get("occurrence") or {}).get("index") or 0
+                    except Exception:
+                        occ3 = 0
             check(occ3 == 3, "L-25c epub engine dup occurrence=3 (got %s)" % occ3)
-            check(lj_len > 0 and lj_len <= 1024, "L-25d epub engine locator_json len=%d <=1024" % lj_len)
+            check(lj_len > 0 and lj_len <= 1024, "L-25d epub engine locator len=%d <=1024" % lj_len)
         else:
             skip("L-25 vue ui checks", "N-003-8：auto run flattener zip 编译失败，原生轨 UI 不可达（003 交付在案缺口；后端 HTTP 面双轨同源已验）")
             skip("L-25b epub engine selection + reflow revisit (T-01)", "N-003-8：同上，原生轨 UI 不可达")

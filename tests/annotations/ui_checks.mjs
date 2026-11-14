@@ -99,8 +99,7 @@ try {
   check(await drawerItem.isVisible().catch(() => false), 'L-U11 drawer shows record after submit')
 
   // ── READER-013 T-01：重排回访——批注已存在→排版重排→重进→回访不丢锚 ──
-  await page.locator('text=Aa').first().click()
-  await page.waitForTimeout(600)
+  // （A-01 后排版抽屉仍开着，直接切栏触发重排；再点 Aa 会把它关掉）
   await page.locator('button', { hasText: '窄' }).first().click()
   await page.waitForTimeout(1200)
   await page.goto(base + '/#/', { waitUntil: 'domcontentloaded' })
@@ -123,6 +122,11 @@ try {
     await page.waitForTimeout(2000)
     check(await page.locator('text=需重定位').count() === 0, 'L-U14 no needs-relocate after reflow revisit')
   }
+  // 还原布局偏好（L-27 断言 wide——重排腿不能污染后续冷重启读回）
+  await page.locator('text=Aa').first().click()
+  await page.waitForTimeout(600)
+  await page.locator('button', { hasText: '宽' }).first().click()
+  await page.waitForTimeout(900)
 } catch (e) {
   check(false, 'EXCEPTION: ' + String(e).slice(0, 180))
 } finally {
