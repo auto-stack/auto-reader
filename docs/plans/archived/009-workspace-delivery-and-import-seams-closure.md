@@ -1,6 +1,6 @@
 ---
 plan_id: READER-009
-status: executing
+status: archived
 feature_name: 书库交付验收与文件导入接缝收口
 author: [Codex]
 created_at: 2026-11-05
