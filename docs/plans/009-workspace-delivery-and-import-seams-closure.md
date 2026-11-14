@@ -888,3 +888,9 @@ T-01 动态字节探针（仅自有 scratch，无产品/用户数据）：
 - **ui-vm门环境性不稳定两连（如实记录）**：baseline-19窗口零尺寸中止（41.6s，cold 20.25s偏慢=桌面态异常窗）；run103 W-11起点ConnectionRefused级联（22/69，S02-S07 light全灭=级联非真实轮廓）。均known环境敏感形态（PLAN-081健康探针覆盖W-11段，W-11前段冷启窗口零尺寸在案），稳定时段单门复跑。
 - **证据哈希**：baseline-19 results.json、baseline-19.log、run102.log见t03在案（哈希随round59/60收口提交）。
 - **状态**：T-09收口准备；r4关闭线剩余=S08-wide复验一跑+沉淀收口；re-parent 43项在§12.2登记待各owner计划。
+
+- stage: work | plan_id: READER-009 | plan_revision: r4 | outcome: **work complete（round61——复验通过+沉淀收口：009自主队列清零，工作移交独立终审）** | worktree: D:/autostack/.wt/reader-009/auto-reader | branch: codex/reader-009-dev | base_commit: 3bd4b420 | code_commit: **3b756fe（三Spec写回）+4c7b86a（S08 light腿，run104双PASS验证）** | dependency_revisions: PLAN-1028消费cohort不变 | task_ids: T-09沉淀收口完成 | evidence: t03/{ws-ui-vm-104-s08final,run104.log,ws-vm-baseline-19-round59} | blockers: 无009自主项；re-parent 43项在§12.2登记待各owner计划 | next_responsible_role: review（独立终审）
+2026-11-14 round61 判定（复验+沉淀收口轮）：
+- **复验通过**：run104（75叶）41 PASS——S08-wide-light+narrow-light**双PASS**（原生FileDialog组件通道混合导入反馈全oracle命中）；红集34叶=纯§12.2已登记re-parent叶（dark 22+S11 4+W-08 4+cold 1+theme 2+503抽签3减本轮batch-remove幸免2）+reading-shell/theme-restart（主题链域）。**009自主队列正式清零**。
+- **沉淀收口（3b756fe）**：三Spec按SD-01/02/03写回——library-workspace（数据完整性腿契约：全写路径version冻结门/写失败具名+备份/注store隔离/格式感知侧车与force重建语义）；readest-interface-parity（r4关闭态：参考重绑定+视觉矩阵re-parent义务登记）；standalone-reading（PLAN-1028 cohort消费态+模块化门§12.3）。
+- **状态**：work complete（r4关闭线全达标）→ 独立终审 → merge。009自主项无。EOF
