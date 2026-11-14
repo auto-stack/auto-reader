@@ -29,6 +29,7 @@ use library: BookRecord, ImportOutcome, TocEntry, RemoveResult, book_json, data_
 use epub: epub_img_type_of
 use importers: ChapterRec
 use annotations
+use uploads
 use pathx: json_escape
 use hashx: ph1
 
@@ -370,6 +371,44 @@ pub fn library_cover(bid str) FileResponse {
 pub fn library_import_bytes(name str, content_text str, author str, force bool) str {
     return db.library_import_bytes(name, content_text, author, force)
 }
+/// Selected browser files use bounded raw upload capabilities, then an app
+/// transaction consumes the server-issued handle. Client filenames are metadata.
+#[api(method = "POST", path = "/api/library/uploads/begin")]
+pub fn library_upload_begin(name str, kind str, size int) str {
+    return db.library_upload_begin(name, kind, size)
+}
+
+#[api(method = "POST", path = "/api/library/uploads/cancel")]
+pub fn library_upload_cancel(handle str) str {
+    return db.library_upload_cancel(handle)
+}
+
+#[api(method = "POST", path = "/api/library/uploads/:handle")]
+pub fn library_upload_receive(req UploadRequest, handle str) ~UploadReceipt {
+    let prepared_text str = db.library_upload_receive(handle)
+    let prepared = json.parse(prepared_text)
+    if prepared.ok != true {
+        var status int = 409
+        let code str = "" + prepared.code
+        if code == "upload_not_found" { status = 404 }
+        if code == "expired" { status = 410 }
+        if code == "io_error" { status = 500 }
+        let message str = "" + prepared.message
+        return http.upload_error(status, message)
+    }
+    return uploads.receive(req, handle).await
+}
+
+#[api(method = "POST", path = "/api/library/import-upload")]
+pub fn library_import_upload(handle str, author str, force bool) str {
+    return db.library_import_upload(handle, author, force)
+}
+
+#[api(method = "POST", path = "/api/library/catalog/cover-upload")]
+pub fn library_cover_upload(handle str, book_id str) str {
+    return db.library_cover_upload(handle, book_id)
+}
+
 
 // ═══════════════════════════════════════════════════════════
 // FeaturePack v0 宿主代理（READER-013 T-02）：front → 本 back（VM 服务）→
