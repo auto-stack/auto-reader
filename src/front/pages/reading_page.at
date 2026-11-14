@@ -31,6 +31,9 @@
 // handler，搜索 onenter / 对话框按钮 widget 级触发，不抢输入框/IME。
 use store: BooksStore
 use notesfp.fp_editor: FpNoteEditor
+// READER-013 T-02：Notes 公共宿主适配消费（状态机转移 + 草稿命名空间）——
+// 两宿主同律，不再各自实现保存协议（r3/r4 冻结；点路径 use 形态，r2 实测①）。
+use notesfp.fp_host: fp_state_next, fp_draft_key
 use fmt: pct1
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
@@ -529,6 +532,14 @@ widget reading_page {
         var fp_edit_state str = "idle"
         var fp_op_seq int = 0
         var fp_error str = ""
+        // T-02 操作身份与检查点面：op 每意图分配（ASCII 计数器形态——r2
+        // 字符集实测），同意图重试复用；attempt 每次调用新；generation 守卫
+        // 使切抽屉/切笔记后的迟到结果失效；input_ver 支撑 ack 只清已提交版。
+        var fp_op_create str = ""
+        var fp_op_edit str = ""
+        var fp_gen int = 0
+        var fp_input_ver int = 0
+        var fp_edit_input_ver int = 0
     }
 
     view {
@@ -2292,43 +2303,125 @@ widget reading_page {
             // 切换/编辑器渲染受扰）；开抽屉即收对话框。
             .ann_dialog = false
             if .fp_show {
+                // T-02：generation 守卫递增（迟到旧结果失效）+ 检查点恢复
+                // （Init：持久 saving → 投影 pending，同 op 查询/重试——v0
+                // 重开恢复；重开窗口触发生产 ensure 的链路见 pac daemon）。
+                .fp_gen = .fp_gen + 1
+                .FpRestoreCheckpoint()
                 .FpListLoad()
+            }
+        }
+
+        .FpRestoreCheckpoint -> {
+            var resp str = ""
+            try {
+                resp = Http.post("/api/fp/draft/get", { draft_key: fp_draft_key("local", "reader", "create", "main") })
+            } catch {
+                resp = ""
+            }
+            try {
+                let w = json.parse(resp)
+                if w.found == true {
+                    if ("" + w.text) != "" {
+                        .fp_draft = "" + w.text
+                        .fp_op_create = "" + w.op
+                        .fp_input_ver = w.input_ver
+                        if ("" + w.state) == "saving" {
+                            // 持久 saving = 已出站未观察 → pending 投影
+                            .fp_state = "pending"
+                        } else {
+                            .fp_state = "" + w.state
+                        }
+                    }
+                }
+            } catch {
+                // 无草稿/损坏槽位 = 正常首开（端点已诚实报缺失）
             }
         }
 
         .FpSeed -> {
             .fp_draft = .ann_quote
+            .fp_input_ver = .fp_input_ver + 1
+            .fp_state = fp_state_next(.fp_state, "type")
         }
 
         .FpDraftEdit(v) -> {
             .fp_draft = v
+            .fp_input_ver = .fp_input_ver + 1
+            .fp_state = fp_state_next(.fp_state, "type")
         }
 
         .FpCreateSubmit(text) -> {
-            .fp_state = "saving"
+            // T-02：状态转移经 fp_host.fp_state_next（两宿主同律）；saving
+            // 在途重复提交被状态机幂等吸收。每意图 operation_id（ASCII 计数
+            // 器形态——r2 字符集实测）：首意图分配、同意图重试复用；attempt
+            // 每次调用新。检查点在出站前落盘（丢回包/关页后同操作恢复重试
+            // ——服务端意图重放幂等；同步 handler 内不做检查点以外的额外
+            // HTTP，T-06 冻结时点）。
+            .fp_state = fp_state_next(.fp_state, "submit")
             .fp_error = ""
-            var resp str = ""
+            .fp_op_seq = .fp_op_seq + 1
+            var attempt str = "a" + ("" + .fp_op_seq)
+            if .fp_op_create == "" {
+                .fp_op_create = "rdr|" + .route_id + "|create|c" + ("" + .fp_op_seq)
+            }
+            var cp_ok bool = true
             try {
-                resp = Http.post("/api/fp/note/capture", { attempt_id: "fp-create", operation_id: "", book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, text: text })
+                Http.post("/api/fp/draft/put", { draft_key: fp_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver })
             } catch {
-                resp = ""
+                cp_ok = false
+            }
+            var resp str = ""
+            if cp_ok {
+                try {
+                    resp = Http.post("/api/fp/note/capture", { attempt_id: attempt, operation_id: .fp_op_create, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, para_ch: .ann_ch, para_pi: .ann_pi, text: text })
+                } catch {
+                    resp = ""
+                }
             }
             var okv bool = false
             var ec str = ""
             try {
-                let e = json.parse(resp)
+                // 双层信封（冻结 Notes 服务形态；SelAnnotate 同款解码）
+                var e = json.parse(resp)
+                var t1 str = "" + e
+                if t1.substr(0, 1) == "{" {
+                    e = json.parse(t1)
+                }
                 okv = e.ok == true
                 ec = "" + e.err_code
             } catch {
                 okv = false
             }
             if okv {
-                .fp_state = "saved"
+                .fp_state = fp_state_next(.fp_state, "ack")
                 .fp_draft = ""
+                .fp_op_create = ""
+                .FpCheckpointClear(fp_draft_key("local", "reader", "create", "main"))
                 .FpListLoad()
             } else {
-                .fp_state = "conflict"
-                .fp_error = "保存失败：" + ec
+                if !cp_ok {
+                    .fp_state = fp_state_next(.fp_state, "error")
+                    .fp_error = "检查点落盘失败——未发送"
+                } else {
+                    if resp == "" {
+                        // 传输失败/丢回包：保留检查点与 op（pending 语义）——
+                        // 重试同操作 → 服务端意图重放；重开恢复见 ToggleFp。
+                        .fp_state = fp_state_next(.fp_state, "error")
+                        .fp_error = "Notes 服务未响应——草稿已检查点，可重试或重开恢复"
+                    } else {
+                        .fp_state = fp_state_next(.fp_state, "conflict")
+                        .fp_error = "保存失败：" + ec
+                    }
+                }
+            }
+        }
+
+        .FpCheckpointClear(key) -> {
+            try {
+                Http.post("/api/fp/draft/delete", { draft_key: key })
+            } catch {
+                // 清槽失败不阻塞成功投影（残留槽位恢复臂按 saved/非 saving 处理）
             }
         }
 
@@ -2340,7 +2433,12 @@ widget reading_page {
                 resp = ""
             }
             try {
-                let e = json.parse(resp)
+                // 双层信封（冻结 Notes 服务形态）
+                var e = json.parse(resp)
+                var t1 str = "" + e
+                if t1.substr(0, 1) == "{" {
+                    e = json.parse(t1)
+                }
                 if e.ok == true {
                     .fp_items = e.items
                     .fp_error = ""
@@ -2353,6 +2451,9 @@ widget reading_page {
         }
 
         .FpEditStart(nid) -> {
+            // T-02：generation 守卫递增 + 编辑检查点恢复（切笔记/重开后的
+            // 未提交编辑稿；冲突态落盘在此重放为 conflict 投影）。
+            .fp_gen = .fp_gen + 1
             var resp str = ""
             try {
                 resp = Http.post("/api/fp/note/get", { note_id: nid })
@@ -2360,7 +2461,12 @@ widget reading_page {
                 resp = ""
             }
             try {
-                let e = json.parse(resp)
+                // 双层信封（冻结 Notes 服务形态）
+                var e = json.parse(resp)
+                var t1 str = "" + e
+                if t1.substr(0, 1) == "{" {
+                    e = json.parse(t1)
+                }
                 if e.ok == true {
                     .fp_note_id = nid
                     .fp_edit_text = e.note.body
@@ -2368,7 +2474,32 @@ widget reading_page {
                     .fp_edit_state = "idle"
                     .fp_server_body = ""
                     .fp_conflict_rev = 0
+                    .fp_op_edit = ""
+                    .fp_edit_input_ver = 0
                     .fp_error = ""
+                    var cresp str = ""
+                    try {
+                        cresp = Http.post("/api/fp/draft/get", { draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") })
+                    } catch {
+                        cresp = ""
+                    }
+                    try {
+                        let w = json.parse(cresp)
+                        if w.found == true {
+                            if ("" + w.text) != "" {
+                                .fp_edit_text = "" + w.text
+                                .fp_op_edit = "" + w.op
+                                .fp_edit_input_ver = w.input_ver
+                                if ("" + w.state) == "saving" {
+                                    .fp_edit_state = "pending"
+                                } else {
+                                    .fp_edit_state = "" + w.state
+                                }
+                            }
+                        }
+                    } catch {
+                        // 无检查点 = 正常
+                    }
                 } else {
                     .fp_error = "读取失败：" + e.err_code
                 }
@@ -2379,60 +2510,113 @@ widget reading_page {
 
         .FpEditDraft(v) -> {
             .fp_edit_text = v
+            .fp_edit_input_ver = .fp_edit_input_ver + 1
+            .fp_edit_state = fp_state_next(.fp_edit_state, "type")
         }
 
         .FpEditSubmit(text) -> {
-            .fp_edit_state = "saving"
-            var resp str = ""
+            // T-02：编辑意图同 create 律——fp_state_next 转移、每意图 op
+            // （同意图重试复用，冲突/错误后 Rebase 或重试换新意图）、检查点
+            // 出站前落盘、冲突态落盘（重开恢复冲突臂保输入）。
+            .fp_edit_state = fp_state_next(.fp_edit_state, "submit")
+            .fp_op_seq = .fp_op_seq + 1
+            var attempt str = "a" + ("" + .fp_op_seq)
+            if .fp_op_edit == "" {
+                .fp_op_edit = "rdr|" + .route_id + "|edit|c" + ("" + .fp_op_seq)
+            }
+            var cp_ok bool = true
             try {
-                resp = Http.post("/api/fp/note/update", { attempt_id: "fp-edit", note_id: .fp_note_id, expected_revision: .fp_rev, text: text, operation_id: "fp-edit-" + .fp_note_id + "-" + .fp_rev })
+                Http.post("/api/fp/draft/put", { draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver })
             } catch {
-                resp = ""
+                cp_ok = false
+            }
+            var resp str = ""
+            if cp_ok {
+                try {
+                    resp = Http.post("/api/fp/note/update", { attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, text: text, operation_id: .fp_op_edit })
+                } catch {
+                    resp = ""
+                }
             }
             var okv bool = false
             var conflictv bool = false
+            var ec str = ""
             try {
-                let e = json.parse(resp)
+                // 双层信封（冻结 Notes 服务形态）
+                var e = json.parse(resp)
+                var t1 str = "" + e
+                if t1.substr(0, 1) == "{" {
+                    e = json.parse(t1)
+                }
                 okv = e.ok == true
                 conflictv = e.err_code == "revision_conflict"
+                ec = "" + e.err_code
             } catch {
                 okv = false
             }
             if okv {
-                .fp_edit_state = "saved"
+                .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
                 try {
-                    let g = json.parse(resp)
+                    var g = json.parse(resp)
+                    var t2 str = "" + g
+                    if t2.substr(0, 1) == "{" {
+                        g = json.parse(t2)
+                    }
                     .fp_rev = g.note.revision
                 } catch {
                     .fp_rev = .fp_rev + 1
                 }
+                .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"))
                 .FpListLoad()
             } else {
-                if conflictv {
-                    .fp_edit_state = "conflict"
-                    var gr str = ""
-                    try {
-                        gr = Http.post("/api/fp/note/get", { note_id: .fp_note_id })
-                    } catch {
-                        gr = ""
-                    }
-                    try {
-                        let h = json.parse(gr)
-                        .fp_conflict_rev = h.note.revision
-                        .fp_server_body = h.note.body
-                    } catch {
-                        .fp_conflict_rev = 0
-                    }
+                if !cp_ok {
+                    .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                    .fp_error = "检查点落盘失败——未发送"
                 } else {
-                    .fp_edit_state = "conflict"
+                    if resp == "" {
+                        .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                        .fp_error = "Notes 服务未响应——编辑稿已检查点，可重试或重开恢复"
+                    } else {
+                        if conflictv {
+                            .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
+                            var gr str = ""
+                            try {
+                                gr = Http.post("/api/fp/note/get", { note_id: .fp_note_id })
+                            } catch {
+                                gr = ""
+                            }
+                            try {
+                                var h = json.parse(gr)
+                                var t3 str = "" + h
+                                if t3.substr(0, 1) == "{" {
+                                    h = json.parse(t3)
+                                }
+                                .fp_conflict_rev = h.note.revision
+                                .fp_server_body = h.note.body
+                            } catch {
+                                .fp_conflict_rev = 0
+                            }
+                            // 冲突态落盘（重开恢复冲突臂——保输入不动）
+                            try {
+                                Http.post("/api/fp/draft/put", { draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver })
+                            } catch {
+                                // 落盘失败不影响冲突投影
+                            }
+                        } else {
+                            .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                            .fp_error = "保存失败：" + ec
+                        }
+                    }
                 }
             }
         }
 
         .FpRebase -> {
-            // 认领服务器修订为新基底；用户输入（fp_edit_text）不动。
+            // 认领服务器修订为新基底（fp_host rebase 语义：输入不动 → dirty）；
+            // 再次提交是新意图——operation_id 更换。
+            .fp_edit_state = fp_state_next(.fp_edit_state, "rebase")
+            .fp_op_edit = ""
             .fp_rev = .fp_conflict_rev
-            .fp_edit_state = "idle"
         }
 
         .AnnSubmit -> {

@@ -10,6 +10,13 @@ front_port: 17824
 back_port: 17825
 desktop: "true"
 
+# READER-013 T-02：launch 前置 daemon ensure 声明——值 = apps.manifest 条目
+# id（与 Notes pac daemon: "015-notes" 同形，6a7b0e7 先例）。触发 auto-ui
+# session launch 的 ensure_manifest_daemon：生产链注入 015_NOTES_DAEMON/凭据
+# （OS-067 P-02 Reader 半、G-02）。独立 `auto run` 不经 session launch，
+# 不受此声明影响；fp_base 键序 015_NOTES_DAEMON > NOTES_DAEMON > 缺省（r4 表）。
+daemon: "015-notes"
+
 # auto-os/PLAN-059 T-02：官方主题包主题名导入消费面。pac `theme` 键保持
 # 缺省 = **follow 宿主**（宿主策略完整快照 > 本 design 默认 > legacy 回退）。
 # `vendor/themes` 为 UI 管理渠道发布的**固定版本快照**（themes 0.2.0，内容

@@ -25,7 +25,7 @@ pub type Chapter = {
 }
 
 use db
-use library: BookRecord, ImportOutcome, TocEntry, RemoveResult, book_json, data_dir
+use library: BookRecord, ImportOutcome, TocEntry, RemoveResult, book_json, chapter_json, data_dir, verified_write
 use epub: epub_img_type_of
 use importers: ChapterRec
 use annotations
@@ -411,14 +411,21 @@ pub fn library_cover_upload(handle str, book_id str) str {
 
 
 // ═══════════════════════════════════════════════════════════
-// FeaturePack v0 宿主代理（READER-013 T-02）：front → 本 back（VM 服务）→
-// Notes 服务（notes.fpack/1）。凭据只在本进程 env（NOTES_FP_CRED）；基址
-// NOTES_DAEMON env 覆盖，缺省冻结端口。字符串字段经 pathx.json_escape 后
-// 必须再手工包引号（json_escape 只产转义内容不产引号——T-03 实测）；
-// 整数字段裸数字。响应为上游信封 JSON 串原样透传（双层编码）。
+// FeaturePack 宿主代理（READER-013 T-02 真实来源面）：front → 本 back
+// （VM 服务）→ Notes 服务（notes.fpack/1）。凭据只在本进程 env
+// （NOTES_FP_CRED）；基址键序冻结（OS-067 R-2/r4 表）：生产键
+// 015_NOTES_DAEMON 优先，NOTES_DAEMON 降为测试/独立覆盖键，缺省冻结端口
+// 仅开发降态（以非默认地址验证不被回退掩盖——T-03）。字符串字段经
+// pathx.json_escape 后必须再手工包引号（json_escape 只产转义内容不产
+// 引号——T-03 实测）；整数字段裸数字。响应为上游信封 JSON 串原样透传
+// （双层编码）。
 // ═══════════════════════════════════════════════════════════
 
 fn fp_base() str {
+    let prod = Env.get("015_NOTES_DAEMON")
+    if prod != "" {
+        return prod
+    }
     let o = Env.get("NOTES_DAEMON")
     if o != "" {
         return o
@@ -434,25 +441,122 @@ fn fp_post(path str, body_json str) str {
     return http.post_json(fp_base() + path, body_json)
 }
 
-/// 捕获（source_json 由本代理组装；locator 为 v2 JSON 串原样嵌入）
+/// Reader 侧具名拒绝信封（与上游 err_code/err_detail 同形——front 单一
+/// 解析面；业务前拒绝零写入）。
+fn fp_err(code str, detail str) str {
+    return "{\"ok\":false,\"err_code\":\"" + json_escape(code) + "\",\"err_detail\":\"" + json_escape(detail) + "\"}"
+}
+
+/// 捕获（READER-013 T-02 真实来源面）。front 传选区提案（quote/locator/
+/// 段锚）与本意图身份（operation_id 每意图持久后传入、attempt_id 每次新）；
+/// 本代理回查受管书目组装 7 键闭集来源——book_version/author 空/内容哈希
+/// 派生 op 全部废除（r3 差距清单；F-03/F-04 对策）。quote>256 与 locator
+/// value>1024 本地具名拒绝（T-06 映射规则：不截断不降级）。locator 两形态：
+/// EPUB=canonical reader-locator JSON（kind/version 取自文档，value=JSON
+/// 原文）；TXT 段锚=空 locator + para_ch/para_pi（服务 locator 键必填——
+/// kind=reader_para，value=canonical 段锚文档；锚语义归 Reader，服务只验
+/// 形状）。空作者书目 → 「佚名」占位（服务 author 1..256 必填；规则在案）。
 #[api(method = "POST", path = "/api/fp/note/capture")]
-pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str, chapter int, locator str, text str) str {
-    var op str = operation_id
-    if op == "" {
-        var payload str = book_id + "|" + quote + "|" + text
-        op = ph1(payload, payload.len())
+pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str, chapter int, locator str, text str, para_ch int, para_pi int) str {
+    if operation_id.trim() == "" {
+        return fp_err("invalid_operation_id", "operation_id required (persist per intent before first send; content-hash derivation retired)")
     }
-    var loc str = locator
-    if loc == "" {
-        loc = "\"\""
+    if attempt_id.trim() == "" {
+        return fp_err("invalid_attempt_id", "attempt_id required (fresh per call)")
     }
-    var ch str = "" + chapter
-    var src str = "{\"book_id\":\"" + json_escape(book_id) + "\""
-    src = src + ",\"book_version\":\"v1\",\"author\":\"\",\"quote\":\"" + json_escape(quote) + "\""
-    src = src + ",\"chapter\":" + ch + ",\"locator\":" + loc + "}"
+    let q str = quote.trim()
+    if q == "" {
+        return fp_err("invalid_quote", "quote required (verbatim anchor)")
+    }
+    if q.len() > 256 {
+        return fp_err("invalid_quote", "quote length out of 1..=256 (service frozen constraint)")
+    }
+    var bid str = book_id
+    if bid.substr(0, 5) == "book:" {
+        bid = bid.substr(5, bid.len() - 5)
+    }
+    if bid.trim() == "" {
+        return fp_err("invalid_book_id", "book_id required")
+    }
+    let bj str = book_json(bid)
+    if bj == "" {
+        return fp_err("book_not_found", "managed book not found: " + bid)
+    }
+    let b = json.parse(bj)
+    let src_hash str = "" + b.source_hash
+    var title str = "" + b.title
+    var author str = "" + b.author
+    if src_hash.trim() == "" || src_hash == "v1" {
+        return fp_err("invalid_source_hash", "book source_hash missing or sentinel (real content hash required)")
+    }
+    if title.trim() == "" {
+        return fp_err("invalid_title", "book title missing (1..256 required)")
+    }
+    if author.trim() == "" {
+        // T-06 映射规则：空作者书目 → 非空占位（服务 author 1..256 必填）；
+        // 占位与 Reader 导入层空作者约定同形（实测书目 author=「未知」）。
+        author = "未知"
+    }
+    var s_kind str = ""
+    var s_value str = ""
+    var s_v int = 1
+    let loc_trim str = locator.trim()
+    if loc_trim != "" {
+        if loc_trim.len() > 1024 {
+            return fp_err("invalid_locator", "locator value length out of 1..=1024 (service frozen constraint)")
+        }
+        var parse_ok bool = false
+        try {
+            let lp = json.parse(loc_trim)
+            s_kind = "" + lp.kind
+            let lv int = lp.version
+            if lv > s_v {
+                s_v = lv
+            }
+            parse_ok = true
+        } catch {
+            parse_ok = false
+        }
+        if !parse_ok || s_kind == "" {
+            return fp_err("invalid_locator", "locator must be canonical reader-locator JSON with kind")
+        }
+        s_value = loc_trim
+    } else {
+        if para_ch < 1 {
+            return fp_err("invalid_locator", "locator or para anchor (para_ch>=1) required")
+        }
+        // r2 合同（后端复核 quote）：TXT 段锚路径要求 quote 在本章正文逐字
+        // 在场；EPUB locator 路径的 quote 已由 locator 提案环服务端核对
+        // （adapter 录入环），此处不重复。
+        let cj str = chapter_json(bid, para_ch)
+        if cj == "" {
+            return fp_err("invalid_locator", "chapter not found for para anchor: " + ("" + para_ch))
+        }
+        let cdoc = json.parse(cj)
+        let body str = "" + cdoc.body
+        if q.len() > 0 {
+            if body.find(q) < 0 {
+                return fp_err("invalid_quote", "quote not found in chapter body (verbatim anchor required)")
+            }
+        }
+        s_kind = "reader_para"
+        s_value = "{\"book_id\":\"" + json_escape(bid) + "\",\"chapter_number\":" + ("" + para_ch) + ",\"para_index\":" + ("" + para_pi) + "}"
+        if s_value.len() > 1024 {
+            return fp_err("invalid_locator", "para anchor value out of 1..=1024")
+        }
+    }
+    var src str = "{\"book_id\":\"book:" + json_escape(bid) + "\""
+    src = src + ",\"source_hash\":\"" + json_escape(src_hash) + "\""
+    src = src + ",\"title\":\"" + json_escape(title) + "\""
+    src = src + ",\"author\":\"" + json_escape(author) + "\""
+    src = src + ",\"quote\":\"" + json_escape(q) + "\""
+    if chapter > 0 {
+        src = src + ",\"chapter\":" + ("" + chapter)
+    }
+    src = src + ",\"locator\":{\"kind\":\"" + json_escape(s_kind) + "\",\"v\":" + ("" + s_v) + ",\"value\":\"" + json_escape(s_value) + "\"}}"
     var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
     b = b + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
-    b = b + ",\"operation_id\":\"" + json_escape(op) + "\""
+    b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\""
     b = b + ",\"source_json\":\"" + json_escape(src) + "\""
     b = b + ",\"text\":\"" + json_escape(text) + "\"}"
     return fp_post("/api/fp/v1/capture", b)
@@ -477,9 +581,16 @@ pub fn fp_note_list(book_id str, cursor int, limit int) str {
     return fp_post("/api/fp/v1/list", b)
 }
 
-/// 条件更新（仅正文）
+/// 条件更新（仅正文）。operation_id 每更新意图新（同意图重试复用——服务端
+/// 意图重放幂等）；空值具名拒绝（不再由 front 拼接派生）。
 #[api(method = "POST", path = "/api/fp/note/update")]
 pub fn fp_note_update(attempt_id str, note_id str, expected_revision int, text str, operation_id str) str {
+    if operation_id.trim() == "" {
+        return fp_err("invalid_operation_id", "operation_id required (per update intent)")
+    }
+    if attempt_id.trim() == "" {
+        return fp_err("invalid_attempt_id", "attempt_id required (fresh per call)")
+    }
     var er str = "" + expected_revision
     var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
     b = b + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
@@ -488,4 +599,88 @@ pub fn fp_note_update(attempt_id str, note_id str, expected_revision int, text s
     b = b + ",\"text\":\"" + json_escape(text) + "\""
     b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\"}"
     return fp_post("/api/fp/v1/update", b)
+}
+
+// ── Reader 草稿检查点（READER-013 T-02：宿主自持，非 Notes scratch 面）──
+// draft_key = fpdraft|local|reader|<target>|<instance>（fp_host.fp_draft_key
+// 同形；target ∈ create|note:<id>）。分列存 text/state/op/base_rev/input_ver
+// （对称服务端 fp_drafts 表形态）；槽位上限 64KiB 对称。文件 =
+// data_dir/fp_drafts/<ph1(key)>.json + 文档内 draft_key 防碰撞误取；写入走
+// verified_write（读回校验，F-03 同纪律）。检查点时点（异步安全点；同步
+// 输入 handler 禁 HTTP——T-06 冻结）：提交前落盘（丢回包/关页后同操作恢复
+// 重试）、冲突态落盘、切换笔记落盘；提交成功/用户显式 Discard → 清槽。
+// Init 恢复：持久 saving → 投影 pending（同 op 查询/重试）。
+
+fn fp_draft_path(key str) str {
+    // 文件名消毒：ph1 形态 ph1:<size>:<hash> 含冒号——Windows 文件名非法
+    // （NTFS ADS 分隔符；t02 实测 write rc=-1），冒号替换为下划线。同 key
+    // 同映射，碰撞面不变。
+    var hn str = ph1(key, key.len())
+    hn = hn.replace(":", "_")
+    return data_dir() + "/fp_drafts/" + hn + ".json"
+}
+
+#[api(method = "POST", path = "/api/fp/draft/put")]
+pub fn fp_draft_put(draft_key str, text str, state str, op str, base_rev int, input_ver int) str {
+    if draft_key.trim() == "" {
+        return fp_err("invalid_draft_key", "draft_key required")
+    }
+    if text.len() > 65536 {
+        return fp_err("draft_too_large", "draft slot limit 64KiB (frozen constraint symmetry)")
+    }
+    fs.mkdir_all(data_dir() + "/fp_drafts")
+    var doc str = "{\"draft_key\":\"" + json_escape(draft_key) + "\""
+    doc = doc + ",\"text\":\"" + json_escape(text) + "\""
+    doc = doc + ",\"state\":\"" + json_escape(state) + "\""
+    doc = doc + ",\"op\":\"" + json_escape(op) + "\""
+    doc = doc + ",\"base_rev\":" + ("" + base_rev)
+    doc = doc + ",\"input_ver\":" + ("" + input_ver) + "}"
+    let wrc int = verified_write(fp_draft_path(draft_key), doc)
+    if wrc != 0 {
+        return fp_err("draft_write_failed", "checkpoint write failed rc=" + ("" + wrc))
+    }
+    return "{\"ok\":true}"
+}
+
+#[api(method = "POST", path = "/api/fp/draft/get")]
+pub fn fp_draft_get(draft_key str) str {
+    if draft_key.trim() == "" {
+        return fp_err("invalid_draft_key", "draft_key required")
+    }
+    let ap str = fp_draft_path(draft_key)
+    if !fs.exists(ap) {
+        return "{\"ok\":true,\"found\":false}"
+    }
+    let raw str = fs.read_text(ap)
+    try {
+        let w = json.parse(raw)
+        let dk str = "" + w.draft_key
+        if dk == draft_key {
+            // 命中：ok/found 包装 + 分列字段回传（front 按 found 判恢复臂）。
+            // 逐语句累积（.at 无 return 续行——多行 return 只取首段，t02 实测）。
+            var out str = "{\"ok\":true,\"found\":true,\"draft_key\":\"" + json_escape(dk)
+            out = out + "\",\"text\":\"" + json_escape("" + w.text)
+            out = out + "\",\"state\":\"" + json_escape("" + w.state)
+            out = out + "\",\"op\":\"" + json_escape("" + w.op)
+            out = out + "\",\"base_rev\":" + ("" + w.base_rev)
+            out = out + ",\"input_ver\":" + ("" + w.input_ver) + "}"
+            return out
+        }
+    } catch {
+        // 损坏槽位：落入下方诚实缺失返回
+    }
+    // 碰撞/损坏槽位诚实报缺失（不冒充恢复）
+    return "{\"ok\":true,\"found\":false}"
+}
+
+#[api(method = "POST", path = "/api/fp/draft/delete")]
+pub fn fp_draft_delete(draft_key str) str {
+    if draft_key.trim() == "" {
+        return fp_err("invalid_draft_key", "draft_key required")
+    }
+    let ap str = fp_draft_path(draft_key)
+    if fs.exists(ap) {
+        fs.delete(ap)
+    }
+    return "{\"ok\":true}"
 }
