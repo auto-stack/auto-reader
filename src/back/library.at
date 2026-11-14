@@ -1968,6 +1968,13 @@ fn cmds_dir() str {
 /// session 存在 + op/枚举合法，通过则追加写（seq = 当前 max+1）。拒绝零落盘。
 /// 返回 {"ok":true,"seq":N} 或 {"ok":false,"error":...}。
 pub fn reader_command_put(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str) str {
+    return reader_command_put_v2(session_id, op, index, font_size, layout, theme, flow_mode, "", "", "")
+}
+
+/// READER-013 T-07：命令面扩展（annotate/unannotate——共享笔记高亮）。
+/// value=canonical range CFI（epubcfi( 前缀校验），note_id=稳定标识。
+/// 既有 goto/settings/flow 语义不变（v1 调用方透传空三参）。
+pub fn reader_command_put_v2(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str, ann_value str, ann_note_id str, ann_color str) str {
     if !session_id_ok(session_id) {
         return "{\"ok\":false,\"error\":\"rejected_bad_session\"}"
     }
@@ -2082,7 +2089,22 @@ pub fn reader_command_put(session_id str, op str, index int, font_size str, layo
                 }
                 payload = "{\"mode\":\"" + json_escape(flow_mode) + "\"}"
             } else {
-                return "{\"ok\":false,\"error\":\"rejected_bad_op\"}"
+                if op == "annotate" || op == "unannotate" {
+                    // READER-013 T-07：共享笔记高亮命令——value 须 epubcfi(
+                    // 前缀（canonical range CFI），note_id 非空（稳定标识）。
+                    if !ann_value.starts_with("epubcfi(") {
+                        return "{\"ok\":false,\"error\":\"rejected_bad_annotate\"}"
+                    }
+                    if ann_note_id.trim() == "" {
+                        return "{\"ok\":false,\"error\":\"rejected_bad_annotate\"}"
+                    }
+                    var po str = "{\"value\":\"" + json_escape(ann_value)
+                    po = po + "\",\"note_id\":\"" + json_escape(ann_note_id)
+                    po = po + "\",\"color\":\"" + json_escape(ann_color) + "\"}"
+                    payload = po
+                } else {
+                    return "{\"ok\":false,\"error\":\"rejected_bad_op\"}"
+                }
             }
         }
     }

@@ -100,7 +100,14 @@ try {
     check(picked, 'E-U03 real selection dispatched')
     // adapter POST /api/reader/locator（会话提案，200 ok 实测）→ 产品流程：
     // 用户点「批注所选」按钮 → 页面取会话最新 canonical locator → 对话框
-    const btn = page.locator('text=批注所选').first()
+    // TOC 抽屉若仍开会盖住批注所选（左栏 absolute 覆盖）——按抽屉标题
+    // exact 文本判别后关闭（顶栏按钮文本是 ☰ Contents，不误触）
+    const tocTitle = page.getByText('Contents', { exact: true })
+    if (await tocTitle.first().isVisible().catch(() => false)) {
+      await page.locator('button:has-text("☰ Contents")').first().click()
+      await page.waitForTimeout(800)
+    }
+    const btn = page.locator('button:has-text("批注所选")').first()
     await btn.waitFor({ timeout: 15000 }).catch(() => {})
     if (await btn.isVisible().catch(() => false)) { await btn.click() }
     await page.waitForTimeout(1500)

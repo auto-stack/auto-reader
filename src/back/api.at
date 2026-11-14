@@ -260,11 +260,20 @@ pub fn reader_surface_url() str {
     return db.reader_surface_url_json()
 }
 
-/// POST /api/reader/command — 会话命令（宿主→引擎控制：goto/settings/flow）。
-/// body: { session_id, op, index?, font_size?, layout?, theme?, flow_mode? }。
+/// POST /api/reader/command — 会话命令（宿主→引擎控制：goto/settings/flow/
+/// annotate/unannotate——T-07 共享笔记高亮）。
+/// body: { session_id, op, index?, font_size?, layout?, theme?, flow_mode?,
+///         value?, note_id?, color? }（annotate 面后三参）。
 #[api(method = "POST", path = "/api/reader/command")]
 pub fn reader_command(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str) str {
     return db.reader_command_create(session_id, op, index, font_size, layout, theme, flow_mode)
+}
+
+/// POST /api/reader/command/annotate — T-07 共享笔记高亮命令（annotate/
+/// unannotate；value=canonical range CFI，note_id=稳定标识）。
+#[api(method = "POST", path = "/api/reader/command/annotate")]
+pub fn reader_command_annotate(session_id str, op str, value str, note_id str, color str) str {
+    return db.reader_command_create_annotate(session_id, op, value, note_id, color)
 }
 
 /// GET /api/reader/command — 拉取会话待执行命令（query: session_id, after_seq）。

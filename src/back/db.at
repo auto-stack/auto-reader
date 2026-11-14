@@ -3,7 +3,7 @@
 // NOTE: seed strings ASCII-only (field-splitter limitation, see 017-chat).
 
 use api: Book, Chapter
-use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get
+use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
 use uploads
@@ -312,6 +312,11 @@ pub fn reader_surface_url_json() str {
 
 pub fn reader_command_create(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str) str {
     return reader_command_put(session_id, op, index, font_size, layout, theme, flow_mode)
+}
+
+/// READER-013 T-07：共享笔记高亮命令委托（annotate/unannotate）。
+pub fn reader_command_create_annotate(session_id str, op str, value str, note_id str, color str) str {
+    return reader_command_put_v2(session_id, op, 0, "", "", "", "", value, note_id, color)
 }
 
 pub fn reader_command_list(session_id str, after_seq int) str {

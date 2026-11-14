@@ -433,7 +433,7 @@ fn editor_tags_json(current str, initial str, original str, editing bool) str {
 }
 
 widget reading_page {
-    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase }
+    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str) }
 
     model {
         var book_id int = 0
@@ -540,6 +540,7 @@ widget reading_page {
         var fp_gen int = 0
         var fp_input_ver int = 0
         var fp_edit_input_ver int = 0
+        var fp_note str = ""
     }
 
     view {
@@ -601,6 +602,9 @@ widget reading_page {
                     if .fp_error != "" {
                         text .fp_error { style: "text-xs text-destructive" }
                     }
+                    if .fp_note != "" {
+                        text .fp_note { style: "text-xs text-muted-foreground" }
+                    }
                     row {
                         style: "items-center gap-2 w-auto"
                         button {
@@ -630,6 +634,11 @@ widget reading_page {
                                 text it.title { style: "text-xs text-foreground flex-1" }
                             }
                             text it.revision { style: "text-xs text-muted-foreground" }
+                            button {
+                                onclick: .FpRevisit(it.note_id)
+                                style: "text-xs text-primary hover:underline shrink-0"
+                                text "回访" {}
+                            }
                         }
                     }
                     if .fp_note_id != "" {
@@ -2426,27 +2435,65 @@ widget reading_page {
         }
 
         .FpListLoad -> {
-            var resp str = ""
-            try {
-                resp = Http.post("/api/fp/note/list", { book_id: "book:" + .route_id, cursor: 0, limit: 50 })
-            } catch {
-                resp = ""
+            // T-07 按书分页：响应无 next_cursor——seq 降序取页，末条 seq 作
+            // 下一页游标，空页即止（第 51 条可达；40 页=4000 条护栏）。每次
+            // 抽屉打开/显式刷新都全量重拉（r4 冻结语义）。
+            .fp_items = []
+            var cursor int = 0
+            var pages int = 0
+            var list_ok bool = true
+            var list_ec str = ""
+            while pages < 40 {
+                pages = pages + 1
+                var resp str = ""
+                try {
+                    resp = Http.post("/api/fp/note/list", { book_id: "book:" + .route_id, cursor: cursor, limit: 100 })
+                } catch {
+                    resp = ""
+                }
+                if resp == "" {
+                    list_ok = false
+                    list_ec = "Notes 服务未响应"
+                    break
+                }
+                var parse_ok bool = false
+                var page_n int = 0
+                try {
+                    var e = json.parse(resp)
+                    var t1 str = "" + e
+                    if t1.substr(0, 1) == "{" {
+                        e = json.parse(t1)
+                    }
+                    if e.ok == true {
+                        parse_ok = true
+                        let page_items = e.items
+                        page_n = page_items.len()
+                        for it in page_items {
+                            .fp_items.push(it)
+                        }
+                        if page_n > 0 {
+                            let last = page_items[page_n - 1]
+                            cursor = last.seq
+                        }
+                    } else {
+                        list_ok = false
+                        list_ec = "" + e.err_code
+                    }
+                } catch {
+                    list_ok = false
+                    list_ec = "解析失败"
+                }
+                if !list_ok {
+                    break
+                }
+                if page_n == 0 {
+                    break
+                }
             }
-            try {
-                // 双层信封（冻结 Notes 服务形态）
-                var e = json.parse(resp)
-                var t1 str = "" + e
-                if t1.substr(0, 1) == "{" {
-                    e = json.parse(t1)
-                }
-                if e.ok == true {
-                    .fp_items = e.items
-                    .fp_error = ""
-                } else {
-                    .fp_error = "列表失败：" + e.err_code
-                }
-            } catch {
-                .fp_error = "列表失败：Notes 服务未响应"
+            if list_ok {
+                .fp_error = ""
+            } else {
+                .fp_error = "列表失败：" + list_ec
             }
         }
 
@@ -2617,6 +2664,134 @@ widget reading_page {
             .fp_edit_state = fp_state_next(.fp_edit_state, "rebase")
             .fp_op_edit = ""
             .fp_rev = .fp_conflict_rev
+        }
+
+        .FpRevisit(nid) -> {
+            // T-07 来源回访：共享笔记 source.locator → canonical reader-locator
+            // → /api/library/locator/verify 环核验 → 匹配才 goto + annotate
+            // 高亮（note_id 稳定标识）；失配诚实 needs_relocate（显示原摘录，
+            // 不跳第一处/不静默）。reader_para 段锚（capture 已核 quote）走
+            // 章节装载路径。
+            .fp_note = ""
+            var resp str = ""
+            try {
+                resp = Http.post("/api/fp/note/get", { note_id: nid })
+            } catch {
+                resp = ""
+            }
+            var note_ok bool = false
+            var src_kind str = ""
+            var src_value str = ""
+            var src_quote str = ""
+            try {
+                var e = json.parse(resp)
+                var t1 str = "" + e
+                if t1.substr(0, 1) == "{" {
+                    e = json.parse(t1)
+                }
+                if e.ok == true {
+                    let src = e.note.source
+                    let loc = src.locator
+                    src_kind = "" + loc.kind
+                    src_value = "" + loc.value
+                    src_quote = "" + src.quote
+                    note_ok = true
+                }
+            } catch {
+                note_ok = false
+            }
+            if !note_ok {
+                .fp_error = "回访失败：笔记读取未响应"
+            } else {
+                if src_kind == "reader_para" {
+                    var chn int = 0
+                    try {
+                        let pv = json.parse(src_value)
+                        let cn str = "" + pv.chapter_number
+                        chn = cn.to_int()
+                    } catch {
+                        chn = 0
+                    }
+                    if chn >= 1 && chn <= .chapter_count {
+                        .chapter_num = chn
+                        // 章节装载（AnnRevisit 同式：非引擎路径直接装载；EPUB
+                        // 书的段锚捕获不产 engine goto——回到章节首屏+段落锚）
+                        if .is_epub {
+                            if .epub_sid != "" {
+                                Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: chn - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                            }
+                        }
+                        let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + chn.to_string())
+                        let chv = parse_lib(craw)
+                        if chv != null {
+                            .chapter = chv
+                        }
+                        .chapter_src = craw
+                        .fp_note = "已回访：段锚定位（第 " + ("" + chn) + " 章）"
+                    } else {
+                        .fp_note = "needs_relocate：段锚章节越界（原摘录：" + src_quote + "）"
+                    }
+                } else {
+                    // EPUB canonical locator：verify 环核验 → goto + 高亮
+                    var vresp str = ""
+                    try {
+                        vresp = Http.post("/api/library/locator/verify", json.from_value({ book_id: .route_id, locator: src_value }))
+                    } catch {
+                        vresp = ""
+                    }
+                    var mhit bool = false
+                    if vresp.find("match\":true") >= 0 {
+                        mhit = true
+                    }
+                    if vresp.find("match\": true") >= 0 {
+                        mhit = true
+                    }
+                    if mhit {
+                        var loc_ok bool = false
+                        var spine1 int = 0
+                        var cfi_val str = ""
+                        try {
+                            let canon = json.parse(src_value)
+                            let res = canon.resource
+                            let gi str = "" + res.spine_index
+                            spine1 = gi.to_int()
+                            cfi_val = "" + canon.range.start.cfi
+                            loc_ok = true
+                        } catch {
+                            loc_ok = false
+                        }
+                        if loc_ok && cfi_val != "" && spine1 >= 1 && spine1 <= .chapter_count {
+                            // canonical resource.spine_index 为 1 基（提案环 +1
+                            // 入库，verify 同口径）——engine goto 索引 = spine-1
+                            .chapter_num = spine1
+                            if .epub_sid != "" {
+                                Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spine1 - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                                Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi_val, note_id: nid, color: "" }))
+                            }
+                            .fp_note = "已回访：来源定位匹配（高亮已挂 note " + nid + "）"
+                        } else {
+                            .fp_note = "needs_relocate：canonical 锚不可重建（原摘录：" + src_quote + "）"
+                        }
+                    } else {
+                        var rsn str = ""
+                        try {
+                            var w = json.parse(vresp)
+                            var tw str = "" + w
+                            if tw.substr(0, 1) == "{" {
+                                w = json.parse(tw)
+                            }
+                            rsn = "" + w.reason
+                        } catch {
+                            rsn = ""
+                        }
+                        if rsn == "" {
+                            .fp_note = "needs_relocate：锚核验未匹配（原摘录：" + src_quote + "）"
+                        } else {
+                            .fp_note = "needs_relocate：" + rsn + "（原摘录：" + src_quote + "）"
+                        }
+                    }
+                }
+            }
         }
 
         .AnnSubmit -> {

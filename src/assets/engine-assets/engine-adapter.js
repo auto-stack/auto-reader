@@ -7,6 +7,7 @@
 // 均走正式 /api/reader/*），无硬编码 probe 路径。
 
 import { makeBook } from './foliate-view.js'
+import { Overlayer } from './foliate-overlayer.js'
 
 const ENGINE_REVISION = 'foliate-js@3d794195'
 
@@ -238,8 +239,25 @@ export async function mountProbe(opts) {
     await view.init({ showTextStart: false })
     const loadMs = Math.round(performance.now() - t0)
 
+    // READER-013 T-07：共享笔记持久高亮面。foliate-view addAnnotation 的
+    // 绘制经 draw-annotation 事件交宿主（官方 reader.js 同式）——adapter
+    // 以 Overlayer.highlight 落墨（note_id 作稳定标识，由宿主 annotate/
+    // unannotate 命令驱动；fpHighlights 注册表在 load 重放时重绘——重排/
+    // 重开不丢、addAnnotation 内置 remove-first 不重影）。
+    const fpHighlights = new Map()
+    view.addEventListener('draw-annotation', ({ detail }) => {
+        try {
+            detail.draw(Overlayer.highlight, { color: (detail.annotation && detail.annotation.color) || '' })
+        } catch (e) { say('draw-annotation error: ' + e) }
+    })
+    const redrawHighlights = async () => {
+        for (const [nid, val] of fpHighlights) {
+            try { await view.addAnnotation({ value: val, note_id: nid }, false) } catch (e) { say('redraw ' + nid + ' error: ' + e) }
+        }
+    }
+
     // 引擎身份锚：引擎对象与 revisions 暴露给驱动/检查面。
-    window.__reader = { view, book, engine: ENGINE_REVISION, events: [], loadMs }
+    window.__reader = { view, book, engine: ENGINE_REVISION, events: [], loadMs, fpHighlights, redrawHighlights }
 
     say('engine loaded in ' + loadMs + 'ms, spine=' + book.sections.length)
 
@@ -385,6 +403,9 @@ export async function mountProbe(opts) {
         // 重排/翻页重建 section 文档时 load 重放——订阅经 WeakSet 去重后
         // 对新旧 doc 都成立。
         subscribeSection(index, doc)
+        // T-07：章节（重）装载后重绘注册高亮（重排/重开不丢——note_id 稳定
+        // 标识 + addAnnotation remove-first 不重影）。
+        redrawHighlights()
     })
 
     // 已装载章节直接挂（init 期间 load 事件早于本订阅——订阅时序缺口）。
@@ -444,6 +465,22 @@ export async function mountProbe(opts) {
                 else if (payload.mode === 'paged') view.renderer.removeAttribute('flow')
                 else say('cmd flow rejected mode=' + payload.mode)
                 say('cmd flow -> ' + payload.mode)
+            } else if (op === 'annotate') {
+                // READER-013 T-07：共享笔记高亮命令（value=canonical range CFI，
+                // note_id=稳定标识）。注册表持久于会话——load 重放重绘。
+                const val = String(payload.value || '')
+                const nid = String(payload.note_id || '')
+                if (val.startsWith('epubcfi(') && nid !== '') {
+                    fpHighlights.set(nid, val)
+                    await view.addAnnotation({ value: val, note_id: nid, color: payload.color || '' }, false)
+                    say('cmd annotate nid=' + nid)
+                } else say('cmd annotate rejected (value/note_id)')
+            } else if (op === 'unannotate') {
+                const val = String(payload.value || '')
+                const nid = String(payload.note_id || '')
+                fpHighlights.delete(nid)
+                if (val.startsWith('epubcfi(')) await view.addAnnotation({ value: val, note_id: nid }, true)
+                say('cmd unannotate nid=' + nid)
             } else say('cmd unknown op=' + op)
         } catch (e) {
             say('cmd ' + op + ' error: ' + e)
