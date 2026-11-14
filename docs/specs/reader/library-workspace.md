@@ -47,3 +47,30 @@ named bad/cancel results, original 240-second budget and decoded cover pixels.
 It preserves all eight producer case keys, including picker-jpg; the canonical
 aggregate leaf for that key is W-03.picker-jpeg. These picker results do not
 establish READER-009's unrelated workspace/reading/visual acceptance.
+
+## Data-integrity legs (READER-009 r4 closure, 2026-11-14)
+
+The catalog version freeze gate is enforced on every write path: prefs writes
+route through the same `catalog_raw_or_err` gate as reads, so an unknown-version
+or corrupt sidecar is refused by name on read AND write with the original bytes
+preserved verbatim (W-10.unknown-version-preserved, W-10.corrupt-named-refusal).
+A write failure at the filesystem level (read-only sidecar) returns the named
+`catalog 写入失败 rc=<rc>` error and leaves catalog bytes, book count and the
+`.bak` backup untouched; restoring permissions recovers writes
+(W-10.write-failure-preserved). Per-book annotation stores
+(`<data>/annotations/<book_id>.json`) are never touched by unrelated catalog
+writes — annotation set snapshot and sidecar file hash stay identical across
+prefs and metadata-override operations
+(W-10.original-annotation-identities). Chapter-parse sidecars are per-format:
+`<book_id>.meta.json` (txt/md) and `<book_id>.epubmeta.json` (epub). A lost
+sidecar degrades honestly (toc `[]`, chapter `索引缺失`/`内容缺失` — no fake
+data) while library.json, catalog and managed bytes stay intact; a lost sidecar
+is rebuilt by re-importing the same source with `force: true`, which produces an
+independent book with a fresh sidecar and identical toc
+(W-10.cache-loss-rebuild). Permanent producers: the `w10()` section of
+tests/product/verify_readest_workspace.py.
+
+The import-feedback visual state (S08 light, both sizes) is driven through the
+native FileDialog component channel by the W-11 harness section of
+tests/product/verify_workspace_ui_vm.py; dark variants remain on the host
+family+mode theme chain (READER-009 §12.2 registry).

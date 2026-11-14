@@ -12,3 +12,16 @@ Readest v0.12.16 portable（SHA256 683a620d…）+ v4 全隔离配方（env 重�
 
 ## pending（桌面锁屏环境限制——非实现缺陷）
 W-01 S02~S12 Readest 交互参考态采集；W-04 1000 样本压测；W-08 IME/键盘/系统无障碍；W-11 参考状态视觉对照；W-12 变异→还原。驱动脚本就绪（plan-artifacts/reader-008/t03/）。
+
+## Delivery state at READER-009 r4 closure (2026-11-14)
+
+Reference binding re-verified on the 009 cohort: Readest v0.12.16 portable
+SHA256 `683a620d…65f74` (92852224 B) plus the full 26-screen named inventory
+under `plan-artifacts/reader-008/ref/screens/` (isolated portable fs_scope,
+offline capture — updater endpoints failed during collection). Visual matrix
+delivery state: S01–S12 light variants plus all narrow-light states pass; every
+dark variant, S11 (selection popups) and S08-dark remain registered as
+re-parented obligations in READER-009 §12.2 — dark rides the host family+mode
+theme seed chain (auto-ui), S11 rides the annotation/selection plan (011). The
+S08 light import-feedback state is driven and asserted through the native
+FileDialog component channel (W-11 harness section).

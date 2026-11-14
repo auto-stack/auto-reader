@@ -87,3 +87,13 @@ profile、工具身份、应用自有媒体/链接契约与永久用户任务门
   sidebar props（pristine main 既有，T-03/T-04 表面债）——基于 build
   的旧门入口需 schema 同步（auto-ui owner）或 dev-server 形态；
   verify_local 已加 SFC 现势容错（T-09）。
+
+## Gate consumption state at READER-009 r4 closure (2026-11-14)
+
+Consumption cohort: auto-lang@09119bd3c (PLAN-1027/1028/1042 consumption run
+regression-clean), auto-ui@7823ced3, driver e18ce1f8, tool ab7ba483. Module
+gates (library-data / library-ui / reading-ui / visual-matrix) replace the
+default full-manifest run per READER-009 §12.3; the full manifest runs at plan
+closeout and batch regression only. The 43 polished-grade leaves that exceed
+the 009 library/workspace seam are registered as re-parented obligations in
+READER-009 §12.2 and close with their owning plans.
