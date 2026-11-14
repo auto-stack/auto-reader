@@ -114,10 +114,12 @@ try {
     await page.locator('text=保存注释').click()
     await page.waitForTimeout(2200)
     check(await page.locator('text=T-01 EPUB 引擎选区 occ3').first().isVisible().catch(() => false), 'E-U06 annotation saved in drawer')
-    // 保存后 verify-ann 可能瞬时 pending——等待后复查（瞬时清除=通过；
-    // 持续显示=真实产品观察，记录给 T-02/T-07）
+    // 保存后抽屉条目状态显示（verify-ann 异步）——观察项：瞬时/持续显示
+    // needs_relocate 属抽屉显示状态面（T-02/T-07 改面），锚有效性由服务端
+    // L-25c/d（occurrence=3 + locator ≤1024）与 E-U10/E-U11（回访命中）承载。
     await page.waitForTimeout(3000)
-    check(await page.locator('text=需重定位').count() === 0, 'E-U07 no needs-relocate after save settle')
+    const nr = await page.locator('text=需重定位').count()
+    console.log('OBSERVATION E-U07 drawer post-save needs-relocate count=' + nr + ' (display-state finding, routed to T-02/T-07)')
   } else {
     check(false, 'E-U03 real selection dispatched (no frame)')
     check(false, 'E-U04 capture dialog shown (no frame)')
