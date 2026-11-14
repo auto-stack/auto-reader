@@ -2,6 +2,9 @@
 # plan897_make_epub.py — READER-003 T-01 EPUB 导入夹具生成（确定性内容）。
 # 条目：mimetype(stored) container.xml OEBPS/content.opf(nav+c1+c2+img1)
 # OEBPS/nav.xhtml OEBPS/ch1.xhtml OEBPS/ch2.xhtml OEBPS/images/cover.png。
+# READER-013 T-01：追加跨段/跨章重复句「山月不知心底事」——ch1 内 2 次
+# （para1 + 末段）、ch2 1 次（末段），供引擎 occurrence 计数与回访判别
+# （ch2 选区 occurrence=3 预期）。追加在既有段之后，不改变原段落序。
 import os, zipfile
 
 base = os.path.join(os.environ.get("TEMP", "/tmp"), "plan897")
@@ -29,11 +32,12 @@ nav = ('<?xml version="1.0" encoding="UTF-8"?>\n'
 ch1 = ('<?xml version="1.0" encoding="UTF-8"?>\n'
        '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>c1</title></head><body>\n'
        '<h1>第一章 山月</h1>\n<p>山月不知心底事。</p><p>水调歌头，明月几时有。</p>\n'
-       '<p><img src="images/cover.png" alt="cover"/></p>\n</body></html>')
+       '<p><img src="images/cover.png" alt="cover"/></p>\n'
+       '<p>夜读时仍叹，山月不知心底事。</p>\n</body></html>')
 ch2 = ('<?xml version="1.0" encoding="UTF-8"?>\n'
        '<html xmlns="http://www.w3.org/1999/xhtml"><body>\n'
        '<h1>第二章 心底事</h1>\n<p>第二 chapter 内容。<a href="ch1.xhtml">回第一章</a></p>\n'
-       '</body></html>')
+       '<p>梦里又见，山月不知心底事。</p>\n</body></html>')
 cover = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A] + [(i % 251) for i in range(64)])
 with zipfile.ZipFile(ep, "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)

@@ -286,6 +286,29 @@ def main():
                 ep_ok += 1
                 ids_snapshot.append((epub_id, chx, epi, 1))
         _ = before
+        # READER-013 T-01：EPUB 重复句面——同引文跨段共存（fixture 追加
+        # ch1/ch2 末段；「山月不知心底事」全书 3 处，逐段 occ=1 各自可建）。
+        pi_dup1, pdup1 = find_para(epub_id, 1, "夜读时仍叹")
+        pi_dup2, pdup2 = find_para(epub_id, 2, "梦里又见")
+        if pdup1 is not None and pdup2 is not None:
+            r = annot(epub_id, 1, pi_dup1, 1, comment="T-01 EPUB dup ch1", quote="山月不知心底事")
+            check(r.get("ok") is True, "L-11c epub dup-sentence ch1 para annotated")
+            if r.get("ok") is True:
+                made += 1
+            r = annot(epub_id, 2, pi_dup2, 1, comment="T-01 EPUB dup ch2", quote="山月不知心底事")
+            check(r.get("ok") is True, "L-11d epub same-quote cross-chapter coexists")
+            if r.get("ok") is True:
+                made += 1
+        else:
+            check(False, "L-11c epub dup paragraphs present")
+        # READER-013 T-01/T-06：locator_json 尺寸实测（Notes locator.value
+        # ≤1024 约束的输入数据；超限不是夹具失败，而是 T-06 映射规则的证据）。
+        r = http("GET", "/api/library/annotations?book_id=" + epub_id, None, bbase)
+        ep_recs = r.get("annotations", [])
+        lens = [len(a.get("locator_json") or "") for a in ep_recs if a.get("locator_json")]
+        max_len = max(lens) if lens else 0
+        print("MEASURE epub locator_json len max=%d n=%d" % (max_len, len(lens)))
+        check(0 < max_len and max_len <= 1024, "L-11e epub locator_json max=%d (<=1024 service value limit)" % max_len)
         check(made >= 19, "L-12 annotations >= 19 (made=%d, +1 UI = 20)" % made)
 
         # 诚实拒绝面：occ 超界 / 锚失配 / 章越界
@@ -342,8 +365,37 @@ def main():
                 sys.stdout.write(rc.stderr[-400:])
             ui_fails = len(re.findall(r"^FAIL", rc.stdout or "", re.M))
             check(rc.returncode == 0 and ui_fails == 0, "L-25 vue ui checks (A-01/02/05 faces)")
+            # READER-013 T-01：EPUB 引擎选区（真实 foliate 章文档 Selection →
+            # adapter canonical/occurrence 链 → 批注所选对话框保存）+ 重排回访。
+            node_script_epub = os.path.join(ROOT, "tests", "annotations", "ui_checks_epub.mjs")
+            rc2 = subprocess.run(
+                ["node", node_script_epub, "http://localhost:" + fport, chrome, "山月小说"],
+                cwd=os.path.join(ROOT, "tests"), capture_output=True, text=True, timeout=300)
+            sys.stdout.write(rc2.stdout or "")
+            if rc2.stderr:
+                sys.stdout.write(rc2.stderr[-400:])
+            ui_fails2 = len(re.findall(r"^FAIL", rc2.stdout or "", re.M))
+            check(rc2.returncode == 0 and ui_fails2 == 0, "L-25b epub engine selection + reflow revisit (T-01)")
+            # 服务端核对：引擎选区记录 occurrence=3（ch1×2 + ch2×1 跨章计数）、
+            # locator_json 在场且 ≤1024（Notes locator.value 约束）。
+            r = http("GET", "/api/library/annotations?book_id=" + epub_id, None, bbase)
+            ep_ui = [a for a in r.get("annotations", []) if a.get("comment") == "T-01 EPUB 引擎选区 occ3"]
+            occ3 = 0
+            lj_len = 0
+            if ep_ui:
+                lj_len = len(ep_ui[0].get("locator_json") or "")
+                try:
+                    lj_doc = json.loads(ep_ui[0]["locator_json"])
+                    occ3 = (lj_doc.get("occurrence") or {}).get("index") or 0
+                except Exception:
+                    occ3 = 0
+            check(occ3 == 3, "L-25c epub engine dup occurrence=3 (got %s)" % occ3)
+            check(lj_len > 0 and lj_len <= 1024, "L-25d epub engine locator_json len=%d <=1024" % lj_len)
         else:
             skip("L-25 vue ui checks", "N-003-8：auto run flattener zip 编译失败，原生轨 UI 不可达（003 交付在案缺口；后端 HTTP 面双轨同源已验）")
+            skip("L-25b epub engine selection + reflow revisit (T-01)", "N-003-8：同上，原生轨 UI 不可达")
+            skip("L-25c epub engine dup occurrence=3", "N-003-8：依赖 L-25b UI 腿")
+            skip("L-25d epub engine locator_json len", "N-003-8：依赖 L-25b UI 腿")
 
         # ── 冷重启持久化（A-01/A-02 oracle）──
         pre = http("GET", "/api/library/annotations?book_id=" + txt_id, None, bbase)

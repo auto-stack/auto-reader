@@ -97,6 +97,32 @@ try {
   await page.waitForTimeout(600)
   const drawerItem = page.locator('text=UI 验收注释（重复句）').first()
   check(await drawerItem.isVisible().catch(() => false), 'L-U11 drawer shows record after submit')
+
+  // ── READER-013 T-01：重排回访——批注已存在→排版重排→重进→回访不丢锚 ──
+  await page.locator('text=Aa').first().click()
+  await page.waitForTimeout(600)
+  await page.locator('button', { hasText: '窄' }).first().click()
+  await page.waitForTimeout(1200)
+  await page.goto(base + '/#/', { waitUntil: 'domcontentloaded' })
+  await page.waitForTimeout(2200)
+  const card2 = page.locator('text=' + bookTitle).first()
+  await card2.waitFor({ timeout: 30000 })
+  await card2.click()
+  await page.waitForTimeout(1500)
+  const btn2 = page.locator('text=继续阅读').first()
+  if (await btn2.isVisible().catch(() => false)) { await btn2.click() }
+  await page.waitForTimeout(2500)
+  const chip2 = page.locator('text=/✎ \\d+/').first()
+  check(await chip2.isVisible().catch(() => false), 'L-U12 chip survives reflow+reenter')
+  await page.locator('text=✎ 注释').first().click()
+  await page.waitForTimeout(1200)
+  const item2 = page.locator('text=UI 验收注释（重复句）').first()
+  check(await item2.isVisible().catch(() => false), 'L-U13 drawer item after reflow+reenter')
+  if (await item2.isVisible().catch(() => false)) {
+    await item2.click()
+    await page.waitForTimeout(2000)
+    check(await page.locator('text=需重定位').count() === 0, 'L-U14 no needs-relocate after reflow revisit')
+  }
 } catch (e) {
   check(false, 'EXCEPTION: ' + String(e).slice(0, 180))
 } finally {
