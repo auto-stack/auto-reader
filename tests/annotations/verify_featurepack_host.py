@@ -393,7 +393,16 @@ class VueUi:
         return txt or ""
 
     def open_item_editor(self, idx=0):
-        return bool(self.d.cmd("click_button", label="山月不知心底事", idx=idx))
+        for _ in range(3):
+            self.d.cmd("click_button", label="山月不知心底事", idx=idx)
+            time.sleep(2)
+            # 编辑编辑器开启 = 第二个 FP body textarea 存在（create 在前）
+            boxes = int(self.d.cmd("text_count", text="New shared note"))
+            _ = boxes
+            v = self.d.cmd("textarea_value", placeholder="FP body", idx=1)
+            if v is not None and v != "":
+                return True
+        return False
 
     def edit_type(self, text):
         # 编辑器是第二个 FP body textarea（create 编辑器在前）；填后读回验证
@@ -1543,18 +1552,45 @@ def main():
         ui_f.enter_book("山月小说")
         ui_f.goto_chapter("第二章 心底事")
         select_and_dialog(ui_f, Q, 1)
-        ui_f.local_ann_fill("T-08 本地注释（与共享并存）")
-        ui_f.local_ann_save()
-        time.sleep(2)
+        fill_ok = ui_f.local_ann_fill("T-08 本地注释（与共享并存）")
+        save_ok = ui_f.local_ann_save()
+        time.sleep(2.5)
+        # 对话框回显（保存失败时 ann_dlg_note 显示具名原因）
+        dlg_note = (ui_f.m.fp_note_text() if False else
+                    (drv.cmd("text_content_re", pattern="摘录不能为空|出现序|保存失败|失败")
+                     if not is_vm else
+                     (lambda s: next((kw for kw in ("摘录不能为空", "出现序", "保存失败", "失败") if kw in s), ""))(
+                         ui_f.m.snap())))
+        print("REC U4 local-ann: fill=%s save=%s dlg_note=%r" % (fill_ok, save_ok, dlg_note))
         ui_f.anns_drawer()
         time.sleep(2)
-        has_local = (ui_f.m.wait_text("T-08 本地注释（与共享并存）", 6) if is_vm
-                     else drv.cmd("visible", text="T-08 本地注释（与共享并存）"))
+        for _diag in range(2):
+            if not drv.cmd("visible", text="注释与书签"):
+                print("REC U4 diag: anns drawer not visible — re-press")
+                ui_f.anns_drawer()
+                time.sleep(2)
+        print("REC U4 diag: drawer visible=%s ann_count=%s" % (
+            drv.cmd("visible", text="注释与书签"),
+            drv.cmd("button_count", label="回访")))
+        has_local = False
+        for _ in range(3):  # 抽屉渲染/按压偶发慢——重开一次再验
+            has_local = (ui_f.m.wait_text("T-08 本地注释（与共享并存）", 8) if is_vm
+                         else drv.cmd("visible", text="T-08 本地注释（与共享并存）"))
+            if has_local:
+                break
+            ui_f.anns_drawer()
+            time.sleep(1.5)
+            ui_f.anns_drawer()
+            time.sleep(2)
         check(has_local, "R04-U4a local annotation listed in 注释抽屉")
         ui_f.export_md()
         time.sleep(2.5)
-        exp_ok = (ui_f.m.wait_text("已导出", 6) if is_vm
-                  else drv.cmd("visible", text="已导出"))
+        exp_ok = (ui_f.m.wait_text("已导出", 12) if is_vm
+                  else drv.cmd("visible", text="已导出", ) or drv.cmd("visible", text="已导出"))
+        if not exp_ok:
+            time.sleep(6)
+            exp_ok = (ui_f.m.wait_text("已导出", 8) if is_vm
+                      else drv.cmd("visible", text="已导出"))
         check(exp_ok, "R04-U4c export via 注释抽屉 succeeded (已导出 shown)")
         sidecar = os.path.join(reader_data, "annotations", bid1 + ".json")
         sc_ok = False

@@ -2609,6 +2609,10 @@ widget reading_page {
             }
             if okv {
                 .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
+                // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
+                // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
+                // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
+                .fp_op_edit = ""
                 try {
                     var g = json.parse(resp)
                     var t2 str = "" + g
