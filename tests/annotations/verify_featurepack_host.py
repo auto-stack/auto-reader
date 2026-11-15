@@ -1186,8 +1186,26 @@ def main():
             return True
 
         def _heal_back():
-            """停摆自愈：重启 reader back（vue）并等就绪。"""
+            """停摆自愈：取证（最后完成请求/CPU）→ 重启 reader back 并等就绪。"""
             nonlocal reader_proc
+            args.keep = True  # 停摆跑次保留现场（日志/数据目录）
+            try:
+                tail = open(os.path.join(run, "back_stderr.log"), "rb").read()[-2000:]
+                print("REC STALL EVIDENCE back last-completed tail:")
+                print(tail.decode("utf-8", "replace"))
+            except Exception as de:
+                print("REC stall evidence read failed:", de)
+            cpu1 = cpu2 = -1.0
+            try:
+                pid = reader_proc.pid
+                def _c():
+                    o = subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "(Get-Process -Id %s).CPU" % pid], capture_output=True, text=True).stdout.strip()
+                    return float(o) if o else -1.0
+                cpu1 = _c(); time.sleep(2.0); cpu2 = _c()
+            except Exception:
+                pass
+            print("REC STALL EVIDENCE back cpu_delta_2s=%.2f" % (cpu2 - cpu1))
             reader_proc.terminate()
             try:
                 reader_proc.wait(timeout=15)
@@ -1292,6 +1310,10 @@ def main():
                 time.sleep(1.5)
                 if r >= 2:
                     try:
+                        if not back_alive(timeout=4):
+                            print("REC select_and_dialog: back stalled pre-escalation — healing")
+                            if _BACK_HEAL[0]:
+                                _BACK_HEAL[0]()
                         if r == 2 or r == 3:
                             facade.goto_chapter(chapter_title)
                             time.sleep(1.5)
@@ -1526,9 +1548,20 @@ def main():
             lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
                           "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
             delta = len(lst.get("items") or []) - pre_total
-        cp4 = http("POST", "/api/fp/draft/get", {"draft_key": "fpdraft|local|reader|create|main"}, base=RB)
-        print("REC U4d diag: checkpoint=%s err=%r" % (json.dumps(cp4, ensure_ascii=False)[:160], err))
-        check(delta == 1, "R02-U4d exactly one new entry (delta=%d)" % delta)
+        # 恢复意图「恰好一次」以 sqlite 地面真值断言（delta 前后计数会与
+        # 慢落库赛跑产生假 FAIL——T-08 attempt47 实测：库中恰好一条）。
+        try:
+            import sqlite3 as _sq
+            _con = _sq.connect(os.path.join(notes_data, "inbox.db"))
+            _rows = list(_con.execute("SELECT note_id FROM notes WHERE body = 'T-08 R-02 断包重试意图'"))
+            _cnt = list(_con.execute("SELECT COUNT(*) FROM notes"))[0][0]
+            _con.close()
+        except Exception as _se:
+            _rows = []
+            _cnt = -1
+            print("REC U4d sqlite read failed:", str(_se)[:80])
+        print("REC U4d: intent_rows=%d total=%d checkpoint_err=%r" % (len(_rows), _cnt, err))
+        check(len(_rows) == 1, "R02-U4d recovered intent lands exactly once (sqlite rows=%d)" % len(_rows))
         nid_e = ((lst.get("items") or [{}])[0]).get("note_id", "")  # 最新条 = 重试落地的意图
         # 回执读回（committed）
         rr = http("POST", "/api/fp/v1/receipt", {"interface_version": "notes.fpack/1", "cred": cred,
@@ -1677,9 +1710,16 @@ def main():
             lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
                           "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
             delta = len(lst.get("items") or []) - pre_total
-        cp9 = http("POST", "/api/fp/draft/get", {"draft_key": "fpdraft|local|reader|create|main"}, base=RB)
-        print("REC U3e diag: checkpoint=%s" % json.dumps(cp9, ensure_ascii=False)[:160])
-        check(delta == 1, "R03-U3e recovered intent lands exactly once (delta=%d)" % delta)
+        try:
+            import sqlite3 as _sq
+            _con = _sq.connect(os.path.join(notes_data, "inbox.db"))
+            _rows = list(_con.execute("SELECT note_id FROM notes WHERE body = 'T-08 R-03 关窗恢复意图'"))
+            _con.close()
+        except Exception as _se:
+            _rows = []
+            print("REC U3e sqlite read failed:", str(_se)[:80])
+        print("REC U3e: intent_rows=%d" % len(_rows))
+        check(len(_rows) == 1, "R03-U3e recovered intent lands exactly once (sqlite rows=%d)" % len(_rows))
         # U4 切书守卫（未授予书诚实拒 + 本书不污染）
         bj = http("GET", "/api/library/books/" + bid2, base=RB)
         title_b2 = bj.get("title") or "book2"
