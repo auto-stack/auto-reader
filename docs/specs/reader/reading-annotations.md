@@ -88,3 +88,24 @@
 - 导出：v2 记录追加「定位（v2）：spine=N cfi=<start.cfi>
   occurrence=scope#idx」行（canonical 字段直取，独立可解析；纯 v1 记录
   无此行不伪造定位）——P-07.export 独立解析门 PASS。
+
+## 共享笔记入口归属与双写隔离（READER-013 SD-02）
+
+- 入口归属：本规范的 v1/v2 本地注释、书签、导出与回访路径**保持不变**
+  （旧条目编辑/回访/导出走既有端点）；共享笔记（Notes FeaturePack）是
+  独立入口（「共同笔记」抽屉），其产品契约归 notes-featurepack-host.md。
+- 身份与正文归属：共享条目以 Notes 分配的 `note_id` 为稳定标识；正文
+  **唯一写入 Notes 服务**——逐书边车 `<data>/annotations/<book_id>.json`
+  不含共享正文、共享操作身份（`rdr.<book_id>.*`）或共享 note_id
+  （verify_featurepack_host R04-U4b 独立读回断言）。旧本地条目继续
+  携带 annotation_id，由边车与导出承载（导出「已导出 N 条」只计本地）。
+- 操作身份（共享面）：operation_id 每意图分配
+  （`rdr.<book_id>.<create|edit>.c<seq>-<now_ms>`，跨重启唯一——纯计数
+  器随页面重载归零会与已 committed 同号 op 冲突，T-08 实测修正），
+  attempt_id 每次新；同意图重试复用同 op（服务端意图重放幂等）。
+- 传输/冲突分类（共享面，T-08 冻结）：响应缺失或 err_code 为空（框架
+  500——Notes 不可达）→ 传输臂（保检查点同 op 重试，不要求 Rebase）；
+  具名业务错误原样诚实投影（revision_conflict → 冲突横幅 + Rebase）。
+- 回访面：共享条目回访走 notes-featurepack-host 的 verify 环
+  （`/api/library/locator/verify`），与本规范本地注释的 verify-ann 环
+  相互独立、互不混用。

@@ -1,0 +1,117 @@
+# reader/notes-featurepack-host — 共享笔记 FeaturePack 宿主契约（READER-013 SD-01/SD-04）
+
+状态：current-state · 2026-11-15（READER-013 work T-02/T-06/T-07/T-08 沉淀；
+计划 r2～r5 合同 + 双端 R-01～05 实测收口）。联合收口归属
+auto-os PLAN-067；Notes 服务/组件契约见
+auto-notes/docs/specs/notes/featurepack-service-and-editor.md（冻结
+notes.fpack/1）。
+
+## 范围与归属
+
+- Reader 作为**宿主**消费 Notes FeaturePack：采集已验证来源、承载编辑
+  组件、按书查询并显示/回访共享笔记。正文唯一写入 Notes；Reader 本地
+  仅持草稿检查点（见下）。纯书签与旧 v1/v2 本地注释归 reading-annotations
+  规范，不经本面。
+- 宿主不实现第二套传输/草稿协议：状态/身份/事件函数消费
+  `notesfp.fp_host`（fp_state_next / fp_draft_key，点路径形态）。
+
+## 固定包与版本锚
+
+- 消费组件 = NOTES-006 交付 pin（fp_host 3342f3… / fp_editor blob
+  33176a08… / pac+package 锚同 Spec 冻结表）；raw sha256 对行尾敏感，
+  跨检出核对以 **git blob 身份为准**（T-06 实测裁定）。
+- 服务发现/授权：生产入口经 OS（pac daemon 声明 `015-notes`；凭据取
+  自身受管面，cred 不进页面/日志）。客户端基址键序冻结：
+  `015_NOTES_DAEMON` > `NOTES_DAEMON`（测试/独立覆盖）> 缺省
+  17819（仅开发降态）；非默认端口必须实测验证不被回退掩盖
+  （verify 门 R2-0：默认端口零监听断言）。
+
+## 来源与身份（捕获）
+
+- 7 键闭集来源由 **Reader 后端代理组装**（front 只发选区提案与意图）：
+  book_id=book:<id>、source_hash（受管书目真实 sha256，哨兵 v1 拒绝）、
+  title、author（空 → 「未知」占位）、quote（1..=256，>256 具名拒绝）、
+  chapter（>0 才带）、locator。浏览器/引擎自述不作为来源依据。
+- locator 映射（T-06 冻结，服务约束 12/12 实测）：EPUB=
+  canonical reader-locator JSON **value 原文 ≤1024**（实测 590 字符被
+  服务原样接受）、kind=canonical kind、v=1；TXT/MD 段锚=kind=reader_para
+  + 段锚文档（quote 须在本章正文逐字在场——服务端复核）。>1024 读者侧
+  具名拒绝，不截断不降级。
+- 操作身份：operation_id **每意图**分配（形态
+  `rdr.<book_id>.<create|edit>.c<seq>-<now_ms>`：点号分隔——管道字符被
+  冻结服务拒绝（invalid_request）；时间毫秒后缀——纯计数器随页面重载
+  归零，重启后新意图与已 committed 同号 op 碰撞（request_conflict），
+  T-08 实测修正），同意图重试复用（检查点携带），成功/Rebase 换新；
+  attempt_id 每次调用新建。同 op 异载荷 → 服务 request_conflict（原样
+  诚实投影）。
+
+## 草稿检查点（Reader 自持，非 Notes scratch 面）
+
+- 存储：`<AUTO_READER_DATA>/fp_drafts/`，draft_key=
+  `fpdraft|local|reader|<target>|<instance>`；分列
+  text/state/op/base_rev/input_ver；64KiB 槽上限；verified_write 读回
+  校验；文件名冒号消毒（Windows 实测）。
+- 时点：出站前落盘（丢回包/关页同操作恢复重试）、冲突态落盘（保输入）、
+  抽屉打开/编辑器打开时恢复（持久 saving → 投影 pending，同 op 查询/
+  重试）；成功/显式 Discard 清槽。恢复臂跨冷重启持久（R5-4/R03-U3）。
+
+## 列表、回访与高亮
+
+- 按书分页：seq 降序游标循环（响应无 next_cursor 时末条 seq 作下游标，
+  空页即止，40 页=4000 条护栏）；每次抽屉打开/显式刷新全量重拉
+  （r4 冻结语义；>100 条实测两页循环、抽屉全量渲染）。
+- 来源回访：note source.locator → canonical 走
+  `/api/library/locator/verify` 环核验 → 匹配才 engine goto +
+  `annotate` 命令高亮（note_id 稳定标识，fpHighlights 会话注册表，
+  section load 重放重绘——重排/重开不丢）；canonical resource.spine_index
+  为 1 基（提案环 +1 入库，verify 同口径，goto 索引=spine-1）。
+  reader_para 段锚走章节装载路径。失配/越界诚实 needs_relocate +
+  原摘录（不跳第一处、不静默；越界反例 reason= rejected_bad_locator:
+  locator occurrence miss 实测在案）。
+- 命令面：`POST /api/reader/command/annotate`（value 须 epubcfi( 前缀 +
+  note_id 非空，具名拒绝；v1 调用方透传不变）。
+
+## 故障语义（R-03/R-04 实测面）
+
+- 失败分类：响应缺失 **或 err_code 为空**（框架 500 信封——Notes 不可达
+  时代理回 `{"error":…}`）→ 传输臂：fp_state error + 「Notes 服务未
+  响应——已检查点，可重试或重开恢复」，保检查点同 op；具名业务错误 →
+  保存失败：<err_code>（permission_denied / revision_conflict /
+  request_conflict / invalid_* 各自诚实显示）。传输臂不要求 Rebase
+  （Rebase 换新 op 会破坏同意图重放——T-08 实测修正）。
+- revision_conflict：冲突横幅（Server revision + 服务器正文 + 输入保留）
+  → Rebase 认领服务器修订 → 再次提交为新意图。
+- 服务不可达可继续读（Reader 本地面不依赖 Notes）；错版 interface 占用
+  诚实失败、零误杀（R4-2 族）。
+- 切书/切笔记 generation 守卫：列表按书隔离（未授予书具名拒，零交叉
+  污染）；迟到/过期结果失效。
+
+## 双轨 UI 接面（T-08 实测约束）
+
+- VM 轨 Http.post 结构化体必须 `json.from_value({...})`——裸对象字面量
+  在原生解释器轨丢参（400 missing param，N-005-A-2/N-r8-1 族的应用侧
+  对策，双轨同源 31 处既有用法）；vue codegen 将其编译为
+  JSON.stringify（行为等价）。
+- 原生窗口自动化：`auto run -r vm --server vm`（分体：前端 VM 窗口 ↔
+  后端 VM over HTTP，绕开 A2R 发射链在案缺口）+ `AUTOUI_MCP_PORT`
+  （AutoUI MCP 驱动 iced UI）+ doc-surface WebView2 经
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 注入 CDP 调试端口驱动引擎
+  选区（同一 engine-adapter 链）。前置：auto-ui-tool 须以
+  `--features auto-ui-runtime/doc-surface` 构建（缺省构建 doc-surface
+  投影臂不存在——表面静默缺席，无错误）；`AUTO_READER_ENGINE_ASSETS`
+  须绝对路径（分体模式后端 cwd 不同，相对路径资产 404）。
+- 书架重挂载（路由往返）不重读书目——外部门导入后须重启窗口或经产品
+  导入流（路径导入）触发（T-08 观察项，owner=宿主面后续）。
+
+## 永久验证入口
+
+- `python tests/annotations/verify_featurepack_host.py --profile vue|vm`：
+  API 基础腿（R-2 生产键/零监听、R-3 授予对照、R-4 故障对照、R-5 G5
+  回执持久）+ UI 完整腿 R-01～05（真实选区→创建→Notes 侧修订→冷重启
+  读新修订→回访定位；同文异处/同处同文/断包重试仅一条；编辑传输恢复/
+  冲突 Rebase/关窗恢复/切书守卫；≥100 条分页/外部修改刷新/本地注释
+  隔离）。生产输入形态：OS 供给脚本受管凭据 + 发布件 notes-service.exe
+  + 仅生产键注入。Notes 主窗口 edit 输入按 NOTES-006 已裁定边界引用其
+  Vue 证据，服务端 update 端点执行同一状态变更。
+- T-03 基线：23/23（t03_verify_host.log）；T-08 双端成绩见计划 §5/§9
+  （t08_vue_*.log / t08_vm_*.log）。

@@ -2324,7 +2324,7 @@ widget reading_page {
         .FpRestoreCheckpoint -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/draft/get", { draft_key: fp_draft_key("local", "reader", "create", "main") })
+                resp = Http.post("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main") }))
             } catch {
                 resp = ""
             }
@@ -2372,18 +2372,20 @@ widget reading_page {
             .fp_op_seq = .fp_op_seq + 1
             var attempt str = "a" + ("" + .fp_op_seq)
             if .fp_op_create == "" {
-                .fp_op_create = "rdr|" + .route_id + "|create|c" + ("" + .fp_op_seq)
+                // T-08 实测修正：分隔符用点号——冻结 Notes 服务拒绝管道字符
+                // （invalid_request；dot/colon/dash/underscore 全过，pipe 唯独拒绝）。
+                .fp_op_create = "rdr." + .route_id + ".create.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
             }
             var cp_ok bool = true
             try {
-                Http.post("/api/fp/draft/put", { draft_key: fp_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver })
+                Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
             } catch {
                 cp_ok = false
             }
             var resp str = ""
             if cp_ok {
                 try {
-                    resp = Http.post("/api/fp/note/capture", { attempt_id: attempt, operation_id: .fp_op_create, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, para_ch: .ann_ch, para_pi: .ann_pi, text: text })
+                    resp = Http.post("/api/fp/note/capture", json.from_value({ attempt_id: attempt, operation_id: .fp_op_create, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, para_ch: .ann_ch, para_pi: .ann_pi, text: text }))
                 } catch {
                     resp = ""
                 }
@@ -2413,9 +2415,12 @@ widget reading_page {
                     .fp_state = fp_state_next(.fp_state, "error")
                     .fp_error = "检查点落盘失败——未发送"
                 } else {
-                    if resp == "" {
-                        // 传输失败/丢回包：保留检查点与 op（pending 语义）——
-                        // 重试同操作 → 服务端意图重放；重开恢复见 ToggleFp。
+                    // 传输失败/丢回包/框架 500（无 err_code 可判）：保留检查
+                    // 点与 op（pending 语义）——重试同操作 → 服务端意图重放。
+                    // T-08 实测：Notes 不可达时代理回框架错误信封（无
+                    // err_code）——不落 conflict 臂（Rebase 换新 op 会破坏
+                    // 同意图重放）。
+                    if resp == "" || ec == "" || ec == "notes_unreachable" {
                         .fp_state = fp_state_next(.fp_state, "error")
                         .fp_error = "Notes 服务未响应——草稿已检查点，可重试或重开恢复"
                     } else {
@@ -2428,7 +2433,7 @@ widget reading_page {
 
         .FpCheckpointClear(key) -> {
             try {
-                Http.post("/api/fp/draft/delete", { draft_key: key })
+                Http.post("/api/fp/draft/delete", json.from_value({ draft_key: key }))
             } catch {
                 // 清槽失败不阻塞成功投影（残留槽位恢复臂按 saved/非 saving 处理）
             }
@@ -2447,7 +2452,7 @@ widget reading_page {
                 pages = pages + 1
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/list", { book_id: "book:" + .route_id, cursor: cursor, limit: 100 })
+                    resp = Http.post("/api/fp/note/list", json.from_value({ book_id: "book:" + .route_id, cursor: cursor, limit: 100 }))
                 } catch {
                     resp = ""
                 }
@@ -2503,7 +2508,7 @@ widget reading_page {
             .fp_gen = .fp_gen + 1
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/get", { note_id: nid })
+                resp = Http.post("/api/fp/note/get", json.from_value({ note_id: nid }))
             } catch {
                 resp = ""
             }
@@ -2526,7 +2531,7 @@ widget reading_page {
                     .fp_error = ""
                     var cresp str = ""
                     try {
-                        cresp = Http.post("/api/fp/draft/get", { draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") })
+                        cresp = Http.post("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") }))
                     } catch {
                         cresp = ""
                     }
@@ -2569,18 +2574,19 @@ widget reading_page {
             .fp_op_seq = .fp_op_seq + 1
             var attempt str = "a" + ("" + .fp_op_seq)
             if .fp_op_edit == "" {
-                .fp_op_edit = "rdr|" + .route_id + "|edit|c" + ("" + .fp_op_seq)
+                // T-08 实测修正：同 create——点号分隔（pipe 被冻结服务拒绝）。
+                .fp_op_edit = "rdr." + .route_id + ".edit.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
             }
             var cp_ok bool = true
             try {
-                Http.post("/api/fp/draft/put", { draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver })
+                Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
             } catch {
                 cp_ok = false
             }
             var resp str = ""
             if cp_ok {
                 try {
-                    resp = Http.post("/api/fp/note/update", { attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, text: text, operation_id: .fp_op_edit })
+                    resp = Http.post("/api/fp/note/update", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, text: text, operation_id: .fp_op_edit }))
                 } catch {
                     resp = ""
                 }
@@ -2620,7 +2626,8 @@ widget reading_page {
                     .fp_edit_state = fp_state_next(.fp_edit_state, "error")
                     .fp_error = "检查点落盘失败——未发送"
                 } else {
-                    if resp == "" {
+                    // 同 create：无 err_code 失败按传输臂（同 op 重试重放）
+                    if resp == "" || ec == "" || ec == "notes_unreachable" {
                         .fp_edit_state = fp_state_next(.fp_edit_state, "error")
                         .fp_error = "Notes 服务未响应——编辑稿已检查点，可重试或重开恢复"
                     } else {
@@ -2628,7 +2635,7 @@ widget reading_page {
                             .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
                             var gr str = ""
                             try {
-                                gr = Http.post("/api/fp/note/get", { note_id: .fp_note_id })
+                                gr = Http.post("/api/fp/note/get", json.from_value({ note_id: .fp_note_id }))
                             } catch {
                                 gr = ""
                             }
@@ -2645,7 +2652,7 @@ widget reading_page {
                             }
                             // 冲突态落盘（重开恢复冲突臂——保输入不动）
                             try {
-                                Http.post("/api/fp/draft/put", { draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver })
+                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
                             } catch {
                                 // 落盘失败不影响冲突投影
                             }
@@ -2675,7 +2682,7 @@ widget reading_page {
             .fp_note = ""
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/get", { note_id: nid })
+                resp = Http.post("/api/fp/note/get", json.from_value({ note_id: nid }))
             } catch {
                 resp = ""
             }

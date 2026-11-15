@@ -447,7 +447,14 @@ fn fp_cred() str {
 }
 
 fn fp_post(path str, body_json str) str {
-    return http.post_json(fp_base() + path, body_json)
+    // T-08 实测：连接级失败必须在此收口为具名信封——裸 throw 沿框架变
+    // 500（UI 侧难分类），且未捕获异常在单 VM 线程服务上偶发解释器停摆
+    // （本计划多轮 R02-U4 后连环挂死；notes_unreachable 走传输臂语义）。
+    try {
+        return http.post_json(fp_base() + path, body_json)
+    } catch {
+        return "{\"ok\":false,\"err_code\":\"notes_unreachable\",\"err_detail\":\"Notes 服务连接失败（传输层）\"}"
+    }
 }
 
 /// Reader 侧具名拒绝信封（与上游 err_code/err_detail 同形——front 单一

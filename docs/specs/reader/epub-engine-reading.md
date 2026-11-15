@@ -61,3 +61,28 @@ docs/design/02-epub-engine-reading.md。
 - 三环核验（全部不信任引擎自述）：录入环（七级校验 + context 重算）、
   恢复环（readback 比对，失配 → needs_relocate 不跳第一处）、回访环
   （verify-ann oracle 匹配才 goto）。
+
+## 共享来源捕获与回访（READER-013 SD-03）
+
+- 已验证来源捕获：共享笔记的锚来自**选区录入环提案**（服务器权威
+  canonical locator，同上三环纪律）——Reader 后端代理以提案组装
+  notes.fpack/1 的 7 键来源（source_hash/title/author 取受管书目，
+  引擎/页面自述不作来源）。映射冻结：服务 locator.value = 完整
+  canonical JSON（≤1024，实测 590 字符被接受）、kind=canonical kind、
+  v=1；TXT/MD 段锚=kind=reader_para + 段锚文档（quote 逐字在场服务端
+  复核）。>1024 具名拒绝，不截断不降级。
+- 共享来源回访（与 verify-ann 并行的第二环）：note source.locator →
+  `/api/library/locator/verify` 环核验 → 匹配才 engine goto +
+  annotate 命令高亮（note_id 稳定标识；fpHighlights 注册表 + section
+  load 重放重绘，重排/重开不丢、remove-first 不重影）。canonical
+  resource.spine_index 1 基（提案环 +1 入库、verify 同口径、goto=
+  spine-1）。失配/越界诚实 needs_relocate + 原摘录（实测反例：spine
+  越界 canonical → rejected_bad_locator: locator occurrence miss），
+  不跳第一处、不静默。
+- 原生 doc-surface 自动化（T-08 冻结前置）：分体原生窗口
+  （`auto run -r vm --server vm`）下引擎表面为 WebView2 子表面——
+  自动化经 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 注入的 CDP 端口
+  驱动同一 engine-adapter 链；auto-ui-tool 须带
+  `auto-ui-runtime/doc-surface` feature 构建（缺省构建该投影臂缺席、
+  表面静默不出现）；`AUTO_READER_ENGINE_ASSETS` 在分体模式须绝对路径
+  （后端 cwd 不同——相对路径资产 404）。
