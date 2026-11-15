@@ -743,6 +743,8 @@ def main():
 
         _back_pid = {"proc": None}
         mon_stop = start_back_monitor(RB, os.path.join(run, "back_monitor.log"), _back_pid)
+        PROBE_CRED = [None]
+        PROBE_BOOK = [None]
         nmon_stop = start_notes_monitor(nport, os.path.join(run, "notes_monitor.log"))
 
         # ── P-4 夹具书 + 授予 ──
@@ -759,6 +761,8 @@ def main():
         pr = subprocess.run([BASH_EXE, msys_path(prov), "add-book", bid1], capture_output=True,
                             text=True, env=env, timeout=60, cwd=run)
         check(pr.returncode == 0, "P-4c provision add-book granted")
+        PROBE_CRED[0] = cred
+        PROBE_BOOK[0] = "book:" + bid1
         leg_end("P-4 fixture import + grant")
 
         # ══ API 基础腿（T-03 生产输入故障对照——两 profile 自含复跑）══
@@ -1041,6 +1045,7 @@ def main():
             return True
 
         def boundary_restart(ui_f, book_title="山月小说"):
+            nonlocal reader_proc, mcp
             """腿边界主动重启 back（vue）/窗口（vm）：平台停摆随运行时长累积
             （T-08 实测 ~2-4min 窗口），每腿清零时钟 + 页面整页重载恢复。
             成本：vue 每次约 15-25s。停摆缺陷本身已登记 §10（owner=engine）。"""
