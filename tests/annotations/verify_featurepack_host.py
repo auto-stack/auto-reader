@@ -113,6 +113,21 @@ def http(method, path, body=None, base="http://127.0.0.1:17845", timeout=120):
         return {"__status": 0}
 
 
+def http_read(method, path, body=None, base="http://127.0.0.1:17845", tries=4, gap=8.0):
+    """只读回写的停摆容忍版：平台瞬态停摆（10s～2min，T-08 登记在案）期间
+    数据已在盘（capture 幂等已提交）——读回断言重试穿透停摆，不掩盖缺陷
+    （停摆本身由监视与 REC 登记归因 engine/VM 服务线）。"""
+    last = {}
+    for k in range(tries):
+        last = http(method, path, body, base=base, timeout=120)
+        if "__status" not in last and "__err" not in last:
+            return last
+        if k < tries - 1:
+            print("REC read-retry %s (attempt %d, transient stall)" % (path, k + 1))
+            time.sleep(gap)
+    return last
+
+
 def port_free(port):
     s = socket.socket()
     try:
@@ -446,11 +461,23 @@ def refresh_vue_codegen(exe):
     return False, "codegen timeout (SFC stale)"
 
 
+def popen_retry(cmd_args, tries=4, gap=3.0, **kw):
+    """taskkill 后映像锁异步释放——CreateProcess 偶发 WinError 5，退避重试。"""
+    last = None
+    for k in range(tries):
+        try:
+            return subprocess.Popen(cmd_args, **kw)
+        except PermissionError as e:
+            last = e
+            time.sleep(gap)
+    raise last
+
+
 def spawn_streamed(cmd_args, log_path, **kw):
     """Popen + 父端逐行读 stdout 落盘（实时 flush）——子进程全缓冲下
     文件重定向会丢崩溃前尾段（T-08 run15 实测），管道+读线程不丢。"""
-    proc = subprocess.Popen(cmd_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                            **kw)
+    proc = popen_retry(cmd_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                       **kw)
     def pump():
         with open(log_path, "ab") as f:
             for raw in iter(proc.stdout.readline, b""):
@@ -486,12 +513,14 @@ def start_notes_monitor(nport, log_path):
     return stop
 
 
-def start_back_monitor(rb, log_path):
-    """每 2s 探一次后端 /api/library/books；死亡/恢复时刻写监视日志。"""
+def start_back_monitor(rb, log_path, pid_holder=None):
+    """每 2s 探一次后端 /api/library/books；死亡/恢复 + CPU 增量写监视日志
+    （停摆归因：CPU 自旋=handler 死循环；空闲=阻塞等待——T-08）。"""
     import http.client
     stop = threading.Event()
     def probe():
         last = True
+        last_cpu = None
         with open(log_path, "a", encoding="utf-8") as f:
             while not stop.is_set():
                 t0 = time.time()
@@ -504,11 +533,22 @@ def start_back_monitor(rb, log_path):
                     c.close()
                 except Exception:
                     ok = False
+                cpu = None
+                try:
+                    pid = pid_holder["proc"].pid if pid_holder and pid_holder.get("proc") else None
+                    if pid:
+                        out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "(Get-Process -Id %s).CPU" % pid], capture_output=True, text=True).stdout.strip()
+                        cpu = float(out) if out else None
+                except Exception:
+                    cpu = None
+                dcpu = "" if cpu is None or last_cpu is None else " dcpu=%.2f" % (cpu - last_cpu)
                 if ok != last:
-                    f.write("%s state=%s probe=%.2fs" % (
-                        time.strftime("%H:%M:%S"), "UP" if ok else "DOWN", time.time() - t0))
+                    f.write(time.strftime("%H:%M:%S") + " state=" + ("UP" if ok else "DOWN")
+                            + " probe=%.2f cpu=%s%s\n" % (time.time() - t0, cpu, dcpu))
                     f.flush()
                     last = ok
+                last_cpu = cpu
                 stop.wait(2.0)
     th = threading.Thread(target=probe, daemon=True)
     th.start()
@@ -652,9 +692,9 @@ def main():
         leg("P-2 notes service")
         nenv = dict(env)
         nenv["AUTO_HTTP_PORT"] = nport
-        notes_proc = spawn_streamed([svc_exe], os.path.join(run, "notes_service.log"),
-                                    env=nenv, cwd=notes_data,
-                                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        notes_proc = popen_retry([svc_exe], env=nenv, cwd=notes_data,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         check(wait_ready("http://127.0.0.1:" + nport + "/api/health", 60), "P-2 published notes ready")
         h = http("GET", "/api/health", base="http://127.0.0.1:" + nport)
         check(h.get("interface") == "notes.fpack/1", "P-2b strict health interface")
@@ -675,11 +715,13 @@ def main():
             renv["NOTES_FP_CRED"] = cred
             renv.pop("NOTES_DAEMON", None)
             renv.setdefault("AUTO_HTTP_STEP_BUDGET", "1000000000")
-            reader_proc = spawn_streamed(
-                [exe, "service", "--server", "vm", "-B", bport],
-                os.path.join(run, "back_service.log"), cwd=ROOT, env=renv,
+            reader_proc = popen_retry(
+                [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
+                stdout=subprocess.DEVNULL,
+                stderr=open(os.path.join(run, "back_stderr.log"), "wb"),
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             # T-08 run8 实测：.at 改动后 VM 缓存失效冷编译可远超 90s
+            # stderr 落盘：静默退出留遗言（panic/abort 走 stderr——T-08 run29+ 实测进程消失无迹）
             if not wait_ready(RB + "/api/library/books", 240):
                 try:
                     tail = open(os.path.join(run, "back_service.log"), "rb").read()[-1500:]
@@ -699,7 +741,8 @@ def main():
             check(wait_ready("http://localhost:" + fport + "/", 60), "P-3b vite front ready")
         leg_end("P-3 reader launch")
 
-        mon_stop = start_back_monitor(RB, os.path.join(run, "back_monitor.log"))
+        _back_pid = {"proc": None}
+        mon_stop = start_back_monitor(RB, os.path.join(run, "back_monitor.log"), _back_pid)
         nmon_stop = start_notes_monitor(nport, os.path.join(run, "notes_monitor.log"))
 
         # ── P-4 夹具书 + 授予 ──
@@ -961,8 +1004,18 @@ def main():
             if back_alive():
                 return False
             proc_alive = (reader_proc.poll() is None) if reader_proc else None
-            print("REC BACK STALL detected — back process alive=%s — restarting (platform wedge, T-08 登记)"
-                  % proc_alive)
+            cpu1 = cpu2 = -1.0
+            try:
+                pid = reader_proc.pid
+                def _cpu():
+                    out = subprocess.run(["powershell", "-NoProfile", "-Command",
+                        "(Get-Process -Id %s).CPU" % pid], capture_output=True, text=True).stdout.strip()
+                    return float(out) if out else -1.0
+                cpu1 = _cpu(); time.sleep(2.0); cpu2 = _cpu()
+            except Exception:
+                pass
+            print("REC BACK STALL detected — alive=%s cpu_delta_2s=%.2f (%.2f→%.2f) — restarting (platform wedge, T-08 登记)"
+                  % (proc_alive, cpu2 - cpu1, cpu1, cpu2))
             if is_vm:
                 kill_vm_window()
                 time.sleep(2)
@@ -980,12 +1033,48 @@ def main():
                 renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
                 renv["NOTES_FP_CRED"] = cred
                 renv.pop("NOTES_DAEMON", None)
-                reader_proc = spawn_streamed(
-                    [exe, "service", "--server", "vm", "-B", bport],
-                    os.path.join(run, "back_service_heal.log"), cwd=ROOT, env=renv,
+                reader_proc = popen_retry(
+                    [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 check(wait_ready(RB + "/api/library/books", 240), "back restarted after stall")
             return True
+
+        def boundary_restart(ui_f, book_title="山月小说"):
+            """腿边界主动重启 back（vue）/窗口（vm）：平台停摆随运行时长累积
+            （T-08 实测 ~2-4min 窗口），每腿清零时钟 + 页面整页重载恢复。
+            成本：vue 每次约 15-25s。停摆缺陷本身已登记 §10（owner=engine）。"""
+            print("REC boundary_restart: fresh reader back for next leg")
+            if is_vm:
+                kill_vm_window()
+                time.sleep(2)
+                reader_proc2, mcp2, vmlog2 = launch_vm_window()
+                reader_proc, mcp = reader_proc2, mcp2
+                ui_f.m = mcp2
+                ui_f.d.restart(os.path.join(run, "driver_boundary.log"))
+                ui_f.d = ui_f.d
+            else:
+                reader_proc.terminate()
+                try:
+                    reader_proc.wait(timeout=15)
+                except Exception:
+                    reader_proc.kill()
+                renv = dict(os.environ)
+                renv["AUTO_READER_DATA"] = reader_data
+                renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
+                renv["NOTES_FP_CRED"] = cred
+                renv.pop("NOTES_DAEMON", None)
+                newp = popen_retry(
+                    [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                reader_proc.__class__ = type(reader_proc)  # keep type
+                reader_proc = newp
+                if not wait_ready(RB + "/api/library/books", 240):
+                    raise RuntimeError("boundary back restart failed")
+            drv.cmd("goto_shelf")
+            if not ui_f.enter_book(book_title):
+                raise RuntimeError("boundary re-enter failed")
 
         def drawer_refresh(facade):
             """确保抽屉最终为开：开→关→开（显式重拉）；每步验证。"""
@@ -1009,12 +1098,25 @@ def main():
             章（section 重挂载重绑）；轮 6 整页重进书。"""
             ok, q = False, ""
             for r in range(rounds):
+                # 停摆守卫：后端瞬态停摆窗口内不空转重试——等恢复再继续
+                if not back_alive(timeout=4):
+                    print("REC select_and_dialog: back stalled at round %d — waiting for recovery" % r)
+                    rec = 0
+                    while rec < 18 and not back_alive(timeout=4):
+                        time.sleep(5)
+                        rec += 1
+                    if is_vm:
+                        facade.d.restart(os.path.join(run, "driver_sel_heal.log"))
+                        facade.d = ui_f.d
+                    drv.cmd("goto_shelf")
+                    facade.enter_book(book_title)
+                    facade.goto_chapter(chapter_title)
                 facade.engine_select(snippet, occ)
-                time.sleep(1.2)
+                time.sleep(2.0)
                 ok, q = facade.annotate_dialog()
                 if ok and expect in q:
                     return ok, q
-                time.sleep(1.0)
+                time.sleep(1.5)
                 if r >= 2:
                     try:
                         if r == 2 or r == 3:
@@ -1066,7 +1168,7 @@ def main():
         err = ui_f.drawer_error()
         check(err is None, "R01-U3b create submitted without error (got %s)" % err)
         # U4 独立读回：真实 7 键来源 + 章 2
-        lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 20}, base=RB)
+        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 20}, base=RB)
         items = lst.get("items") or []
         fresh = [it for it in items if it.get("title") == Q]
         check(len(items) >= 1 and len(fresh) >= 1, "R01-U4a list readback has captured item")
@@ -1093,7 +1195,8 @@ def main():
                     out = json.loads(out)
                 return out
         up = notes_update_note(nid, NOTE_BODY_2, 1)
-        up_ok = up.get("ok") is True or (up.get("note") or {}).get("revision", 0) >= 2
+        print("REC U5 resp:", json.dumps(up, ensure_ascii=False)[:220])
+        up_ok = up.get("ok") is True and (up.get("note") or {}).get("revision", 0) >= 2
         check(up_ok, "R01-U5 Notes-side revision applied (external mutation)")
         # U6 Reader 冷重启 → 抽屉读新修订
         if is_vm:
@@ -1124,7 +1227,12 @@ def main():
         check(ok, "R01-U6b re-enter after cold restart")
         ui_f.drawer_toggle()
         time.sleep(2.5)
+        print("REC U6c diag: back_alive=%s drawer=%s items=%s" % (
+            back_alive(), drv.cmd("dialog_visible", text="共享笔记（Notes FeaturePack）"),
+            ui_f.item_count()))
         opened = ui_f.open_item_editor(0)
+        print("REC U6c diag: editor opened=%s fp_textareas=%s" % (
+            opened, drv.cmd("text_count", text="New shared note")))
         body_txt = ""
         if is_vm:
             body_txt = ui_f.m.fp_editor_value(1) or ""
@@ -1168,7 +1276,8 @@ def main():
 
         # ── R-02：身份面 ──
         leg("R-02 UI identity legs")
-        ensure_back(ui_f)
+        boundary_restart(ui_f)
+        ui_f.goto_chapter("第一章 山月")
         # U1 同文异处：ch1 第二处（夜读段内选句，occ=2）
         ui_f.goto_chapter("第一章 山月")
         sel, quote = select_and_dialog(ui_f, Q, 2)
@@ -1179,7 +1288,7 @@ def main():
         ui_f.drawer_submit(); time.sleep(3.5)
         err = ui_f.drawer_error()
         check(err is None, "R02-U1b create at ch1-occ2 ok (got %s)" % err)
-        lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 50}, base=RB)
+        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 50}, base=RB)
         print("REC U1c list:", json.dumps(lst, ensure_ascii=False)[:220])
         chapters = sorted(set((it.get("source") or {}).get("chapter", 0) for it in (lst.get("items") or [])
                               if (it.get("source") or {}).get("quote") == Q))
@@ -1235,7 +1344,7 @@ def main():
         ui_f.drawer_submit(); time.sleep(3.5)
         err = ui_f.drawer_error()
         check(err is None, "R02-U4c same-intent retry after restart ok (got %s)" % err)
-        lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
+        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
         delta = len(lst.get("items") or []) - pre_total
         check(delta == 1, "R02-U4d exactly one new entry (delta=%d)" % delta)
         nid_e = ((lst.get("items") or [{}])[0]).get("note_id", "")  # 最新条 = 重试落地的意图
@@ -1247,7 +1356,8 @@ def main():
 
         # ── R-03：生命周期 ──
         leg("R-03 UI lifecycle legs")
-        ensure_back(ui_f)
+        boundary_restart(ui_f)
+        ui_f.drawer_toggle(); time.sleep(2.5)
         # U1 编辑传输失败恢复（检查点 + 重试）
         drawer_refresh(ui_f)
         opened = ui_f.open_item_editor(0)
@@ -1279,7 +1389,7 @@ def main():
             print("REC U1d checkpoint op=%s state=%s receipt=%s" % (
                 cp_op[-24:], cp.get("state"), json.dumps(rc.get("receipt") or rc, ensure_ascii=False)[:160]))
         check(err is None, "R03-U1d edit retry ok (got %s)" % err)
-        g = http("POST", "/api/fp/note/get", {"note_id": nid_e}, base=RB)
+        g = http_read("POST", "/api/fp/note/get", {"note_id": nid_e}, base=RB)
         check((g.get("note") or {}).get("body") == "T-08 R-03 编辑稿（断包前）",
               "R03-U1e readback body updated via edit retry")
         # U2 冲突比较 + Rebase
@@ -1299,7 +1409,7 @@ def main():
         ui_f.edit_submit(); time.sleep(3.5)
         err = ui_f.drawer_error()
         check(err is None, "R03-U2c rebase→resubmit ok (got %s)" % err)
-        g = http("POST", "/api/fp/note/get", {"note_id": nid_e}, base=RB)
+        g = http_read("POST", "/api/fp/note/get", {"note_id": nid_e}, base=RB)
         check((g.get("note") or {}).get("body") == "T-08 R-03 冲突后再提交",
               "R03-U2d reader body won after rebase")
         # U3 关窗恢复（pending 投影 + 同 op 恢复重试）
@@ -1351,10 +1461,10 @@ def main():
                                       cwd=notes_data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         check(wait_ready("http://127.0.0.1:" + nport + "/api/health", 60), "R03-U3d notes restarted")
-        pre_lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
+        pre_lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
         pre_total = len(pre_lst.get("items") or [])
         ui_f.drawer_submit(); time.sleep(3.5)
-        lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
+        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
         delta = len(lst.get("items") or []) - pre_total
         check(delta == 1, "R03-U3e recovered intent lands exactly once (delta=%d)" % delta)
         # U4 切书守卫（未授予书诚实拒 + 本书不污染）
@@ -1389,7 +1499,8 @@ def main():
 
         # ── R-04：列表/兼容 ──
         leg("R-04 UI list & compat legs")
-        ensure_back(ui_f)
+        boundary_restart(ui_f)
+        ui_f.drawer_toggle(); time.sleep(3)
         # U1 分页：补样到 ≥107（>100 触发第 2 页游标循环）
         made = 0
         for i in range(1, 101):
