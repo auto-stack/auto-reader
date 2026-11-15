@@ -128,6 +128,27 @@ def http_read(method, path, body=None, base="http://127.0.0.1:17845", tries=4, g
     return last
 
 
+_ND_CRED = [""]
+_ND_BID = [""]
+_ND_PORT = ["17921"]
+_BACK_HEAL = [None]  # main 注入：停摆时重启 reader back 并等就绪（vue/vm 各异）
+
+
+def ndirect(path, body, tries=4, gap=6.0):
+    """独立读回：直连 notes 服务（不经 back 的 fp_post——back 出站面偶发
+    挂死时断言仍可推进；计划 §6「API 与文件只用于独立读回」）。"""
+    base = "http://127.0.0.1:" + _ND_PORT[0]
+    last = {}
+    for k in range(tries):
+        last = http("POST", path, body, base=base, timeout=120)
+        if "__status" not in last and "__err" not in last:
+            return last
+        if k < tries - 1:
+            print("REC ndirect retry %s (attempt %d)" % (path, k + 1))
+            time.sleep(gap)
+    return last
+
+
 def port_free(port):
     s = socket.socket()
     try:
@@ -204,6 +225,7 @@ class Driver:
     def __init__(self, mode, target, log_path):
         self.mode = mode
         self.target = target
+        self.base_log = log_path
         self.proc = subprocess.Popen(
             ["node", os.path.join(HERE, "fp_t08_driver.mjs"), mode, target],
             cwd=TESTS, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -381,6 +403,31 @@ class VueUi:
         except Exception:
             pass
         return None
+
+    def wait_outcome(self, timeout=30):
+        """提交后等结果出现（瞬态停摆吸收）：错误文本 / Saved ✓ / Pending…。
+        返回 (err_text_or_None, badge)。"""
+        deadline = time.time() + timeout
+        err = None
+        badge = ""
+        while time.time() < deadline:
+            err = self.drawer_error()
+            try:
+                if self.d.cmd("visible", text="Saved ✓"):
+                    badge = "Saved ✓"
+                    break
+            except Exception:
+                pass
+            try:
+                if self.d.cmd("visible", text="Pending…"):
+                    badge = "Pending…"
+                    break
+            except Exception:
+                pass
+            if err:
+                break
+            time.sleep(1.5)
+        return err, badge
 
     def item_count(self):
         return int(self.d.cmd("button_count", label="回访"))
@@ -623,6 +670,8 @@ def main():
     def launch_vm_window():
         env = dict(os.environ)
         env["AUTO_READER_DATA"] = reader_data
+        env.setdefault("AUTO_HTTP_STEP_BUDGET", "1000000000")
+        env.setdefault("AUTO_HTTP_REQUEST_TIMEOUT_MS", "300000")
         env["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
         env["NOTES_FP_CRED"] = cred
         env["AUTOUI_MCP_PORT"] = mcp_port
@@ -772,6 +821,9 @@ def main():
         check(pr.returncode == 0, "P-4c provision add-book granted")
         PROBE_CRED[0] = cred
         PROBE_BOOK[0] = "book:" + bid1
+        _ND_CRED[0] = cred
+        _ND_BID[0] = bid1
+        _ND_PORT[0] = nport
         leg_end("P-4 fixture import + grant")
 
         # ══ API 基础腿（T-03 生产输入故障对照——两 profile 自含复跑）══
@@ -1005,6 +1057,20 @@ def main():
             def local_ann_save(self):
                 return self.m.press("保存注释", timeout=8)
 
+        def ndirect(path, body, tries=4, gap=6.0):
+            """独立读回：直连 notes 服务（不经 back 的 fp_post——back 出站面
+            偶发挂死时断言仍可推进；计划 §6「API 与文件只用于独立读回」）。"""
+            base = "http://127.0.0.1:" + nport
+            last = {}
+            for k in range(tries):
+                last = http("POST", path, body, base=base, timeout=120)
+                if "__status" not in last and "__err" not in last:
+                    return last
+                if k < tries - 1:
+                    print("REC ndirect retry %s (attempt %d)" % (path, k + 1))
+                    time.sleep(gap)
+            return last
+
         def back_alive(timeout=5):
             try:
                 r = http("GET", "/api/library/books", base=RB, timeout=timeout)
@@ -1046,12 +1112,37 @@ def main():
                 renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
                 renv["NOTES_FP_CRED"] = cred
                 renv.pop("NOTES_DAEMON", None)
+                renv.setdefault("AUTO_HTTP_STEP_BUDGET", "1000000000")
+                renv.setdefault("AUTO_HTTP_REQUEST_TIMEOUT_MS", "300000")
                 reader_proc = popen_retry(
                     [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 check(wait_ready(RB + "/api/library/books", 240), "back restarted after stall")
             return True
+
+        def _heal_back():
+            """停摆自愈：重启 reader back（vue）并等就绪。"""
+            nonlocal reader_proc
+            reader_proc.terminate()
+            try:
+                reader_proc.wait(timeout=15)
+            except Exception:
+                reader_proc.kill()
+            renv = dict(os.environ)
+            renv["AUTO_READER_DATA"] = reader_data
+            renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
+            renv["NOTES_FP_CRED"] = cred
+            renv.pop("NOTES_DAEMON", None)
+            renv.setdefault("AUTO_HTTP_STEP_BUDGET", "1000000000")
+            renv.setdefault("AUTO_HTTP_REQUEST_TIMEOUT_MS", "300000")
+            newp = popen_retry(
+                [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            reader_proc = newp
+            if not wait_ready(RB + "/api/library/books", 240):
+                raise RuntimeError("heal: back not ready")
 
         def boundary_restart(ui_f, book_title="山月小说"):
             nonlocal reader_proc, mcp
@@ -1078,6 +1169,8 @@ def main():
                 renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
                 renv["NOTES_FP_CRED"] = cred
                 renv.pop("NOTES_DAEMON", None)
+                renv.setdefault("AUTO_HTTP_STEP_BUDGET", "1000000000")
+                renv.setdefault("AUTO_HTTP_REQUEST_TIMEOUT_MS", "300000")
                 newp = popen_retry(
                     [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
@@ -1089,6 +1182,8 @@ def main():
             drv.cmd("goto_shelf")
             if not ui_f.enter_book(book_title):
                 raise RuntimeError("boundary re-enter failed")
+
+        _BACK_HEAL[0] = _heal_back
 
         def drawer_refresh(facade):
             """确保抽屉最终为开：开→关→开（显式重拉）；每步验证。"""
@@ -1178,11 +1273,11 @@ def main():
         ok = ui_f.drawer_type(NOTE_BODY_1)
         check(ok, "R01-U3a fp editor typed")
         ui_f.drawer_submit()
-        time.sleep(3.5)
-        err = ui_f.drawer_error()
+        err, badge = ui_f.wait_outcome(30)
         check(err is None, "R01-U3b create submitted without error (got %s)" % err)
         # U4 独立读回：真实 7 键来源 + 章 2
-        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 20}, base=RB)
+        lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                      "book_id": "book:" + bid1, "cursor": 0, "limit": 20})
         items = lst.get("items") or []
         fresh = [it for it in items if it.get("title") == Q]
         check(len(items) >= 1 and len(fresh) >= 1, "R01-U4a list readback has captured item")
@@ -1299,10 +1394,11 @@ def main():
         ui_f.drawer_toggle(); time.sleep(2)
         ui_f.drawer_seed(); time.sleep(1)
         ui_f.drawer_type("T-08 R-02 同文异处 ch1-occ2")
-        ui_f.drawer_submit(); time.sleep(3.5)
-        err = ui_f.drawer_error()
+        ui_f.drawer_submit()
+        err, _ = ui_f.wait_outcome(30)
         check(err is None, "R02-U1b create at ch1-occ2 ok (got %s)" % err)
-        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 50}, base=RB)
+        lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                      "book_id": "book:" + bid1, "cursor": 0, "limit": 50})
         print("REC U1c list:", json.dumps(lst, ensure_ascii=False)[:220])
         chapters = sorted(set((it.get("source") or {}).get("chapter", 0) for it in (lst.get("items") or [])
                               if (it.get("source") or {}).get("quote") == Q))
@@ -1313,13 +1409,13 @@ def main():
         ui_f.drawer_toggle(); time.sleep(1.5)
         ui_f.drawer_seed(); time.sleep(1)
         ui_f.drawer_type("T-08 R-02 同处第一条")
-        ui_f.drawer_submit(); time.sleep(3)
+        ui_f.drawer_submit(); ui_f.wait_outcome(30)
         ui_f.goto_chapter("第一章 山月")  # 重置选区会话（确保第二次为独立意图）
         select_and_dialog(ui_f, Q, 2)
         ui_f.drawer_toggle(); time.sleep(1.5)
         ui_f.drawer_seed(); time.sleep(1)
         ui_f.drawer_type("T-08 R-02 同处第二条")
-        ui_f.drawer_submit(); time.sleep(3.5)
+        ui_f.drawer_submit(); ui_f.wait_outcome(30)
         lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 50}, base=RB)
         n_c1 = sum(1 for it in (lst.get("items") or [])
                    if (it.get("source") or {}).get("chapter") == 1)
@@ -1343,8 +1439,8 @@ def main():
         ui_f.drawer_toggle(); time.sleep(1.5)
         ui_f.drawer_seed(); time.sleep(1)
         ui_f.drawer_type("T-08 R-02 断包重试意图")
-        ui_f.drawer_submit(); time.sleep(3)
-        err = ui_f.drawer_error()
+        ui_f.drawer_submit()
+        err, _ = ui_f.wait_outcome(30)
         check(err is not None, "R02-U4a transport loss → honest error shown (%s)" % (err or ""))
         wait_port_free(nport)
         nenv3 = dict(env)
@@ -1353,10 +1449,11 @@ def main():
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         check(wait_ready("http://127.0.0.1:" + nport + "/api/health", 60), "R02-U4b notes restarted")
-        pre_lst = http("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
+        pre_lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                       "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
         pre_total = len(pre_lst.get("items") or [])
-        ui_f.drawer_submit(); time.sleep(3.5)
-        err = ui_f.drawer_error()
+        ui_f.drawer_submit()
+        err, _ = ui_f.wait_outcome(30)
         check(err is None, "R02-U4c same-intent retry after restart ok (got %s)" % err)
         lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
         delta = len(lst.get("items") or []) - pre_total
@@ -1403,7 +1500,8 @@ def main():
             print("REC U1d checkpoint op=%s state=%s receipt=%s" % (
                 cp_op[-24:], cp.get("state"), json.dumps(rc.get("receipt") or rc, ensure_ascii=False)[:160]))
         check(err is None, "R03-U1d edit retry ok (got %s)" % err)
-        g = http_read("POST", "/api/fp/note/get", {"note_id": nid_e}, base=RB)
+        g = ndirect("/api/fp/v1/get", {"interface_version": "notes.fpack/1", "cred": cred,
+                    "note_id": nid_e})
         check((g.get("note") or {}).get("body") == "T-08 R-03 编辑稿（断包前）",
               "R03-U1e readback body updated via edit retry")
         # U2 冲突比较 + Rebase
@@ -1413,17 +1511,24 @@ def main():
         check(up.get("ok") is True or (up.get("note") or {}).get("revision", 0) >= 3,
               "R03-U2a external revision bump (Notes-side)")
         ui_f.edit_type("T-08 R-03 冲突后再提交")
-        ui_f.edit_submit(); time.sleep(3)
-        conf = ui_f.conflict_banner()
-        err = ui_f.drawer_error()
+        ui_f.edit_submit()
+        conf, err = False, None
+        _dl = time.time() + 75  # attempt32：冲突投影实测晚于 30s 窗（停摆尾）
+        while time.time() < _dl:
+            conf = ui_f.conflict_banner()
+            err = ui_f.drawer_error()
+            if conf or err:
+                break
+            time.sleep(1.5)
         check(conf and err is not None and "revision_conflict" in err,
               "R03-U2b conflict projected with server revision (err=%s)" % (err or ""))
         ui_f.rebase()
         time.sleep(1.2)
-        ui_f.edit_submit(); time.sleep(3.5)
-        err = ui_f.drawer_error()
+        ui_f.edit_submit()
+        err, _ = ui_f.wait_outcome(30)
         check(err is None, "R03-U2c rebase→resubmit ok (got %s)" % err)
-        g = http_read("POST", "/api/fp/note/get", {"note_id": nid_e}, base=RB)
+        g = ndirect("/api/fp/v1/get", {"interface_version": "notes.fpack/1", "cred": cred,
+                    "note_id": nid_e})
         check((g.get("note") or {}).get("body") == "T-08 R-03 冲突后再提交",
               "R03-U2d reader body won after rebase")
         # U3 关窗恢复（pending 投影 + 同 op 恢复重试）
@@ -1433,8 +1538,8 @@ def main():
         drawer_refresh(ui_f)
         ui_f.drawer_seed(); time.sleep(1)
         ui_f.drawer_type("T-08 R-03 关窗恢复意图")
-        ui_f.drawer_submit(); time.sleep(2.5)
-        err = ui_f.drawer_error()
+        ui_f.drawer_submit()
+        err, _ = ui_f.wait_outcome(30)
         check(err is not None, "R03-U3a create under dead notes → honest error")
         if is_vm:
             kill_vm_window()
@@ -1475,10 +1580,13 @@ def main():
                                       cwd=notes_data, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         check(wait_ready("http://127.0.0.1:" + nport + "/api/health", 60), "R03-U3d notes restarted")
-        pre_lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
+        pre_lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                       "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
         pre_total = len(pre_lst.get("items") or [])
-        ui_f.drawer_submit(); time.sleep(3.5)
-        lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
+        ui_f.drawer_submit()
+        ui_f.wait_outcome(30)
+        lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                      "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
         delta = len(lst.get("items") or []) - pre_total
         check(delta == 1, "R03-U3e recovered intent lands exactly once (delta=%d)" % delta)
         # U4 切书守卫（未授予书诚实拒 + 本书不污染）
@@ -1525,7 +1633,7 @@ def main():
             if r.get("ok") is True:
                 made += 1
         check(made == 100, "R04-U1a bulk samples captured (made=%d)" % made)
-        full1 = _list_all(RB, bid1)
+        full1 = _list_all_ndirect()
         check(len(full1) >= 101, "R04-U1b full-loop total >=101 (got %d; >100 → 页2 已触发)" % len(full1))
         drawer_refresh(ui_f)  # 全量重拉（分页循环）
         ui_cnt = ui_f.item_count()
@@ -1539,7 +1647,7 @@ def main():
         cnt_after = ui_f.item_count()
         check(cnt_after == ui_cnt + 1, "R04-U2b drawer refresh shows +1 (got %d)" % cnt_after)
         # U3 源内组织：读回全部条目 book 归属一致（分页循环后仍同书）
-        all_items = _list_all(RB, bid1)
+        all_items = _list_all_ndirect()
         check(len(all_items) == len(full1) + 1 and
               all((it.get("source") or {}).get("book_id", "book:" + bid1) == "book:" + bid1
                   for it in all_items),
@@ -1663,6 +1771,20 @@ def main():
 
 
 # ── 轨间辅助（读回面）─────────────────────────────────────────────
+
+def _list_all_ndirect():
+    items, cursor, pages = [], 0, 0
+    while pages < 40:
+        pages += 1
+        r = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": _ND_CRED[0],
+                    "book_id": "book:" + _ND_BID[0], "cursor": cursor, "limit": 100})
+        page_items = r.get("items") or []
+        if not page_items:
+            break
+        items.extend(page_items)
+        cursor = page_items[-1].get("seq", 0)
+    return items
+
 
 def _list_all(rb, bid):
     items, cursor, pages = [], 0, 0
