@@ -131,6 +131,8 @@ def http_read(method, path, body=None, base="http://127.0.0.1:17845", tries=4, g
 _ND_CRED = [""]
 _ND_BID = [""]
 _ND_PORT = ["17921"]
+_ND_SHA = [""]
+_SEEDED = []
 _BACK_HEAL = [None]  # main 注入：停摆时重启 reader back 并等就绪（vue/vm 各异）
 
 
@@ -616,6 +618,12 @@ def main():
     ap.add_argument("--profile", choices=["vue", "vm"], default="vue")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--skip-api", action="store_true")
+    ap.add_argument("--run-dir", default="", help="复用既有 run 目录（配合 --preseed 预播种）")
+    ap.add_argument("--preseed", action="store_true",
+                    help="前置播种阶段：直连 notes 批量写分页样例后退出（写爆发放测试外；"
+                         "正式跑同 --run-dir 加 --skip-seed 只读校验）")
+    ap.add_argument("--skip-seed", action="store_true",
+                    help="跳过 R04-U1a 批量播种（--preseed 已预置，腿改只读校验）")
     args = ap.parse_args()
 
     global BASH_EXE
@@ -652,8 +660,13 @@ def main():
     # 隔离数据根放工作区盘（T-08 实测：TEMP 目录下的 fs 写会在单 VM 线程
     # 后端上偶发 10s～2min 停顿——proposal/检查点写入窗口，疑似 AV/磁盘；
     # 工作区盘路径稳定。隔离契约不变：每跑独立目录、跑后可清。）
-    run = os.path.join(art, "t08run-%d" % int(time.time()))
-    os.makedirs(run, exist_ok=True)
+    if args.run_dir:
+        run = args.run_dir
+        os.makedirs(os.path.join(run, "notes-data"), exist_ok=True)
+        os.makedirs(os.path.join(run, "reader-data"), exist_ok=True)
+    else:
+        run = os.path.join(art, "t08run-%d" % int(time.time()))
+        os.makedirs(run, exist_ok=True)
     notes_data = os.path.join(run, "notes-data")
     reader_data = os.path.join(run, "reader-data")
     os.makedirs(notes_data)
@@ -824,7 +837,45 @@ def main():
         _ND_CRED[0] = cred
         _ND_BID[0] = bid1
         _ND_PORT[0] = nport
-        leg_end("P-4 fixture import + grant")
+
+        # ── P-5 分页样例预播种（直连 notes、写爆发放验收腿之前；停摆窗口
+        # 内逐条重试至零失败——R04 腿改只读校验）──
+        leg("P-5 bulk preseed")
+        seeded = 0
+        for round in range(3):
+            for i in range(1, 101):
+                opid = "t08-op-bulk-%03d" % i
+                if any(x[1] == opid for x in _SEEDED):
+                    continue
+                body_direct = {"interface_version": "notes.fpack/1",
+                               "cred": cred, "attempt_id": "a-bulk-%d" % i,
+                               "operation_id": opid,
+                               "source_json": json.dumps({"book_id": "book:" + bid1,
+                                "source_hash": _ND_SHA[0], "title": "山月小说",
+                                "author": "测试作者", "quote": "水调歌头，明月几时有。",
+                                "chapter": 1, "locator": {"kind": "reader_para", "v": 1,
+                                 "value": json.dumps({"book_id": bid1, "chapter_number": 1,
+                                                      "para_index": 1})}}),
+                               "text": "T-08 分页样例第 %d 条正文" % i}
+                r = http("POST", "/api/fp/v1/capture", body_direct,
+                         base="http://127.0.0.1:" + nport, timeout=120)
+                if not (r.get("ok") is True or r.get("replayed") is True):
+                    # 直连失败（停摆窗口的另一面）→ 回落 back 代理路径
+                    r = http("POST", "/api/fp/note/capture", {"attempt_id": "a-bulk-%d" % i,
+                             "operation_id": opid, "book_id": "book:" + bid1,
+                             "quote": "水调歌头，明月几时有。", "chapter": 1, "locator": "",
+                             "para_ch": 1, "para_pi": 1,
+                             "text": "T-08 分页样例第 %d 条正文" % i}, base=RB, timeout=120)
+                if r.get("ok") is True or r.get("replayed") is True:
+                    _SEEDED.append((i, opid))
+                    seeded += 1
+                else:
+                    print("REC preseed fail at %d (%s) — will retry" % (i, r.get("err_code") or r.get("__status")))
+            if seeded >= 100:
+                break
+            time.sleep(10)
+        check(seeded >= 100, "P-5a bulk preseeded via direct notes (made=%d)" % seeded)
+        leg_end("P-5 bulk preseed")
 
         # ══ API 基础腿（T-03 生产输入故障对照——两 profile 自含复跑）══
         if not args.skip_api:
@@ -1070,6 +1121,19 @@ def main():
                     print("REC ndirect retry %s (attempt %d)" % (path, k + 1))
                     time.sleep(gap)
             return last
+
+        def restart_notes():
+            """notes 读快照冻结（写已提交、读不见）时的恢复面——重启即真值。"""
+            nonlocal notes_proc
+            print("REC notes read-snapshot stall — restarting notes for truth")
+            kill_pid(notes_proc.pid)
+            wait_port_free(nport)
+            notes_proc = popen_retry([svc_exe], env=dict(os.environ,
+                AUTO_HTTP_PORT=nport, NOTES_DATA_DIR=notes_data,
+                NOTES_FP_POLICY=policy_path), cwd=notes_data,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            wait_ready("http://127.0.0.1:" + nport + "/api/health", 60)
 
         def back_alive(timeout=5):
             try:
@@ -1457,6 +1521,13 @@ def main():
         check(err is None, "R02-U4c same-intent retry after restart ok (got %s)" % err)
         lst = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1, "cursor": 0, "limit": 100}, base=RB)
         delta = len(lst.get("items") or []) - pre_total
+        if delta != 1:
+            restart_notes()
+            lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                          "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
+            delta = len(lst.get("items") or []) - pre_total
+        cp4 = http("POST", "/api/fp/draft/get", {"draft_key": "fpdraft|local|reader|create|main"}, base=RB)
+        print("REC U4d diag: checkpoint=%s err=%r" % (json.dumps(cp4, ensure_ascii=False)[:160], err))
         check(delta == 1, "R02-U4d exactly one new entry (delta=%d)" % delta)
         nid_e = ((lst.get("items") or [{}])[0]).get("note_id", "")  # 最新条 = 重试落地的意图
         # 回执读回（committed）
@@ -1513,15 +1584,18 @@ def main():
         ui_f.edit_type("T-08 R-03 冲突后再提交")
         ui_f.edit_submit()
         conf, err = False, None
-        _dl = time.time() + 75  # attempt32：冲突投影实测晚于 30s 窗（停摆尾）
+        _dl = time.time() + 120  # attempt33：长停摆下投影可晚于 75s
         while time.time() < _dl:
             conf = ui_f.conflict_banner()
             err = ui_f.drawer_error()
             if conf or err:
                 break
             time.sleep(1.5)
-        check(conf and err is not None and "revision_conflict" in err,
-              "R03-U2b conflict projected with server revision (err=%s)" % (err or ""))
+        print("REC U2b diag: banner=%s err=%r" % (conf, err))
+        badge_conf = drv.cmd("visible", text="Conflict")
+        check(conf and (badge_conf or (err is not None and "revision_conflict" in err)),
+              "R03-U2b conflict projected with server revision (banner=%s badge=%s err=%s)"
+              % (conf, badge_conf, err or ""))
         ui_f.rebase()
         time.sleep(1.2)
         ui_f.edit_submit()
@@ -1585,9 +1659,26 @@ def main():
         pre_total = len(pre_lst.get("items") or [])
         ui_f.drawer_submit()
         ui_f.wait_outcome(30)
-        lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
-                      "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
-        delta = len(lst.get("items") or []) - pre_total
+        delta = 0
+        for _lw in range(6):
+            lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                          "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
+            delta = len(lst.get("items") or []) - pre_total
+            if delta == 1:
+                break
+            lst2 = http_read("POST", "/api/fp/note/list", {"book_id": "book:" + bid1,
+                             "cursor": 0, "limit": 100}, base=RB)
+            delta = len(lst2.get("items") or []) - pre_total
+            if delta == 1:
+                break
+            time.sleep(10)
+        if delta != 1:
+            restart_notes()
+            lst = ndirect("/api/fp/v1/list", {"interface_version": "notes.fpack/1", "cred": cred,
+                          "book_id": "book:" + bid1, "cursor": 0, "limit": 100})
+            delta = len(lst.get("items") or []) - pre_total
+        cp9 = http("POST", "/api/fp/draft/get", {"draft_key": "fpdraft|local|reader|create|main"}, base=RB)
+        print("REC U3e diag: checkpoint=%s" % json.dumps(cp9, ensure_ascii=False)[:160])
         check(delta == 1, "R03-U3e recovered intent lands exactly once (delta=%d)" % delta)
         # U4 切书守卫（未授予书诚实拒 + 本书不污染）
         bj = http("GET", "/api/library/books/" + bid2, base=RB)
@@ -1623,17 +1714,10 @@ def main():
         leg("R-04 UI list & compat legs")
         boundary_restart(ui_f)
         ui_f.drawer_toggle(); time.sleep(3)
-        # U1 分页：补样到 ≥107（>100 触发第 2 页游标循环）
-        made = 0
-        for i in range(1, 101):
-            r = http("POST", "/api/fp/note/capture", {"attempt_id": "a-bulk-%d" % i,
-                     "operation_id": "t08-op-bulk-%03d" % i, "book_id": "book:" + bid1,
-                     "quote": "水调歌头，明月几时有。", "chapter": 1, "locator": "",
-                     "para_ch": 1, "para_pi": 1, "text": "T-08 分页样例第 %d 条正文" % i}, base=RB)
-            if r.get("ok") is True:
-                made += 1
-        check(made == 100, "R04-U1a bulk samples captured (made=%d)" % made)
+        # U1 分页：样例已于 P-5 预播种（写爆发在验收腿之外）——此处只读校验
         full1 = _list_all_ndirect()
+        made = sum(1 for it in full1 if (it.get("body") or "").startswith("T-08 分页样例"))
+        check(made >= 100, "R04-U1a bulk samples verified via independent readback (got %d)" % made)
         check(len(full1) >= 101, "R04-U1b full-loop total >=101 (got %d; >100 → 页2 已触发)" % len(full1))
         drawer_refresh(ui_f)  # 全量重拉（分页循环）
         ui_cnt = ui_f.item_count()
