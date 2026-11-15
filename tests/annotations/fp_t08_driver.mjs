@@ -26,6 +26,9 @@ let browser = null
 let page = null
 
 async function ensureVuePage() {
+  if (mode === 'vmcdp') {
+    throw new Error('vue-only command in vmcdp mode')
+  }
   if (!browser) {
     const exe = process.env.PW_CHROMIUM || ''
     browser = await chromium.launch(exe ? { executablePath: exe } : {})
@@ -122,6 +125,7 @@ const handlers = {
   },
   engine_select: async (a) => {
     if (mode === 'vmcdp') {
+      await ensureCdp()
       const ctx = browser.contexts()[0]
       for (const pg of ctx.pages()) {
         for (const f of pg.frames()) {
@@ -251,7 +255,24 @@ rl.on('line', async (line) => {
 })
 rl.on('close', async () => { await browser?.close().catch(() => {}); process.exit(0) })
 
-// 模式启动：vue 首命令时惰性建页；vmcdp 立即连接 CDP。
+// 模式启动：vue 首命令时惰性建页；vmcdp 惰性连接 CDP——WebView2 在进书后
+// 才挂载，启动即连会 ECONNREFUSED 且顶层 await 拒绝会杀死进程（T-08 vm
+// run2-5 实测），故启动失败不致命，engine_select 命令期经 ensureCdp 重试。
+async function ensureCdp() {
+  if (browser) return browser
+  const deadline = Date.now() + 180000
+  let last = ''
+  while (Date.now() < deadline) {
+    try {
+      browser = await chromium.connectOverCDP(target)
+      return browser
+    } catch (e) {
+      last = String(e).slice(0, 80)
+    }
+    await new Promise(r => setTimeout(r, 2000))
+  }
+  throw new Error('CDP not reachable in 180s: ' + last)
+}
 if (mode === 'vmcdp') {
-  browser = await chromium.connectOverCDP(target)
+  await ensureCdp().catch(() => {})
 }

@@ -282,9 +282,10 @@ class Mcp:
         self.port = port
         self.log = open(log_path, "a", encoding="utf-8")
 
-    def call(self, tool, **args):
+    def call(self, tool, *args, **kw):
+        arguments = dict(*args) if args else kw
         body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-                           "params": {"name": tool, "arguments": args}}).encode()
+                           "params": {"name": tool, "arguments": arguments}}).encode()
         req = urllib.request.Request("http://127.0.0.1:%d/mcp" % self.port, data=body,
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -977,7 +978,17 @@ def main():
                 self.m = mcp_obj
                 self.d = driver
 
-            def enter_book(self, title):
+            def enter_book(self, title, allow_fallback=True):
+                # 网格折叠：目标卡可能不在首屏快照——先用书架搜索过滤
+                for _sr in range(2):
+                    s = self.m.snap()
+                    if title in s:
+                        break
+                    si = re.search(r'(?:input|search_input) #vnode_(\d+)', s)
+                    if si:
+                        self.m.call("autoui_type", element_id="vnode_" + si.group(1),
+                                    text=title)
+                        time.sleep(2)
                 for attempt in range(6):
                     s = self.m.snap()
                     i = s.find(title)
@@ -989,8 +1000,9 @@ def main():
                             if "status: ok" in r:
                                 time.sleep(10)
                                 return True
-                    # 详情页兜底：继续阅读/开始阅读
-                    if self.m.press("继续阅读", timeout=1) or self.m.press("开始阅读", timeout=1):
+                    # 详情页兜底：继续阅读/开始阅读（恢复最近打开的书——
+                    # 目标书明确时禁用，避免回退到 book1）
+                    if allow_fallback and (self.m.press("继续阅读", timeout=1) or self.m.press("开始阅读", timeout=1)):
                         time.sleep(10)
                         return True
                     time.sleep(2)
@@ -1096,6 +1108,21 @@ def main():
 
             def export_md(self):
                 return self.m.press("导出 Markdown", timeout=8)
+
+            def wait_outcome(self, timeout=30):
+                """提交后等结果（MCP 快照轮询）：错误文本 / Saved ✓ / Pending…"""
+                deadline = time.time() + timeout
+                while time.time() < deadline:
+                    s = self.m.snap()
+                    m = re.search(r'(保存失败：[^\n"]*|Notes 服务未响应[^\n"]*|检查点落盘失败[^\n"]*)', s)
+                    if m:
+                        return m.group(1), ""
+                    if "Saved ✓" in s:
+                        return None, "Saved ✓"
+                    if "Pending…" in s:
+                        return None, "Pending…"
+                    time.sleep(2.0)
+                return self.drawer_error(), ""
 
             def local_ann_fill(self, comment):
                 s = self.m.snap()
@@ -1261,9 +1288,14 @@ def main():
                 reader_proc = newp
                 if not wait_ready(RB + "/api/library/books", 240):
                     raise RuntimeError("boundary back restart failed")
-            drv.cmd("goto_shelf")
-            if not ui_f.enter_book(book_title):
-                raise RuntimeError("boundary re-enter failed")
+            if is_vm:
+                # 原生窗口重启已自带整页重载——直接 MCP 重进书
+                if not ui_f.enter_book(book_title):
+                    raise RuntimeError("boundary re-enter failed")
+            else:
+                drv.cmd("goto_shelf")
+                if not ui_f.enter_book(book_title):
+                    raise RuntimeError("boundary re-enter failed")
 
         _BACK_HEAL[0] = _heal_back
 
@@ -1284,11 +1316,22 @@ def main():
 
         def select_and_dialog(facade, snippet, occ, expect=Q, rounds=6,
                               chapter_title="第二章 心底事", book_title="山月小说"):
+            nonlocal reader_proc, mcp
             """选区 → 提案对话框（升级重试）：章节重载后 adapter 监听重绑有
             竞态——选区派发与提案落库可能错拍。轮 1-3 原地重选；轮 4-5 重进
             章（section 重挂载重绑）；轮 6 整页重进书。"""
             ok, q = False, ""
             for r in range(rounds):
+                try:
+                    return _sel_round(facade, snippet, occ, expect, r, rounds,
+                                      chapter_title, book_title)
+                except Exception as ee:
+                    print("REC select_and_dialog round %d exception: %s" % (r, str(ee)[:100]))
+                    time.sleep(2)
+            return ok, q
+
+        def _sel_round(facade, snippet, occ, expect, r, rounds, chapter_title, book_title):
+            if True:
                 # 停摆守卫：后端瞬态停摆窗口内不空转重试——等恢复再继续
                 if not back_alive(timeout=4):
                     print("REC select_and_dialog: back stalled at round %d — waiting for recovery" % r)
@@ -1343,13 +1386,16 @@ def main():
         check(bool(sel), "R01-U2b engine select in ch2 (real Selection)")
         dlg_ok, quote = select_and_dialog(ui_f, Q, 1)
         if not (dlg_ok and Q in quote):
-            try:
-                print("REC U2c diag page-fetch /api/library/books ->",
-                      drv.cmd("page_eval", expr="fetch('/api/library/books').then(r=>r.status).catch(e=>'ERR:'+e)"))
-                print("REC U2c diag page-fetch /api/health ->",
-                      drv.cmd("page_eval", expr="fetch('/api/health').then(r=>r.status).catch(e=>'ERR:'+e)"))
-            except Exception as de:
-                print("REC U2c diag failed:", de)
+            if not is_vm:
+                try:
+                    print("REC U2c diag page-fetch /api/library/books ->",
+                          drv.cmd("page_eval", expr="fetch('/api/library/books').then(r=>r.status).catch(e=>'ERR:'+e)"))
+                    print("REC U2c diag page-fetch /api/health ->",
+                          drv.cmd("page_eval", expr="fetch('/api/health').then(r=>r.status).catch(e=>'ERR:'+e)"))
+                except Exception as de:
+                    print("REC U2c diag failed:", de)
+            else:
+                print("REC U2c diag: dialog quote=%r (vm track)" % quote)
         check(dlg_ok and Q in quote, "R01-U2c annotate dialog with canonical quote")
         # U3 抽屉创建
         ui_f.drawer_toggle()
@@ -1423,11 +1469,13 @@ def main():
         ui_f.drawer_toggle()
         time.sleep(2.5)
         print("REC U6c diag: back_alive=%s drawer=%s items=%s" % (
-            back_alive(), drv.cmd("dialog_visible", text="共享笔记（Notes FeaturePack）"),
+            back_alive(),
+            (ui_f.m.exists("共享笔记（Notes FeaturePack）") if is_vm
+             else drv.cmd("dialog_visible", text="共享笔记（Notes FeaturePack）")),
             ui_f.item_count()))
         opened = ui_f.open_item_editor(0)
         print("REC U6c diag: editor opened=%s fp_textareas=%s" % (
-            opened, drv.cmd("text_count", text="New shared note")))
+            opened, ui_f.item_count()))
         body_txt = ""
         if is_vm:
             body_txt = ui_f.m.fp_editor_value(1) or ""
@@ -1625,7 +1673,7 @@ def main():
                 break
             time.sleep(1.5)
         print("REC U2b diag: banner=%s err=%r" % (conf, err))
-        badge_conf = drv.cmd("visible", text="Conflict")
+        badge_conf = ("Conflict" in ui_f.m.snap())
         check(conf and (badge_conf or (err is not None and "revision_conflict" in err)),
               "R03-U2b conflict projected with server revision (banner=%s badge=%s err=%s)"
               % (conf, badge_conf, err or ""))
@@ -1728,7 +1776,8 @@ def main():
             ui_f.back_to_shelf()
         else:
             drv.cmd("goto_shelf")
-        ui_f.enter_book(title_b2)
+        if not ui_f.enter_book(title_b2, allow_fallback=False):
+            raise RuntimeError("book2 entry failed (card not found on shelf)")
         if not ui_f.drawer_toggle():
             raise RuntimeError("book2 drawer open failed")
         time.sleep(2.5)
@@ -1789,7 +1838,7 @@ def main():
         time.sleep(2.5)
         # 对话框回显（保存失败时 ann_dlg_note 显示具名原因）
         dlg_note = (ui_f.m.fp_note_text() if False else
-                    (drv.cmd("text_content_re", pattern="摘录不能为空|出现序|保存失败|失败")
+                    (next((kw for kw in ("摘录不能为空", "出现序", "保存失败", "失败") if kw in ui_f.m.snap()), "")
                      if not is_vm else
                      (lambda s: next((kw for kw in ("摘录不能为空", "出现序", "保存失败", "失败") if kw in s), ""))(
                          ui_f.m.snap())))
@@ -1797,13 +1846,13 @@ def main():
         ui_f.anns_drawer()
         time.sleep(2)
         for _diag in range(2):
-            if not drv.cmd("visible", text="注释与书签"):
+            if not ui_f.m.exists("注释与书签"):
                 print("REC U4 diag: anns drawer not visible — re-press")
                 ui_f.anns_drawer()
                 time.sleep(2)
         print("REC U4 diag: drawer visible=%s ann_count=%s" % (
-            drv.cmd("visible", text="注释与书签"),
-            drv.cmd("button_count", label="回访")))
+            ui_f.m.exists("注释与书签"),
+            ui_f.item_count()))
         has_local = False
         for _ in range(3):  # 抽屉渲染/按压偶发慢——重开一次再验
             has_local = (ui_f.m.wait_text("T-08 本地注释（与共享并存）", 8) if is_vm
