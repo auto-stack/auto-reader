@@ -520,6 +520,9 @@ def refresh_vue_codegen(exe):
     return False, "codegen timeout (SFC stale)"
 
 
+HIGH_PRI = 0x00000080  # HIGH_PRIORITY_CLASS——压调度竞争（T-08 停摆缓解假设）
+
+
 def popen_retry(cmd_args, tries=4, gap=3.0, **kw):
     """taskkill 后映像锁异步释放——CreateProcess 偶发 WinError 5，退避重试。"""
     last = None
@@ -535,6 +538,8 @@ def popen_retry(cmd_args, tries=4, gap=3.0, **kw):
 def spawn_streamed(cmd_args, log_path, **kw):
     """Popen + 父端逐行读 stdout 落盘（实时 flush）——子进程全缓冲下
     文件重定向会丢崩溃前尾段（T-08 run15 实测），管道+读线程不丢。"""
+    kw.setdefault("creationflags", 0)
+    kw["creationflags"] |= HIGH_PRI
     proc = popen_retry(cmd_args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        **kw)
     def pump():
@@ -766,7 +771,7 @@ def main():
         nenv["AUTO_HTTP_PORT"] = nport
         notes_proc = popen_retry([svc_exe], env=nenv, cwd=notes_data,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | HIGH_PRI)
         check(wait_ready("http://127.0.0.1:" + nport + "/api/health", 60), "P-2 published notes ready")
         h = http("GET", "/api/health", base="http://127.0.0.1:" + nport)
         check(h.get("interface") == "notes.fpack/1", "P-2b strict health interface")
