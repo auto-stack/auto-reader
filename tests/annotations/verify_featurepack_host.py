@@ -1778,10 +1778,26 @@ def main():
         title_b2 = bj.get("title") or "book2"
         print("REC book2 title:", title_b2)
         if is_vm:
-            ui_f.back_to_shelf()
+            print("REC back_to_shelf:", ui_f.back_to_shelf())
         else:
             drv.cmd("goto_shelf")
         if not ui_f.enter_book(title_b2, allow_fallback=False):
+            if is_vm:
+                # 只读诊断：转储现场快照与书架搜索面，零断言变更（close2 起同点位
+                # 崩溃无现场证据——enter_book 内部 snap 不可见，跑目录又被自清）
+                try:
+                    s = ui_f.m.snap()
+                    print("REC book2-entry diag: snap_head=%r" % s[:900])
+                    print("REC book2-entry diag: has_back=%s has_title=%s has_search=%s" % (
+                        "←" in s, title_b2 in s,
+                        bool(re.search(r'(?:input|search_input) #vnode_', s))))
+                    print("REC book2-entry diag: retry_shelf=%s" % ui_f.back_to_shelf())
+                    time.sleep(2)
+                    s2 = ui_f.m.snap()
+                    print("REC book2-entry diag: post_retry has_title=%s snap_head=%r" % (
+                        title_b2 in s2, s2[:600]))
+                except Exception as _de:
+                    print("REC book2-entry diag failed:", str(_de)[:120])
             raise RuntimeError("book2 entry failed (card not found on shelf)")
         if not ui_f.drawer_toggle():
             raise RuntimeError("book2 drawer open failed")
