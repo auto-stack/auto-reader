@@ -1328,14 +1328,32 @@ def main():
             nonlocal reader_proc, mcp
             """选区 → 提案对话框（升级重试）：章节重载后 adapter 监听重绑有
             竞态——选区派发与提案落库可能错拍。轮 1-3 原地重选；轮 4-5 重进
-            章（section 重挂载重绑）；轮 6 整页重进书。"""
+            章（section 重挂载重绑）；轮 6 整页重进书。
+            CDP 死窗（DEBT-009 谱系起动摇摆——窗口进程健康但 doc-surface
+            调试口未起）恢复：对死窗重连每轮再等 180s 无效，整窗重启重掷 +
+            重放进书/进章（限 2 次）。关闭条件 B 形状，reader 侧测试基建；
+            DEBT-009 本体归 auto-ui doc-surface 域。"""
             ok, q = False, ""
+            heals = 0
             for r in range(rounds):
                 try:
                     return _sel_round(facade, snippet, occ, expect, r, rounds,
                                       chapter_title, book_title)
                 except Exception as ee:
                     print("REC select_and_dialog round %d exception: %s" % (r, str(ee)[:100]))
+                    if is_vm and "CDP not reachable" in str(ee) and heals < 2:
+                        heals += 1
+                        print("REC select_and_dialog: CDP dead window → window restart + replay (heal %d)" % heals)
+                        try:
+                            kill_vm_window()
+                            time.sleep(2)
+                            reader_proc, mcp, vm_log = launch_vm_window()
+                            facade.m = mcp
+                            facade.d.restart(os.path.join(run, "driver_vmcdp_heal_sel%d.log" % heals))
+                            facade.enter_book(book_title)
+                            facade.goto_chapter(chapter_title)
+                        except Exception as he:
+                            print("REC select_and_dialog heal failed:", str(he)[:100])
                     time.sleep(2)
             return ok, q
 
