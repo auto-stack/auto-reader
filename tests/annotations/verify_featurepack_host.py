@@ -1286,24 +1286,18 @@ def main():
 
         def boundary_restart(ui_f, book_title="山月小说"):
             nonlocal reader_proc, mcp
-            """腿边界主动重启 back（vue）/窗口（vm）：平台停摆随运行时长累积
-            （T-08 实测 ~2-4min 窗口），每腿清零时钟 + 页面整页重载恢复。
-            成本：vue 每次约 15-25s。停摆缺陷本身已登记 §10（owner=engine）。"""
-            print("REC boundary_restart: fresh reader back for next leg")
+            """腿边界重启（r2 停摆时钟清零）。2026-11-16 傍晚修订：两根因均已
+            闭合（notes 停摆=NOTES-007 修复；back 静默退出=步数预算 env 注入），
+            vm 轨的主动整窗重投成为纯风险面——窗口启动死亡实测 30-50%/窗
+            （run8～10，§10 傍晚节），全套 8～15 次重投把全绿概率压到个位数。
+            改为：back 活→整段跳过（窗口不动）；back 死→仅补 back（窗口不动）。
+            vue 轨保持原 back 重启不变（无窗口掷骰面）。"""
             if is_vm:
-                kill_vm_window()
-                time.sleep(2)
-                reader_proc2, mcp2, vmlog2 = launch_vm_window()
-                reader_proc, mcp = reader_proc2, mcp2
-                ui_f.m = mcp2
-                ui_f.d.restart(os.path.join(run, "driver_boundary.log"))
-                ui_f.d = ui_f.d
-            else:
-                reader_proc.terminate()
-                try:
-                    reader_proc.wait(timeout=15)
-                except Exception:
-                    reader_proc.kill()
+                if reader_proc and reader_proc.poll() is None:
+                    print("REC boundary_restart: skipped (back alive; window kept — "
+                          "launch-death risk dominates post-NOTES-007/PLAN-098)")
+                    return
+                print("REC boundary_restart: back dead — back-only heal (window kept)")
                 renv = dict(os.environ)
                 renv["AUTO_READER_DATA"] = reader_data
                 renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
@@ -1315,18 +1309,33 @@ def main():
                     [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                reader_proc.__class__ = type(reader_proc)  # keep type
                 reader_proc = newp
                 if not wait_ready(RB + "/api/library/books", 240):
-                    raise RuntimeError("boundary back restart failed")
-            if is_vm:
-                # 原生窗口重启已自带整页重载——直接 MCP 重进书
-                if not ui_f.enter_book(book_title):
-                    raise RuntimeError("boundary re-enter failed")
-            else:
-                drv.cmd("goto_shelf")
-                if not ui_f.enter_book(book_title):
-                    raise RuntimeError("boundary re-enter failed")
+                    raise RuntimeError("boundary heal: back not ready")
+                return
+            print("REC boundary_restart: fresh reader back for next leg")
+            reader_proc.terminate()
+            try:
+                reader_proc.wait(timeout=15)
+            except Exception:
+                reader_proc.kill()
+            renv = dict(os.environ)
+            renv["AUTO_READER_DATA"] = reader_data
+            renv["015_NOTES_DAEMON"] = "http://127.0.0.1:" + nport
+            renv["NOTES_FP_CRED"] = cred
+            renv.pop("NOTES_DAEMON", None)
+            renv.setdefault("AUTO_HTTP_STEP_BUDGET", "1000000000")
+            renv.setdefault("AUTO_HTTP_REQUEST_TIMEOUT_MS", "300000")
+            newp = popen_retry(
+                [exe, "service", "--server", "vm", "-B", bport], cwd=ROOT, env=renv,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            reader_proc = newp
+            if not wait_ready(RB + "/api/library/books", 240):
+                raise RuntimeError("boundary back restart failed")
+            drv.cmd("goto_shelf")
+            if not ui_f.enter_book(book_title):
+                raise RuntimeError("boundary re-enter failed")
 
         _BACK_HEAL[0] = _heal_back
 
@@ -2022,6 +2031,17 @@ def main():
             kill_vm_window()
         time.sleep(1.5)
         if not args.keep:
+            # 证据保全（close8～10 教训：崩溃自清连带窗口日志全丢——死后无法
+            # 验尸）。日志抄送 plan-artifacts 后再清隔离数据目录。
+            try:
+                logkeep = os.path.join(art, "t08logs-%d" % int(time.time()))
+                os.makedirs(logkeep, exist_ok=True)
+                for f in os.listdir(run):
+                    if f.endswith(".log") and os.path.getsize(os.path.join(run, f)) > 0:
+                        shutil.copy2(os.path.join(run, f), os.path.join(logkeep, f))
+                print("REC logs preserved:", logkeep)
+            except Exception:
+                pass
             shutil.rmtree(run, ignore_errors=True)
         else:
             print("DATA KEPT:", run)
