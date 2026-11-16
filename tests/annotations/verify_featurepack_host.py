@@ -288,10 +288,17 @@ class Mcp:
                            "params": {"name": tool, "arguments": arguments}}).encode()
         req = urllib.request.Request("http://127.0.0.1:%d/mcp" % self.port, data=body,
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=30) as r:
-            d = json.loads(r.read().decode())
-        return "\n".join(c.get("text", "") for c in d.get("result", {}).get("content", [])
-                         if c.get("type") == "text")
+        last = None
+        for _try in range(3):  # 边界重启后 MCP 就绪竞态（close6 run 实锤 10061 拒连
+            try:               # 崩溃——wait_mcp 通过与首次 call 之间的窗口）
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    d = json.loads(r.read().decode())
+                return "\n".join(c.get("text", "") for c in d.get("result", {}).get("content", [])
+                                 if c.get("type") == "text")
+            except urllib.error.URLError as _ue:
+                last = _ue
+                time.sleep(2)
+        raise last
 
     def snap(self):
         return self.call("autoui_snapshot", {})
@@ -1057,8 +1064,14 @@ def main():
                 self.m.press("批注所选", timeout=10)
                 time.sleep(2)
                 s = self.m.snap()
-                ok = "批注所选（引擎选区）" in s
                 m = re.search(r'placeholder: "摘录原文"\s*value: "([^"]*)"', s)
+                if not m:
+                    # 提案环竞态（close6 run 实锤：对话框已开但摘录原文 value 空
+                    # ——选区提案 GET 未落）——补一次等待重读，再空保持诚实返回
+                    time.sleep(3)
+                    s = self.m.snap()
+                    m = re.search(r'placeholder: "摘录原文"\s*value: "([^"]*)"', s)
+                ok = "批注所选（引擎选区）" in s
                 return ok, (m.group(1) if m else "")
 
             def drawer_toggle(self):
@@ -1785,6 +1798,15 @@ def main():
             select_and_dialog(ui_f, Q, 1)
         ui_f.drawer_toggle(); time.sleep(3)
         pend = ui_f.m.wait_text("Pending…", 8) if is_vm else drv.cmd("visible", text="Pending…")
+        if not pend and is_vm:
+            # 只读诊断（close5/6 连续两轮 FAIL 且后邻 U3e rows=0 级联——转储抽屉
+            # 现场与检查点投影面，定位恢复链断点）
+            try:
+                s = ui_f.m.snap()
+                i = s.find("共同笔记")
+                print("REC U3c diag: pend=False drawer_snap=%r" % s[max(0, i - 100):i + 700])
+            except Exception as _de:
+                print("REC U3c diag failed:", str(_de)[:100])
         check(pend, "R03-U3c checkpoint restored as pending projection")
         wait_port_free(nport)
         notes_proc = subprocess.Popen([svc_exe], env=dict(os.environ, AUTO_HTTP_PORT=nport,
