@@ -984,6 +984,15 @@ def main():
                 self.d = driver
 
             def enter_book(self, title, allow_fallback=True):
+                # 书架到位守卫（close5 diag 实证：R03 收尾 back 按压后停在过渡
+                # 屏——屏上有 search input 但非书架网格，过滤输入落空、目标书
+                # 不可见；补一次返回 + 落定等待后再进过滤循环）
+                try:
+                    s0 = self.m.snap()
+                    if title not in s0 and self.m.press("←", timeout=3):
+                        time.sleep(3)
+                except Exception:
+                    pass
                 # 网格折叠：目标卡可能不在首屏快照——先用书架搜索过滤
                 for _sr in range(2):
                     s = self.m.snap()
