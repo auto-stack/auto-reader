@@ -1011,6 +1011,10 @@ def main():
                         time.sleep(10)
                         return True
                     time.sleep(2)
+                try:
+                    print("REC enter_book fail: title=%r snap_head=%r" % (title, self.m.snap()[:500]))
+                except Exception as _se:
+                    print("REC enter_book fail: title=%r snap_err=%s" % (title, str(_se)[:80]))
                 return False
 
             def back_to_shelf(self):
@@ -1381,13 +1385,34 @@ def main():
         # ── R-01：核心回路 ──
         leg("R-01 UI core loop")
         ui_f, drv = ui()
-        # U1 进入书（引擎装载）
-        ok = ui_f.enter_book("山月小说")
+        # U1 进入书（引擎装载）+ U2 跳章/真实选区——首窗起动摇摆（DEBT-009 谱系：
+        # 窗口进程健康但首窗 shelf 空白或 doc-surface CDP 口未起，PLAN-098 T-06
+        # 甄别 2/3 窗口；close3 首窗 U1 FAIL→WebView2 未挂载→CDP 180s 拒连）。
+        # 显式恢复=关闭条件 B 形状（起动失败有显式重试）：整窗重启一次 + 重放。
+        # reader 侧测试基建；DEBT-009 本体归 auto-ui doc-surface 域。
+        ok = ok2 = False
+        sel = None
+        for _att in range(2):
+            ok = ui_f.enter_book("山月小说")
+            ok2 = ui_f.goto_chapter("第二章 心底事") if ok else False
+            sel = None
+            if ok2:
+                try:
+                    sel = ui_f.engine_select(Q, 1)  # ch2 帧内第 1 处；服务端 occurrence=3 由 adapter 全书计数
+                except RuntimeError as _es:
+                    if "CDP not reachable" not in str(_es):
+                        raise
+                    print("REC R01 entry: CDP dead window — %s" % str(_es)[:90])
+            if (ok and ok2 and bool(sel)) or _att == 1 or not is_vm:
+                break
+            print("REC R01 entry heal: first-window startup flake → window restart + replay")
+            kill_vm_window()
+            time.sleep(2)
+            reader_proc, mcp, vm_log = launch_vm_window()
+            ui_f = VmUi(mcp, drv)
+            drv.restart(os.path.join(run, "driver_vmcdp_heal_r01.log"))
         check(ok, "R01-U1 enter book with engine surface")
-        # U2 跳第二章 + 真实选区（occ=3 目标：ch1×2+ch2×1 的第三处）→ 对话框
-        ok = ui_f.goto_chapter("第二章 心底事")
-        check(ok, "R01-U2a goto chapter 2")
-        sel = ui_f.engine_select(Q, 1)  # ch2 帧内第 1 处；服务端 occurrence=3 由 adapter 全书计数
+        check(ok2, "R01-U2a goto chapter 2")
         check(bool(sel), "R01-U2b engine select in ch2 (real Selection)")
         dlg_ok, quote = select_and_dialog(ui_f, Q, 1)
         if not (dlg_ok and Q in quote):
