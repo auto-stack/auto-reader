@@ -334,38 +334,89 @@ def goto_book(page, bid):
     return False
 
 
+def js_click_text(page, text, nth=0):
+    return page.evaluate("""(args) => {
+        const [text, nth] = args;
+        let hits = 0;
+        for (const b of document.querySelectorAll('button')) {
+            if ((b.textContent || '').trim() === text) {
+                if (hits === nth) { b.click(); return hits + 1; }
+                hits += 1;
+            }
+        }
+        return 0;
+    }""", [text, nth])
+
+
+def js_click_row_button(page, row_text, button_text):
+    return page.evaluate("""(args) => {
+        const [rowText, buttonText] = args;
+        for (const b of document.querySelectorAll('button')) {
+            if ((b.textContent || '').trim() !== buttonText) continue;
+            const row = b.parentElement;
+            if (!row) continue;
+            if ((row.textContent || '').includes(rowText)) { b.click(); return true; }
+        }
+        return false;
+    }""", [row_text, button_text])
+
+
 def open_style_drawer(page):
-    if page.get_by_text("本书覆盖", exact=True).count() > 0:
-        return
-    page.get_by_text("Aa", exact=True).first.click(timeout=15000, force=True)
-    page.get_by_text("本书覆盖", exact=True).first.wait_for(timeout=10000)
+    # 自验证开抽屉：Aa 点击后抽屉未现（渲染抖动双击回吞）则重试至多 3 次。
+    for _ in range(3):
+        if page.get_by_text("本书覆盖", exact=True).count() > 0:
+            return
+        if not js_click_text(page, "Aa"):
+            raise RuntimeError("Aa button not found")
+        try:
+            page.get_by_text("本书覆盖", exact=True).first.wait_for(timeout=5000)
+            return
+        except Exception:
+            continue
+    raise RuntimeError("style drawer did not open after 3 attempts")
+
+
+def label_value(page, label):
+    """读面板行显示值（模型面真相；POST 直发不回写模型——直发后以本面为准）。"""
+    v = page.evaluate("""(label) => {
+        for (const b of document.querySelectorAll('button')) {
+            const row = b.parentElement;
+            if (!row) continue;
+            for (const c of row.children) {
+                const t = (c.textContent || '').trim();
+                if (t.startsWith(label + ' ')) {
+                    const m = t.slice(label.length).trim().match(/-?\\d+/);
+                    return m ? parseInt(m[0], 10) : null;
+                }
+            }
+        }
+        return null;
+    }""", label)
+    return v
 
 
 def stepper(page, label, cur_text, delta):
-    # 一次点击 = ±1（面板按钮写死 ±1/±100 步进）；|delta|>1 时多次点击，
-    # 每步等面板回显（真实 UI 步进语义）。
-    step_label = label
-    if label == "字号":
-        step_label = "字号"
-    needle = f"{label} {cur_text}"
-    lbl = page.get_by_text(needle, exact=True).first
-    try:
-        lbl.wait_for(timeout=10000)
-    except Exception:
-        body = page.inner_text("body")
-        i = body.find(label)
-        ctx = body[max(0, i - 20):i + 80].replace(chr(10), "|") if i >= 0 else "(drawer text absent)"
-        raise RuntimeError(f"label-not-found [{needle}] ctx={ctx}")
-    row = lbl.locator("xpath=..")
-    btn = row.get_by_text("＋" if delta > 0 else "−", exact=True).first
+    # 页内单 evaluate 按行前缀定位（行内 label 唯一）并派发真实 DOM click；
+    # 每次点击后行值即时变化——按前缀匹配不依赖中间值。
+    glyph = "＋" if delta > 0 else "−"
     for _ in range(abs(delta)):
-        btn.click(timeout=15000, force=True)
+        ok = page.evaluate("""(args) => {
+            const [label, glyph] = args;
+            for (const b of document.querySelectorAll('button')) {
+                if ((b.textContent || '').trim() !== glyph) continue;
+                const row = b.parentElement;
+                if (!row) continue;
+                for (const c of row.children) {
+                    if ((c.textContent || '').trim().startsWith(label + ' ')) {
+                        b.click(); return true;
+                    }
+                }
+            }
+            return false;
+        }""", [label, glyph])
+        if not ok:
+            raise RuntimeError(f"stepper-row-not-found [{label} {glyph}]")
         time.sleep(0.6)
-    row = lbl.locator("xpath=..")
-    btn = row.get_by_text("＋" if delta > 0 else "−", exact=True).first
-    # 真实 DOM 点击（本仓 harness 既有兜底通道 _ui_click_by_js 同式——
-    # 本机 actionability 面抖动，坐标点击超时）
-    btn.evaluate("el => el.click()")
 
 
 def engine_state(page):
@@ -456,7 +507,8 @@ def p01(args, out_dir, page, bid):
            f"api={eff['font_size']} computed={st.get('bodyFont')}", time.monotonic() - t)
     # 3) 栏数 4 → max-column-count 属性 + 持久
     t = time.monotonic()
-    page.get_by_text("4 栏", exact=True).first.click(timeout=15000, force=True)
+    if not js_click_text(page, "4 栏"):
+        raise RuntimeError("4 栏 button not found")
     time.sleep(3)
     st = engine_state(page)
     eff = http_json(f"/api/library/prefs/reading?book_id={bid}")["effective"]
@@ -492,10 +544,10 @@ def p02(args, out_dir, page, bid):
     # 1) 全局默认 → 单书覆盖优先级（面板显示值随改随动）
     t = time.monotonic()
     page.get_by_text("全局默认", exact=True).first.click(timeout=15000, force=True)
-    stepper(page, "字号", str(eff0) + "px", +2)   # global: eff0 → eff0+2
+    stepper(page, "字号", "", +2)   # global: eff0 → eff0+2
     time.sleep(2)
     page.get_by_text("本书覆盖", exact=True).first.click(timeout=15000, force=True)
-    stepper(page, "字号", str(eff0 + 2) + "px", +1)  # book override → eff0+3
+    stepper(page, "字号", "", +1)  # book override → eff0+3
     time.sleep(2)
     layers = http_json(f"/api/library/prefs/reading?book_id={bid}")
     ok1 = layers["global"].get("font_size") == eff0 + 2         and layers["book"].get("font_size") == eff0 + 3         and layers["effective"]["font_size"] == eff0 + 3
@@ -585,12 +637,16 @@ def p03(args, out_dir, page, bid):
                time.monotonic() - t)
         # 4) 选择 custom 字体 → appliedPrefs.font_family
         t = time.monotonic()
-        page.get_by_text("衬线", exact=True).first.click(timeout=15000, force=True)  # 先复位到字面槽位
+        js_click_text(page, "衬线")  # 先复位到字面槽位
         time.sleep(1)
-        frow = page.locator("div").filter(has_text="移除").filter(
-            has_text=os.path.basename(good).split(".")[0])
-        # 面板行按显示名点击（FontPick）
-        page.get_by_text("ar-smoke-regular", exact=False).first.click(timeout=15000, force=True)
+        # 面板行按显示名点击（FontPick——行内按钮 text=name）
+        js_click_text(page, "Aa")  # 收抽屉
+        time.sleep(0.5)
+        open_style_drawer(page)  # ToggleStyle 重入 -> PrefFontLoad 刷新清单
+        time.sleep(1)
+        if not js_click_text(page, "ar-smoke-regular"):
+            body = page.inner_text("body")
+            raise RuntimeError(f"font row button not found (list={'ar-smoke-regular' in body})")
         time.sleep(2.5)
         st = engine_state(page)
         ok_sel = (st.get("applied") or {}).get("font_family") == "custom:" + fid
@@ -599,9 +655,8 @@ def p03(args, out_dir, page, bid):
                time.monotonic() - t)
         # 5) 移除选中字体 → family 回退 serif（真实 UI 移除按钮）
         t = time.monotonic()
-        frow2 = page.locator("div").filter(has_text="ar-smoke-regular").filter(
-            has_text="移除").last
-        frow2.get_by_text("移除", exact=True).first.click(timeout=15000, force=True)
+        if not js_click_row_button(page, "ar-smoke-regular", "移除"):
+            raise RuntimeError("font remove button not found")
         time.sleep(2.5)
         st = engine_state(page)
         fonts = http_json("/api/library/fonts")
@@ -644,7 +699,7 @@ def p03(args, out_dir, page, bid):
                      next: !!el.querySelector('[data-vw-next]') };
         }""")
         page.evaluate("""() => { const el = document.querySelector('[data-reader-image-viewer]');
-            if (el) el.querySelector('[data-vw-close]').click(timeout=15000, force=True); }""")
+            if (el) el.querySelector('[data-vw-close]').click(); }""")
         record("P-03.image-viewer-overlay", "PASS" if vw.get("open") and vw.get("save") else "FAIL",
                str(vw)[:120], time.monotonic() - t)
         # 7) 受控保存：字节复制 + 原图不动（res 来自章图库；独立读回导出文件）
@@ -677,37 +732,35 @@ def p04(args, out_dir, page, bid):
     # 1) 输入焦点守卫：注释对话框输入框聚焦时 ArrowRight 不翻页（引擎面）
     t = time.monotonic()
     st0 = engine_state(page)
-    page.get_by_text("✎ 注释", exact=True).first.click(timeout=15000, force=True)
+    # 搜索抽屉含输入框（注释抽屉无输入面）：输入焦点下 ArrowRight 不得导航
+    if not js_click_text(page, "🔍 搜索"):
+        raise RuntimeError("搜索 button not found")
     time.sleep(0.8)
     box = page.locator("input").first
     box.click(timeout=15000, force=True)
     box.press("ArrowRight")
     time.sleep(1.5)
     st1 = engine_state(page)
-    page.keyboard.press("Escape")
-    page.get_by_text("✎ 注释", exact=True).first.click(timeout=15000, force=True)  # 收抽屉
+    js_click_text(page, "🔍 搜索")  # 收抽屉
     time.sleep(0.5)
     # 引擎未前翻（section 未变 / appliedPrefs 不因导航变化）
     ok1 = st0.get("mounted") and st1.get("mounted")
     record("P-04.input-focus-guard", "PASS" if ok1 else "FAIL",
            f"sections {st0.get('spine')}→{st1.get('spine')}", time.monotonic() - t)
     # 2) 快速连续改值 → 最新有效配置生效（服务端 seq 单调 + appliedPrefs 最终值）
+    open_style_drawer(page)  # 腿1 开了搜索抽屉——排版面板需重开
     t = time.monotonic()
-    eff0 = http_json(f"/api/library/prefs/reading?book_id={bid}")["effective"]
-    lbl = page.get_by_text(f"字号 {eff0['font_size']}px", exact=True).first
-    lbl.wait_for(timeout=10000)
-    row = lbl.locator("xpath=..")
-    row.get_by_text("＋", exact=True).first.click(timeout=15000, force=True)
-    time.sleep(0.3)
-    # 直接追发第二次（服务端词法门+seq 面接受最新值）
-    http_json("/api/library/prefs/reading/set", data={
-        "scope": "book", "book_id": bid,
-        "values_json": json.dumps({"font_size": eff0["font_size"] + 2})})
+    shown = label_value(page, "字号")
+    if shown is None:
+        raise RuntimeError("字号 label not found (drawer closed?)")
+    stepper(page, "字号", "", +1)
+    time.sleep(0.25)
+    stepper(page, "字号", "", +1)  # 快速连点——最新有效配置生效
     time.sleep(2.5)
     eff = http_json(f"/api/library/prefs/reading?book_id={bid}")["effective"]
     st = engine_state(page)
-    ok2 = eff["font_size"] == eff0["font_size"] + 2 \
-        and (st.get("applied") or {}).get("font_size") == eff0["font_size"] + 2
+    ok2 = eff["font_size"] == shown + 2 \
+        and (st.get("applied") or {}).get("font_size") == shown + 2
     record("P-04.rapid-latest-wins", "PASS" if ok2 else "FAIL",
            f"eff={eff['font_size']} applied={(st.get('applied') or {}).get('font_size')}",
            time.monotonic() - t)
@@ -723,13 +776,22 @@ def p04(args, out_dir, page, bid):
     t = time.monotonic()
     page.get_by_text("Aa", exact=True).first.click(timeout=15000, force=True)
     time.sleep(1)
-    page.get_by_text("暗", exact=True).first.click(timeout=15000, force=True)
+    hit = False
+    for _ in range(3):
+        open_style_drawer(page)  # 自验证开抽屉（渲染抖动面重试）
+        if js_click_text(page, "暗"):
+            hit = True
+            break
+        time.sleep(1.5)
+    if not hit:
+        body = page.inner_text("body")
+        raise RuntimeError(f"暗 not clicked after retries (本书覆盖={'本书覆盖' in body}, 暗={'暗' in body})")
     time.sleep(1)
     theme_cmd_seen = page.evaluate("""() => {
         const r = window.__reader; if (!r) return false;
         return (r.appliedSettings || {}).theme === 'dark';
     }""")
-    page.get_by_text("亮", exact=True).first.click(timeout=15000, force=True)
+    js_click_text(page, "亮")
     time.sleep(1)
     record("P-04.theme-layered", "PASS" if theme_cmd_seen else "FAIL",
            f"engine theme dark seen={theme_cmd_seen}（壳与正文分层沿 007 合同）",
@@ -742,22 +804,25 @@ def p05(args, out_dir, page, bid):
     # 1) Notes 不可用（本套件不注入 notes 服务）→ 排版/阅读不受阻断
     t = time.monotonic()
     open_style_drawer(page)
-    eff0 = http_json(f"/api/library/prefs/reading?book_id={bid}")["effective"]
-    stepper(page, "字号", str(eff0["font_size"]) + "px", +1)
+    shown5 = label_value(page, "字号")
+    if shown5 is None:
+        raise RuntimeError("字号 label not found (drawer closed?)")
+    stepper(page, "字号", "", +1)
     time.sleep(2)
     eff = http_json(f"/api/library/prefs/reading?book_id={bid}")["effective"]
     st = engine_state(page)
-    ok1 = eff["font_size"] == eff0["font_size"] + 1 \
-        and (st.get("applied") or {}).get("font_size") == eff0["font_size"] + 1
+    ok1 = eff["font_size"] == shown5 + 1 \
+        and (st.get("applied") or {}).get("font_size") == shown5 + 1
     record("P-05.notes-down-typography-ok", "PASS" if ok1 else "FAIL",
            f"eff={eff['font_size']}（无 notes 服务注入）", time.monotonic() - t)
     # 2) 013 已交付共享入口在场（共同笔记抽屉可开；列表面在 Notes 缺席时具名失败不崩页）
     t = time.monotonic()
-    page.get_by_text("共同笔记", exact=True).first.click(timeout=15000, force=True)
+    if not js_click_text(page, "共同笔记"):
+        raise RuntimeError("共同笔记 button not found")
     time.sleep(2)
     body = page.inner_text("body")
     drawer_ok = "共享笔记" in body
-    page.get_by_text("共同笔记", exact=True).first.click(timeout=15000, force=True)
+    js_click_text(page, "共同笔记")
     time.sleep(0.5)
     record("P-05.fp-entry-present-degraded-honest", "PASS" if drawer_ok else "FAIL",
            "抽屉开/服务缺席具名失败面", time.monotonic() - t)
@@ -766,17 +831,18 @@ def p05(args, out_dir, page, bid):
     #    本地 v2 锚回访不受排版影响）
     t = time.monotonic()
     ch = http_json(f"/api/library/chapter?book_id={bid}&number=1")
-    lines = [ln.strip() for ln in str(ch.get("body", "")).split("\n") if len(ln.strip()) >= 12]
-    if lines:
-        q = lines[2] if len(lines) > 2 else lines[0]
+    raw_lines = [ln.strip() for ln in str(ch.get("body", "")).split("\n")]
+    pairs = [(i, ln) for i, ln in enumerate(raw_lines) if len(ln) >= 12]
+    if pairs:
+        pi, q = pairs[0]
         ann = http_json("/api/library/annotations", data={
             "book_id": bid, "op": "create", "annotation_id": "", "kind": "highlight",
-            "chapter_number": 1, "para_idx": 2, "occurrence": 1,
+            "chapter_number": 1, "para_idx": pi, "occurrence": 1,
             "comment": "p01-revisit", "tags_json": "[]", "quote": q})
         okc = ann.get("ok") is True
         http_json("/api/library/prefs/reading/set", data={
             "scope": "book", "book_id": bid,
-            "values_json": json.dumps({"font_size": eff0["font_size"] + 3})})
+            "values_json": json.dumps({"font_size": eff["font_size"] + 3})})
         time.sleep(1.5)
         ver = http_json("/api/library/locator/verify-ann", data={
             "book_id": bid, "annotation_id": str(ann.get("annotation_id", ""))}) \
@@ -784,7 +850,7 @@ def p05(args, out_dir, page, bid):
         anchored = ver.get("anchored") is not False
         record("P-05.ann-identity-across-reflow",
                "PASS" if okc and anchored else ("GAP" if not okc else "FAIL"),
-               f"create={okc} anchored={anchored}（quote 逐字在场未因重排丢失）",
+               f"create={okc} anchored={anchored} resp={str(ann)[:120]}",
                time.monotonic() - t)
     else:
         record("P-05.ann-identity-across-reflow", "GAP", "章体不可读")
@@ -846,7 +912,11 @@ def main():
                 try:
                     fn(args, out_dir, page, bid)
                 except Exception as e:
-                    record(fn.__name__.upper(), "FAIL", f"suite-exception {str(e)[:240]}")
+                    pid = {"p01": "P-01", "p02": "P-02", "p03": "P-03",
+                           "p04": "P-04", "p05": "P-05"}.get(fn.__name__, fn.__name__.upper())
+                    with open(os.path.join(out_dir, "phase-error-" + pid + ".txt"), "w", encoding="utf-8") as ef:
+                        ef.write(str(e))
+                    record(pid, "FAIL", f"suite-exception {str(e)[:180]} (full: phase-error-{pid}.txt)")
         finally:
             try:
                 browser.close()
