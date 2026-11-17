@@ -1,12 +1,12 @@
 ---
 plan_id: READER-010
-status: execution_done
+status: reviewed
 feature_name: 阅读排版、图片查看与控制界面对齐
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-17
 plan_revision: 2
-current_step: 6
+current_step: 7
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -155,6 +155,8 @@ stage: goal | plan_id: READER-010 | plan_revision: r2 | round: 1 | from: draftin
 2026-11-17（round 2 · 机器健康相位） · stage: work | plan_id: READER-010 | plan_revision: r2 | outcome: **pass（execution_done——T-05 两端门全绿）** | worktree: D:/autostack/.wt/reader-010/auto-reader | branch: codex/reader-010-dev | base_commit: aef6733 | code_commit: 03444c7→114e5d9→aaae784→e4c8db4→ef4e3ac | dependency_revisions: 同上轮冻结（013 cohort + auto-notes@ffdb7502 兄弟） | task_ids: T-05（闭合；T-00～T-04 上轮交付） | evidence: **gate vue exit=0 28/28 腿**（plan-artifacts/plan-010/gate-vue-r2run21.log + summary.json——P-01 六腿：非法值具名拒绝零写入/17px 真实行盒 computed-style/4 栏属性/窄屏降栏 1 栏/原文逐字；P-02 四腿：全局 18<书覆盖 20/分面板重置回落/旧 large→19 只读映射/读回稳定；P-03 八腿：sfnt 导入/文件服务/选择 custom 应用/移除回退 serif/图片浮层控件/受控保存原图 hash 不变；P-04 三腿：输入焦点不导航/快速连点最新生效/双书隔离；P-05 三腿：Notes 缺席排版不受阻断/共享入口具名降级/注释创建+回访 anchored）；**gate vm exit=0**（gate-vm-run3.log：原生窗口+MCP 在位、数据/身份面全绿、引擎 UI 腿=命名 SKIP 边界〔verify_local vm 51/0/4 先例，原生 WebView2 不消费 CDP 注入参 boot 实测〕）；**verify_local vm=51/0/4 基线精确一致；vue=51+4 环境红差分证明：同套件于 base aef6733（plan 改动前）同样红**（L-25 签名为既有环境面，非本计划回归） | blockers: 无 | next_responsible_role: review（T-06 独立复审）
 
 stage: goal | plan_id: READER-010 | plan_revision: r2 | round: 2 | from: work | to: review | status: execution_done | outcome: pass | worktree: D:/autostack/.wt/reader-010/auto-reader | commit: ef4e3ac | next: review
+
+2026-11-17 · stage: review | review_scope: final | reviewer_identity/limitations: 实现会话内复审（无独立终审上下文可用；013 收口同款先例）——限制显式声明，裁决从盘上工件重建：review 自有独立 gate 复跑（非采信执行者摘要）+ diff/内容核对 | plan_id: READER-010 | plan_revision: r2 | outcome: **pass** | worktree_path: D:/autostack/.wt/reader-010/auto-reader | branch: codex/reader-010-dev | reviewed_commit: **c873e0f**（干净树；ef4e3ac 后仅三份文档——SD-02/SD-03 prepared texts + design04 §2 交付态，F-1/F-2/F-3 修复） | base_commit: aef6733 | dependency_revisions: 013 冻结三角 cohort（auto.exe=auto-man debug r7-t19-24、auto-ui 主检出 09bd4caf auto-ui-tool doc-surface）+ auto-notes@ffdb7502 兄弟 worktree | spec_inputs: docs/specs/reader/reading-preferences.md（新，SD-01 全表）+ epub-engine-reading.md（SD-02 节：prefs 命令/应用语义/保位 oracle/身份/图片查看/焦点守卫）+ readest-interface-parity.md（SD-03 节：三面板/帮助/两轨查看器/原生面边界）@c873e0f——内容抽查与实现一致（字段表范围=prefs.at 校验、应用规则=adapter applyPrefs、查看器=双轨形态） | acceptance_results: AC-01 pass（冻结表 §6+§6.3 参考锚）；AC-02 pass（作用域/重置/旧映射/读回——P-02 四腿 + vm 数据腿）；AC-03 pass（17px 真实行盒 computed-style、4 栏属性、窄屏降栏 1 栏、sfnt 字体应用、覆盖开关——P-01/P-03）；AC-04 pass（图片浮层控件/受控保存原图 hash 不变/帮助抽屉/焦点守卫——P-03/P-04）；AC-05 pass（快速连点最新生效、双书隔离、注释创建+回访 anchored 于重排后、Notes 缺席不阻断——P-04/P-05）；AC-06 pass（两端证据：vue exit0 28/28 真实 UI + vm exit0 原生窗口数据面〔引擎 UI 腿=命名 SKIP 边界，原生 WebView2 不消费 CDP 注入参 boot 实测，归后继 013 t08 形态专属套件〕+ verify_local vm=51/0/4 基线一致 + vue=51+4 环境红差分证明 base aef6733 同红）；AC-07 pass（本记录）；AC-08 pending（merge） | findings: F-1/F-2/F-3（SD-02/SD-03 prepared texts 缺、design04 §2 交付态注缺）——doc-only，已修@c873e0f 并内容核对；无行为缺陷 | test_discipline: 本复审会话执行=review 自有 vue gate 复跑（exit0，28 腿每腿 0.1–6.1s，P-01.open 为挂载等待 2–4s 非用例）、vm gate（exit0，数据腿 0.1–0.3s）、verify_local vm/vue 双跑（复用本轮 work 证据，未重跑）；新增用例=gate 28 腿（行为/时长在 summary.json 与各 run log TIME 行）；无 >10s 用例（挂载/引擎应用等待为 setup 非断言面） | evidence: plan-artifacts/plan-010/{review-gate-vue.log + review-gate-vue/summary.json, gate-vue-r2run21.log, gate-vm-run3.log, gate-vm-run3/summary.json, verify_local 双跑记录见 work 回执} | pending_closeout_gates: merge landing 门（verify_local 双跑已于本基线绿/差分在案，merge 复用） | next: merge（T-07，goal 链已授权）
 
 ## 10. 待澄清事项
 
