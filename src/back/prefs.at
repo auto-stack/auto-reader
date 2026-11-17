@@ -1,0 +1,1111 @@
+// prefs.at — READER-010 T-02：阅读偏好版本化存储（全局默认 + 单书覆盖）。
+// 合同：docs/specs/reader/reading-preferences.md（T-01 冻结）。
+//   a) 文件 <data>/prefs/reading-global.json 与 reading-book-<bid>.json；
+//      envelope {schema,version,scope,book_id?,values,updated_at}；
+//      写入走 write_with_backup（备份/暂存/提交，读回校验），失败不落盘。
+//   b) values 词法严格门：已知键、无重复、int 整数字面量越界拒绝、bool
+//      精确、enum 白名单（含 custom:<font_id> 形状）；未知键具名拒绝。
+//   c) 解析优先级：book > global > 旧阅读态映射（只读，不回写）> 内置默认。
+//   d) 纪律沿 library.at：无状态 + JSON 字符串表面；标量参数；List 不作
+//      fn 参数；拼接链每步 ≤2 操作数；写协议不冒充断电原子性。
+//   e) 值操纵走「条目文本」形态：canonical 值对象拆为 `"k":v` 条目列表
+//      （值面平坦，首个 ':' 即键界；enum 值内 ':' 不在键段），合并/解析
+//      均为文本级——规避 JsonValue 动态键访问缺失与 typed 提取歧义。
+
+use pathx: join, json_escape, mkdirs
+use library: data_dir, write_with_backup, book_json, get_reading_json, prefs_command_put_validated
+
+// ── 词法扫描助手（jsonx 同构局部实现：值面无嵌套对象/数组）──
+
+fn skip_ws(s str, i int) int {
+    while i < s.len() {
+        let c str = s.substr(i, 1)
+        if c != " " {
+            if c != "\t" {
+                if c != "\n" {
+                    if c != "\r" {
+                        return i
+                    }
+                }
+            }
+        }
+        i = i + 1
+    }
+    return i
+}
+
+/// i 指向 '"'；返回闭引号后一位，失败 -1。
+fn scan_string_end(s str, i int) int {
+    var j int = i + 1
+    while j < s.len() {
+        let c str = s.substr(j, 1)
+        if c == "\\" {
+            j = j + 2
+            continue
+        }
+        if c == "\"" {
+            return j + 1
+        }
+        j = j + 1
+    }
+    return -1
+}
+
+/// 平坦值（str/num/bool/null）结束位：顶层 ',' 或 '}' 处；越界 -1。
+fn scan_flat_end(s str, i int) int {
+    var j int = i
+    var in_str bool = false
+    while j < s.len() {
+        let c str = s.substr(j, 1)
+        if in_str {
+            if c == "\\" {
+                j = j + 2
+                continue
+            }
+            if c == "\"" {
+                in_str = false
+            }
+            j = j + 1
+            continue
+        }
+        if c == "\"" {
+            in_str = true
+            j = j + 1
+            continue
+        }
+        if c == "," {
+            return j
+        }
+        if c == "}" {
+            return j
+        }
+        j = j + 1
+    }
+    return -1
+}
+
+fn is_int_token(t str) bool {
+    let n int = t.len()
+    if n == 0 {
+        return false
+    }
+    var i int = 0
+    if t.substr(0, 1) == "-" {
+        if n == 1 {
+            return false
+        }
+        i = 1
+    }
+    while i < n {
+        let c str = t.substr(i, 1)
+        let dig bool = c == "0" || c == "1" || c == "2" || c == "3" || c == "4"
+        let dig2 bool = c == "5" || c == "6" || c == "7" || c == "8" || c == "9"
+        if !dig {
+            if !dig2 {
+                return false
+            }
+        }
+        i = i + 1
+    }
+    return true
+}
+
+// ── 字段表（reading-preferences.md T-01 冻结）──
+
+/// 键类型：int|bool|enum；未知 ""。
+fn pref_key_kind(key str) str {
+    if key == "font_size" { return "int" }
+    if key == "min_font_size" { return "int" }
+    if key == "font_weight" { return "int" }
+    if key == "line_height" { return "int" }
+    if key == "para_margin" { return "int" }
+    if key == "letter_spacing" { return "int" }
+    if key == "word_spacing" { return "int" }
+    if key == "text_indent" { return "int" }
+    if key == "columns" { return "int" }
+    if key == "column_gap" { return "int" }
+    if key == "margin_top" { return "int" }
+    if key == "margin_bottom" { return "int" }
+    if key == "margin_left" { return "int" }
+    if key == "margin_right" { return "int" }
+    if key == "inline_size" { return "int" }
+    if key == "justify" { return "bool" }
+    if key == "hyphenation" { return "bool" }
+    if key == "override_font" { return "bool" }
+    if key == "override_layout" { return "bool" }
+    if key == "font_family" { return "enum" }
+    if key == "cjk_font" { return "enum" }
+    if key == "flow" { return "enum" }
+    return ""
+}
+
+/// 面板归属：font|paragraph|page（分面板重置键集）。
+fn pref_key_panel(key str) str {
+    if key == "font_family" { return "font" }
+    if key == "cjk_font" { return "font" }
+    if key == "font_size" { return "font" }
+    if key == "min_font_size" { return "font" }
+    if key == "font_weight" { return "font" }
+    if key == "override_font" { return "font" }
+    if key == "line_height" { return "paragraph" }
+    if key == "para_margin" { return "paragraph" }
+    if key == "letter_spacing" { return "paragraph" }
+    if key == "word_spacing" { return "paragraph" }
+    if key == "text_indent" { return "paragraph" }
+    if key == "justify" { return "paragraph" }
+    if key == "hyphenation" { return "paragraph" }
+    if key == "columns" { return "page" }
+    if key == "column_gap" { return "page" }
+    if key == "margin_top" { return "page" }
+    if key == "margin_bottom" { return "page" }
+    if key == "margin_left" { return "page" }
+    if key == "margin_right" { return "page" }
+    if key == "inline_size" { return "page" }
+    if key == "flow" { return "page" }
+    if key == "override_layout" { return "page" }
+    return ""
+}
+
+/// int 范围（含 columns 枚举 1|2|4 与 font_weight 百步进）。
+fn int_range_ok(key str, n int) bool {
+    if key == "font_size" { return n >= 10 && n <= 32 }
+    if key == "min_font_size" { return n >= 0 && n <= 24 }
+    if key == "font_weight" {
+        if n < 100 { return false }
+        if n > 900 { return false }
+        return n % 100 == 0
+    }
+    if key == "line_height" { return n >= 8 && n <= 30 }
+    if key == "para_margin" { return n >= 0 && n <= 30 }
+    if key == "letter_spacing" { return n >= -2 && n <= 5 }
+    if key == "word_spacing" { return n >= 0 && n <= 16 }
+    if key == "text_indent" { return n >= 0 && n <= 20 }
+    if key == "columns" { return n == 1 || n == 2 || n == 4 }
+    if key == "column_gap" { return n >= 0 && n <= 120 }
+    if key == "margin_top" { return n >= 0 && n <= 128 }
+    if key == "margin_bottom" { return n >= 0 && n <= 128 }
+    if key == "margin_left" { return n >= 0 && n <= 128 }
+    if key == "margin_right" { return n >= 0 && n <= 128 }
+    if key == "inline_size" { return n >= 288 && n <= 1080 }
+    return false
+}
+
+/// custom:<font_id> 形状：id 非空、1..64 字符（font_id 由 ph1 前缀生成，
+/// 服务端生成面；此处只做形状防御）。
+fn custom_font_shape(v str) bool {
+    if !v.starts_with("custom:") {
+        return false
+    }
+    return v.len() > 7 && v.len() <= 71
+}
+
+/// 枚举白名单。
+fn enum_value_ok(key str, v str) bool {
+    if key == "font_family" {
+        if v == "serif" { return true }
+        if v == "sans" { return true }
+        if v == "mono" { return true }
+        return custom_font_shape(v)
+    }
+    if key == "cjk_font" {
+        if v == "cjk" { return true }
+        return custom_font_shape(v)
+    }
+    if key == "flow" {
+        return v == "paged" || v == "scrolled"
+    }
+    return false
+}
+
+/// 内置默认（canonical 字面量文本）。
+fn default_value(key str) str {
+    if key == "font_size" { return "16" }
+    if key == "min_font_size" { return "0" }
+    if key == "font_weight" { return "400" }
+    if key == "line_height" { return "16" }
+    if key == "para_margin" { return "10" }
+    if key == "letter_spacing" { return "0" }
+    if key == "word_spacing" { return "0" }
+    if key == "text_indent" { return "0" }
+    if key == "columns" { return "2" }
+    if key == "column_gap" { return "0" }
+    if key == "margin_top" { return "44" }
+    if key == "margin_bottom" { return "44" }
+    if key == "margin_left" { return "16" }
+    if key == "margin_right" { return "16" }
+    if key == "inline_size" { return "640" }
+    if key == "justify" { return "true" }
+    if key == "hyphenation" { return "false" }
+    if key == "override_font" { return "false" }
+    if key == "override_layout" { return "false" }
+    if key == "font_family" { return "\"serif\"" }
+    if key == "cjk_font" { return "\"cjk\"" }
+    if key == "flow" { return "\"paged\"" }
+    return ""
+}
+
+/// values 对象词法严格门。规则：顶层对象；键已知；无重复；int 键必须整数
+/// 字面量且在域内；bool 键必须 true/false 字面量；enum 键必须引号串且过
+/// 白名单；值面平坦（嵌套对象/数组拒绝）；≤40 键；尾随内容拒绝。
+/// 返回 "" = 合法；非空 = 具名错误。
+pub fn valid_values_doc(raw str) str {
+    let t str = raw.trim()
+    var i int = skip_ws(t, 0)
+    if i >= t.len() || t.substr(i, 1) != "{" {
+        return "values must be a JSON object"
+    }
+    i = skip_ws(t, i + 1)
+    var guard int = 0
+    var seen str = "|"
+    while i < t.len() {
+        if guard > 40 {
+            return "values object too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            i = skip_ws(t, i + 1)
+            if i != t.len() {
+                return "values has trailing content"
+            }
+            return ""
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            if i < t.len() {
+                if t.substr(i, 1) == "}" {
+                    return "values unexpected trailing comma"
+                }
+            }
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "values expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "values bad property name"
+        }
+        var key = null
+        try {
+            key = json.parse(t.substr(i, ke - i))
+        } catch {
+            return "values bad property name"
+        }
+        let ks str = "" + key
+        i = skip_ws(t, ke)
+        if i >= t.len() || t.substr(i, 1) != ":" {
+            return "values expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_flat_end(t, i)
+        if ve < 0 {
+            return "values bad value"
+        }
+        let vtok str = t.substr(i, ve - i)
+        let kind str = pref_key_kind(ks)
+        if kind == "" {
+            return "rejected_unknown_key: " + ks
+        }
+        if seen.find("|" + ks + "|") >= 0 {
+            return "values duplicate key: " + ks
+        }
+        seen = seen + ks + "|"
+        if kind == "int" {
+            let vt str = vtok.trim()
+            if !is_int_token(vt) {
+                return "rejected_bad_" + ks + ": integer literal required"
+            }
+            let n int = vt.to_int()
+            if !int_range_ok(ks, n) {
+                return "rejected_bad_" + ks + ": value out of range"
+            }
+        } else {
+            if kind == "bool" {
+                let vt2 str = vtok.trim()
+                if vt2 != "true" {
+                    if vt2 != "false" {
+                        return "rejected_bad_" + ks + ": boolean literal required"
+                    }
+                }
+            } else {
+                let vt3 str = vtok.trim()
+                if vt3.len() < 2 {
+                    return "rejected_bad_" + ks + ": string required"
+                }
+                if vt3.substr(0, 1) != "\"" {
+                    return "rejected_bad_" + ks + ": string required"
+                }
+                var ev = null
+                try {
+                    ev = json.parse(vt3)
+                } catch {
+                    return "rejected_bad_" + ks + ": bad string"
+                }
+                if !enum_value_ok(ks, "" + ev) {
+                    return "rejected_bad_" + ks + ": value not allowed"
+                }
+            }
+        }
+        i = skip_ws(t, ve)
+        if i < t.len() {
+            if t.substr(i, 1) != "," {
+                if t.substr(i, 1) != "}" {
+                    return "values expected ',' or '}'"
+                }
+            }
+        }
+    }
+    return "values unexpected end"
+}
+
+// ── 条目形态（`"k":v` 文本条目）──
+
+/// canonical 值对象 → 条目列表（文档序）。输入必须已过 valid_values_doc。
+fn split_entries(doc str) List {
+    var out List = []
+    let t str = doc.trim()
+    var i int = skip_ws(t, 0)
+    if i >= t.len() || t.substr(i, 1) != "{" {
+        return out
+    }
+    i = skip_ws(t, i + 1)
+    var guard int = 0
+    while i < t.len() {
+        if guard > 40 {
+            return out
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            return out
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return out
+        }
+        let ks0 int = i
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return out
+        }
+        i = skip_ws(t, ke)
+        if i >= t.len() || t.substr(i, 1) != ":" {
+            return out
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_flat_end(t, i)
+        if ve < 0 {
+            return out
+        }
+        // 条目 = 键 span 起（含开引号）至值 span 末的原文切片
+        let entry str = t.substr(ks0, ve - ks0)
+        out.push(entry)
+        i = skip_ws(t, ve)
+    }
+    return out
+}
+
+/// 单键值提取（canonical 条目文本：首个 ':' 为键界）。
+fn entry_value(e str) str {
+    let at int = e.find(":")
+    if at < 0 {
+        return ""
+    }
+    return e.substr(at + 1, e.len() - at - 1)
+}
+
+/// 条目列表内查键（返回 `"k":v` 全文或 ""）。
+fn find_entry(entries List, key str) str {
+    let needle str = "\"" + key + "\":"
+    for e in entries {
+        if e.starts_with(needle) {
+            return e
+        }
+    }
+    return ""
+}
+
+/// 合并：add 条目覆盖 base 同名键；base 独有键保留。任一为空返回另一。
+fn merge_values(base str, add str) str {
+    if base == "" || base == "{}" {
+        return add
+    }
+    if add == "" || add == "{}" {
+        return base
+    }
+    var bl List = split_entries(base)
+    var al List = split_entries(add)
+    var out str = "{"
+    var n int = 0
+    for e in al {
+        if n > 0 {
+            out = out + ","
+        }
+        out = out + e
+        n = n + 1
+    }
+    for e in bl {
+        // 键提取：e 形如 "k":v —— 取 '"' 到 ':' 之间
+        let at int = e.find(":")
+        if at > 1 {
+            let k str = e.substr(1, at - 1)
+            if find_entry(al, k) == "" {
+                if n > 0 {
+                    out = out + ","
+                }
+                out = out + e
+                n = n + 1
+            }
+        }
+    }
+    out = out + "}"
+    return out
+}
+
+// ── envelope 与存储面 ──
+
+/// envelope 词法门：schema/version/scope(/book_id)/values/updated_at 已知键
+/// 不重复、无未知键、值面平坦。返回 "" 合法。
+pub fn valid_prefs_envelope(raw str) str {
+    let t str = raw.trim()
+    var i int = skip_ws(t, 0)
+    if i >= t.len() || t.substr(i, 1) != "{" {
+        return "prefs envelope must be an object"
+    }
+    i = skip_ws(t, i + 1)
+    var guard int = 0
+    var seen str = "|"
+    while i < t.len() {
+        if guard > 16 {
+            return "prefs envelope too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            i = skip_ws(t, i + 1)
+            if i != t.len() {
+                return "prefs envelope trailing content"
+            }
+            return ""
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "prefs envelope expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "prefs envelope bad property name"
+        }
+        var key = null
+        try {
+            key = json.parse(t.substr(i, ke - i))
+        } catch {
+            return "prefs envelope bad property name"
+        }
+        let ks str = "" + key
+        if seen.find("|" + ks + "|") >= 0 {
+            return "prefs envelope duplicate key: " + ks
+        }
+        seen = seen + ks + "|"
+        let known bool = ks == "schema" || ks == "version" || ks == "scope" || ks == "book_id" || ks == "values" || ks == "updated_at"
+        if !known {
+            return "prefs envelope unknown key: " + ks
+        }
+        i = skip_ws(t, ke)
+        if i >= t.len() || t.substr(i, 1) != ":" {
+            return "prefs envelope expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        if ks == "values" {
+            // 嵌套对象值：花括号深度扫描到平衡闭止（flat 扫描会在首个内层
+            // 逗号截断，把内层键误读成 envelope 键——boot 实测修复）。
+            if i >= t.len() || t.substr(i, 1) != "{" {
+                return "prefs envelope values must be object"
+            }
+            var depth2 int = 0
+            var j2 int = i
+            var instr2 bool = false
+            var vend2 int = -1
+            while j2 < t.len() {
+                let c2 str = t.substr(j2, 1)
+                if instr2 {
+                    if c2 == "\\" {
+                        j2 = j2 + 2
+                        continue
+                    }
+                    if c2 == "\"" {
+                        instr2 = false
+                    }
+                    j2 = j2 + 1
+                    continue
+                }
+                if c2 == "\"" {
+                    instr2 = true
+                    j2 = j2 + 1
+                    continue
+                }
+                if c2 == "{" {
+                    depth2 = depth2 + 1
+                }
+                if c2 == "}" {
+                    depth2 = depth2 - 1
+                    if depth2 == 0 {
+                        vend2 = j2 + 1
+                        j2 = t.len()
+                        continue
+                    }
+                }
+                j2 = j2 + 1
+            }
+            if vend2 < 0 {
+                return "prefs envelope bad values object"
+            }
+            i = skip_ws(t, vend2)
+        } else {
+            let ve int = scan_flat_end(t, i)
+            if ve < 0 {
+                return "prefs envelope bad value"
+            }
+            i = skip_ws(t, ve)
+        }
+        if i < t.len() {
+            if t.substr(i, 1) != "," {
+                if t.substr(i, 1) != "}" {
+                    return "prefs envelope expected ',' or '}'"
+                }
+            }
+        }
+    }
+    return "prefs envelope unexpected end"
+}
+
+fn prefs_dir() str {
+    return join(data_dir(), "prefs")
+}
+
+fn scope_path(scope str, bid str) str {
+    if scope == "book" {
+        return join(prefs_dir(), "reading-book-" + bid + ".json")
+    }
+    return join(prefs_dir(), "reading-global.json")
+}
+
+/// 存储态 values 文本提取（envelope 过门后从原文切片 "\"values\":{...}"）。
+fn stored_values(raw str) str {
+    let marker str = "\"values\":"
+    let at int = raw.find(marker)
+    if at < 0 {
+        return ""
+    }
+    let vs int = at + marker.len()
+    if vs >= raw.len() {
+        return ""
+    }
+    if raw.substr(vs, 1) != "{" {
+        return ""
+    }
+    var depth int = 0
+    var j int = vs
+    var in_str bool = false
+    while j < raw.len() {
+        let c str = raw.substr(j, 1)
+        if in_str {
+            if c == "\\" {
+                j = j + 2
+                continue
+            }
+            if c == "\"" {
+                in_str = false
+            }
+            j = j + 1
+            continue
+        }
+        if c == "\"" {
+            in_str = true
+            j = j + 1
+            continue
+        }
+        if c == "{" {
+            depth = depth + 1
+        }
+        if c == "}" {
+            depth = depth - 1
+            if depth == 0 {
+                return raw.substr(vs, j - vs + 1)
+            }
+        }
+        j = j + 1
+    }
+    return ""
+}
+
+/// scope 读取。返回 {"values":<文本>,"version":<int>,"corrupt":<bool>}：
+///   缺文件 = {"",0,false}；结构损坏 = {"",0,true}；version!=1 = {"",ver,false}
+///  （版本面诚实，不冒充有效）；version=1 = {canonical,1,false}。
+fn read_scope(path str) str {
+    if !fs.exists(path) {
+        return "{\"values\":\"\",\"version\":0,\"corrupt\":false}"
+    }
+    let raw str = fs.read_text(path)
+    if raw == "" {
+        return "{\"values\":\"\",\"version\":0,\"corrupt\":true}"
+    }
+    let everr str = valid_prefs_envelope(raw)
+    if everr != "" {
+        return "{\"values\":\"\",\"version\":0,\"corrupt\":true}"
+    }
+    var ver int = -1
+    try {
+        let p = json.parse(raw)
+        let s str = "" + p.version
+        let v int = s.to_int()
+        if s == v.to_string() {
+            ver = v
+        }
+    } catch {
+        ver = -1
+    }
+    if ver != 1 {
+        var out0 str = "{\"values\":\"\",\"version\":"
+        out0 = out0 + ver.to_string()
+        out0 = out0 + ",\"corrupt\":false}"
+        return out0
+    }
+    let vj str = stored_values(raw)
+    if vj == "" {
+        return "{\"values\":\"\",\"version\":1,\"corrupt\":true}"
+    }
+    if valid_values_doc(vj) != "" {
+        return "{\"values\":\"\",\"version\":1,\"corrupt\":true}"
+    }
+    var out str = "{\"values\":\""
+    out = out + json_escape(vj)
+    out = out + "\",\"version\":1,\"corrupt\":false}"
+    return out
+}
+
+/// 旧阅读态 → 映射条目（只读兼容，不回写；reading-preferences.md 映射表）。
+fn legacy_values(book_id str) str {
+    let rs str = get_reading_json(book_id)
+    if rs == "" {
+        return "{}"
+    }
+    var p = null
+    try {
+        p = json.parse(rs)
+    } catch {
+        return "{}"
+    }
+    var out str = "{"
+    var n int = 0
+    try {
+        let f str = "" + p.font_size
+        if f == "small" {
+            out = out + "\"font_size\":13"
+            n = n + 1
+        }
+        if f == "medium" {
+            if n > 0 { out = out + "," }
+            out = out + "\"font_size\":16"
+            n = n + 1
+        }
+        if f == "large" {
+            if n > 0 { out = out + "," }
+            out = out + "\"font_size\":19"
+            n = n + 1
+        }
+    } catch { }
+    try {
+        let l str = "" + p.line_height
+        var lh str = ""
+        if l == "compact" {
+            lh = "12"
+        }
+        if l == "comfy" {
+            lh = "16"
+        }
+        if lh != "" {
+            if n > 0 { out = out + "," }
+            out = out + "\"line_height\":" + lh
+            n = n + 1
+        }
+    } catch { }
+    try {
+        let ly str = "" + p.layout
+        var px str = ""
+        if ly == "narrow" {
+            px = "480"
+        }
+        if ly == "medium" {
+            px = "640"
+        }
+        if ly == "wide" {
+            px = "800"
+        }
+        if px != "" {
+            if n > 0 { out = out + "," }
+            out = out + "\"inline_size\":" + px
+            n = n + 1
+        }
+    } catch { }
+    out = out + "}"
+    return out
+}
+
+/// 有效值合成（book > global > legacy > 默认；22 固定键全集）。
+fn build_effective(global_vals str, book_vals str, legacy_vals str) str {
+    var g List = split_entries(global_vals)
+    var b List = split_entries(book_vals)
+    var l List = split_entries(legacy_vals)
+    var keys List = "font_size,min_font_size,font_weight,line_height,para_margin,letter_spacing,word_spacing,text_indent,columns,column_gap,margin_top,margin_bottom,margin_left,margin_right,inline_size,justify,hyphenation,override_font,override_layout,font_family,cjk_font,flow".split(",")
+    var out str = "{"
+    var n int = 0
+    for k in keys {
+        var val str = ""
+        let be str = find_entry(b, k)
+        if be != "" {
+            val = entry_value(be)
+        } else {
+            let ge str = find_entry(g, k)
+            if ge != "" {
+                val = entry_value(ge)
+            } else {
+                let le str = find_entry(l, k)
+                if le != "" {
+                    val = entry_value(le)
+                } else {
+                    val = default_value(k)
+                }
+            }
+        }
+        if n > 0 {
+            out = out + ","
+        }
+        out = out + "\"" + k + "\":"
+        out = out + val
+        n = n + 1
+    }
+    out = out + "}"
+    return out
+}
+
+fn prefs_err(msg str) str {
+    var out str = "{\"ok\":false,\"message\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+/// GET /api/library/prefs/reading（query: book_id）——四层读。
+/// 返回 {"ok":true,"book_id":…,"effective":{22键},"book":{存值},"global":
+/// {存值},"legacy":{旧映射},"flags":{"global_corrupt","book_corrupt",
+/// "unsupported_version"}}。
+pub fn prefs_get_json(book_id str) str {
+    var gmeta str = read_scope(scope_path("global", ""))
+    var bmeta str = "{}"
+    if book_id.trim() != "" {
+        bmeta = read_scope(scope_path("book", book_id))
+    }
+    var gvals str = "{}"
+    var bvals str = "{}"
+    var lvals str = "{}"
+    var gcorr bool = false
+    var bcorr bool = false
+    var gver int = 0
+    var bver int = 0
+    try {
+        let w = json.parse(gmeta)
+        gvals = "" + w.values
+        if gvals == "" {
+            gvals = "{}"
+        }
+        let cv = w.corrupt
+        gcorr = cv == true
+        let s str = "" + w.version
+        gver = s.to_int()
+    } catch {
+        gcorr = true
+    }
+    if book_id.trim() != "" {
+        try {
+            let w2 = json.parse(bmeta)
+            bvals = "" + w2.values
+            if bvals == "" {
+                bvals = "{}"
+            }
+            let cv2 = w2.corrupt
+            bcorr = cv2 == true
+            let s2 str = "" + w2.version
+            bver = s2.to_int()
+        } catch {
+            bcorr = true
+        }
+        lvals = legacy_values(book_id)
+    }
+    let eff str = build_effective(gvals, bvals, lvals)
+    var out str = "{\"ok\":true,\"book_id\":\"" + json_escape(book_id) + "\""
+    out = out + ",\"effective\":"
+    out = out + eff
+    out = out + ",\"book\":"
+    out = out + bvals
+    out = out + ",\"global\":"
+    out = out + gvals
+    out = out + ",\"legacy\":"
+    out = out + lvals
+    var fstr str = "\"global_corrupt\":"
+    if gcorr {
+        fstr = fstr + "true"
+    } else {
+        fstr = fstr + "false"
+    }
+    fstr = fstr + ",\"book_corrupt\":"
+    if bcorr {
+        fstr = fstr + "true"
+    } else {
+        fstr = fstr + "false"
+    }
+    fstr = fstr + ",\"unsupported_version\":"
+    if gver > 1 || bver > 1 {
+        fstr = fstr + "true"
+    } else {
+        fstr = fstr + "false"
+    }
+    out = out + ",\"flags\":{"
+    out = out + fstr
+    out = out + "}}"
+    return out
+}
+
+/// POST set。scope=global|book；values_json 过严格门后与存量合并写回。
+pub fn prefs_set_json(scope str, book_id str, values_json str) str {
+    if scope != "global" {
+        if scope != "book" {
+            return prefs_err("rejected_bad_scope")
+        }
+    }
+    if scope == "book" {
+        if book_id.trim() == "" {
+            return prefs_err("rejected_bad_book_id")
+        }
+        if book_json(book_id) == "" {
+            return prefs_err("book not found")
+        }
+    }
+    let verr str = valid_values_doc(values_json)
+    if verr != "" {
+        return prefs_err(verr)
+    }
+    let add str = values_canonical(values_json)
+    if add == "{}" {
+        return prefs_err("rejected_empty_values")
+    }
+    let pth str = scope_path(scope, book_id)
+    let meta str = read_scope(pth)
+    var base str = "{}"
+    try {
+        let w = json.parse(meta)
+        let cv = w.corrupt
+        if cv == true {
+            return prefs_err("stored prefs unreadable — refusing overwrite (repair or delete first)")
+        }
+        let vs str = "" + w.version
+        let ver int = vs.to_int()
+        if ver > 1 {
+            return prefs_err("stored prefs version unsupported — refusing overwrite")
+        }
+        let bv str = "" + w.values
+        if bv != "" {
+            base = bv
+        }
+    } catch {
+        return prefs_err("stored prefs unreadable")
+    }
+    let merged str = merge_values(base, add)
+    if merged == "" {
+        return prefs_err("prefs merge failed")
+    }
+    let mrc int = mkdirs(prefs_dir())
+    if mrc != 0 {
+        return prefs_err("prefs dir create failed rc=" + mrc.to_string())
+    }
+    var doc str = "{\"schema\":\"reading-prefs\",\"version\":1,\"scope\":\"" + scope + "\""
+    if scope == "book" {
+        doc = doc + ",\"book_id\":\"" + json_escape(book_id) + "\""
+    }
+    doc = doc + ",\"values\":"
+    doc = doc + merged
+    let now int = time.now_sec()
+    doc = doc + ",\"updated_at\":"
+    doc = doc + now.to_string()
+    doc = doc + "}"
+    let wrc int = write_with_backup(pth, doc)
+    if wrc != 0 {
+        return prefs_err("prefs write failed rc=" + wrc.to_string())
+    }
+    var okr str = "{\"ok\":true,\"scope\":\"" + scope + "\",\"values\":"
+    okr = okr + merged
+    okr = okr + "}"
+    return okr
+}
+
+/// 删除文件及旁车（.bak/.tmp 尽力清理；失败不阻塞主删除）。
+fn delete_scope_file(pth str) {
+    if fs.exists(pth) {
+        fs.delete(pth)
+    }
+    let bak str = pth + ".bak"
+    if fs.exists(bak) {
+        fs.delete(bak)
+    }
+    let tmp str = pth + ".tmp"
+    if fs.exists(tmp) {
+        fs.delete(tmp)
+    }
+}
+
+/// POST reset。scope=global|book；panel=font|paragraph|page|all。
+/// book 域=删覆盖键（values 空则删文件）；global 域=删键回内置默认。
+pub fn prefs_reset_json(scope str, book_id str, panel str) str {
+    if scope != "global" {
+        if scope != "book" {
+            return prefs_err("rejected_bad_scope")
+        }
+    }
+    if scope == "book" {
+        if book_id.trim() == "" {
+            return prefs_err("rejected_bad_book_id")
+        }
+        if book_json(book_id) == "" {
+            return prefs_err("book not found")
+        }
+    }
+    if panel != "font" {
+        if panel != "paragraph" {
+            if panel != "page" {
+                if panel != "all" {
+                    return prefs_err("rejected_bad_panel")
+                }
+            }
+        }
+    }
+    let pth str = scope_path(scope, book_id)
+    if !fs.exists(pth) {
+        return "{\"ok\":true,\"removed\":0,\"deleted\":false}"
+    }
+    let meta str = read_scope(pth)
+    var cur str = "{}"
+    var corrupt bool = false
+    var ver int = 0
+    try {
+        let w = json.parse(meta)
+        cur = "" + w.values
+        if cur == "" {
+            cur = "{}"
+        }
+        let cv = w.corrupt
+        corrupt = cv == true
+        let vs2 str = "" + w.version
+        ver = vs2.to_int()
+    } catch {
+        corrupt = true
+    }
+    if corrupt {
+        return prefs_err("stored prefs unreadable — refusing reset (repair or delete first)")
+    }
+    if ver > 1 {
+        return prefs_err("stored prefs version unsupported — refusing reset")
+    }
+    if panel == "all" {
+        delete_scope_file(pth)
+        return "{\"ok\":true,\"removed\":0,\"deleted\":true}"
+    }
+    var kept List = []
+    var removed int = 0
+    var entries List = split_entries(cur)
+    for e in entries {
+        let at int = e.find(":")
+        var drop bool = false
+        if at > 1 {
+            let k str = e.substr(1, at - 1)
+            if pref_key_panel(k) == panel {
+                drop = true
+            }
+        }
+        if drop {
+            removed = removed + 1
+        } else {
+            kept.push(e)
+        }
+    }
+    if kept.len() == 0 {
+        delete_scope_file(pth)
+        var okd str = "{\"ok\":true,\"removed\":"
+        okd = okd + removed.to_string()
+        okd = okd + ",\"deleted\":true}"
+        return okd
+    }
+    var merged str = "{"
+    var n int = 0
+    for e in kept {
+        if n > 0 {
+            merged = merged + ","
+        }
+        merged = merged + e
+        n = n + 1
+    }
+    merged = merged + "}"
+    var doc str = "{\"schema\":\"reading-prefs\",\"version\":1,\"scope\":\"" + scope + "\""
+    if scope == "book" {
+        doc = doc + ",\"book_id\":\"" + json_escape(book_id) + "\""
+    }
+    doc = doc + ",\"values\":"
+    doc = doc + merged
+    let now int = time.now_sec()
+    doc = doc + ",\"updated_at\":"
+    doc = doc + now.to_string()
+    doc = doc + "}"
+    let wrc int = write_with_backup(pth, doc)
+    if wrc != 0 {
+        return prefs_err("prefs write failed rc=" + wrc.to_string())
+    }
+    var okr str = "{\"ok\":true,\"removed\":"
+    okr = okr + removed.to_string()
+    okr = okr + ",\"deleted\":false}"
+    return okr
+}
+
+/// 会话 prefs 命令（payload 校验后交 library 入队；op="prefs"）。
+pub fn prefs_command_create(session_id str, values_json str) str {
+    let verr str = valid_values_doc(values_json)
+    if verr != "" {
+        return "{\"ok\":false,\"error\":\"rejected_bad_prefs\"}"
+    }
+    let payload str = values_canonical(values_json)
+    if payload == "{}" || payload == "" {
+        return "{\"ok\":false,\"error\":\"rejected_empty_prefs\"}"
+    }
+    return prefs_command_put_validated(session_id, payload)
+}
+
+/// values 规范化（校验 + canonical 重建；面板提交面共用）。
+pub fn values_canonical(raw str) str {
+    if valid_values_doc(raw) != "" {
+        return ""
+    }
+    var entries List = split_entries(raw.trim())
+    var out str = "{"
+    var n int = 0
+    for e in entries {
+        if n > 0 {
+            out = out + ","
+        }
+        out = out + e
+        n = n + 1
+    }
+    out = out + "}"
+    return out
+}

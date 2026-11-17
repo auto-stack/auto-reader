@@ -3,10 +3,12 @@
 // NOTE: seed strings ASCII-only (field-splitter limitation, see 017-chat).
 
 use api: Book, Chapter
-use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get
+use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, library_image_save, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_remove_json, font_file_response
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
+use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
+use uploads: finish_font
 
 // ═══════════════════════════════════════════════════════════
 // In-memory storage
@@ -261,8 +263,8 @@ pub fn library_put_annotations_locator(book_id str, op str, annotation_id str, k
 
 /// READER-007 T-05：locator v2 录入环（adapter locator_select 消息校验 +
 /// canonical 装配）与恢复/回访环 oracle（只读比对）委托。
-pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int) str {
-    return reader_locator_select(kind, session_id, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence)
+pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int) str {
+    return reader_locator_select(kind, session_id, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence, img_index, alt, natural_width, natural_height)
 }
 
 pub fn library_locator_verify(book_id str, locator str) str {
@@ -321,6 +323,65 @@ pub fn reader_command_create_annotate(session_id str, op str, value str, note_id
 
 pub fn reader_command_list(session_id str, after_seq int) str {
     return reader_command_get(session_id, after_seq)
+}
+
+// ═══════════════════════════════════════════════════════════
+// READER-010 T-02：阅读偏好（prefs.at 直通——版本化全局/单书存储、
+// 严格值门、四层解析；端点经 db 面——codegen db.rs 一致性门）。
+// ═══════════════════════════════════════════════════════════
+
+pub fn library_reading_prefs(book_id str) str {
+    return prefs_get_json(book_id)
+}
+
+pub fn library_reading_prefs_set(scope str, book_id str, values_json str) str {
+    return prefs_set_json(scope, book_id, values_json)
+}
+
+pub fn library_reading_prefs_reset(scope str, book_id str, panel str) str {
+    return prefs_reset_json(scope, book_id, panel)
+}
+
+pub fn reader_command_prefs(session_id str, values_json str) str {
+    return prefs_command_create(session_id, values_json)
+}
+
+/// READER-010 T-03：字体导入（db 编排：prepare 分配 id → uploads.finish_font
+/// 传输 → commit 校验登记；失败清受管副本）。
+pub fn library_fonts_import(handle str) str {
+    let prej str = fonts_import_prepare(handle)
+    let pre = json.parse(prej)
+    if pre.ok != true {
+        return prej
+    }
+    let fid str = "" + pre.font_id
+    let dest str = "" + pre.dest_dir
+    let trj str = finish_font(handle, dest, fid)
+    let tr = json.parse(trj)
+    if tr.ok != true {
+        return trj
+    }
+    return fonts_import_commit(fid, "" + tr.path, "" + tr.name)
+}
+
+pub fn library_fonts_remove(fid str) str {
+    return fonts_remove_json(fid)
+}
+
+pub fn library_fonts() str {
+    return fonts_list_json()
+}
+
+pub fn reader_font_file(fid str) FileResponse {
+    return font_file_response(fid)
+}
+
+pub fn reader_image_event(session_id str) str {
+    return reader_image_event_get(session_id)
+}
+
+pub fn library_image_save(book_id str, res str) str {
+    return library_image_save(book_id, res)
 }
 
 // ═══════════════════════════════════════════════════════════

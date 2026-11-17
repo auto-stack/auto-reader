@@ -53,4 +53,32 @@ C02-024/037等守旧行与复合行不得仅凭回归成功标新增完整；011
 
 013已正式登记为共享首包；后续扩展本轮不取新号。每批交付重新评估差距与依赖，不把本地核心无限延后给服务/平台限制；服务受限与未验证不能从固定257发布分母悄剔除。009 T-00继续提交各域里程碑目标/主要界面必需任务及具名例外提案，需裁定部分明确列出，不能把“大多数”自行解释为过半即完成；终验按功能、界面和平台三套实证核查。
 
+## 6. READER-010 本域冻结表（T-00 · 2026-11-17 · tree reader-010@base aef6733）
+
+### 6.1 基线与 cohort
+
+- 权威树 `D:/autostack/.wt/reader-010/auto-reader`，分支 `codex/reader-010-dev`，base=main aef6733（013 交付 5a6415a 之后的 docs 提交）。
+- 交付 cohort 沿 013 终审冻结三角：cohort auto CLI/auto-ui（09bd4caf，auto-ui-tool doc-surface 构建，`.wt/reader-013/cohort/`）；隔离 notes-service.exe 2e5e2898（NOTES-007 r1）。`auto build`（rust 发射链）缺口在案（013 §10，owner=engine 线），VM 轨跑 `auto run --server vm` 形态不受阻。
+- 环境在案：013 收口期机器劣化相位（窗口启动死亡）由用户裁定豁免其界面测试；010 两端 UI 门按届时机器健康执行，复发则按证据如实记 blocked/waiting，不冒充通过。
+
+### 6.2 当前运行核实（代码为准）
+
+- 引擎 = foliate-js fork@3d794195 + engine-adapter.js。分页器受控属性面（foliate-paginator.js:1501 observedAttributes）：`flow / gap / column-gap / margin-top|bottom|left|right / max-inline-size / max-block-size / max-column-count`；`setStyles(css)` 向每章文档注入样式（:4295）。默认 `--_max-inline-size:720px`、`--_max-column-count:2`；生效栏数 = min(设置值, ceil(hostSize/maxInlineSize))（:2270-2277）→ **窄屏自动降栏由引擎自带**，无需自建降栏策略（T-01 冻结：不另写降栏规则）。
+- 实际默认栏数口径裁决：paginator 默认 2 栏（宽窗）；007 epub-engine-reading Spec 的「单列」为旧口径，008 界面 Spec「双栏」与运行一致。本计划以运行=2 栏为基线事实，Spec 修正随 SD-02 落地。
+- adapter 现状：`applySettings` 仅映射 font_size small/medium/large→85%/120% 字号、theme sepia/dark 配色、layout narrow/medium/wide→max-inline-size 480/640/800px；命令 ops=goto/settings/flow/annotate/unannotate；键盘 ArrowLeft/Right、PageUp/Down 在宿主窗+章节 iframe 两级挂载，**无输入焦点守卫**（010 T-04 补）。
+- 旧持久化：`reading/<book_id>.json`（font_size 三枚举/line_height 两枚举/可选 layout/theme/locator v2），读侧 jsonx.valid_state+枚举核（library.at:994），写侧备份/暂存/提交协议（library.at:1106）；会话命令 `cmds/<sid>.json` seq 单调。TXT/MD 走 scroll-pane 段落面（class 枚举排版），EPUB 走引擎面。
+- 013 已交付共享入口（P-05 冻结清单）：阅读页「共同笔记」抽屉（ToggleFp/FpSeed/FpListLoad/FpEditStart/FpRevisit）、「批注所选」canonical locator 捕获、annotate/unannotate 高亮命令 + load 重放重绘（adapter fpHighlights）。013 未交付能力（生产注入链等）仍归 OS-067，不阻断 010，也不因 010 通过而宣称 FeaturePack 通过。
+
+### 6.3 Readest 参考冻结（v0.12.16 portable，SHA 683a620d…，源码 3cc39ad7，只读 D:/autostack/readest）
+
+- 设置字段源（apps/readest-app/src/types/book.ts:246-355）：BookLayout{margin*Px、gapPercent、columnGapPx、scrolled、maxColumnCount、maxInlineSize…}；BookStyle{paragraphMargin、lineHeight、wordSpacing、letterSpacing、textIndent、fullJustification、hyphenation、overrideFont、overrideLayout…}；BookFont{serifFont/sansSerifFont/monospaceFont/defaultFont/defaultCJKFont、defaultFontSize=16、minimumFontSize、fontWeight=400}。
+- CSS 应用参考（apps/readest-app/src/utils/style.ts getFontStyles/getParagraphLayoutStyles）：字体——html 变量（--serif/--sans-serif/--monospace/--font-size/--min-font-size/--font-weight）+ html,body{font-size px !important; font-weight}+ 字体族链（overrideFont 才 !important 并 revert 清扫正文族、归一 p/li/div/pre/dd 尺寸）；段落——p/blockquote/dd/inline-only-div{line-height、word-spacing px、letter-spacing px、text-indent em、hyphens}+ 段 margin em + `--default-text-align: justify|start`（overrideLayout 才 !important）。
+- ImageViewer 参考（app/reader/components/ImageViewer.tsx + ui-study §2 实测）：全屏查看器 = 缩放 +/−（fit 相对 scale + 真实像素徽标）、适屏/实际尺寸、全屏、保存/分享、题注（alt 描述）、上一张/下一张图库导航；损坏图具名错误。
+- 面板参考（settings/LayoutPanel+ControlPanel、footerbar FontLayoutPanel）：字体面板=默认/最小字号、字重、衬线/无衬线/等宽/CJK 槽、管理自定义字体（本地导入）、覆盖书籍字体开关；布局面板=边距、行距/段距/字距/词距/缩进、对齐/连字符、栏数、覆盖书籍排版开关、滚动/分页；控制=翻页/章节前后、工具栏显隐、快捷键帮助（Arrow 翻页、Shift+J/P/V 等在 UI 提示在册）。
+- 参考状态判据沿本文件 §4：宽 1200×800/窄 480×900、明暗、±10% 区域/文本语义/真实任务。本计划新增冻结状态 = 字体面板展开/更改/重置/缺字体错误、布局面板展开/更改/重置、图片浮层（打开/缩放/保存/图库前后/关闭）、快捷键帮助、覆盖开关两态、冷重启恢复。008 遗留的深色参考采集缺口（W-11 re-parented）不在本计划冒充补齐。
+
+### 6.4 域内边界（不宣称）
+
+TTS/翻译/双书对照/统计/自定义壳主题/任意 CSS/活动脚本/移动手势/云字体容器/同步=非目标（沿计划 §1）；竖排/ruby/公式/宽表不据本期算支持；RTL 仅守旧；数值排版**应用于引擎重排面**（EPUB 出版物），TXT/MD scroll-pane 沿既有 class 枚举+主题（面板可开，引擎外字段具名「不适用面」，Spec 声明）。
+
 [总设计](01-product-design.md) · [路线](../roadmap-v0.6.md) · [规划入口](../README.md)

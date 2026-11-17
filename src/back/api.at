@@ -283,6 +283,79 @@ pub fn reader_commands(session_id str, after_seq int) str {
 }
 
 // ═══════════════════════════════════════════════════════════
+// READER-010 T-02：阅读偏好端点（版本化全局/单书存储；值面经 prefs.at
+// 严格门——未知键/越界/类型错误具名拒绝零写入）。
+// ═══════════════════════════════════════════════════════════
+
+/// GET /api/library/prefs/reading — 偏好四层读（query: book_id）。
+/// 返回 {ok, book_id, effective(22键全集), book, global, legacy, flags}。
+#[api(method = "GET", path = "/api/library/prefs/reading")]
+pub fn library_reading_prefs(book_id str) str {
+    return db.library_reading_prefs(book_id)
+}
+
+/// POST /api/library/prefs/reading/set — 偏好写入。
+/// body: { scope: "global"|"book", book_id, values_json }——values_json 为
+/// 偏好键值对象 JSON 文本（子集；词法严格门后与存量合并）。
+#[api(method = "POST", path = "/api/library/prefs/reading/set")]
+pub fn library_reading_prefs_set(scope str, book_id str, values_json str) str {
+    return db.library_reading_prefs_set(scope, book_id, values_json)
+}
+
+/// POST /api/library/prefs/reading/reset — 分面板/整体重置。
+/// body: { scope, book_id, panel: "font"|"paragraph"|"page"|"all" }。
+#[api(method = "POST", path = "/api/library/prefs/reading/reset")]
+pub fn library_reading_prefs_reset(scope str, book_id str, panel str) str {
+    return db.library_reading_prefs_reset(scope, book_id, panel)
+}
+
+/// POST /api/reader/command/prefs — 会话排版偏好命令（op="prefs"；payload
+/// 为校验后的 canonical 字段子集；adapter 按 seq 拉取应用）。
+/// body: { session_id, values_json }。
+#[api(method = "POST", path = "/api/reader/command/prefs")]
+pub fn reader_command_prefs(session_id str, values_json str) str {
+    return db.reader_command_prefs(session_id, values_json)
+}
+
+/// GET /api/library/fonts — 受管字体清单。
+#[api(method = "GET", path = "/api/library/fonts")]
+pub fn library_fonts() str {
+    return db.library_fonts()
+}
+
+/// POST /api/library/fonts/import — 本地 TTF/OTF 受管导入（上传事务消费
+/// + sfnt 校验 + 登记；非法字节/超限具名拒绝并清受管副本）。
+#[api(method = "POST", path = "/api/library/fonts/import")]
+pub fn library_fonts_import(handle str) str {
+    return db.library_fonts_import(handle)
+}
+
+/// POST /api/library/fonts/remove — 受管字体移除（用户源字体不动）。
+#[api(method = "POST", path = "/api/library/fonts/remove")]
+pub fn library_fonts_remove(font_id str) str {
+    return db.library_fonts_remove(font_id)
+}
+
+/// GET /api/reader/fonts/:fid/file — 受管字体字节（引擎 @font-face 源）。
+#[api(method = "GET", path = "/api/reader/fonts/:fid/file")]
+pub fn reader_font_file(fid str) FileResponse {
+    return db.reader_font_file(fid)
+}
+
+/// GET /api/reader/image-event — 会话最新图片打开事件（query: session_id）。
+#[api(method = "GET", path = "/api/reader/image-event")]
+pub fn reader_image_event(session_id str) str {
+    return db.reader_image_event(session_id)
+}
+
+/// POST /api/library/images/save — 受管章图受控保存（原图不动；字节复制
+/// + 读回校验）。
+#[api(method = "POST", path = "/api/library/images/save")]
+pub fn library_image_save(book_id str, res str) str {
+    return db.library_image_save(book_id, res)
+}
+
+// ═══════════════════════════════════════════════════════════
 // READER-007 T-05：Locator v2 录入环与恢复/回访环（契约
 // docs/design/02-epub-engine-reading.md §4/§5 冻结）。
 // ═══════════════════════════════════════════════════════════
@@ -296,8 +369,8 @@ pub fn reader_commands(session_id str, after_seq int) str {
 /// {"ok":true,"locator":{…}}（canonical reader-locator v1，UI 消费面）或
 /// 具名拒绝；零写入。
 #[api(method = "POST", path = "/api/reader/locator")]
-pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int) str {
-    return db.reader_locator(session_id, kind, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence)
+pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int) str {
+    return db.reader_locator(session_id, kind, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence, img_index, alt, natural_width, natural_height)
 }
 
 /// POST /api/library/locator/verify — 恢复/回访环 oracle（只读比对零写入）。

@@ -2108,6 +2108,13 @@ pub fn reader_command_put_v2(session_id str, op str, index int, font_size str, l
             }
         }
     }
+    return command_append(session_id, op, payload)
+}
+
+/// 会话命令追加（READER-010 T-02 从 reader_command_put_v2 尾段提取——既有
+/// goto/settings/flow/annotate 语义不变；prefs 命令复用同入队纪律）。
+/// 读现有文件取 max(seq)+1，reemit 旧命令后追加新命令，备份协议落盘。
+fn command_append(session_id str, op str, payload str) str {
     let mrc int = mkdirs(cmds_dir())
     if mrc != 0 {
         return "{\"ok\":false,\"error\":\"fs_error\"}"
@@ -2162,6 +2169,18 @@ pub fn reader_command_put_v2(session_id str, op str, index int, font_size str, l
     okr = okr + next_seq.to_string()
     okr = okr + "}"
     return okr
+}
+
+/// READER-010 T-02：prefs 命令入队（payload 已由 prefs.at 校验为 canonical
+/// 字段子集对象文本；本面只做会话纪律 + 入队，op="prefs"）。
+pub fn prefs_command_put_validated(session_id str, payload str) str {
+    if !session_id_ok(session_id) {
+        return "{\"ok\":false,\"error\":\"rejected_bad_session\"}"
+    }
+    if find_session_json(session_id) == "" {
+        return "{\"ok\":false,\"error\":\"rejected_no_session\"}"
+    }
+    return command_append(session_id, "prefs", payload)
 }
 
 fn reemit_cmd(c JsonValue) str {
@@ -2503,11 +2522,65 @@ fn nth_occurrence_window(body str, quote str, k int) str {
 /// 零写入。occurrence 口径 = 全书 spine 序（adapter 回传面冻结），
 /// resource.spine_index = resource_index + 1（0-based spine → 1-based 章），
 /// href 由 epub meta 权威派生。返回 {"ok":true,"locator":{…}}。
-pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int) str {
+pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int) str {
     if kind == "input_probe" {
         // 输入可达性探针（iframe 无 window.ipc 的 HTTP 回报面，T-03 建立）：
         // 只 ack 不装配不写盘。
         return "{\"ok\":true,\"ack\":\"input_probe\"}"
+    }
+    if kind == "image_open" {
+        // READER-010 T-04：图片打开事件（引擎面 img 点击 → 章图库定位）。
+        // 会话身份核验后落会话级最新事件（reader-image/<sid>.json）——
+        // 零注释/阅读态/locator 提案写入；同会话幂等覆盖（永远=最新点击）。
+        if !session_id_ok(session_id) {
+            return loc_err("rejected_bad_session: shape")
+        }
+        let sj3 str = find_session_json(session_id)
+        if sj3 == "" {
+            return loc_err("rejected_bad_session: unknown session")
+        }
+        try {
+            let s3 = json.parse(sj3)
+            let sb3 str = "" + s3.book_id
+            let sh3 str = "" + s3.source_hash
+            let se3 str = "" + s3.engine
+            if sb3 != book_id {
+                return loc_err("rejected_bad_session: book mismatch (stale event)")
+            }
+            if sh3 != source_hash {
+                return loc_err("rejected_bad_session: source_hash mismatch (stale event)")
+            }
+            if se3 != engine {
+                return loc_err("rejected_bad_engine: mismatch")
+            }
+        } catch {
+            return loc_err("rejected_bad_session: parse")
+        }
+        if img_index < 0 {
+            return loc_err("rejected_bad_resource: img index")
+        }
+        if alt.len() > 512 {
+            return loc_err("rejected_bad_quote: alt too long")
+        }
+        let idir str = join(data_dir(), "reader-image")
+        let imrc int = mkdirs(idir)
+        if imrc != 0 {
+            return loc_err("image_event_dir_failed")
+        }
+        let now3 int = time.now_sec()
+        var ev str = "{\"session_id\":\"" + json_escape(session_id)
+        ev = ev + "\",\"book_id\":\"" + json_escape(book_id)
+        ev = ev + "\",\"resource_index\":" + resource_index.to_string()
+        ev = ev + ",\"img_index\":" + img_index.to_string()
+        ev = ev + ",\"alt\":\"" + json_escape(alt)
+        ev = ev + "\",\"natural_width\":" + natural_width.to_string()
+        ev = ev + ",\"natural_height\":" + natural_height.to_string()
+        ev = ev + ",\"created_at\":" + now3.to_string() + "}"
+        let wrc3 int = write_with_backup(join(idir, session_id + ".json"), ev)
+        if wrc3 != 0 {
+            return loc_err("image_event_write_failed")
+        }
+        return "{\"ok\":true,\"accepted\":\"image_open\"}"
     }
     if kind != "locator_select" {
         return loc_err("rejected_bad_kind")
@@ -2674,6 +2747,441 @@ pub fn reader_locator_proposal_get(session_id str) str {
     out = out + ",\"locator_json\":\""
     out = out + json_escape(canonical)
     out = out + "\"}"
+    return out
+}
+
+// ═══════════════════════════════════════════════════════════
+// READER-010 T-03：受管字体（本地 TTF/OTF）。目录 <data>/fonts/，登记
+// fonts.json {"version":1,"fonts":[{font_id,name,file,ext,size,added_at}]}。
+// font_id = "f"+uuid（enum custom:<fid> 形状安全）；文件名 = <font_id>.<ext>
+// （无用户路径成分）；sfnt 魔数校验（00010000/OTTO/true/ttcf）；≤20MiB
+// （uploads limit_for("font") 同源）。删除仅动受管副本，不删用户源字体。
+// ═══════════════════════════════════════════════════════════
+
+fn fonts_dir() str {
+    return join(data_dir(), "fonts")
+}
+
+fn fonts_registry_path() str {
+    return join(fonts_dir(), "fonts.json")
+}
+
+fn font_id_ok(fid str) bool {
+    if fid.len() != 37 {
+        return false
+    }
+    if fid.substr(0, 1) != "f" {
+        return false
+    }
+    var i int = 0
+    while i < 37 {
+        let c str = fid.substr(i, 1)
+        if "0123456789abcdef".find(c) < 0 {
+            if c != "-" {
+                return false
+            }
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn fonts_registry_read() str {
+    let rp str = fonts_registry_path()
+    if !fs.exists(rp) {
+        return "{\"ok\":true,\"corrupt\":false,\"fonts\":[]}"
+    }
+    let raw str = fs.read_text(rp)
+    if raw == "" {
+        return "{\"ok\":false,\"corrupt\":true,\"fonts\":[]}"
+    }
+    try {
+        let p = json.parse(raw)
+        let v int = p.version
+        if v != 1 {
+            return "{\"ok\":false,\"corrupt\":true,\"fonts\":[]}"
+        }
+        var out str = "{\"ok\":true,\"corrupt\":false,\"fonts\":["
+        var first bool = true
+        for f in p.fonts {
+            if !first {
+                out = out + ","
+            }
+            first = false
+            out = out + font_entry_json(f)
+        }
+        out = out + "]}"
+        return out
+    } catch {
+        return "{\"ok\":false,\"corrupt\":true,\"fonts\":[]}"
+    }
+}
+
+pub fn fonts_list_json() str {
+    return fonts_registry_read()
+}
+
+fn font_entry_json(f JsonValue) str {
+    var e str = "{\"font_id\":\"" + json_escape("" + f.font_id)
+    e = e + "\",\"name\":\"" + json_escape("" + f.name)
+    e = e + "\",\"file\":\"" + json_escape("" + f.file)
+    e = e + "\",\"ext\":\"" + json_escape("" + f.ext)
+    e = e + "\",\"size\":" + ("" + f.size).to_string()
+    e = e + ",\"added_at\":" + ("" + f.added_at).to_string() + "}"
+    return e
+}
+
+fn font_entry_new(fid str, name str, file str, ext str, size int, added int) str {
+    var e str = "{\"font_id\":\"" + json_escape(fid)
+    e = e + "\",\"name\":\"" + json_escape(name)
+    e = e + "\",\"file\":\"" + json_escape(file)
+    e = e + "\",\"ext\":\"" + json_escape(ext)
+    e = e + "\",\"size\":" + size.to_string()
+    e = e + ",\"added_at\":" + added.to_string() + "}"
+    return e
+}
+
+/// 阶段1（db 编排）：分配 font_id 并回传受管目标目录。票据/传输纪律在
+/// uploads.finish_font；字节校验+登记在 fonts_import_commit。
+pub fn fonts_import_prepare(handle str) str {
+    if handle.trim() == "" {
+        return "{\"ok\":false,\"message\":\"handle required\"}"
+    }
+    let fid str = "f" + str.uuid()
+    if !font_id_ok(fid) {
+        return "{\"ok\":false,\"message\":\"font id alloc failed\"}"
+    }
+    var out str = "{\"ok\":true,\"font_id\":\"" + json_escape(fid)
+    out = out + "\",\"dest_dir\":\"" + json_escape(fonts_dir()) + "\"}"
+    return out
+}
+
+/// 阶段2（db 编排）：sfnt 魔数/大小校验 + 登记；失败清受管副本。
+pub fn fonts_import_commit(fid str, path str, orig_name str) str {
+    if !font_id_ok(fid) {
+        return "{\"ok\":false,\"message\":\"rejected_bad_font_id\"}"
+    }
+    let dest str = path
+    let ext str = dest.substr(dest.len() - 4, 4)
+    let head List = fs.read_bytes(dest)
+    if head.len() < 4 {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"rejected_bad_font: too small\"}"
+    }
+    let b0 int = head[0]
+    let b1 int = head[1]
+    let b2 int = head[2]
+    let b3 int = head[3]
+    var magic_ok bool = false
+    if b0 == 0 {
+        if b1 == 1 {
+            if b2 == 0 {
+                if b3 == 0 {
+                    magic_ok = true
+                }
+            }
+        }
+    }
+    if b0 == 79 {
+        if b1 == 84 {
+            if b2 == 84 {
+                if b3 == 79 {
+                    magic_ok = true
+                }
+            }
+        }
+    }
+    if b0 == 116 {
+        if b1 == 116 {
+            if b2 == 99 {
+                if b3 == 102 {
+                    magic_ok = true
+                }
+            }
+            if b2 == 117 {
+                if b3 == 101 {
+                    magic_ok = true
+                }
+            }
+        }
+    }
+    if !magic_ok {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"rejected_bad_font: sfnt magic required (ttf/otf)\"}"
+    }
+    let size int = fs.file_size(dest)
+    if size > 20971520 {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"rejected_bad_font: over 20MiB\"}"
+    }
+    let regj str = fonts_registry_read()
+    var reg = null
+    try {
+        reg = json.parse(regj)
+    } catch {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"fonts registry corrupt - refusing import\"}"
+    }
+    if reg.ok != true {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"fonts registry corrupt - refusing import\"}"
+    }
+    var arr str = "["
+    var first bool = true
+    for f in reg.fonts {
+        if !first {
+            arr = arr + ","
+        }
+        first = false
+        arr = arr + font_entry_json(f)
+    }
+    // 显示名 = 消毒文件基名（去路径分隔/冒号；多字节字符保留）。字体名表
+    // 解析不做（reading-preferences.md 冻结面：owner 前置在案）。
+    let uname str = orig_name
+    var disp str = uname
+    let dot int = disp.find(".")
+    if dot > 0 {
+        disp = disp.substr(0, dot)
+    }
+    var nname str = ""
+    var ci int = 0
+    while ci < disp.len() {
+        let ccc str = disp.substr(ci, 1)
+        if ccc != "/" {
+            if ccc != "\\" {
+                if ccc != ":" {
+                    nname = nname + ccc
+                }
+            }
+        }
+        ci = ci + 1
+    }
+    if nname.trim() == "" {
+        nname = "font-" + fid
+    }
+    let now int = time.now_sec()
+    arr = arr + "," + font_entry_new(fid, nname.trim(), fid + ext, ext, size, now)
+    arr = arr + "]"
+    var doc str = "{\"version\":1,\"fonts\":"
+    doc = doc + arr
+    doc = doc + "}"
+    let mrc int = mkdirs(fonts_dir())
+    if mrc != 0 {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"fonts dir create failed\"}"
+    }
+    let wrc int = write_with_backup(fonts_registry_path(), doc)
+    if wrc != 0 {
+        fs.delete(dest)
+        return "{\"ok\":false,\"message\":\"fonts registry write failed rc=\" + wrc.to_string()}"
+    }
+    var out str = "{\"ok\":true,\"font_id\":\"" + json_escape(fid)
+    out = out + "\",\"name\":\"" + json_escape(nname.trim())
+    out = out + ",\"orig_name\":\"" + json_escape(orig_name)
+    out = out + "\",\"size\":"
+    out = out + size.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn fonts_remove_json(fid str) str {
+    if !font_id_ok(fid) {
+        return "{\"ok\":false,\"message\":\"rejected_bad_font_id\"}"
+    }
+    let regj str = fonts_registry_read()
+    var reg = null
+    try {
+        reg = json.parse(regj)
+    } catch {
+        return "{\"ok\":false,\"message\":\"fonts registry corrupt - refusing remove\"}"
+    }
+    if reg.ok != true {
+        return "{\"ok\":false,\"message\":\"fonts registry corrupt - refusing remove\"}"
+    }
+    var found bool = false
+    var file str = ""
+    var arr str = "["
+    var first bool = true
+    for f in reg.fonts {
+        let thisid str = "" + f.font_id
+        if thisid == fid {
+            found = true
+            file = "" + f.file
+        } else {
+            if !first {
+                arr = arr + ","
+            }
+            first = false
+            arr = arr + font_entry_json(f)
+        }
+    }
+    if !found {
+        return "{\"ok\":false,\"message\":\"font not found\"}"
+    }
+    arr = arr + "]"
+    var doc str = "{\"version\":1,\"fonts\":"
+    doc = doc + arr
+    doc = doc + "}"
+    let wrc int = write_with_backup(fonts_registry_path(), doc)
+    if wrc != 0 {
+        return "{\"ok\":false,\"message\":\"fonts registry write failed rc=\" + wrc.to_string()}"
+    }
+    var warn str = ""
+    if file != "" {
+        let fp str = join(fonts_dir(), file)
+        if fs.exists(fp) {
+            fs.delete(fp)
+        } else {
+            warn = ",\"warning\":\"font_file_missing\""
+        }
+    }
+    var out str = "{\"ok\":true,\"font_id\":\"" + json_escape(fid) + "\""
+    out = out + warn
+    out = out + "}"
+    return out
+}
+
+pub fn font_file_response(fid str) FileResponse {
+    if !font_id_ok(fid) {
+        return http.file_response(data_dir(), "__missing__", "{}")
+    }
+    let regj str = fonts_registry_read()
+    var file str = ""
+    try {
+        let reg = json.parse(regj)
+        if reg.ok == true {
+            for f in reg.fonts {
+                let thisid str = "" + f.font_id
+                if thisid == fid {
+                    file = "" + f.file
+                }
+            }
+        }
+    } catch {
+        file = ""
+    }
+    if file == "" {
+        return http.file_response(data_dir(), "__missing__", "{}")
+    }
+    var opts str = "{\"content_type\":\"font/ttf\"}"
+    if file.substr(file.len() - 4, 4) == ".otf" {
+        opts = "{\"content_type\":\"font/otf\"}"
+    }
+    return http.file_response(fonts_dir(), file, opts)
+}
+
+/// GET /api/reader/image-event?session_id — 会话最新图片打开事件（T-04
+/// 页面消费面；与 adapter 点击回传解耦——不同文档无共享 JS 上下文）。
+pub fn reader_image_event_get(session_id str) str {
+    if !session_id_ok(session_id) {
+        return "{\"ok\":false,\"error\":\"rejected_bad_session\"}"
+    }
+    let ip str = join(join(data_dir(), "reader-image"), session_id + ".json")
+    if !fs.exists(ip) {
+        return "{\"ok\":true,\"found\":false}"
+    }
+    let raw str = fs.read_text(ip)
+    if raw == "" {
+        return "{\"ok\":true,\"found\":false}"
+    }
+    var out str = "{\"ok\":true,\"found\":true,\"event\":"
+    out = out + raw
+    out = out + "}"
+    return out
+}
+
+/// POST /api/library/images/save — 受管章图受控保存（T-04）。res 为
+/// /api/reader/media 同款白名单形态；字节复制到
+/// <data>/exports/images/<book_id>-<res>，读回字节校验；原图不动。
+pub fn library_image_save(book_id str, res str) str {
+    if book_id.trim() == "" {
+        return "{\"ok\":false,\"message\":\"book_id required\"}"
+    }
+    var ok bool = true
+    if res.len() < 5 {
+        ok = false
+    }
+    if ok {
+        if res.substr(0, 4) != "res_" {
+            ok = false
+        }
+    }
+    if ok {
+        var i int = 0
+        while i < res.len() {
+            let c str = res.substr(i, 1)
+            var known bool = false
+            if "0123456789".find(c) >= 0 {
+                known = true
+            }
+            if "abcdefghijklmnopqrstuvwxyz".find(c) >= 0 {
+                known = true
+            }
+            if "ABCDEFGHIJKLMNOPQRSTUVWXYZ".find(c) >= 0 {
+                known = true
+            }
+            if c == "." {
+                known = true
+            }
+            if c == "-" {
+                known = true
+            }
+            if c == "_" {
+                known = true
+            }
+            if !known {
+                ok = false
+                i = res.len()
+            }
+            i = i + 1
+        }
+    }
+    if !ok {
+        return "{\"ok\":false,\"message\":\"rejected_bad_res: shape\"}"
+    }
+    let rj str = book_json(book_id)
+    if rj == "" {
+        return "{\"ok\":false,\"message\":\"book not found\"}"
+    }
+    let r = json.parse(rj)
+    let mp str = "" + r.managed_path
+    if mp == "" {
+        return "{\"ok\":false,\"message\":\"managed copy unavailable\"}"
+    }
+    let src str = join(mp + ".chapters", res)
+    if !fs.exists(src) {
+        return "{\"ok\":false,\"message\":\"image resource not found\"}"
+    }
+    let size int = fs.file_size(src)
+    if size <= 0 {
+        return "{\"ok\":false,\"message\":\"image resource empty\"}"
+    }
+    if size > 12582912 {
+        return "{\"ok\":false,\"message\":\"image resource over budget (12MiB)\"}"
+    }
+    let edir str = join(join(data_dir(), "exports"), "images")
+    let mrc int = mkdirs(edir)
+    if mrc != 0 {
+        return "{\"ok\":false,\"message\":\"exports dir create failed\"}"
+    }
+    let dest str = join(edir, book_id + "-" + res)
+    let data List = fs.read_bytes(src)
+    if data.len() != size {
+        return "{\"ok\":false,\"message\":\"image read failed (size mismatch)\"}"
+    }
+    let wrc int = fs.write_bytes(dest, data)
+    if wrc != 0 {
+        return "{\"ok\":false,\"message\":\"image save failed rc=\" + wrc.to_string()}"
+    }
+    let back List = fs.read_bytes(dest)
+    if back.len() != size {
+        return "{\"ok\":false,\"message\":\"image save verify failed (size)\"}"
+    }
+    var out str = "{\"ok\":true,\"path\":\""
+    out = out + json_escape(dest)
+    out = out + "\",\"size\":"
+    out = out + size.to_string()
+    out = out + "}"
     return out
 }
 

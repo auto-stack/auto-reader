@@ -40,6 +40,7 @@ fn failure(code str, message str) str {
 fn limit_for(kind str) int {
     if kind == "book" { return 31457280 }
     if kind == "cover" { return 8388608 }
+    if kind == "font" { return 20971520 }
     return 0
 }
 
@@ -53,6 +54,9 @@ fn valid_name(name str, kind str) bool {
     }
     if kind == "cover" {
         return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp"
+    }
+    if kind == "font" {
+        return ext == ".ttf" || ext == ".otf"
     }
     return false
 }
@@ -432,4 +436,44 @@ pub fn finish_cover(handle str, bid str) str {
         return out + "\"}"
     }
     return result
+}
+
+/// READER-010 T-03：字体上传消费——票就绪核验（kind=font）后把对象字节
+/// 复制到 dest_dir/<font_id>.<ext>（font_id 调用方生成并传入），读回校验
+/// 后清理上传对象。字节内容校验（sfnt 魔数/大小上限）由调用方承担——
+/// 本面只管传输纪律。返回 {"ok":true,"path","font_id","name"} 或 failure。
+pub fn finish_font(handle str, dest_dir str, font_id str) str {
+    let raw str = ready_ticket(handle, "font")
+    if raw.starts_with("!") { return failure("upload_not_ready", raw) }
+    let ticket = json.parse(raw)
+    let created int = ticket.created_at
+    let name str = "" + ticket.name
+    let path str = object_path(handle, name, created)
+    if set_state(handle, raw, "consuming") != 0 { return failure("io_error", "上传票据写入失败") }
+    if font_id.trim() == "" { return failure("io_error", "font_id required") }
+    let ext str = ext_of(name).lower()
+    let mrc int = mkdirs(dest_dir)
+    if mrc != 0 { return failure("io_error", "字体目录创建失败") }
+    let dest str = join(dest_dir, font_id + ext)
+    if fs.exists(dest) { return failure("io_error", "字体目标已占用，请重试") }
+    let data List = fs.read_bytes(path)
+    let got int = data.len()
+    let expected int = ticket.size
+    if got != expected {
+        return failure("io_error", "字体字节计数失配（传输损坏）")
+    }
+    let wrc int = fs.write_bytes(dest, data)
+    if wrc != 0 { return failure("io_error", "字体落盘失败 rc=" + wrc.to_string()) }
+    let back List = fs.read_bytes(dest)
+    if back.len() != got {
+        return failure("io_error", "字体读回校验失败（长度）")
+    }
+    let cleanup str = remove_owned(handle, name, created)
+    var out str = "{\"ok\":true,\"path\":\"" + json_escape(dest)
+    out = out + "\",\"font_id\":\"" + json_escape(font_id)
+    out = out + "\",\"name\":\"" + json_escape(name) + "\",\"size\":" + got.to_string()
+    if cleanup != "" {
+        out = out + ",\"cleanup_warning\":\"" + json_escape(cleanup) + "\""
+    }
+    return out + "}"
 }

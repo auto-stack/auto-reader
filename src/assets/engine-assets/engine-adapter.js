@@ -264,10 +264,22 @@ export async function mountProbe(opts) {
     // 键盘可达接缝（029 T-05 继承）：foliate-js 无键处理（翻页是宿主
     // 应用职责）——adapter 接 ArrowLeft/Right、PageUp/Down → 翻页；host 页
     // 与章节 iframe 两级都挂（系统焦点落在哪一级都能翻页）。
+    // READER-010 T-04 输入焦点守卫：目标为输入控件/contenteditable 或
+    // IME 组合中（isComposing）不触发阅读导航——不抢输入框/IME。
+    const keyTargetIsInput = e => {
+        const t = e.target
+        if (!t) return false
+        const tag = String(t.tagName || '').toLowerCase()
+        if (tag === 'input' || tag === 'textarea' || tag === 'select') return true
+        if (t.isContentEditable) return true
+        return false
+    }
     const onKey = e => {
         const k = e.key
         if (k !== 'ArrowRight' && k !== 'ArrowLeft'
             && k !== 'PageDown' && k !== 'PageUp') return
+        if (keyTargetIsInput(e)) return
+        if (e.isComposing) return
         e.preventDefault()
         if (k === 'ArrowRight' || k === 'PageDown') view.renderer.next()
         else view.renderer.prev()
@@ -378,6 +390,17 @@ export async function mountProbe(opts) {
         })
         doc.addEventListener('mouseup', () => { onSectionMouseUp(index, doc) })
         doc.addEventListener('keydown', onKey)
+        // READER-010 T-04：引擎面图片点击 → image_open 事件（章节内 img 序）。
+        // 页面据 (resource_index, img_index) 映射本章受管图库打开查看浮层；
+        // 映射失配由页面诚实提示（不假开）。
+        doc.addEventListener('click', (ev) => {
+            const el = ev.target
+            if (!el || el.tagName !== 'IMG') return
+            const imgs = Array.from(doc.querySelectorAll('img'))
+            const imgIdx = imgs.indexOf(el)
+            postImageOpen(index, imgIdx, el.getAttribute('alt') || '',
+                el.naturalWidth || 0, el.naturalHeight || 0)
+        })
         // 输入可达性探针：真实指针按下经 fetch 回报（iframe 无 window.ipc，
         // 2026-11-02 实测 wry 仅主 frame 注入——HTTP 面让驱动可在消费日志验证）。
         doc.addEventListener('pointerdown', () => {
@@ -421,6 +444,44 @@ export async function mountProbe(opts) {
         say('adapter ready — engine ' + ENGINE_REVISION + ' loadMs=' + loadMs)
     }
 
+    // ── READER-010 T-04：image_open 事件回传（POST /api/reader/locator，
+    // kind=image_open；服务器存会话最新图片事件，零注释/阅读态写入）──
+    const postImageOpen = (sectionIndex, imgIndex, alt, nw, nh) => {
+        const msg = {
+            schema_version: 1,
+            kind: 'image_open',
+            session_id: sessionId,
+            book_id: bookId,
+            source_hash: sourceHash,
+            engine: ENGINE_REVISION,
+            resource_href: (book.sections[sectionIndex] && book.sections[sectionIndex].id) || ('section-' + sectionIndex),
+            resource_index: sectionIndex,
+            img_index: imgIndex,
+            alt: alt || '',
+            natural_width: nw || 0,
+            natural_height: nh || 0,
+            seq: (window.__reader.seq = (window.__reader.seq || 0) + 1),
+            ts: Math.floor(Date.now() / 1000),
+        }
+        const fire = async () => {
+            let body = ''
+            try {
+                const r = await fetch(locatorUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(msg),
+                })
+                body = await r.text()
+            } catch (e) {
+                body = 'post error: ' + e
+            }
+            window.__reader.events.push({ msg, resp: body })
+            say('image_open posted: section=' + sectionIndex + ' img=' + imgIndex)
+        }
+        fire()
+    }
+    window.__reader.postImageOpen = postImageOpen
+
     // ── T-04 宿主→引擎命令轮询（目录/设置/分页滚动；会话命令队列）──
     // .at 经 /api/reader/command 写命令（goto/settings/flow），本面按 seq
     // 游标轮询拉取并执行；加载中不抢执行（视图就绪才 goTo/setStyles）。
@@ -449,6 +510,103 @@ export async function mountProbe(opts) {
         say('settings applied: ' + JSON.stringify(s))
     }
 
+    // ── READER-010 T-02/T-03：版本化排版偏好应用（op="prefs"；合同
+    // docs/specs/reader/reading-preferences.md）。数值/字体/版面 → 引擎
+    // 重排面：setStyles CSS（字体/段落）+ 分页器属性（边距/栏数/栏距/
+    // 行宽/流）。保位靠分页器内部锚重排；oracle=同 quote 回访（P-02）。
+    // 字体族链：槽位（serif/sans/mono）+ CJK 槽并入；custom:<fid> →
+    // @font-face "ar-<fid>"（受管 /api/reader/fonts/<fid>/file，同源），
+    // 文件缺失 404 时由族链尾通用族自然回退。
+    const CUSTOM_FONT_URL = fid => '/api/reader/fonts/' + encodeURIComponent(fid) + '/file'
+    const prefsFamilyChain = p => {
+        let base
+        const ff = String(p.font_family || 'serif')
+        if (ff === 'serif') base = 'Georgia, "Times New Roman", serif'
+        else if (ff === 'sans') base = '"Segoe UI", Arial, "Helvetica Neue", sans-serif'
+        else if (ff === 'mono') base = 'Consolas, "Courier New", monospace'
+        else if (ff.startsWith('custom:')) base = '"ar-' + ff.slice(7).replace(/[^A-Za-z0-9-]/g, '') + '"'
+        else base = 'serif'
+        const cjk = String(p.cjk_font || 'cjk')
+        let cjkChain = '"Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", sans-serif'
+        if (cjk.startsWith('custom:')) {
+            cjkChain = '"ar-' + cjk.slice(7).replace(/[^A-Za-z0-9-]/g, '') + '", ' + cjkChain
+        }
+        return base + ', ' + cjkChain
+    }
+    const prefsCss = p => {
+        let css = ''
+        const faces = []
+        const maybeFace = v => {
+            if (typeof v === 'string' && v.startsWith('custom:')) {
+                const fid = v.slice(7).replace(/[^A-Za-z0-9-]/g, '')
+                if (fid && !faces.includes(fid)) faces.push(fid)
+            }
+        }
+        maybeFace(p.font_family)
+        maybeFace(p.cjk_font)
+        for (const fid of faces) {
+            css += '@font-face { font-family: "ar-' + fid + '"; src: url("' + CUSTOM_FONT_URL(fid) + '"); } '
+        }
+        const fs = Number(p.font_size != null ? p.font_size : 16)
+        const fw = Number(p.font_weight != null ? p.font_weight : 400)
+        const fam = prefsFamilyChain(p)
+        css += 'html { --ar-font-size: ' + fs + 'px; --ar-font-weight: ' + fw + '; } '
+        css += 'html, body { font-size: ' + fs + 'px !important; -webkit-text-size-adjust: none; text-size-adjust: none; font-weight: ' + fw + '; } '
+        css += ':where(html) { font-family: ' + fam + (p.override_font ? ' !important' : '') + '; } '
+        css += 'html body { ' + (p.override_font ? 'font-family: ' + fam + ' !important;' : '') + ' } '
+        if (p.override_font) {
+            css += 'body *:not(pre, code, kbd):not(pre *):not(code *):not(kbd *) { font-family: revert !important; } '
+            const minfs = Number(p.min_font_size != null ? p.min_font_size : 0)
+            if (minfs > 0) {
+                css += 'p, li, div, dd { font-size: max(1rem, ' + minfs + 'px) !important; } '
+            }
+        }
+        // 段落（×10 缩约字段还原；override_layout 才 !important——出版方排版尊重开关）
+        const lh = Number(p.line_height != null ? p.line_height : 16) / 10
+        const pm = Number(p.para_margin != null ? p.para_margin : 10) / 10
+        const ti = Number(p.text_indent != null ? p.text_indent : 0) / 10
+        const ls = Number(p.letter_spacing != null ? p.letter_spacing : 0)
+        const ws = Number(p.word_spacing != null ? p.word_spacing : 0)
+        const align = (p.justify === false) ? 'start' : 'justify'
+        const hy = p.hyphenation ? 'auto' : 'manual'
+        const imp = p.override_layout ? ' !important' : ''
+        css += 'html { --default-text-align: ' + align + '; } '
+        css += 'html, body { text-align: var(--default-text-align); } '
+        css += 'p, blockquote, dd, li { line-height: ' + lh + imp + '; word-spacing: ' + ws + 'px' + imp
+            + '; letter-spacing: ' + ls + 'px' + imp + '; text-indent: ' + ti + 'em' + imp
+            + '; -webkit-hyphens: ' + hy + imp + '; hyphens: ' + hy + imp + '; } '
+        css += 'p { margin-top: ' + pm + 'em' + imp + '; margin-bottom: ' + pm + 'em' + imp + '; } '
+        return css
+    }
+    const prefsAttrs = p => {
+        const attrs = {}
+        const px = v => String(Math.round(Number(v))) + 'px'
+        if (p.margin_top != null) attrs['margin-top'] = px(p.margin_top)
+        if (p.margin_bottom != null) attrs['margin-bottom'] = px(p.margin_bottom)
+        if (p.margin_left != null) attrs['margin-left'] = px(p.margin_left)
+        if (p.margin_right != null) attrs['margin-right'] = px(p.margin_right)
+        if (p.columns != null) attrs['max-column-count'] = String(Math.round(Number(p.columns)))
+        if (p.column_gap != null && Number(p.column_gap) > 0) attrs['column-gap'] = px(p.column_gap)
+        if (p.inline_size != null) attrs['max-inline-size'] = px(p.inline_size)
+        return attrs
+    }
+    let appliedPrefs = null
+    const applyPrefs = p => {
+        try { view.renderer.setStyles(prefsCss(p)) } catch (e) { say('prefs css error: ' + e) }
+        const attrs = prefsAttrs(p)
+        for (const k of Object.keys(attrs)) {
+            try { view.renderer.setAttribute(k, attrs[k]) } catch (e) { say('prefs attr ' + k + ' error: ' + e) }
+        }
+        try {
+            if (p.flow === 'scrolled') view.renderer.setAttribute('flow', 'scrolled')
+            else if (p.flow === 'paged') view.renderer.removeAttribute('flow')
+        } catch (e) { say('prefs flow error: ' + e) }
+        appliedPrefs = { ...(appliedPrefs || {}), ...p }
+        window.__reader.appliedPrefs = appliedPrefs
+        say('prefs applied: ' + JSON.stringify(p))
+    }
+    window.__reader.appliedPrefs = null
+
     const execCmd = async c => {
         const { op, payload } = c
         try {
@@ -460,6 +618,10 @@ export async function mountProbe(opts) {
                 } else say('cmd goto rejected index=' + payload.index)
             } else if (op === 'settings') {
                 applySettings(payload)
+            } else if (op === 'prefs') {
+                // READER-010 T-02：版本化排版偏好命令（payload = canonical
+                // 字段子集；服务器已过严格门）。应用失败进状态事件面。
+                applyPrefs(payload)
             } else if (op === 'flow') {
                 if (payload.mode === 'scrolled') view.renderer.setAttribute('flow', 'scrolled')
                 else if (payload.mode === 'paged') view.renderer.removeAttribute('flow')
