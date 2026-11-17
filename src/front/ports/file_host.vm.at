@@ -9,6 +9,10 @@ fn pickCoverFile() str {
     return "[]"
 }
 
+fn pickFontFile() str {
+    return "[]"
+}
+
 fn transferLocalFile(local_id str, kind str) str {
     return "{\"ok\":false,\"code\":\"selection_lost\",\"message\":\"原生选择应使用授权路径\"}"
 }

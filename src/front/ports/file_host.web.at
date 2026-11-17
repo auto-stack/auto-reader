@@ -1,5 +1,6 @@
 // Browser File selection and raw-byte transport. Business stays in Reader .at.
 use.web pickLocalFiles from "src/front/file_host.ts"
 use.web pickCoverFile from "src/front/file_host.ts"
+use.web pickFontFile from "src/front/file_host.ts"
 use.web transferLocalFile from "src/front/file_host.ts"
 use.web cancelActiveTransfer from "src/front/file_host.ts"

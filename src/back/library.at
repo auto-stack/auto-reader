@@ -2984,6 +2984,56 @@ pub fn fonts_import_commit(fid str, path str, orig_name str) str {
     return out
 }
 
+/// POST /api/library/fonts/import-path — 本机路径导入（vm FileDialog 流，
+/// 封面 path 流同款形态）：拷贝至受管目录后走 commit 校验+登记；用户源
+/// 文件不动；非法/超限具名拒绝。
+pub fn fonts_import_path(path str) str {
+    let pt str = path.trim()
+    if pt == "" {
+        return "{\"ok\":false,\"message\":\"path required\"}"
+    }
+    let ext str = pt.substr(pt.len() - 4, 4).lower()
+    if ext != ".ttf" {
+        if ext != ".otf" {
+            return "{\"ok\":false,\"message\":\"rejected_bad_font: ttf/otf required\"}"
+        }
+    }
+    if !fs.exists(pt) {
+        return "{\"ok\":false,\"message\":\"font file not found\"}"
+    }
+    if fs.is_dir(pt) {
+        return "{\"ok\":false,\"message\":\"font path is a directory\"}"
+    }
+    let size int = fs.file_size(pt)
+    if size <= 0 {
+        return "{\"ok\":false,\"message\":\"font file empty\"}"
+    }
+    if size > 20971520 {
+        return "{\"ok\":false,\"message\":\"rejected_bad_font: over 20MiB\"}"
+    }
+    let fid str = "f" + str.uuid()
+    if !font_id_ok(fid) {
+        return "{\"ok\":false,\"message\":\"font id alloc failed\"}"
+    }
+    let mrc int = mkdirs(fonts_dir())
+    if mrc != 0 {
+        return "{\"ok\":false,\"message\":\"fonts dir create failed\"}"
+    }
+    let dest str = join(fonts_dir(), fid + ext)
+    if fs.exists(dest) {
+        return "{\"ok\":false,\"message\":\"font target occupied, retry\"}"
+    }
+    let data List = fs.read_bytes(pt)
+    if data.len() != size {
+        return "{\"ok\":false,\"message\":\"font read failed (size mismatch)\"}"
+    }
+    let wrc int = fs.write_bytes(dest, data)
+    if wrc != 0 {
+        return "{\"ok\":false,\"message\":\"font copy failed rc=\" + wrc.to_string()}"
+    }
+    return fonts_import_commit(fid, dest, basename(pt))
+}
+
 pub fn fonts_remove_json(fid str) str {
     if !font_id_ok(fid) {
         return "{\"ok\":false,\"message\":\"rejected_bad_font_id\"}"

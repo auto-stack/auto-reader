@@ -3,7 +3,7 @@
 // NOTE: seed strings ASCII-only (field-splitter limitation, see 017-chat).
 
 use api: Book, Chapter
-use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, library_image_save, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_remove_json, font_file_response
+use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, library_image_save, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
@@ -362,6 +362,10 @@ pub fn library_fonts_import(handle str) str {
         return trj
     }
     return fonts_import_commit(fid, "" + tr.path, "" + tr.name)
+}
+
+pub fn library_fonts_import_path(path str) str {
+    return fonts_import_path(path)
 }
 
 pub fn library_fonts_remove(fid str) str {

@@ -23,13 +23,14 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
   return value;
 }
 
-function choose(kind: 'book' | 'cover'): Promise<string> {
+function choose(kind: 'book' | 'cover' | 'font'): Promise<string> {
   if (active.size === 0) { selected.clear(); cancelled.clear(); }
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = kind === 'book';
-    input.accept = kind === 'book' ? '.txt,.md,.markdown,.epub' : '.png,.jpg,.jpeg,.webp';
+    input.accept = kind === 'book' ? '.txt,.md,.markdown,.epub'
+      : kind === 'font' ? '.ttf,.otf' : '.png,.jpg,.jpeg,.webp';
     input.style.display = 'none';
     document.body.appendChild(input);
     let settled = false;
@@ -57,6 +58,8 @@ function choose(kind: 'book' | 'cover'): Promise<string> {
 
 export function pickLocalFiles(): Promise<string> { return choose('book'); }
 export function pickCoverFile(): Promise<string> { return choose('cover'); }
+// READER-010 T-03: local TTF/OTF managed font import (single file).
+export function pickFontFile(): Promise<string> { return choose('font'); }
 
 export async function transferLocalFile(local_id: string, kind: string): Promise<string> {
   const item = selected.get(local_id);

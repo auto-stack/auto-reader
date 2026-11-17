@@ -417,7 +417,10 @@ fn entry_value(e str) str {
 }
 
 /// 条目列表内查键（返回 `"k":v` 全文或 ""）。
-fn find_entry(entries List, key str) str {
+fn find_entry(doc str, key str) str {
+    // doc 每调用重切（List 跨调用复用再迭代会静默为空——F-8 族缺陷，
+    // merge 重复键 boot 实测）：每次全新 split_entries。
+    var entries List = split_entries(doc)
     let needle str = "\"" + key + "\":"
     for e in entries {
         if e.starts_with(needle) {
@@ -435,8 +438,18 @@ fn merge_values(base str, add str) str {
     if add == "" || add == "{}" {
         return base
     }
-    var bl List = split_entries(base)
     var al List = split_entries(add)
+    // add 键表文本（|k1|k2|…）：循环体内不调用户 fn（VM 面循环内 fn 调用
+    // 静默失配——dbg_fe 命中而循环内判空的 boot 实测；find/substr 原生面可靠）。
+    var keys str = "|"
+    for e in al {
+        let at int = e.find(":")
+        if at > 1 {
+            let k str = e.substr(1, at - 2)
+            keys = keys + k
+            keys = keys + "|"
+        }
+    }
     var out str = "{"
     var n int = 0
     for e in al {
@@ -446,12 +459,13 @@ fn merge_values(base str, add str) str {
         out = out + e
         n = n + 1
     }
+    var bl List = split_entries(base)
     for e in bl {
-        // 键提取：e 形如 "k":v —— 取 '"' 到 ':' 之间
         let at int = e.find(":")
         if at > 1 {
-            let k str = e.substr(1, at - 1)
-            if find_entry(al, k) == "" {
+            let k str = e.substr(1, at - 2)
+            let probe str = "|" + k + "|"
+            if keys.find(probe) < 0 {
                 if n > 0 {
                     out = out + ","
                 }
@@ -758,23 +772,24 @@ fn legacy_values(book_id str) str {
 
 /// 有效值合成（book > global > legacy > 默认；22 固定键全集）。
 fn build_effective(global_vals str, book_vals str, legacy_vals str) str {
-    var g List = split_entries(global_vals)
-    var b List = split_entries(book_vals)
-    var l List = split_entries(legacy_vals)
     var keys List = "font_size,min_font_size,font_weight,line_height,para_margin,letter_spacing,word_spacing,text_indent,columns,column_gap,margin_top,margin_bottom,margin_left,margin_right,inline_size,justify,hyphenation,override_font,override_layout,font_family,cjk_font,flow".split(",")
     var out str = "{"
     var n int = 0
     for k in keys {
         var val str = ""
-        let be str = find_entry(b, k)
+        var fk0 str = k
+        var fb str = book_vals
+        var fg str = global_vals
+        var fl str = legacy_vals
+        let be str = find_entry(fb, fk0)
         if be != "" {
             val = entry_value(be)
         } else {
-            let ge str = find_entry(g, k)
+            let ge str = find_entry(fg, fk0)
             if ge != "" {
                 val = entry_value(ge)
             } else {
-                let le str = find_entry(l, k)
+                let le str = find_entry(fl, fk0)
                 if le != "" {
                     val = entry_value(le)
                 } else {
@@ -1030,8 +1045,33 @@ pub fn prefs_reset_json(scope str, book_id str, panel str) str {
         let at int = e.find(":")
         var drop bool = false
         if at > 1 {
-            let k str = e.substr(1, at - 1)
-            if pref_key_panel(k) == panel {
+            let k str = e.substr(1, at - 2)
+            // 面板归属内联展开（循环体内用户 fn 调用在 VM 面静默失配——
+            // merge 同族缺陷 boot 实测；strings 比较可靠）。
+            var pk str = ""
+            if k == "font_family" { pk = "font" }
+            if k == "cjk_font" { pk = "font" }
+            if k == "font_size" { pk = "font" }
+            if k == "min_font_size" { pk = "font" }
+            if k == "font_weight" { pk = "font" }
+            if k == "override_font" { pk = "font" }
+            if k == "line_height" { pk = "paragraph" }
+            if k == "para_margin" { pk = "paragraph" }
+            if k == "letter_spacing" { pk = "paragraph" }
+            if k == "word_spacing" { pk = "paragraph" }
+            if k == "text_indent" { pk = "paragraph" }
+            if k == "justify" { pk = "paragraph" }
+            if k == "hyphenation" { pk = "paragraph" }
+            if k == "columns" { pk = "page" }
+            if k == "column_gap" { pk = "page" }
+            if k == "margin_top" { pk = "page" }
+            if k == "margin_bottom" { pk = "page" }
+            if k == "margin_left" { pk = "page" }
+            if k == "margin_right" { pk = "page" }
+            if k == "inline_size" { pk = "page" }
+            if k == "flow" { pk = "page" }
+            if k == "override_layout" { pk = "page" }
+            if pk == panel {
                 drop = true
             }
         }

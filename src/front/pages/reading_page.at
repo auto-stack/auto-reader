@@ -38,6 +38,11 @@ use fmt: pct1
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
 use.web mountProductEngine from "src/front/ports/engine_host.at"
+// READER-010 T-03：本机/web 文件选择端口（字体导入；封面流同款双轨形态）。
+use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
+use.web nativeSelectedFiles from "src/front/ports/picker_mode.at"
+use.web transferLocalFile from "src/front/ports/file_host.at"
+use.web pickFontFile from "src/front/ports/file_host.at"
 
 style page_btn = "inline-flex items-center gap-1 px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors disabled:opacity-40"
 
@@ -432,8 +437,70 @@ fn editor_tags_json(current str, initial str, original str, editing bool) str {
     return tags_json_of(current)
 }
 
+/// READER-010 T-02：单键 values JSON（面板增量提交面；valjson 已是合法
+/// JSON 字面量文本——int 裸数字/bool/带引号串）。
+fn pref_kv(key str, valjson str) str {
+    var out str = "{\""
+    out = out + key
+    out = out + "\":"
+    out = out + valjson
+    out = out + "}"
+    return out
+}
+
+/// READER-010 T-02：从偏好读响应原文切出 effective 对象文本（整面应用
+/// 复用——避免 22 参组装；平衡花括号扫描，与后端 stored_values 同式）。
+fn slice_effective(raw str) str {
+    let marker str = "\"effective\":"
+    let at int = raw.find(marker)
+    if at < 0 {
+        return ""
+    }
+    let vs int = at + marker.len()
+    if vs >= raw.len() {
+        return ""
+    }
+    if raw.substr(vs, 1) != "{" {
+        return ""
+    }
+    var depth int = 0
+    var j int = vs
+    var in_str bool = false
+    while j < raw.len() {
+        let c str = raw.substr(j, 1)
+        if in_str {
+            if c == "\\" {
+                j = j + 2
+                continue
+            }
+            if c == "\"" {
+                in_str = false
+            }
+            j = j + 1
+            continue
+        }
+        if c == "\"" {
+            in_str = true
+            j = j + 1
+            continue
+        }
+        if c == "{" {
+            depth = depth + 1
+        }
+        if c == "}" {
+            depth = depth - 1
+            if depth == 0 {
+                return raw.substr(vs, j - vs + 1)
+            }
+        }
+        j = j + 1
+    }
+    return ""
+}
+
 widget reading_page {
-    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str) }
+    use { package: file_dialog from "../../../vendor/file-dialog" }
+    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp }
 
     model {
         var book_id int = 0
@@ -541,6 +608,44 @@ widget reading_page {
         var fp_input_ver int = 0
         var fp_edit_input_ver int = 0
         var fp_note str = ""
+        // ── READER-010：排版偏好（版本化全局/单书；T-02/T-03）──
+        var pref_scope str = "book"
+        var pref_note str = ""
+        var pf_font_family str = "serif"
+        var pf_cjk_font str = "cjk"
+        var pf_font_size int = 16
+        var pf_min_font_size int = 0
+        var pf_font_weight int = 400
+        var pf_override_font bool = false
+        var pp_line_height int = 16
+        var pp_para_margin int = 10
+        var pp_letter_spacing int = 0
+        var pp_word_spacing int = 0
+        var pp_text_indent int = 0
+        var pp_justify bool = true
+        var pp_hyphenation bool = false
+        var pl_columns int = 2
+        var pl_column_gap int = 0
+        var pl_margin_top int = 44
+        var pl_margin_bottom int = 44
+        var pl_margin_left int = 16
+        var pl_margin_right int = 16
+        var pl_inline_size int = 640
+        var pl_flow str = "paged"
+        var pl_override_layout bool = false
+        var fonts_list List = []
+        var font_busy bool = false
+        var font_picker_open bool = false
+        var font_picker_filters = [{id: "fonts", label: "字体", extensions: ["ttf", "otf"]}]
+        // ── READER-010 T-04：帮助抽屉 + TXT/MD 图片查看浮层（EPUB 走
+        // adapter 浮层——引擎面自足，无跨文档轮询）──
+        var show_help bool = false
+        var img_viewer bool = false
+        var img_list List = []
+        var img_pos int = 0
+        var img_z int = 0
+        var img_z_label str = "适屏"
+        var img_note str = ""
     }
 
     view {
@@ -584,6 +689,11 @@ widget reading_page {
                     onclick: .ToggleToc
                     style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
                     text "☰ Contents" {}
+                }
+                button {
+                    onclick: .ToggleHelp
+                    style: "px-2 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                    text "？" {}
                 }
             }
 
@@ -771,12 +881,401 @@ widget reading_page {
                         }
                     }
                 }
-                // 排版抽屉（READER-002 T-01）— absolute 贴容器右
+                // 排版抽屉（READER-010 T-03 重构：字体/段落/版面三面板 +
+                // 作用域 + 分面板重置；阅读主题沿阅读态；TXT/MD 数值面为
+                // 具名「不适用面」——面板可用，正文应用走引擎重排面）。
                 if .show_style {
                     col {
-                        style: "absolute inset-y-0 right-0 z-30 w-64 border-l border-border bg-card p-3 gap-3 overflow-y-auto shadow-lg"
-                        text "排版" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1 shrink-0" }
-                        text "栏宽" { style: "text-sm text-foreground px-2" }
+                        style: "absolute inset-y-0 right-0 z-30 w-80 border-l border-border bg-card p-3 gap-2 overflow-y-auto shadow-lg"
+                        row {
+                            style: "items-center gap-2 px-2"
+                            text "排版" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
+                            button {
+                                onclick: .PrefScope("book")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pref_scope == "book" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "本书覆盖" {}
+                            }
+                            button {
+                                onclick: .PrefScope("global")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pref_scope == "global" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "全局默认" {}
+                            }
+                        }
+                        if .pref_note != "" {
+                            text .pref_note { style: "text-xs text-muted-foreground px-2" }
+                        }
+                        // ── 字体面板 ──
+                        text "字体" { style: "text-sm font-semibold text-foreground px-2" }
+                        row {
+                            style: "gap-2 px-2"
+                            button {
+                                onclick: .PrefEnum("font_family", "serif")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pf_font_family == "serif" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "衬线" {}
+                            }
+                            button {
+                                onclick: .PrefEnum("font_family", "sans")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pf_font_family == "sans" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "无衬线" {}
+                            }
+                            button {
+                                onclick: .PrefEnum("font_family", "mono")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pf_font_family == "mono" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "等宽" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("font_size", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"字号 ${.pf_font_size}px" { style: "text-xs text-foreground w-20" }
+                            button {
+                                onclick: .PrefInt("font_size", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefInt("min_font_size", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"最小 ${.pf_min_font_size}" { style: "text-xs text-foreground w-16" }
+                            button {
+                                onclick: .PrefInt("min_font_size", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("font_weight", -100)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"字重 ${.pf_font_weight}" { style: "text-xs text-foreground w-20" }
+                            button {
+                                onclick: .PrefInt("font_weight", 100)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefToggle("override_font")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pf_override_font {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "覆盖出版方字体" {}
+                            }
+                        }
+                        // 受管字体（本地 TTF/OTF）：导入 + 选择 + 移除
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefFontImport
+                                disabled: .font_busy
+                                style: "px-2 py-1 text-xs bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors"
+                                text "导入字体（TTF/OTF）" {}
+                            }
+                            button {
+                                onclick: .PrefReset("font")
+                                style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
+                                text "重置字体面板" {}
+                            }
+                        }
+                        for ft in .fonts_list {
+                            row {
+                                style: "items-center gap-2 px-2 py-1 rounded hover:bg-accent"
+                                button {
+                                    onclick: .FontPick(ft.font_id)
+                                    style: ["px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate",
+                                        if .pf_font_family == "custom:" + ft.font_id {
+                                            "bg-primary/15 text-primary"
+                                        } else {
+                                            "text-foreground hover:bg-accent"
+                                        }]
+                                    text ft.name { style: "truncate" }
+                                }
+                                button {
+                                    onclick: .FontRemove(ft.font_id)
+                                    style: "px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 rounded shrink-0"
+                                    text "移除" {}
+                                }
+                            }
+                        }
+                        // CJK 槽（自定义 CJK 字体选择）
+                        text f"CJK 槽：${.pf_cjk_font}" { style: "text-xs text-muted-foreground px-2" }
+                        // ── 段落面板 ──
+                        text "段落" { style: "text-sm font-semibold text-foreground px-2" }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("line_height", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"行距 1.${.pp_line_height}" { style: "text-xs text-foreground w-16" }
+                            button {
+                                onclick: .PrefInt("line_height", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefInt("para_margin", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"段距 0.${.pp_para_margin}em" { style: "text-xs text-foreground w-20" }
+                            button {
+                                onclick: .PrefInt("para_margin", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("letter_spacing", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"字距 ${.pp_letter_spacing}px" { style: "text-xs text-foreground w-16" }
+                            button {
+                                onclick: .PrefInt("letter_spacing", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefInt("word_spacing", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"词距 ${.pp_word_spacing}px" { style: "text-xs text-foreground w-16" }
+                            button {
+                                onclick: .PrefInt("word_spacing", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("text_indent", -1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"缩进 0.${.pp_text_indent}em" { style: "text-xs text-foreground w-20" }
+                            button {
+                                onclick: .PrefInt("text_indent", 1)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefToggle("justify")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pp_justify {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "两端对齐" {}
+                            }
+                            button {
+                                onclick: .PrefToggle("hyphenation")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pp_hyphenation {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "连字符" {}
+                            }
+                            button {
+                                onclick: .PrefReset("paragraph")
+                                style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
+                                text "重置" {}
+                            }
+                        }
+                        // ── 版面面板 ──
+                        text "版面" { style: "text-sm font-semibold text-foreground px-2" }
+                        row {
+                            style: "gap-2 px-2"
+                            button {
+                                onclick: .PrefEnum("columns", "1")
+                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
+                                    if .pl_columns == 1 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "1 栏" {}
+                            }
+                            button {
+                                onclick: .PrefEnum("columns", "2")
+                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
+                                    if .pl_columns == 2 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "2 栏" {}
+                            }
+                            button {
+                                onclick: .PrefEnum("columns", "4")
+                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
+                                    if .pl_columns == 4 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "4 栏" {}
+                            }
+                            button {
+                                onclick: .PrefEnum("flow", "paged")
+                                style: ["px-2 py-1.5 text-xs rounded-lg transition-colors",
+                                    if .pl_flow == "paged" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "分页" {}
+                            }
+                            button {
+                                onclick: .PrefEnum("flow", "scrolled")
+                                style: ["px-2 py-1.5 text-xs rounded-lg transition-colors",
+                                    if .pl_flow == "scrolled" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "滚动" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("margin_top", -4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"上边距 ${.pl_margin_top}" { style: "text-xs text-foreground w-14" }
+                            button {
+                                onclick: .PrefInt("margin_top", 4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefInt("margin_bottom", -4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"下 ${.pl_margin_bottom}" { style: "text-xs text-foreground w-10" }
+                            button {
+                                onclick: .PrefInt("margin_bottom", 4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("margin_left", -4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"左边距 ${.pl_margin_left}" { style: "text-xs text-foreground w-14" }
+                            button {
+                                onclick: .PrefInt("margin_left", 4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefInt("margin_right", -4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"右 ${.pl_margin_right}" { style: "text-xs text-foreground w-10" }
+                            button {
+                                onclick: .PrefInt("margin_right", 4)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefInt("column_gap", -8)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"栏距 ${.pl_column_gap}px" { style: "text-xs text-foreground w-16" }
+                            button {
+                                onclick: .PrefInt("column_gap", 8)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .PrefInt("inline_size", -16)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "−" {}
+                            }
+                            text f"行宽 ${.pl_inline_size}" { style: "text-xs text-foreground w-14" }
+                            button {
+                                onclick: .PrefInt("inline_size", 16)
+                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                text "＋" {}
+                            }
+                        }
+                        row {
+                            style: "items-center gap-2 px-2"
+                            button {
+                                onclick: .PrefToggle("override_layout")
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .pl_override_layout {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "覆盖出版方排版" {}
+                            }
+                            button {
+                                onclick: .PrefReset("page")
+                                style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
+                                text "重置版面面板" {}
+                            }
+                        }
+                        // ── 旧面（TXT/MD 沿用：栏宽 class 枚举 + 阅读主题）──
+                        text "栏宽（文本书面）" { style: "text-sm text-foreground px-2" }
                         row {
                             style: "gap-2 px-2"
                             button {
@@ -844,69 +1343,112 @@ widget reading_page {
                                 text "暗" {}
                             }
                         }
-                        text "字号与行距沿顶栏书内偏好（保存于阅读状态）" { style: "text-xs text-muted-foreground px-2" }
-                        if .is_epub {
-                            text "字号" { style: "text-sm text-foreground px-2" }
-                            row {
-                                style: "gap-2 px-2"
-                                button {
-                                    onclick: .SetFontSize("small")
-                                    style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                        if .font_size == "small" {
-                                            "bg-primary text-primary-foreground"
-                                        } else {
-                                            "text-foreground hover:bg-accent"
-                                        }]
-                                    text "小" {}
+                    }
+                }
+                // 帮助抽屉（READER-010 T-04：实际可达通道清单——不虚标未绑定键）
+                if .show_help {
+                    col {
+                        style: "absolute inset-y-0 right-0 z-30 w-80 border-l border-border bg-card p-3 gap-2 overflow-y-auto shadow-lg"
+                        row {
+                            style: "items-center gap-2 px-2"
+                            text "快捷键与控制" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
+                            button {
+                                onclick: .ToggleHelp
+                                style: "px-2 py-1 text-sm text-muted-foreground hover:bg-accent rounded"
+                                text "×" {}
+                            }
+                        }
+                        col {
+                            style: "items-start gap-1 px-3 py-2 rounded-lg bg-muted/40"
+                            text "← / → 或 PgUp / PgDn：翻页（正文区焦点时）" { style: "text-xs text-foreground" }
+                            text "输入框焦点 / 输入法组合中：不触发翻页" { style: "text-xs text-muted-foreground" }
+                            text "顶栏按钮：目录 · 搜索 · 注释 · 共同笔记 · 排版" { style: "text-xs text-foreground" }
+                            text "底栏：上一章 / 下一章 · 进度" { style: "text-xs text-foreground" }
+                            text "正文中：点选段落记录位置 · 图片点击打开查看" { style: "text-xs text-foreground" }
+                        }
+                        text "快捷键自定义 / 手柄 / 移动实体键不在本期范围" { style: "text-xs text-muted-foreground px-2" }
+                    }
+                }
+                // 本机字体选择对话框（vm 轨；web 轨走 pickFontFile 输入面）
+                if .font_picker_open {
+                    FileDialog (open: true, title: "导入字体", selectionMode: "singleFile", filters: .font_picker_filters, onaccepted: .NativeFontAccepted($event), oncancelled: .NativeFontCancelled) {}
+                }
+                // TXT/MD 图片查看浮层（READER-010 T-04；EPUB 引擎面由 adapter
+                // 提供同能力浮层——见 engine-adapter viewer）。缩放为字面
+                // 视口档位（0=适屏 50/75/92vw——动态 px 类不进 vue JIT）。
+                if .img_viewer {
+                    col {
+                        style: "absolute inset-0 z-50 bg-black/85 items-center justify-center gap-3 p-4"
+                        row {
+                            style: "items-center gap-3"
+                            button {
+                                onclick: .ImgNav(-1)
+                                style: "px-3 py-1.5 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+                                text "‹ 上一张" {}
+                            }
+                            text f"图 ${.img_pos + 1} / ${.img_list.len()}" { style: "text-sm text-white" }
+                            button {
+                                onclick: .ImgNav(1)
+                                style: "px-3 py-1.5 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+                                text "下一张 ›" {}
+                            }
+                            button {
+                                onclick: .ImgClose
+                                style: "px-3 py-1.5 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+                                text "×" {}
+                            }
+                        }
+                        if .img_list.len() > 0 {
+                            if .img_pos < .img_list.len() {
+                                if .img_z == 0 {
+                                    image (src: .img_list[.img_pos].uri, alt: "插图", fit: "contain") {
+                                        style: "max-w-[92%] max-h-[68vh] rounded"
+                                    }
                                 }
-                                button {
-                                    onclick: .SetFontSize("medium")
-                                    style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                        if .font_size == "medium" {
-                                            "bg-primary text-primary-foreground"
-                                        } else {
-                                            "text-foreground hover:bg-accent"
-                                        }]
-                                    text "中" {}
+                                if .img_z == 1 {
+                                    image (src: .img_list[.img_pos].uri, alt: "插图", fit: "contain") {
+                                        style: "w-[50vw] max-h-[68vh] rounded"
+                                    }
                                 }
-                                button {
-                                    onclick: .SetFontSize("large")
-                                    style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                        if .font_size == "large" {
-                                            "bg-primary text-primary-foreground"
-                                        } else {
-                                            "text-foreground hover:bg-accent"
-                                        }]
-                                    text "大" {}
+                                if .img_z == 2 {
+                                    image (src: .img_list[.img_pos].uri, alt: "插图", fit: "contain") {
+                                        style: "w-[75vw] max-h-[68vh] rounded"
+                                    }
+                                }
+                                if .img_z == 3 {
+                                    image (src: .img_list[.img_pos].uri, alt: "插图", fit: "contain") {
+                                        style: "w-[92vw] max-h-none rounded"
+                                    }
                                 }
                             }
-                            text "版面" { style: "text-sm text-foreground px-2" }
-                            row {
-                                style: "gap-2 px-2"
-                                button {
-                                    onclick: .SetFlow("paged")
-                                    style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                        if .epub_flow == "paged" {
-                                            "bg-primary text-primary-foreground"
-                                        } else {
-                                            "text-foreground hover:bg-accent"
-                                        }]
-                                    text "分页" {}
-                                }
-                                button {
-                                    onclick: .SetFlow("scrolled")
-                                    style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                        if .epub_flow == "scrolled" {
-                                            "bg-primary text-primary-foreground"
-                                        } else {
-                                            "text-foreground hover:bg-accent"
-                                        }]
-                                    text "滚动" {}
-                                }
+                        } else {
+                            text "本章图库不可用" { style: "text-sm text-white/80" }
+                        }
+                        row {
+                            style: "items-center gap-2"
+                            button {
+                                onclick: .ImgZoom(-1)
+                                style: "px-3 py-1.5 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+                                text "−" {}
                             }
+                            text f"缩放 ${.img_z_label}" { style: "text-xs text-white w-16 text-center" }
+                            button {
+                                onclick: .ImgZoom(1)
+                                style: "px-3 py-1.5 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+                                text "＋" {}
+                            }
+                            button {
+                                onclick: .ImgSave
+                                style: "px-3 py-1.5 text-sm bg-white/10 text-white rounded-lg hover:bg-white/20 transition-colors"
+                                text "保存图片" {}
+                            }
+                        }
+                        if .img_note != "" {
+                            text .img_note { style: "text-xs text-white/80 max-w-[80%] text-center" }
                         }
                     }
                 }
+
                 // Reading column — READER-007 T-03：EPUB 走 doc-surface 引擎
                 // 表面（VM 原生 WebView2 / vue 宿主容器，正文结构/图/脚注由
                 // 引擎渲染）；TXT/MD 保持既有 scroll-pane 文本行形态
@@ -1034,8 +1576,29 @@ widget reading_page {
                                                         text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
                                                     }
                                                 }
+                                                if p.kind == "imgerr" {
+                                                    col {
+                                                        style: "items-start gap-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40"
+                                                        text "⚠ 插图不可用" { style: "text-sm text-destructive" }
+                                                        text p.img_err { style: "text-xs text-destructive/80 font-mono" }
+                                                        text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
+                                                    }
+                                                }
                                                 if p.kind == "text" {
                                                     text p.text { style: .body_style }
+                                                }
+                                            }
+                                            // READER-010 T-04：图片移出可点击 col
+                                            //（兄弟面——点击只开查看浮层，不触发
+                                            // TapParagraph 位置记录）。
+                                            if p.kind == "img" {
+                                                col {
+                                                    onclick: .OpenViewer(p.idx)
+                                                    style: "items-center gap-1 my-2 px-3 cursor-pointer"
+                                                    image (src: p.img_uri, alt: "插图（点击查看）", fit: "contain") {
+                                                        style: "max-w-full max-h-[60vh] rounded-lg border border-border"
+                                                    }
+                                                    text "点击查看 / 保存" { style: "text-xs text-muted-foreground/70" }
                                                 }
                                             }
                                             // T-03：链接 chips（可点击 col 之外的
@@ -1554,6 +2117,59 @@ widget reading_page {
                     Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
                 }
             }
+            // READER-010：偏好四层装载 → 回填面板 → EPUB 引擎整面应用
+            //（prefs 命令与旧 settings 主题命令并存——键集不相交）。
+            var pj0 str = ""
+            try {
+                pj0 = Http.get_json("/api/library/prefs/reading?book_id=" + .route_id)
+            } catch {
+                pj0 = ""
+            }
+            if pj0 != "" {
+                // 双层编码防御（SelAnnotate 同款）：内层对象文本先归一。
+                var pj1 str = pj0
+                try {
+                    let w0 = json.parse(pj0)
+                    let t0 str = "" + w0
+                    if t0.substr(0, 1) == "{" {
+                        pj1 = t0
+                    }
+                } catch { }
+                let eff0 = parse_lib(pj1)
+                if eff0 != null {
+                    try { .pf_font_family = "" + eff0.effective.font_family } catch { }
+                    try { .pf_cjk_font = "" + eff0.effective.cjk_font } catch { }
+                    try { .pf_font_size = eff0.effective.font_size } catch { }
+                    try { .pf_min_font_size = eff0.effective.min_font_size } catch { }
+                    try { .pf_font_weight = eff0.effective.font_weight } catch { }
+                    try { .pf_override_font = eff0.effective.override_font } catch { }
+                    try { .pp_line_height = eff0.effective.line_height } catch { }
+                    try { .pp_para_margin = eff0.effective.para_margin } catch { }
+                    try { .pp_letter_spacing = eff0.effective.letter_spacing } catch { }
+                    try { .pp_word_spacing = eff0.effective.word_spacing } catch { }
+                    try { .pp_text_indent = eff0.effective.text_indent } catch { }
+                    try { .pp_justify = eff0.effective.justify } catch { }
+                    try { .pp_hyphenation = eff0.effective.hyphenation } catch { }
+                    try { .pl_columns = eff0.effective.columns } catch { }
+                    try { .pl_column_gap = eff0.effective.column_gap } catch { }
+                    try { .pl_margin_top = eff0.effective.margin_top } catch { }
+                    try { .pl_margin_bottom = eff0.effective.margin_bottom } catch { }
+                    try { .pl_margin_left = eff0.effective.margin_left } catch { }
+                    try { .pl_margin_right = eff0.effective.margin_right } catch { }
+                    try { .pl_inline_size = eff0.effective.inline_size } catch { }
+                    try { .pl_flow = "" + eff0.effective.flow } catch { }
+                    try { .pl_override_layout = eff0.effective.override_layout } catch { }
+                    try { .epub_flow = "" + eff0.effective.flow } catch { }
+                }
+                if .is_epub {
+                    if .epub_sid != "" {
+                        let effj0 str = slice_effective(pj1)
+                        if effj0 != "" {
+                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: effj0 }))
+                        }
+                    }
+                }
+            }
             if !.is_real {
                 .loaded = true
                 store.SetProgress(.book_id, .progress_pct)
@@ -1832,6 +2448,7 @@ widget reading_page {
             .show_style = !.show_style
             .show_search = false
             .show_anns = false
+            .PrefFontLoad()
         }
         // 排版偏好：立即生效 + 随阅读状态持久化（layout/theme 可选键，
         // 与 001 的 font/line 同一保存面；失败诚实提示，不假保存）。
@@ -2805,6 +3422,643 @@ widget reading_page {
             }
         }
 
+        // ── READER-010 T-02/T-03：排版偏好（版本化全局/单书）──────────
+        // 提交纪律：UI 只提交最新有效值（本字段新值单键）；失败具名提示
+        // 不假保存；EPUB 引擎面经 prefs 命令应用（同一校验门）。
+        .PrefScope(sc str) -> {
+            if sc == "book" {
+                .pref_scope = "book"
+            }
+            if sc == "global" {
+                .pref_scope = "global"
+            }
+        }
+        .PrefInt(k str, d int) -> {
+            var valjson str = ""
+            if k == "font_size" {
+                var n int = .pf_font_size + d
+                if n < 10 { n = 10 }
+                if n > 32 { n = 32 }
+                .pf_font_size = n
+                valjson = n.to_string()
+            }
+            if k == "min_font_size" {
+                var n int = .pf_min_font_size + d
+                if n < 0 { n = 0 }
+                if n > 24 { n = 24 }
+                .pf_min_font_size = n
+                valjson = n.to_string()
+            }
+            if k == "font_weight" {
+                var n int = .pf_font_weight + d
+                if n < 100 { n = 100 }
+                if n > 900 { n = 900 }
+                .pf_font_weight = n
+                valjson = n.to_string()
+            }
+            if k == "line_height" {
+                var n int = .pp_line_height + d
+                if n < 8 { n = 8 }
+                if n > 30 { n = 30 }
+                .pp_line_height = n
+                valjson = n.to_string()
+            }
+            if k == "para_margin" {
+                var n int = .pp_para_margin + d
+                if n < 0 { n = 0 }
+                if n > 30 { n = 30 }
+                .pp_para_margin = n
+                valjson = n.to_string()
+            }
+            if k == "letter_spacing" {
+                var n int = .pp_letter_spacing + d
+                if n < -2 { n = -2 }
+                if n > 5 { n = 5 }
+                .pp_letter_spacing = n
+                valjson = n.to_string()
+            }
+            if k == "word_spacing" {
+                var n int = .pp_word_spacing + d
+                if n < 0 { n = 0 }
+                if n > 16 { n = 16 }
+                .pp_word_spacing = n
+                valjson = n.to_string()
+            }
+            if k == "text_indent" {
+                var n int = .pp_text_indent + d
+                if n < 0 { n = 0 }
+                if n > 20 { n = 20 }
+                .pp_text_indent = n
+                valjson = n.to_string()
+            }
+            if k == "column_gap" {
+                var n int = .pl_column_gap + d
+                if n < 0 { n = 0 }
+                if n > 120 { n = 120 }
+                .pl_column_gap = n
+                valjson = n.to_string()
+            }
+            if k == "margin_top" {
+                var n int = .pl_margin_top + d
+                if n < 0 { n = 0 }
+                if n > 128 { n = 128 }
+                .pl_margin_top = n
+                valjson = n.to_string()
+            }
+            if k == "margin_bottom" {
+                var n int = .pl_margin_bottom + d
+                if n < 0 { n = 0 }
+                if n > 128 { n = 128 }
+                .pl_margin_bottom = n
+                valjson = n.to_string()
+            }
+            if k == "margin_left" {
+                var n int = .pl_margin_left + d
+                if n < 0 { n = 0 }
+                if n > 128 { n = 128 }
+                .pl_margin_left = n
+                valjson = n.to_string()
+            }
+            if k == "margin_right" {
+                var n int = .pl_margin_right + d
+                if n < 0 { n = 0 }
+                if n > 128 { n = 128 }
+                .pl_margin_right = n
+                valjson = n.to_string()
+            }
+            if k == "inline_size" {
+                var n int = .pl_inline_size + d
+                if n < 288 { n = 288 }
+                if n > 1080 { n = 1080 }
+                .pl_inline_size = n
+                valjson = n.to_string()
+            }
+            if valjson != "" {
+                let vj str = pref_kv(k, valjson)
+                var resp str = ""
+                try {
+                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                } catch {
+                    resp = ""
+                }
+                if resp.find("\"ok\":true") >= 0 {
+                    .pref_note = "已保存"
+                    if .is_epub {
+                        if .epub_sid != "" {
+                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                        }
+                    }
+                } else {
+                    var msg str = "偏好保存失败"
+                    try {
+                        let e = json.parse(resp)
+                        msg = "" + e.message
+                    } catch {
+                        msg = "偏好保存失败：后端未响应"
+                    }
+                    .pref_note = msg
+                }
+            }
+        }
+        .PrefToggle(k str) -> {
+            var valjson str = ""
+            if k == "override_font" {
+                .pf_override_font = !.pf_override_font
+                if .pf_override_font {
+                    valjson = "true"
+                } else {
+                    valjson = "false"
+                }
+            }
+            if k == "justify" {
+                .pp_justify = !.pp_justify
+                if .pp_justify {
+                    valjson = "true"
+                } else {
+                    valjson = "false"
+                }
+            }
+            if k == "hyphenation" {
+                .pp_hyphenation = !.pp_hyphenation
+                if .pp_hyphenation {
+                    valjson = "true"
+                } else {
+                    valjson = "false"
+                }
+            }
+            if k == "override_layout" {
+                .pl_override_layout = !.pl_override_layout
+                if .pl_override_layout {
+                    valjson = "true"
+                } else {
+                    valjson = "false"
+                }
+            }
+            if valjson != "" {
+                let vj str = pref_kv(k, valjson)
+                var resp str = ""
+                try {
+                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                } catch {
+                    resp = ""
+                }
+                if resp.find("\"ok\":true") >= 0 {
+                    .pref_note = "已保存"
+                    if .is_epub {
+                        if .epub_sid != "" {
+                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                        }
+                    }
+                } else {
+                    var msg str = "偏好保存失败"
+                    try {
+                        let e = json.parse(resp)
+                        msg = "" + e.message
+                    } catch {
+                        msg = "偏好保存失败：后端未响应"
+                    }
+                    .pref_note = msg
+                }
+            }
+        }
+        .PrefEnum(k str, v str) -> {
+            var valjson str = ""
+            if k == "font_family" {
+                var nv str = v
+                if nv == .pf_font_family {
+                    nv = "serif"
+                }
+                .pf_font_family = nv
+                valjson = "\"" + nv + "\""
+            }
+            if k == "cjk_font" {
+                var nv str = v
+                if nv == .pf_cjk_font {
+                    nv = "cjk"
+                }
+                .pf_cjk_font = nv
+                valjson = "\"" + nv + "\""
+            }
+            if k == "columns" {
+                let n int = v.to_int()
+                if n == 1 {
+                    .pl_columns = 1
+                    valjson = "1"
+                }
+                if n == 2 {
+                    .pl_columns = 2
+                    valjson = "2"
+                }
+                if n == 4 {
+                    .pl_columns = 4
+                    valjson = "4"
+                }
+            }
+            if k == "flow" {
+                if v == "paged" {
+                    .pl_flow = "paged"
+                    .epub_flow = "paged"
+                    valjson = "\"paged\""
+                }
+                if v == "scrolled" {
+                    .pl_flow = "scrolled"
+                    .epub_flow = "scrolled"
+                    valjson = "\"scrolled\""
+                }
+            }
+            if valjson != "" {
+                let vj str = pref_kv(k, valjson)
+                var resp str = ""
+                try {
+                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                } catch {
+                    resp = ""
+                }
+                if resp.find("\"ok\":true") >= 0 {
+                    .pref_note = "已保存"
+                    if .is_epub {
+                        if .epub_sid != "" {
+                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                        }
+                    }
+                } else {
+                    var msg str = "偏好保存失败"
+                    try {
+                        let e = json.parse(resp)
+                        msg = "" + e.message
+                    } catch {
+                        msg = "偏好保存失败：后端未响应"
+                    }
+                    .pref_note = msg
+                }
+            }
+        }
+        // 分面板/整体重置（书域=删覆盖；全域=回默认）→ 重读四层 → 整面应用。
+        .PrefReset(panel str) -> {
+            var resp str = ""
+            try {
+                resp = Http.post("/api/library/prefs/reading/reset", json.from_value({ scope: .pref_scope, book_id: .route_id, panel: panel }))
+            } catch {
+                resp = ""
+            }
+            if resp.find("\"ok\":true") >= 0 {
+                .pref_note = "已重置"
+            } else {
+                var msg str = "重置失败"
+                try {
+                    let e = json.parse(resp)
+                    msg = "" + e.message
+                } catch {
+                    msg = "重置失败：后端未响应"
+                }
+                .pref_note = msg
+                return
+            }
+            .PrefReload()
+        }
+        // 重读四层 → 回填面板 → EPUB 整面应用（冷恢复同式）。
+        .PrefReload() -> {
+            var pj str = ""
+            try {
+                pj = Http.get_json("/api/library/prefs/reading?book_id=" + .route_id)
+            } catch {
+                pj = ""
+            }
+            if pj == "" {
+                .pref_note = "偏好读取失败"
+                return
+            }
+            var pj2 str = pj
+            try {
+                let w9 = json.parse(pj)
+                let t9 str = "" + w9
+                if t9.substr(0, 1) == "{" {
+                    pj2 = t9
+                }
+            } catch { }
+            let eff = parse_lib(pj2)
+            if eff != null {
+                try { .pf_font_family = "" + eff.effective.font_family } catch { }
+                try { .pf_cjk_font = "" + eff.effective.cjk_font } catch { }
+                try { .pf_font_size = eff.effective.font_size } catch { }
+                try { .pf_min_font_size = eff.effective.min_font_size } catch { }
+                try { .pf_font_weight = eff.effective.font_weight } catch { }
+                try { .pf_override_font = eff.effective.override_font } catch { }
+                try { .pp_line_height = eff.effective.line_height } catch { }
+                try { .pp_para_margin = eff.effective.para_margin } catch { }
+                try { .pp_letter_spacing = eff.effective.letter_spacing } catch { }
+                try { .pp_word_spacing = eff.effective.word_spacing } catch { }
+                try { .pp_text_indent = eff.effective.text_indent } catch { }
+                try { .pp_justify = eff.effective.justify } catch { }
+                try { .pp_hyphenation = eff.effective.hyphenation } catch { }
+                try { .pl_columns = eff.effective.columns } catch { }
+                try { .pl_column_gap = eff.effective.column_gap } catch { }
+                try { .pl_margin_top = eff.effective.margin_top } catch { }
+                try { .pl_margin_bottom = eff.effective.margin_bottom } catch { }
+                try { .pl_margin_left = eff.effective.margin_left } catch { }
+                try { .pl_margin_right = eff.effective.margin_right } catch { }
+                try { .pl_inline_size = eff.effective.inline_size } catch { }
+                try { .pl_flow = "" + eff.effective.flow } catch { }
+                try { .pl_override_layout = eff.effective.override_layout } catch { }
+                try { .epub_flow = "" + eff.effective.flow } catch { }
+            }
+            if .is_epub {
+                if .epub_sid != "" {
+                    let effj str = slice_effective(pj2)
+                    if effj != "" {
+                        Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: effj }))
+                    }
+                }
+            }
+        }
+        // ── READER-010 T-03：受管字体（清单/导入双轨/选择/移除）────────
+        .PrefFontLoad() -> {
+            var resp str = ""
+            try {
+                resp = Http.get_json("/api/library/fonts")
+            } catch {
+                resp = ""
+            }
+            .fonts_list = []
+            if resp != "" {
+                if resp.find("\"ok\":true") >= 0 {
+                    let w = parse_lib(resp)
+                    if w != null {
+                        if w.fonts != nil {
+                            .fonts_list = w.fonts
+                        }
+                    }
+                }
+            }
+        }
+        .PrefFontImport() -> {
+            if .font_busy { return }
+            if usesNativeFileDialog() {
+                .font_picker_open = true
+                return
+            }
+            var files_json str = "[]"
+            var failed bool = false
+            try {
+                files_json = pickFontFile().await
+            } catch {
+                failed = true
+                .pref_note = "字体选择器不可用，请重试"
+            }
+            if !failed { .ImportFontFiles(files_json) }
+        }
+        .NativeFontAccepted(payload str) -> {
+            if !usesNativeFileDialog() { return }
+            .font_picker_open = false
+            .ImportFontFiles(nativeSelectedFiles(payload))
+        }
+        .NativeFontCancelled -> {
+            .font_picker_open = false
+            .pref_note = "已取消字体选择"
+        }
+        .ImportFontFiles(files_json str) -> {
+            .font_busy = true
+            let files = json.parse(files_json)
+            var n int = 0
+            for f in files {
+                n = n + 1
+                var resp str = ""
+                try {
+                    let path str = "" + f.path
+                    if path != "" {
+                        resp = Http.post("/api/library/fonts/import-path", json.from_value({ path: path }))
+                    } else {
+                        let local_id str = "" + f.local_id
+                        let transferred str = transferLocalFile(local_id, "font").await
+                        let transfer = json.parse(transferred)
+                        if transfer.ok == true {
+                            resp = Http.post("/api/library/fonts/import", json.from_value({ handle: "" + transfer.handle }))
+                        } else {
+                            .pref_note = "字体导入失败：" + transfer.message
+                        }
+                    }
+                    if resp != "" {
+                        let result = json.parse(resp)
+                        if result.ok == true {
+                            .pref_note = "字体已导入"
+                        } else {
+                            .pref_note = "字体导入失败：" + result.message
+                        }
+                    }
+                } catch {
+                    .pref_note = "字体导入失败：后端未响应"
+                }
+            }
+            if n == 0 { .pref_note = "已取消字体选择" }
+            .font_busy = false
+            .PrefFontLoad()
+        }
+        .FontPick(fid str) -> {
+            var nv str = "custom:" + fid
+            if nv == .pf_font_family {
+                nv = "serif"
+            }
+            .pf_font_family = nv
+            let vj str = pref_kv("font_family", "\"" + nv + "\"")
+                var resp str = ""
+                try {
+                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                } catch {
+                    resp = ""
+                }
+                if resp.find("\"ok\":true") >= 0 {
+                    .pref_note = "已保存"
+                    if .is_epub {
+                        if .epub_sid != "" {
+                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                        }
+                    }
+                } else {
+                    var msg str = "偏好保存失败"
+                    try {
+                        let e = json.parse(resp)
+                        msg = "" + e.message
+                    } catch {
+                        msg = "偏好保存失败：后端未响应"
+                    }
+                    .pref_note = msg
+                }
+        }
+        .FontRemove(fid str) -> {
+            var resp str = ""
+            try {
+                resp = Http.post("/api/library/fonts/remove", json.from_value({ font_id: fid }))
+            } catch {
+                resp = ""
+            }
+            if resp.find("\"ok\":true") >= 0 {
+                if .pf_font_family == "custom:" + fid {
+                    .pf_font_family = "serif"
+                    let vj2 str = pref_kv("font_family", "\"serif\"")
+                    var resp2 str = ""
+                    try {
+                        resp2 = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj2 }))
+                    } catch {
+                        resp2 = ""
+                    }
+                    if resp2.find("\"ok\":true") >= 0 {
+                        if .is_epub {
+                            if .epub_sid != "" {
+                                Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj2 }))
+                            }
+                        }
+                    }
+                }
+                .pref_note = "字体已移除"
+            } else {
+                var msg str = "移除失败"
+                try {
+                    let e = json.parse(resp)
+                    msg = "" + e.message
+                } catch {
+                    msg = "移除失败：后端未响应"
+                }
+                .pref_note = msg
+            }
+            .PrefFontLoad()
+        }
+        // ── READER-010 T-04：帮助抽屉 + TXT/MD 图片查看浮层 ───────────
+        .ToggleHelp -> {
+            .show_help = !.show_help
+        }
+        .OpenViewer(idx int) -> {
+            // TXT/MD 面：由段落 img_uri 提取 res（/api/reader/media/<bid>/res_x），
+            // 章图库顺序定位；EPUB 面图片走 adapter 浮层（点击即开）。
+            var uri str = ""
+            var i int = 0
+            while i < .paragraphs.len() {
+                let pp = .paragraphs[i]
+                if pp.idx == idx {
+                    uri = "" + pp.img_uri
+                    i = .paragraphs.len()
+                }
+                i = i + 1
+            }
+            if uri == "" {
+                return
+            }
+            let mark str = "/res_"
+            let at int = uri.find(mark)
+            if at < 0 {
+                .img_note = "图片资源不可用"
+                .img_viewer = true
+                return
+            }
+            let res str = uri.substr(at + 1, uri.len() - at - 1)
+            var imgs List = []
+            var pos int = -1
+            var n int = 0
+            if .chapter_src != "" {
+                if .chapter_src.find("\"images\":[") >= 0 {
+                    var okc bool = false
+                    var cw = null
+                    try {
+                        cw = json.parse(.chapter_src)
+                        okc = true
+                    } catch {
+                        okc = false
+                    }
+                    if okc {
+                        if cw.images != nil {
+                            for g in cw.images {
+                                let gk str = "" + g.k
+                                var gerr str = ""
+                                try { gerr = "" + g.err } catch { gerr = "" }
+                                imgs.push({ k: gk, uri: ("" + g.uri), err: gerr })
+                                if gk == res {
+                                    pos = n
+                                }
+                                n = n + 1
+                            }
+                        }
+                    }
+                }
+            }
+            .img_list = imgs
+            if pos < 0 {
+                if imgs.len() > 0 {
+                    .img_pos = 0
+                } else {
+                    .img_note = "本章图库不可用"
+                    .img_viewer = true
+                    return
+                }
+            } else {
+                .img_pos = pos
+            }
+            .img_z = 0
+            .img_z_label = "适屏"
+            .img_note = ""
+            .img_viewer = true
+        }
+        .ImgNav(d int) -> {
+            let n int = .img_list.len()
+            if n == 0 { return }
+            var p int = .img_pos + d
+            if p < 0 {
+                p = n - 1
+            }
+            if p >= n {
+                p = 0
+            }
+            .img_pos = p
+            .img_z = 0
+            .img_z_label = "适屏"
+            .img_note = ""
+        }
+        .ImgZoom(d int) -> {
+            // 字面档位环：0=适屏 → 1=50vw → 2=75vw → 3=92vw → 回适屏
+            var z int = .img_z + d
+            if z < 0 { z = 3 }
+            if z > 3 { z = 0 }
+            .img_z = z
+            if z == 0 { .img_z_label = "适屏" }
+            if z == 1 { .img_z_label = "50%" }
+            if z == 2 { .img_z_label = "75%" }
+            if z == 3 { .img_z_label = "92%" }
+        }
+        .ImgSave -> {
+            if .img_list.len() == 0 { return }
+            if .img_pos >= .img_list.len() { return }
+            let e = .img_list[.img_pos]
+            let k str = "" + e.k
+            var resp str = ""
+            try {
+                resp = Http.post("/api/library/images/save", json.from_value({ book_id: .route_id, res: k }))
+            } catch {
+                resp = ""
+            }
+            if resp == "" {
+                .img_note = "保存失败：后端未响应"
+            } else {
+                if resp.find("\"ok\":true") >= 0 {
+                    var w = json.parse(resp)
+                    var t str = "" + w
+                    if t.substr(0, 1) != "{" {
+                        w = json.parse(t)
+                    }
+                    .img_note = "已保存：" + ("" + w.path) + "（原图未改动）"
+                } else {
+                    var msg str = "保存失败"
+                    try {
+                        let e2 = json.parse(resp)
+                        msg = "" + e2.message
+                    } catch {
+                        msg = "保存失败：后端未响应"
+                    }
+                    .img_note = msg
+                }
+            }
+        }
+        .ImgClose -> {
+            .img_viewer = false
+            .img_note = ""
+        }
         .AnnSubmit -> {
             let occv int = .ann_occ_str.trim().to_int()
             var pre_ok bool = true

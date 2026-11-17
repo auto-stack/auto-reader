@@ -400,6 +400,7 @@ export async function mountProbe(opts) {
             const imgIdx = imgs.indexOf(el)
             postImageOpen(index, imgIdx, el.getAttribute('alt') || '',
                 el.naturalWidth || 0, el.naturalHeight || 0)
+            try { viewerOpenAt(index, imgIdx) } catch (e) { say('viewer error: ' + e) }
         })
         // 输入可达性探针：真实指针按下经 fetch 回报（iframe 无 window.ipc，
         // 2026-11-02 实测 wry 仅主 frame 注入——HTTP 面让驱动可在消费日志验证）。
@@ -481,6 +482,147 @@ export async function mountProbe(opts) {
         fire()
     }
     window.__reader.postImageOpen = postImageOpen
+
+    // ── READER-010 T-04：引擎面图片查看浮层（adapter 拥有的产品表面——
+    // vm WebView2 与 vue 宿主容器同一实现，无跨文档轮询）。图库 = 当前章
+    // 文档 img 序；保存经章缓存 images[] 映射 res（本书受管资源，不跨书
+    // 不取任意路径）；损坏/越界/失配具名提示，原图只读（保存=复制）。
+    const viewer = { open: false, imgs: [], pos: 0, pct: 0, el: null }
+    const vwEnsure = () => {
+        if (viewer.el && viewer.el.isConnected) return viewer.el
+        const ov = document.createElement('div')
+        ov.setAttribute('data-reader-image-viewer', '1')
+        ov.style.cssText = 'position:absolute;inset:0;z-index:60;display:none;'
+            + 'background:rgba(15,17,22,.88);align-items:center;justify-content:center;flex-direction:column;'
+            + 'font:13px/1.6 system-ui,sans-serif;color:#e8eaf0;user-select:none;'
+        ov.innerHTML = [
+            '<div data-vw-bar style="position:absolute;top:8px;left:0;right:0;display:flex;gap:8px;justify-content:center;align-items:center;">',
+            '<button data-vw-prev style="min-width:44px;padding:6px 10px;">&lsaquo; 上一张</button>',
+            '<span data-vw-count></span>',
+            '<button data-vw-next style="min-width:44px;padding:6px 10px;">下一张 &rsaquo;</button>',
+            '<button data-vw-close style="min-width:36px;padding:6px 10px;">×</button>',
+            '</div>',
+            '<div data-vw-stage style="flex:1;width:100%;display:flex;align-items:center;justify-content:center;overflow:auto;min-height:0;">',
+            '<img data-vw-img style="max-width:96%;max-height:96%;" alt="">',
+            '</div>',
+            '<div data-vw-bar2 style="position:absolute;bottom:8px;left:0;right:0;display:flex;gap:8px;justify-content:center;align-items:center;flex-wrap:wrap;">',
+            '<button data-vw-zin style="min-width:36px;padding:6px 10px;">＋</button>',
+            '<span data-vw-pct></span>',
+            '<button data-vw-zout style="min-width:36px;padding:6px 10px;">－</button>',
+            '<button data-vw-fit style="min-width:44px;padding:6px 10px;">适屏</button>',
+            '<button data-vw-actual style="min-width:60px;padding:6px 10px;">实际尺寸</button>',
+            '<button data-vw-save style="min-width:60px;padding:6px 10px;">保存图片</button>',
+            '</div>',
+            '<div data-vw-note style="position:absolute;bottom:44px;left:0;right:0;text-align:center;font-size:12px;opacity:.85;"></div>',
+        ].join('')
+        for (const b of ov.querySelectorAll('button')) {
+            b.style.cssText = 'background:#2a3140;color:#e8eaf0;border:1px solid #3a4150;border-radius:6px;cursor:pointer;'
+        }
+        host.appendChild(ov)
+        viewer.el = ov
+        const imgEl = () => ov.querySelector('[data-vw-img]')
+        const note = t => { ov.querySelector('[data-vw-note]').textContent = t }
+        const applyScale = () => {
+            const im = imgEl()
+            if (!im || !im.naturalWidth) return
+            if (viewer.pct === 0) {
+                im.style.width = ''
+                im.style.maxWidth = '96%'
+                im.style.maxHeight = '96%'
+            } else {
+                im.style.maxWidth = ''
+                im.style.maxHeight = ''
+                im.style.width = Math.round(im.naturalWidth * viewer.pct / 100) + 'px'
+            }
+            ov.querySelector('[data-vw-pct]').textContent = viewer.pct === 0 ? '适屏' : (viewer.pct + '%')
+        }
+        const show = () => {
+            const im = imgEl()
+            const src = viewer.imgs[viewer.pos]
+            if (!src) { note('（本章无图片）'); return }
+            im.src = src.currentSrc || src.src
+            im.alt = src.getAttribute('alt') || ''
+            ov.querySelector('[data-vw-count]').textContent =
+                '图 ' + (viewer.pos + 1) + ' / ' + viewer.imgs.length +
+                (im.alt ? ' · ' + im.alt : '')
+            viewer.pct = 0
+            im.onload = applyScale
+            if (im.complete) applyScale()
+        }
+        ov.querySelector('[data-vw-prev]').onclick = () => {
+            if (viewer.imgs.length === 0) return
+            viewer.pos = (viewer.pos - 1 + viewer.imgs.length) % viewer.imgs.length
+            show()
+        }
+        ov.querySelector('[data-vw-next]').onclick = () => {
+            if (viewer.imgs.length === 0) return
+            viewer.pos = (viewer.pos + 1) % viewer.imgs.length
+            show()
+        }
+        ov.querySelector('[data-vw-close]').onclick = () => {
+            ov.style.display = 'none'
+            viewer.open = false
+        }
+        ov.querySelector('[data-vw-zin]').onclick = () => {
+            viewer.pct = Math.min(400, (viewer.pct === 0 ? 100 : viewer.pct) + 25)
+            applyScale()
+        }
+        ov.querySelector('[data-vw-zout]').onclick = () => {
+            viewer.pct = Math.max(50, (viewer.pct === 0 ? 100 : viewer.pct) - 25)
+            applyScale()
+        }
+        ov.querySelector('[data-vw-fit]').onclick = () => { viewer.pct = 0; applyScale() }
+        ov.querySelector('[data-vw-actual]').onclick = () => { viewer.pct = 100; applyScale() }
+        // 受控保存：章图库位次 → /api/library/chapter images[k] → images/save
+        // （字节复制到 exports/images，原图不动）；失配/失败具名提示。
+        ov.querySelector('[data-vw-save]').onclick = async () => {
+            const src = viewer.imgs[viewer.pos]
+            if (!src) return
+            note('保存中…')
+            try {
+                const ch = viewer.pos < src.__sectionIndex ? null : null
+                const cres = await fetch('/api/library/chapter?book_id=' + encodeURIComponent(bookId)
+                    + '&number=' + (src.__sectionIndex + 1))
+                const cj = await cres.json()
+                const doc = (typeof cj === 'string') ? JSON.parse(cj) : cj
+                const imgsArr = (doc && doc.images) || []
+                const entry = imgsArr[src.__imgIndex]
+                if (!entry || !entry.k) { note('保存失败：图片未能映射到本章受管资源'); return }
+                const sres = await fetch('/api/library/images/save', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ book_id: bookId, res: entry.k }),
+                })
+                let sv = await sres.json()
+                if (typeof sv === 'string') sv = JSON.parse(sv)
+                if (sv.ok) note('已保存：' + (sv.path || 'exports/images') + '（原图未改动）')
+                else note('保存失败：' + (sv.message || '未知错误'))
+            } catch (e) {
+                note('保存失败：' + e)
+            }
+        }
+        return ov
+    }
+    const viewerOpenAt = (sectionIndex, imgIndex) => {
+        const ov = vwEnsure()
+        const contents = view.renderer.getContents()
+        let doc = null
+        for (const c of contents) {
+            if (c.index === sectionIndex) { doc = c.doc; break }
+        }
+        if (!doc) { say('viewer: section doc not found index=' + sectionIndex); return }
+        const imgs = Array.from(doc.querySelectorAll('img'))
+        if (imgs.length === 0) { say('viewer: no images in section'); return }
+        for (const im of imgs) {
+            im.__sectionIndex = sectionIndex
+        }
+        viewer.imgs = imgs
+        viewer.pos = Math.min(Math.max(0, imgIndex), imgs.length - 1)
+        viewer.open = true
+        ov.style.display = 'flex'
+        show()
+        say('viewer open: section=' + sectionIndex + ' img=' + viewer.pos + '/' + imgs.length)
+    }
+    window.__reader.viewerOpenAt = viewerOpenAt
 
     // ── T-04 宿主→引擎命令轮询（目录/设置/分页滚动；会话命令队列）──
     // .at 经 /api/reader/command 写命令（goto/settings/flow），本面按 seq

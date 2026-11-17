@@ -330,6 +330,12 @@ pub fn library_fonts_import(handle str) str {
     return db.library_fonts_import(handle)
 }
 
+/// POST /api/library/fonts/import-path — 本机路径导入（vm FileDialog 流）。
+#[api(method = "POST", path = "/api/library/fonts/import-path")]
+pub fn library_fonts_import_path(path str) str {
+    return db.library_fonts_import_path(path)
+}
+
 /// POST /api/library/fonts/remove — 受管字体移除（用户源字体不动）。
 #[api(method = "POST", path = "/api/library/fonts/remove")]
 pub fn library_fonts_remove(font_id str) str {
