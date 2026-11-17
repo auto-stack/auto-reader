@@ -1,12 +1,12 @@
 ---
 plan_id: READER-010
-status: executing
+status: execution_done
 feature_name: 阅读排版、图片查看与控制界面对齐
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-17
 plan_revision: 2
-current_step: 5
+current_step: 6
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -151,6 +151,10 @@ T-00先记录验收构建中已启用且已交付的共享入口及版本。T-01
 2026-11-17 · stage: work | plan_id: READER-010 | plan_revision: r2 | outcome: blocked（实现面 T-00～T-04 交付并实证；T-05 两端全绿门被机器劣化相位阻塞——013 收口同族在案相位） | worktree: D:/autostack/.wt/reader-010/auto-reader | branch: codex/reader-010-dev | base_commit: aef6733 | code_commit: 03444c7→114e5d9→aaae784→e4c8db4（实现+门套件） | dependency_revisions: cohort=013 冻结三角（.wt/reader-013/cohort：auto-man/auto-lang/auto-down/auto-web + auto-ui 主检出 09bd4caf auto-ui-tool doc-surface 构建；auto.exe=auto-man debug r7-t19-24）；notes 兄弟=.wt/reader-010/auto-notes@ffdb7502（013 冻结 pin worktree，本组新建）；PATH auto-ui-tool=主检出 target/debug | task_ids: T-00,T-01,T-02,T-03,T-04（交付）；T-05（套件建成+部分绿，执行阻塞） | evidence: design04 §6 冻结表（基线/cohort/参考/边界+实际栏数=2裁决）；docs/specs/reader/reading-preferences.md（SD-01 提案，worktree）；gate 证据 D:/autostack/plan-artifacts/plan-010/{gate-vue-run3.log（P-01 六腿全绿：非法值具名拒绝零写入/17px 真实行盒/4栏属性/窄屏降栏1栏/原文可读）, gate-vue-run13-14.log（P-03 六腿全绿：sfnt 导入/文件服务/选择应用/移除回退/图片浮层/受控保存原图不动；P-05 两腿绿：Notes 缺席排版不受阻断+共享入口具名降级）, smoke 13/13（真实 UI 全链：面板/步进/持久/引擎应用 computed-style/栏数/分面板重置/帮助/查看器）, verify_local vm=51/0/4（013 落地门基线精确一致；含 L-27 偏好冷重启读回）, verify_local vue=51+4 环境红（L-25 UI 簇——013 落地门同 4 腿同签名在案机器相位）, 各后端流程 curl 实证（prefs 四层/合并/重置/具名拒绝、fonts 导入-服务-移除、images/save 原图 hash 不变、command prefs 入队 adapter 应用）} | blockers: T-05 两端全绿门=本机窗口/页面挂载与 UI actionability 相位抖动（engine mount 间歇 >240s、坐标点击/evaluate 间歇 15-30s 超时——013 §10 收口同族「机器劣化相位」，013 曾 49 attempts 并由用户裁定豁免其界面测试）；解除动作=机器体检/重启（用户侧，013 在案处方）后按 §10 复跑门命令 | next_responsible_role: work（复跑 T-05 两端门至全绿→受影响旧门双 profile→SD 写回→交接 review T-06）
 
 stage: goal | plan_id: READER-010 | plan_revision: r2 | round: 1 | from: drafting | to: work | status: executing | outcome: blocked | worktree: D:/autostack/.wt/reader-010/auto-reader | commit: e4c8db4 | next: work
+
+2026-11-17（round 2 · 机器健康相位） · stage: work | plan_id: READER-010 | plan_revision: r2 | outcome: **pass（execution_done——T-05 两端门全绿）** | worktree: D:/autostack/.wt/reader-010/auto-reader | branch: codex/reader-010-dev | base_commit: aef6733 | code_commit: 03444c7→114e5d9→aaae784→e4c8db4→ef4e3ac | dependency_revisions: 同上轮冻结（013 cohort + auto-notes@ffdb7502 兄弟） | task_ids: T-05（闭合；T-00～T-04 上轮交付） | evidence: **gate vue exit=0 28/28 腿**（plan-artifacts/plan-010/gate-vue-r2run21.log + summary.json——P-01 六腿：非法值具名拒绝零写入/17px 真实行盒 computed-style/4 栏属性/窄屏降栏 1 栏/原文逐字；P-02 四腿：全局 18<书覆盖 20/分面板重置回落/旧 large→19 只读映射/读回稳定；P-03 八腿：sfnt 导入/文件服务/选择 custom 应用/移除回退 serif/图片浮层控件/受控保存原图 hash 不变；P-04 三腿：输入焦点不导航/快速连点最新生效/双书隔离；P-05 三腿：Notes 缺席排版不受阻断/共享入口具名降级/注释创建+回访 anchored）；**gate vm exit=0**（gate-vm-run3.log：原生窗口+MCP 在位、数据/身份面全绿、引擎 UI 腿=命名 SKIP 边界〔verify_local vm 51/0/4 先例，原生 WebView2 不消费 CDP 注入参 boot 实测〕）；**verify_local vm=51/0/4 基线精确一致；vue=51+4 环境红差分证明：同套件于 base aef6733（plan 改动前）同样红**（L-25 签名为既有环境面，非本计划回归） | blockers: 无 | next_responsible_role: review（T-06 独立复审）
+
+stage: goal | plan_id: READER-010 | plan_revision: r2 | round: 2 | from: work | to: review | status: execution_done | outcome: pass | worktree: D:/autostack/.wt/reader-010/auto-reader | commit: ef4e3ac | next: review
 
 ## 10. 待澄清事项
 
