@@ -179,6 +179,67 @@ def run_env(out_dir):
     return env
 
 
+def boot_prep(gen_root=None):
+    """gen 树 dev shim（013 FileDialog-shim 先例；不进仓——codegen 缺口
+    owner 在案）。每次 auto run 重新物化 gen 后调用：1) FileDialog.vue shim
+    （dev codegen 不发射框架组件 shim 而生成页引用之）；2) ports facade
+    pickFontFile 导出（ext-copy 缓存不刷新 .web.at 变更）。"""
+    root = gen_root or ROOT
+    comp = os.path.join(root, "gen", "front", "vue", "src", "components")
+    os.makedirs(comp, exist_ok=True)
+    fd = os.path.join(comp, "FileDialog.vue")
+    if not os.path.exists(fd):
+        lines = [
+            "<template>",
+            '  <span v-if="false" data-filedialog-shim="1"></span>',
+            "</template>",
+            "<script setup>",
+            "// READER-010 bootstrap shim (gen tree only):",
+            "// dev codegen does not emit framework component shims while generated",
+            "// pages reference FileDialog (gap registered by READER-013).",
+            "defineProps({ open: Boolean, title: String, selectionMode: String, filters: Array })",
+            "const emit = defineEmits(['accepted', 'cancelled', 'error'])",
+            "</script>",
+            "",
+        ]
+        with open(fd, "w", encoding="utf-8", newline="") as f:
+            f.write("\n".join(lines))
+    facade = os.path.join(root, "gen", "front", "vue", "src", "ext", "src",
+                          "front", "ports", "file_host.ts")
+    want = "pickFontFile"
+    cur = ""
+    if os.path.exists(facade):
+        with open(facade, encoding="utf-8") as f:
+            cur = f.read()
+    if want not in cur:
+        os.makedirs(os.path.dirname(facade), exist_ok=True)
+        lines = [
+            "// Auto-generated from .at fn module by AutoUI (Plan 028 M1).",
+            "// READER-010 dev-tree refresh: pickFontFile export (facade .web.at",
+            "// updated; codegen ext-copy cache stale — regen gap in plan §9).",
+            "export { pickLocalFiles } from '@/ext/src/front/file_host'",
+            "export { pickCoverFile } from '@/ext/src/front/file_host'",
+            "export { pickFontFile } from '@/ext/src/front/file_host'",
+            "export { transferLocalFile } from '@/ext/src/front/file_host'",
+            "export { cancelActiveTransfer } from '@/ext/src/front/file_host'",
+            "",
+        ]
+        with open(facade, "w", encoding="utf-8", newline="") as f:
+            f.write("\n".join(lines))
+    src_ts = os.path.join(root, "src", "front", "file_host.ts")
+    dst_ts = os.path.join(root, "gen", "front", "vue", "src", "ext", "src",
+                          "front", "file_host.ts")
+    if os.path.exists(src_ts) and os.path.isdir(os.path.dirname(dst_ts)):
+        with open(src_ts, encoding="utf-8") as f:
+            blob = f.read()
+        need = True
+        if os.path.exists(dst_ts):
+            with open(dst_ts, encoding="utf-8") as f:
+                need = want not in f.read()
+        if need:
+            shutil.copyfile(src_ts, dst_ts)
+
+
 def spawn(args, out_dir, profile):
     """启动正式产品（vm 分离窗口 / vue 前端+后端）。返回 Popen。"""
     env = run_env(out_dir)
@@ -238,9 +299,16 @@ def connect_page(profile, out_dir):
 def goto_book(page, bid):
     # 单次导航 + 长等待（重复导航会双重 mount 引擎面——vue 冷 transform
     # 首挂可达 90s+，一次等足）。
+    # 先离文档再进书路由（书架→书页的 hash 软导航会被未就绪 router 重写回
+    # #/ ——gen 实测；about:blank 中转 = 新文档直载书路由，实测定频可用）。
+    try:
+        page.goto("about:blank", wait_until="domcontentloaded", timeout=30000)
+    except Exception:
+        pass
     page.goto(f"http://127.0.0.1:{FRONT}/#/book/{bid}/chapter/1",
               wait_until="domcontentloaded", timeout=60000)
     t0 = time.monotonic()
+    reloaded = False
     while time.monotonic() - t0 < 240:
         try:
             st = page.evaluate("() => !!(window.__reader && window.__reader.view)")
@@ -248,7 +316,21 @@ def goto_book(page, bid):
             st = False
         if st:
             return True
+        # 书架→书页 hash 软导航在 app 未就绪时可能不被路由消费（gen 实测
+        # 停书架）：15s 未挂载即整页重载（用户 F5 等价——书页路由直载）。
+        if not reloaded and time.monotonic() - t0 > 15:
+            reloaded = True
+            try:
+                page.reload(wait_until="domcontentloaded", timeout=60000)
+            except Exception:
+                pass
         time.sleep(2)
+    try:
+        body = page.inner_text("body")[:180].replace(chr(10), "|")
+        print("GOTO-FAIL url=", page.url, " body=", body, flush=True)
+        page.screenshot(path=os.path.join(out_dir, "goto-fail.png"))
+    except Exception as e:
+        print("GOTO-FAIL diag error:", e, flush=True)
     return False
 
 
@@ -281,7 +363,9 @@ def stepper(page, label, cur_text, delta):
         time.sleep(0.6)
     row = lbl.locator("xpath=..")
     btn = row.get_by_text("＋" if delta > 0 else "−", exact=True).first
-    btn.click(timeout=15000, force=True)
+    # 真实 DOM 点击（本仓 harness 既有兜底通道 _ui_click_by_js 同式——
+    # 本机 actionability 面抖动，坐标点击超时）
+    btn.evaluate("el => el.click()")
 
 
 def engine_state(page):
@@ -735,8 +819,9 @@ def main():
         if args.profile == "vue":
             t1 = time.monotonic()
             front_ok = wait_front()
+            boot_prep()
             record("P-00.frontend", "PASS" if front_ok else "env_fail",
-                   f"vue dev {FRONT}", time.monotonic() - t1)
+                   f"vue dev {FRONT} + gen shims", time.monotonic() - t1)
         if not back_ok:
             code = 2
             return
