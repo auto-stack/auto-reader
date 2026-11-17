@@ -86,3 +86,28 @@ docs/design/02-epub-engine-reading.md。
   `auto-ui-runtime/doc-surface` feature 构建（缺省构建该投影臂缺席、
   表面静默不出现）；`AUTO_READER_ENGINE_ASSETS` 在分体模式须绝对路径
   （后端 cwd 不同——相对路径资产 404）。
+
+## 版本化排版偏好命令与应用（READER-010 SD-02）
+
+- 会话命令新增 `op=prefs`（POST /api/reader/command/prefs）：payload 为
+  docs/specs/reader/reading-preferences.md 字段表的已校验字段子集
+  （canonical 紧凑对象；服务器同一严格门，未知键/越界/类型错具名拒绝）。
+  既有 goto/settings/flow/annotate/unannotate 语义不变。
+- 引擎应用（adapter applyPrefs）：字体/段落组 → setStyles 注入（html,body
+  font-size px !important、font-weight、字体族链含 CJK 槽与 custom:<fid>
+  @font-face；override_font 才清扫正文族并归一 p/li/div/dd 尺寸；段落
+  line-height/word-spacing/letter-spacing/text-indent/hyphens/对齐，override_layout
+  才 !important）；版面组 → 分页器属性（margin-*/max-column-count/column-gap/
+  max-inline-size）与 flow。窄屏降栏由分页器 divisor 公式自带（设置值与
+  ceil(hostSize/maxInlineSize) 取小），不另写策略。
+- 保位 oracle：字段应用经分页器属性/样式通道重排，同一 quote/context/
+  occurrence 的回访核验（verify 环）为准，命令 accepted 不作生效证明。
+- 身份保持：显示偏好变更不改书目/source_hash/语义锚；重排/切书/图片模态
+  开闭后共享高亮回访同句、未提交输入保留、迟到事件不串书（fpHighlights
+  load 重放重绘不变）。
+- 图片查看（引擎面）：adapter 拥有浮层（缩放 fit 相对百分比/适屏/实际
+  尺寸/图库前后/关闭）；受控保存经章缓存 images[] 位次映射取 uri res 段
+  → /api/library/images/save（字节复制读回校验，原图不动）；img 点击
+  另发 image_open 事件（会话级 reader-image/<sid>.json，审计/观测面，
+  零注释/阅读态写入）。输入焦点守卫：事件目标为输入控件/contenteditable
+  或 IME 组合中不触发阅读导航。

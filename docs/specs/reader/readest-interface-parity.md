@@ -25,3 +25,25 @@ re-parented obligations in READER-009 §12.2 — dark rides the host family+mode
 theme seed chain (auto-ui), S11 rides the annotation/selection plan (011). The
 S08 light import-feedback state is driven and asserted through the native
 FileDialog component channel (W-11 harness section).
+
+## 排版/图片/控制界面对齐（READER-010 SD-03 交付态 2026-11-17）
+
+- 排版抽屉重构为三面板 + 作用域：字体（衬线/无衬线/等宽槽、字号/最小
+  字号/字重步进、覆盖出版方字体、受管字体导入与行内选择/移除）、段落
+  （行距/段距/字距/词距/缩进步进、两端对齐/连字符）、版面（1/2/4 栏、
+  分页/滚动、四边边距/栏距/行宽、覆盖出版方排版）；本书覆盖/全局默认
+  作用域切换与分面板/整体重置（回归全局层）。阅读主题与 TXT/MD 栏宽
+  沿既有行（阅读态承载，壳分层不变）。
+- 顶栏新增 ？ 帮助抽屉：列实际可达通道（引擎面翻页键+输入守卫、按钮
+  面、正文中交互），不虚标未绑定键；快捷键自定义/手柄/实体键仍非本期。
+- TXT/MD 图片行移出可点击段落（点击只开查看浮层）；TXT/MD 浮层=适屏/
+  50/75/92vw 字面档位 + 图库前后 + 受控保存；EPUB 引擎面浮层由 adapter
+  承担（同能力，zoom 为 fit 相对百分比 + 实际尺寸徽标语义）。
+- 参考状态锚：docs/design/04-readest-follow-on-program.md §6.3（ViewSettings
+  字段源、getFontStyles/getParagraphLayoutStyles CSS 语义、ImageViewer、
+  面板控件清单）；本计划新增冻结状态 = 三面板展开/更改/重置、缺字体
+  错误、图片浮层、帮助抽屉、覆盖开关两态、冷重启恢复（门证据
+  verify_reading_preferences.vue exit0 28/28 + vm exit0 数据面）。
+- 原生 WebView2 表面的 CDP 自动化通道当前构建不消费注入参——vm profile
+  引擎 UI 腿以命名边界记 SKIP（verify_local vm 先例），vue profile 全绿
+  承担同一 adapter/命令链；原生面自动化归后继（013 t08 形态专属套件）。
