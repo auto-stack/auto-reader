@@ -2833,11 +2833,17 @@ fn font_entry_json(f JsonValue) str {
 
 fn font_entry_new(fid str, name str, file str, ext str, size int, added int) str {
     var e str = "{\"font_id\":\"" + json_escape(fid)
-    e = e + "\",\"name\":\"" + json_escape(name)
-    e = e + "\",\"file\":\"" + json_escape(file)
-    e = e + "\",\"ext\":\"" + json_escape(ext)
-    e = e + "\",\"size\":" + size.to_string()
-    e = e + ",\"added_at\":" + added.to_string() + "}"
+    e = e + "\",\"name\":\""
+    e = e + json_escape(name)
+    e = e + "\",\"file\":\""
+    e = e + json_escape(file)
+    e = e + "\",\"ext\":\""
+    e = e + json_escape(ext)
+    e = e + "\",\"size\":"
+    e = e + size.to_string()
+    e = e + ",\"added_at\":"
+    e = e + added.to_string()
+    e = e + "}"
     return e
 }
 
@@ -2847,7 +2853,8 @@ pub fn fonts_import_prepare(handle str) str {
     if handle.trim() == "" {
         return "{\"ok\":false,\"message\":\"handle required\"}"
     }
-    let fid str = "f" + str.uuid()
+    var fu2 str = str.uuid()
+    let fid str = "f" + fu2
     if !font_id_ok(fid) {
         return "{\"ok\":false,\"message\":\"font id alloc failed\"}"
     }
@@ -2960,7 +2967,11 @@ pub fn fonts_import_commit(fid str, path str, orig_name str) str {
         nname = "font-" + fid
     }
     let now int = time.now_sec()
-    arr = arr + "," + font_entry_new(fid, nname.trim(), fid + ext, ext, size, now)
+    // 首条无逗号（n 计数与 merge 同律——无条件逗号产生 [,{...}] 破注册表）。
+    if arr != "[" {
+        arr = arr + ","
+    }
+    arr = arr + font_entry_new(fid, nname.trim(), fid + ext, ext, size, now)
     arr = arr + "]"
     var doc str = "{\"version\":1,\"fonts\":"
     doc = doc + arr
@@ -2976,8 +2987,10 @@ pub fn fonts_import_commit(fid str, path str, orig_name str) str {
         return "{\"ok\":false,\"message\":\"fonts registry write failed rc=\" + wrc.to_string()}"
     }
     var out str = "{\"ok\":true,\"font_id\":\"" + json_escape(fid)
-    out = out + "\",\"name\":\"" + json_escape(nname.trim())
-    out = out + ",\"orig_name\":\"" + json_escape(orig_name)
+    out = out + "\",\"name\":\""
+    out = out + json_escape(nname.trim())
+    out = out + "\",\"orig_name\":\""
+    out = out + json_escape(orig_name)
     out = out + "\",\"size\":"
     out = out + size.to_string()
     out = out + "}"
@@ -3011,7 +3024,8 @@ pub fn fonts_import_path(path str) str {
     if size > 20971520 {
         return "{\"ok\":false,\"message\":\"rejected_bad_font: over 20MiB\"}"
     }
-    let fid str = "f" + str.uuid()
+    var fu str = str.uuid()
+    let fid str = "f" + fu
     if !font_id_ok(fid) {
         return "{\"ok\":false,\"message\":\"font id alloc failed\"}"
     }
@@ -3031,7 +3045,20 @@ pub fn fonts_import_path(path str) str {
     if wrc != 0 {
         return "{\"ok\":false,\"message\":\"font copy failed rc=\" + wrc.to_string()}"
     }
-    return fonts_import_commit(fid, dest, basename(pt))
+    // 显示名基名：先 '/' 后 '\' 取尾段（pathx.basename 对 '/' 路径的
+    // 分隔语义不可靠——boot 实测名串带路径成分破坏 JSON 转义面）。
+    var bn str = pt
+    var sp1 = bn.split("/")
+    if sp1.len() > 0 {
+        var li1 int = sp1.len() - 1
+        bn = "" + sp1[li1]
+    }
+    var sp2 = bn.split("\\")
+    if sp2.len() > 0 {
+        var li2 int = sp2.len() - 1
+        bn = "" + sp2[li2]
+    }
+    return fonts_import_commit(fid, dest, bn)
 }
 
 pub fn fonts_remove_json(fid str) str {

@@ -587,10 +587,14 @@ export async function mountProbe(opts) {
                 const doc = (typeof cj === 'string') ? JSON.parse(cj) : cj
                 const imgsArr = (doc && doc.images) || []
                 const entry = imgsArr[src.__imgIndex]
-                if (!entry || !entry.k) { note('保存失败：图片未能映射到本章受管资源'); return }
+                if (!entry || !entry.uri) { note('保存失败：图片未能映射到本章受管资源'); return }
+                const mark = '/res_'
+                const at = String(entry.uri).indexOf(mark)
+                if (at < 0) { note('保存失败：图片资源名不可解析'); return }
+                const res = String(entry.uri).slice(at + 1)
                 const sres = await fetch('/api/library/images/save', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ book_id: bookId, res: entry.k }),
+                    body: JSON.stringify({ book_id: bookId, res }),
                 })
                 let sv = await sres.json()
                 if (typeof sv === 'string') sv = JSON.parse(sv)

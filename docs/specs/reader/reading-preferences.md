@@ -95,17 +95,27 @@ canonical）。范围：阅读排版/字体偏好的版本化存储、作用域�
 
 ## 图片查看与保存（本书受管资源）
 
-- 图库 = 当前章 images[]（/api/library/chapter，k/uri 后端单源）；标题/
-  计数源于真实资源，不跨书、不取任意路径。
-- 打开：TXT/MD 正文 img 点击；EPUB 引擎面 img 点击经 adapter
-  `image_open` 消息（章节内 img 序）映射章图库；映射失配具名提示不假开。
-- 查看：缩放 +/−、复位、适屏/实际尺寸、图库前后、关闭；损坏/越界图具名
-  错误（img_err 面既有诚实拒绝码可见）。
+- 图库 = 当前章真实图片序列；标题/计数源于真实资源，不跨书、不取任意
+  路径。两轨实现面：
+  - **TXT/MD（scroll-pane 面）**：页面内 overlay（.at），图库取
+    /api/library/chapter images[]（k/uri 后端单源），正文 img 点击按
+    res 定位打开；缩放为字面视口档位（适屏/50/75/92vw——动态 px 类不进
+    vue JIT）；保存按钮 → images/save。
+  - **EPUB（引擎面）**：adapter 拥有的浮层（engine-adapter viewer，
+    vm WebView2 与 vue 宿主容器同一实现，无跨文档轮询）；img 点击 →
+    章文档 img 序定位 + `image_open` 事件 POST /api/reader/locator
+    （会话级最新事件落 reader-image/<sid>.json，零注释/阅读态写入——
+    审计/观测面）；缩放为 fit 相对百分比（+25/−25，适屏/实际尺寸）；
+    保存经 /api/library/chapter images[]（按位次映射）取 uri 的 res 段
+    → images/save。
+- 查看：缩放 +/−、复位/适屏、实际尺寸、图库前后、关闭、计数/题注；
+  损坏/越界图具名错误（img_err 面既有诚实拒绝码可见）。
 - 保存：`POST /api/library/images/save {book_id, res}` → 受管原件字节复制
   至 `<data>/exports/images/<book_id>-<res>`，读回校验；原图 hash 与原书
   不变（只复制不修改）。
-- 查看浮层不抢正文滚轮/IME：浮层为页面内 overlay，滚动/缩放仅作用于
-  浮层自身；开启时正文键盘导航由浮层捕获焦点。
+- 查看浮层不抢正文滚轮/IME：浮层为容器内 overlay，滚动/缩放仅作用于
+  浮层自身；浮层开启时其控件捕获交互，正文键盘导航不受影响（输入焦点
+  守卫沿引擎面键盘通则）。
 
 ## 阅读控制与焦点
 
