@@ -39,7 +39,7 @@ fn ann_dir() str {
     return join(dd, "annotations")
 }
 
-fn ann_path(book_id str) str {
+pub fn ann_path(book_id str) str {
     let rd str = ann_dir()
     let fname str = book_id + ".json"
     return join(rd, fname)
@@ -57,7 +57,7 @@ fn ann_err(msg str) str {
 // 记录序列化（canonical —— 服务器拥有文件形态）
 // ═══════════════════════════════════════════════════════════
 
-fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, tags str, ca int, ua int, lj str, sty str) str {
+pub fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, tags str, ca int, ua int, lj str, sty str) str {
     var out str = "{\"annotation_id\":\""
     out = out + json_escape(aid)
     out = out + "\",\"kind\":\""
@@ -93,7 +93,7 @@ fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, 
 }
 
 /// 记录 tags → 规范序列化（reemit/anchor 共用；原样保留既有元素）。
-fn tags_json_of(it JsonValue) str {
+pub fn tags_json_of(it JsonValue) str {
     var tags str = "[]"
     var first bool = true
     for tg in it.tags {
@@ -297,7 +297,7 @@ pub fn style_frag_of(it JsonValue) str {
     return canonical_style(k, c)
 }
 
-fn kind_ok(kind str) bool {
+pub fn kind_ok(kind str) bool {
     if kind == "bookmark" {
         return true
     }
@@ -316,7 +316,7 @@ fn kind_ok(kind str) bool {
 /// quote 逐字核验走恢复环 locator_verify_str，强于段级包含检查），
 /// 此时 highlight/comment 放行 -1；无 v2 锚语义逐字不变。
 /// 返回 "" = 通过。
-fn v1_anchor_err(book_id str, kind str, ch int, pi int, quote str, occ int, has_v2 bool) str {
+pub fn v1_anchor_err(book_id str, kind str, ch int, pi int, quote str, occ int, has_v2 bool) str {
     if kind == "bookmark" {
         if pi < -1 {
             return "para_idx must be >= -1 for bookmark"
@@ -378,7 +378,7 @@ fn v1_anchor_err(book_id str, kind str, ch int, pi int, quote str, occ int, has_
 /// locator v2 与记录 v1 锚的同一性核验（create/anchor 共用）：
 /// 同一 quote、同一章（resource.spine_index == chapter_number）——
 /// v1/v2 锚必须描述同一处选区，矛盾双锚具名拒绝。
-fn locator_cross_err(lobj JsonValue, quote str, ch int) str {
+pub fn locator_cross_err(lobj JsonValue, quote str, ch int) str {
     var lq str = ""
     var lspine int = 0
     try {
@@ -519,7 +519,7 @@ pub fn get_annotations_json(book_id str) str {
 /// 任一步失败不落盘。现存记录重建时保持原序（追加新记录于尾部）。
 /// ver = 文件版本（1 = 纯 v1；2 = 含任一 v2 锚——方案甲：仅因存在 v2 锚
 /// 而升 2；末枚 v2 锚删除后回落 1，字节兼容旧客户端）。
-fn rebuild_and_write(book_id str, src_hash str, records str, count int, ua int, ver int) str {
+pub fn rebuild_and_write(book_id str, src_hash str, records str, count int, ua int, ver int) str {
     // READER-011 T-02：含任一样式记录 → version 3（末枚样式记录删除后回落）。
     var ver_out int = ver
     if ver_out < 3 {

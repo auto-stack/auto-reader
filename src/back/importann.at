@@ -1,0 +1,457 @@
+// importann.at — READER-011 T-04：本应用 JSON 回导（POST /api/library/import-annotations）。
+//
+// 协议（T-01 冻结）：
+//   payload = export-v2(json) 文件全文；on_conflict = skip（缺省）| replace。
+//   整体伪造（schema/版本未知、书目 ID 或 source_hash 不符、截断/不可解析）→
+//   具名拒绝零写入；逐条伪造（quote/CFI 不可核、非法样式、载荷内 ID 重复）→
+//   同样整笔拒绝零写入（errors[] 逐条具名）——写入面保持单笔原子。
+//   annotation_id 保留；与现存同 ID 且 canonical 全等（抹平时间戳）= 重复跳过；
+//   内容不同 = 冲突：skip 跳过并列入 conflicts；replace 以载荷内容覆盖
+//   （保留现存 created_at；锚不可变——载荷锚须通过同一核验）。
+//   仅旧本地标注域；共享 note_id 条目不在此端点（须走 Notes 合同）。
+//
+// VM 纪律：拼接链每步 ≤2 操作数；多值经 JSON 文本回传；保留字不作变量名。
+
+use pathx: json_escape
+use library: book_json, locator_verify_str
+use jsonx: valid_annotations
+use locator: locator_emit, has_locator
+use annotations: rec_json, tags_json_of, kind_ok, v1_anchor_err, locator_cross_err, rebuild_and_write, ann_path, has_style, style_frag_of
+
+fn im_err(msg str) str {
+    var out str = "{\"ok\":false,\"message\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+/// 记录的 canonical v2 锚文本（"" = 无锚/不可重发）。
+fn im_loc(it JsonValue) str {
+    var lc str = ""
+    if has_locator(it) {
+        lc = locator_emit(it.locator)
+    }
+    return lc
+}
+
+/// 记录的 canonical 样式片段（"" = 无样式）。
+fn im_sty(it JsonValue) str {
+    var sty str = ""
+    if has_style(it) {
+        sty = style_frag_of(it)
+    }
+    return sty
+}
+
+/// 规范形态（时间戳抹平）——重复/冲突的全等比对口径。
+fn im_norm(it JsonValue) str {
+    let aid str = "" + it.annotation_id
+    let akind str = "" + it.kind
+    let ach int = it.chapter_number
+    let api_n int = it.para_idx
+    let aquote str = "" + it.quote
+    let aocc int = it.occurrence
+    let acomment str = "" + it.comment
+    let atags str = tags_json_of(it)
+    let alc str = im_loc(it)
+    let asty str = im_sty(it)
+    return rec_json(aid, akind, ach, api_n, aquote, aocc, acomment, atags, 1, 1, alc, asty)
+}
+
+/// 单条记录的拒绝原因（"" = 合法）：结构枚举/章域/样式/锚（v2 走恢复环核验，
+/// v1 走段锚现场逐字核验）。
+fn im_why(book_id str, it JsonValue, ch_total int) str {
+    var why str = ""
+    let aid str = "" + it.annotation_id
+    let akind str = "" + it.kind
+    let ach int = it.chapter_number
+    let api_n int = it.para_idx
+    let aquote str = "" + it.quote
+    let aocc int = it.occurrence
+    let acomment str = "" + it.comment
+    if aid == "" {
+        why = "missing annotation_id"
+    }
+    if why == "" {
+        if !kind_ok(akind) {
+            why = "invalid kind"
+        }
+    }
+    if why == "" {
+        if ach < 1 {
+            why = "chapter_number out of range"
+        }
+        if ach > ch_total {
+            why = "chapter_number out of range"
+        }
+    }
+    if why == "" {
+        if acomment.len() > 2000 {
+            why = "comment too long"
+        }
+    }
+    if why == "" {
+        if has_style(it) {
+            if akind == "bookmark" {
+                why = "bookmark has no style"
+            }
+            if style_frag_of(it) == "" {
+                why = "style invalid"
+            }
+        }
+    }
+    if why == "" {
+        let alc str = im_loc(it)
+        if has_locator(it) {
+            if alc == "" {
+                why = "locator unreadable"
+            }
+        }
+        if why == "" {
+            if alc != "" {
+                let lv str = locator_verify_str(book_id, alc)
+                if lv != "" {
+                    why = "anchor rejected: " + lv
+                }
+            }
+        }
+        if why == "" {
+            if alc != "" {
+                let cx str = locator_cross_err(it.locator, aquote, ach)
+                if cx != "" {
+                    why = "anchor rejected: " + cx
+                }
+            }
+        }
+        if why == "" {
+            var has_v2 bool = false
+            if alc != "" {
+                has_v2 = true
+            }
+            let va str = v1_anchor_err(book_id, akind, ach, api_n, aquote, aocc, has_v2)
+            if va != "" {
+                why = "anchor rejected: " + va
+            }
+        }
+    }
+    return why
+}
+
+/// 第一遍：逐条校验 + 载荷内 ID 重复检测。
+/// 返回 {"n_err":N,"errors":"<JSON 对象数组文本>"}。
+fn im_check(book_id str, arr JsonValue, ch_total int) str {
+    var errors str = ""
+    var seen_ids str = ""
+    var n_err int = 0
+    var idx int = 0
+    for it in arr {
+        idx = idx + 1
+        let why0 str = im_why(book_id, it, ch_total)
+        var why str = why0
+        let aid str = "" + it.annotation_id
+        if why == "" {
+            if seen_ids.find("[" + aid + "]") >= 0 {
+                why = "duplicate annotation_id within payload"
+            }
+        }
+        seen_ids = seen_ids + "[" + aid + "]"
+        if why != "" {
+            n_err = n_err + 1
+            if n_err > 1 {
+                errors = errors + ","
+            }
+            var e1 str = "{\"index\":" + idx.to_string()
+            e1 = e1 + ",\"reason\":\"" + json_escape(why) + "\"}"
+            errors = errors + e1
+        }
+    }
+    var out str = "{\"n_err\":"
+    out = out + n_err.to_string()
+    out = out + ",\"errors\":\""
+    out = out + json_escape(errors)
+    out = out + "\"}"
+    return out
+}
+
+/// 载荷记录 → canonical 记录（保留载荷时间戳；锚/样式规范重发）。
+fn record_canonical(it JsonValue) str {
+    let aid str = "" + it.annotation_id
+    let akind str = "" + it.kind
+    let ach int = it.chapter_number
+    let api_n int = it.para_idx
+    let aquote str = "" + it.quote
+    let aocc int = it.occurrence
+    let acomment str = "" + it.comment
+    let atags str = tags_json_of(it)
+    let aca int = it.created_at
+    let aua int = it.updated_at
+    let alc str = im_loc(it)
+    let asty str = im_sty(it)
+    return rec_json(aid, akind, ach, api_n, aquote, aocc, acomment, atags, aca, aua, alc, asty)
+}
+
+/// 被替换记录：保留现存 created_at，其余取载荷。
+fn replaced_canonical(ex JsonValue, it JsonValue, now int) str {
+    let aid str = "" + it.annotation_id
+    let akind str = "" + it.kind
+    let ach int = it.chapter_number
+    let api_n int = it.para_idx
+    let aquote str = "" + it.quote
+    let aocc int = it.occurrence
+    let acomment str = "" + it.comment
+    let atags str = tags_json_of(it)
+    let eca int = ex.created_at
+    let alc str = im_loc(it)
+    let asty str = im_sty(it)
+    return rec_json(aid, akind, ach, api_n, aquote, aocc, acomment, atags, eca, now, alc, asty)
+}
+
+/// 组装目标集合并落盘：现存原样（被替换者以载荷覆盖）+ 新增于尾部。
+/// 记录串一律本函数内拼接（不经 JSON 文本往返——往返串写入后读回校验不过，
+/// I-02 实测），写协议沿 rebuild_and_write。
+/// 返回 {"ok":true/false,"count":N,"added":N,"dups":N,"replaced":N,
+///       "conflicts":"<JSON 对象数组文本>","message":"..."}。
+fn im_apply(book_id str, src_hash str, arr JsonValue, existing JsonValue, mode str) str {
+    let now int = time.now_sec()
+    var records str = ""
+    var n_final int = 0
+    var ver int = 1
+    var replace_ids str = ""
+    var conflicts str = ""
+    var n_dup int = 0
+    var n_conf int = 0
+    var n_rep int = 0
+    var n_add int = 0
+    // 分类（与现存同 ID：全等 = 重复；不同 = 冲突）。
+    for it in arr {
+        let aid str = "" + it.annotation_id
+        let new_norm str = im_norm(it)
+        var exist_norm str = ""
+        for ex in existing {
+            let eid str = "" + ex.annotation_id
+            if eid == aid {
+                exist_norm = im_norm(ex)
+            }
+        }
+        if exist_norm == "" {
+            n_add = n_add + 1
+        } else {
+            if exist_norm == new_norm {
+                n_dup = n_dup + 1
+            } else {
+                if mode == "replace" {
+                    replace_ids = replace_ids + "[" + aid + "]"
+                    n_rep = n_rep + 1
+                } else {
+                    n_conf = n_conf + 1
+                    if n_conf > 1 {
+                        conflicts = conflicts + ","
+                    }
+                    var c1 str = "{\"annotation_id\":\"" + json_escape(aid) + "\"}"
+                    conflicts = conflicts + c1
+                }
+            }
+        }
+    }
+    // 现存：未被替换者原样重发；被替换者以载荷覆盖（保留 created_at）。
+    for ex in existing {
+        let eid str = "" + ex.annotation_id
+        var keep str = ""
+        if replace_ids.find("[" + eid + "]") >= 0 {
+            for it in arr {
+                let aid2 str = "" + it.annotation_id
+                if aid2 == eid {
+                    keep = replaced_canonical(ex, it, now)
+                }
+            }
+        }
+        if keep == "" {
+            keep = record_canonical(ex)
+        }
+        if keep == "" {
+            var bad str = im_err("record unreadable — refusing rewrite")
+            return bad
+        }
+        n_final = n_final + 1
+        if n_final > 1 {
+            records = records + ","
+        }
+        records = records + keep
+        if has_locator(ex) {
+            ver = 2
+        }
+        if has_style(ex) {
+            ver = 3
+        }
+    }
+    // 新增：尾追加。
+    for it in arr {
+        let aid3 str = "" + it.annotation_id
+        var exists bool = false
+        for ex in existing {
+            let eid3 str = "" + ex.annotation_id
+            if eid3 == aid3 {
+                exists = true
+            }
+        }
+        if !exists {
+            n_final = n_final + 1
+            if n_final > 1 {
+                records = records + ","
+            }
+            records = records + record_canonical(it)
+            if has_locator(it) {
+                ver = 2
+            }
+            if has_style(it) {
+                ver = 3
+            }
+        }
+    }
+    var out str = "{\"ok\":true,\"count\":"
+    out = out + n_final.to_string()
+    out = out + ",\"imported\":"
+    out = out + (n_add + n_rep).to_string()
+    out = out + ",\"added\":"
+    out = out + n_add.to_string()
+    out = out + ",\"dups\":"
+    out = out + n_dup.to_string()
+    out = out + ",\"replaced\":"
+    out = out + n_rep.to_string()
+    out = out + ",\"conflicts\":["
+    out = out + conflicts
+    out = out + "],\"message\":\"\"}"
+    if n_add == 0 {
+        if n_rep == 0 {
+            return out
+        }
+    }
+    let wr str = rebuild_and_write(book_id, src_hash, records, n_final, now, ver)
+    if wr.find("\"ok\":true") < 0 {
+        var fail str = im_err("import write failed: " + wr)
+        return fail
+    }
+    return out
+}
+
+pub fn import_annotations_json(book_id str, payload str, on_conflict str) str {
+    if book_id == "" {
+        return im_err("book_id required")
+    }
+    let rj str = book_json(book_id)
+    if rj == "" {
+        return im_err("book not found")
+    }
+    let rec = json.parse(rj)
+    let src_hash str = "" + rec.source_hash
+    let ch_total int = rec.chapter_count
+    var mode str = on_conflict
+    if mode == "" {
+        mode = "skip"
+    }
+    if mode != "skip" {
+        if mode != "replace" {
+            return im_err("on_conflict must be skip|replace")
+        }
+    }
+    if payload.len() > 8388608 {
+        return im_err("import payload too large (<=8MiB)")
+    }
+    var doc = null
+    var parsed bool = false
+    try {
+        doc = json.parse(payload)
+        parsed = true
+    } catch {
+        parsed = false
+    }
+    if !parsed {
+        return im_err("import payload unparseable (truncated or not JSON)")
+    }
+    let head_raw str = im_header(doc)
+    let head = json.parse(head_raw)
+    let head_err str = "" + head.err
+    if head_err != "" {
+        return im_err(head_err)
+    }
+    let p_bid str = "" + head.bid
+    let p_hash str = "" + head.hash
+    if p_bid != book_id {
+        return im_err("import rejected: book_id mismatch (wrong book)")
+    }
+    if p_hash != src_hash {
+        return im_err("import rejected: source_hash mismatch (book revised or wrong edition)")
+    }
+    let arr = doc.annotations
+    // 现存集合（无文件 = 空集）。
+    var raw str = ""
+    let ap str = ann_path(book_id)
+    if fs.exists(ap) {
+        raw = fs.read_text(ap)
+        if raw == "" {
+            return im_err("annotations file unreadable")
+        }
+        let verr str = valid_annotations(raw)
+        if verr != "" {
+            return im_err(verr)
+        }
+    }
+    var items = null
+    if raw != "" {
+        items = json.parse(raw)
+    } else {
+        items = json.parse("{\"annotations\":[]}")
+    }
+    let existing = items.annotations
+    let chk_raw str = im_check(book_id, arr, ch_total)
+    let chk = json.parse(chk_raw)
+    let n_err int = chk.n_err
+    if n_err > 0 {
+        var rej str = "{\"ok\":false,\"message\":\"" + json_escape("import rejected: invalid record(s) — nothing written")
+        rej = rej + "\",\"errors\":["
+        rej = rej + chk.errors
+        rej = rej + "]}"
+        return rej
+    }
+    let res_raw str = im_apply(book_id, src_hash, arr, existing, mode)
+    return res_raw
+}
+
+/// 载荷头校验：schema/版本/书目 ID。
+/// 返回 {"err":"<原因，空=通过>","hash":"<载荷 source_hash>"}。
+fn im_header(doc JsonValue) str {
+    var err str = ""
+    var p_bid str = ""
+    var p_hash str = ""
+    var ver int = 0
+    var schema_ok bool = false
+    try {
+        let sch str = "" + doc.schema
+        if sch == "reader-annotations-export" {
+            schema_ok = true
+        }
+        let vs str = "" + doc.version
+        ver = vs.to_int()
+        let b = doc.book
+        p_bid = "" + b.book_id
+        p_hash = "" + b.source_hash
+    } catch {
+        schema_ok = false
+    }
+    if !schema_ok {
+        err = "import rejected: unknown schema (not an auto-reader annotations export)"
+    }
+    if schema_ok {
+        if ver != 1 {
+            err = "import rejected: unsupported export version " + ver.to_string()
+        }
+    }
+    var out str = "{\"err\":\""
+    out = out + json_escape(err)
+    out = out + "\",\"hash\":\""
+    out = out + json_escape(p_hash)
+    out = out + "\",\"bid\":\""
+    out = out + json_escape(p_bid)
+    out = out + "\"}"
+    return out
+}

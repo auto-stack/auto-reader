@@ -221,6 +221,14 @@ pub fn library_export_v2(book_id str, format str) str {
     return db.library_export_annotations_v2(book_id, format)
 }
 
+/// POST /api/library/import-annotations — READER-011 T-04：本应用 JSON 回导。
+/// body: { book_id, payload(导出文件全文), on_conflict("skip"|"replace") }。
+/// 任何伪造/不可核条目 → 整笔拒绝零写入；写入单笔原子。
+#[api(method = "POST", path = "/api/library/import-annotations")]
+pub fn library_import_annotations(book_id str, payload str, on_conflict str) str {
+    return db.library_import_annotations(book_id, payload, on_conflict)
+}
+
 /// POST /api/library/export — 注释 Markdown 导出（本地文件交付）。
 /// body: { book_id }
 #[api(method = "POST", path = "/api/library/export")]
