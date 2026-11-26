@@ -248,12 +248,54 @@ fn enrich_ann(ann_src str, body str, ch int) List {
         tag_json = tag_json + "]"
         // Engine ranges use CFI/quote validation in AnnRevisit, not legacy ¶-1.
         var engine_range int = 0
+        // READER-011 T-02：range 起点 CFI（overlay 登记）与记录样式；
+        // 预设色名 → 显示色值（Readest v0.12.16 同值，内联——VM 轨循环内
+        // 用户 fn 调用有静默丢失先例）。
+        var cfi str = ""
+        var style_kind str = "highlight"
+        var style_color str = ""
+        var style_hex str = ""
         try {
             let loc = a.locator
             if loc != null {
-                if loc.schema == "reader-locator" { engine_range = 1 }
+                if loc.schema == "reader-locator" {
+                    engine_range = 1
+                    // 仅 canonical locator 分支取 CFI，且须 epubcfi( 前缀——
+                    // VM 轨 typed 绑定对缺失字段静默强转（缺锚记录曾得 "0"）。
+                    let cfi_s str = "" + loc.range.start.cfi
+                    if cfi_s.starts_with("epubcfi(") {
+                        cfi = cfi_s
+                    }
+                }
             }
         } catch { }
+        try {
+            let sty = a.style
+            if sty != null {
+                let sk_s str = "" + sty.kind
+                let sc_s str = "" + sty.color
+                style_kind = sk_s
+                style_color = sc_s
+            }
+        } catch { }
+        if style_color == "red" {
+            style_hex = "#f87171"
+        }
+        if style_color == "yellow" {
+            style_hex = "#facc15"
+        }
+        if style_color == "green" {
+            style_hex = "#4ade80"
+        }
+        if style_color == "blue" {
+            style_hex = "#60a5fa"
+        }
+        if style_color == "violet" {
+            style_hex = "#a78bfa"
+        }
+        if style_hex == "" {
+            style_hex = style_color
+        }
         var badv int = 0
         if ach == ch && engine_range == 0 {
             if q != "" {
@@ -267,7 +309,7 @@ fn enrich_ann(ann_src str, body str, ch int) List {
                 }
             }
         }
-        out.push({ annotation_id: aid, kind: akind, chapter_number: ach, para_idx: apx, quote: q, occurrence: aocc, comment: acm, bad: badv, engine_range: engine_range, tags_text: tag_text, tags_json: tag_json })
+        out.push({ annotation_id: aid, kind: akind, chapter_number: ach, para_idx: apx, quote: q, occurrence: aocc, comment: acm, bad: badv, engine_range: engine_range, tags_text: tag_text, tags_json: tag_json, cfi: cfi, style_kind: style_kind, style_color: style_color, style_hex: style_hex })
     }
     return out
 }
@@ -557,6 +599,11 @@ widget reading_page {
         var ann_dialog bool = false
         var ann_edit_id str = ""  // ""=新建；非空=编辑该 id
         var ann_kind str = "highlight"
+        // READER-011 T-02：样式工具条（三式 + 五预设/自定义色）与已绘 overlay 登记。
+        var ann_style str = "highlight"
+        var ann_color str = "yellow"
+        var ann_color_input str = ""
+        var ann_drawn List = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>"
         var ann_ch int = 0
         var ann_pi int = -1
         var ann_quote str = ""
@@ -838,6 +885,11 @@ widget reading_page {
                                         onclick: .JumpTo(a.chapter_number, a.para_idx)
                                         style: "items-center gap-2 cursor-pointer w-full"
                                         text a.kind { style: "text-xs font-mono text-primary shrink-0" }
+                                        // READER-011 T-02：样式标签（三式 · 色名/色值）。
+                                        if a.kind != "bookmark" {
+                                            text a.style_kind { style: "text-xs font-mono shrink-0" }
+                                            text a.style_color { style: "text-xs font-mono text-muted-foreground shrink-0" }
+                                        }
                                         if a.engine_range == 1 {
                                             text f"第 ${a.chapter_number} 章 · 引擎选区" { style: "text-xs text-muted-foreground font-mono flex-1" }
                                         } else {
@@ -1693,6 +1745,104 @@ widget reading_page {
                             text "书签" {}
                         }
                     }
+                    // READER-011 T-02：样式工具条（Readest HighlightOptions 同构：
+                    // 三式 + 五预设色点 + 自定义色）。
+                    if .ann_kind != "bookmark" {
+                        text "样式" { style: "text-xs text-muted-foreground" }
+                        row {
+                            style: "gap-2"
+                            button {
+                                onclick: .AnnStylePick("highlight")
+                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
+                                    if .ann_style == "highlight" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "高亮" {}
+                            }
+                            button {
+                                onclick: .AnnStylePick("underline")
+                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
+                                    if .ann_style == "underline" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "下划线" {}
+                            }
+                            button {
+                                onclick: .AnnStylePick("squiggly")
+                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
+                                    if .ann_style == "squiggly" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "波浪线" {}
+                            }
+                        }
+                        text "颜色" { style: "text-xs text-muted-foreground" }
+                        row {
+                            style: "gap-2 items-center"
+                            button {
+                                onclick: .AnnColorPick("red")
+                                style: ["px-2 py-1 text-xs rounded transition-colors",
+                                    if .ann_color == "red" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "红" {}
+                            }
+                            button {
+                                onclick: .AnnColorPick("yellow")
+                                style: ["px-2 py-1 text-xs rounded transition-colors",
+                                    if .ann_color == "yellow" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "黄" {}
+                            }
+                            button {
+                                onclick: .AnnColorPick("green")
+                                style: ["px-2 py-1 text-xs rounded transition-colors",
+                                    if .ann_color == "green" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "绿" {}
+                            }
+                            button {
+                                onclick: .AnnColorPick("blue")
+                                style: ["px-2 py-1 text-xs rounded transition-colors",
+                                    if .ann_color == "blue" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "蓝" {}
+                            }
+                            button {
+                                onclick: .AnnColorPick("violet")
+                                style: ["px-2 py-1 text-xs rounded transition-colors",
+                                    if .ann_color == "violet" {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "紫" {}
+                            }
+                            input {
+                                value: .ann_color_input
+                                oninput: .AnnColorInput
+                                placeholder: "自定义 #rrggbb"
+                                style: "w-32 px-2 py-1.5 bg-background border border-border rounded-lg text-xs text-foreground outline-none focus:border-primary"
+                            }
+                        }
+                    }
                     text "摘录（逐字锚；可截取子串）" { style: "text-xs text-muted-foreground" }
                     input {
                         value: .ann_quote
@@ -1972,6 +2122,13 @@ widget reading_page {
                     let sid str = "r7-" + Time.now_ms().to_string()
                     // T-04：记录会话 id（目录/设置/分页滚动命令的宿主侧手柄）
                     .epub_sid = sid
+                    // READER-011 T-02：冷启动重放本书标注 overlay（登记面为空，
+                    // 全量登记；adapter 就绪后按命令队列落墨）。
+                    try {
+                        let ar0 str = Http.get_json("/api/library/annotations?book_id=" + .route_id)
+                        .anns = enrich_ann(ar0, "" + .chapter.body, .chapter_num)
+                    } catch { }
+                    .AnnRedraw
                     // 先取书目记录的真实 source_hash（探针里已有），再一次
                     // 建会话——"pending" 占位必被服务端拒（hash 核验），
                     // 属无效调用，不发起。
@@ -2708,6 +2865,7 @@ widget reading_page {
                 .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
                 .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
                 .ann_note = "已删除"
+                .AnnRedraw
             } else {
                 var msg str = "删除失败"
                 try {
@@ -2741,6 +2899,9 @@ widget reading_page {
             .ann_comment = ""
             .ann_tags = ""
             .ann_kind = "highlight"
+            .ann_style = "highlight"
+            .ann_color = "yellow"
+            .ann_color_input = ""
             .ann_dlg_note = ""
         }
         .AnnEdit(aid str) -> {
@@ -2761,6 +2922,9 @@ widget reading_page {
                     .ann_tags = "" + a.tags_text
                     .ann_initial_tags = .ann_tags
                     .ann_original_tags_json = "" + a.tags_json
+                    .ann_style = "" + a.style_kind
+                    .ann_color = "" + a.style_color
+                    .ann_color_input = ""
                     i = .anns.len()
                 }
                 i = i + 1
@@ -2776,6 +2940,84 @@ widget reading_page {
             }
             if k == "bookmark" {
                 .ann_kind = "bookmark"
+            }
+        }
+        // READER-011 T-02：样式/颜色拾取（服务端再过严格门）。
+        .AnnStylePick(k str) -> {
+            .ann_style = k
+        }
+        .AnnColorPick(c str) -> {
+            .ann_color = c
+            .ann_color_input = ""
+        }
+        .AnnColorInput -> {
+            var v str = .ann_color_input
+            .ann_color = v.trim()
+        }
+        // READER-011 T-02：本书库内标注 → 引擎 overlay 重放（canonical range
+        // CFI，键 = ann:<annotation_id>）。逐条比对登记面：新增/样式变更
+        // 重发（addAnnotation 内置 remove-first），已删条目发 unannotate。
+        // 冷启动/换章装载后同式调用——重启不丢、删除不复活。
+        .AnnRedraw -> {
+            if .is_epub {
+                if .epub_sid != "" {
+                    var keep List = []
+                    var i int = 0
+                    while i < .anns.len() {
+                        let a = .anns[i]
+                        let aid str = "" + a.annotation_id
+                        let cfi str = "" + a.cfi
+                        var was int = 0
+                        var j int = 0
+                        while j < .ann_drawn.len() {
+                            let d = .ann_drawn[j]
+                            let dent str = "" + d
+                            let dkey str = dent.substr(0, aid.len())
+                            if dkey == aid {
+                                was = 1
+                            }
+                            j = j + 1
+                        }
+                        if cfi != "" {
+                            if was == 0 {
+                                try {
+                                    Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi, note_id: "ann:" + aid, color: "" + a.style_hex, style: "" + a.style_kind }))
+                                } catch { }
+                            }
+                            keep.push(aid + "|" + cfi)
+                        }
+                        i = i + 1
+                    }
+                    // 已不在集合中的登记条目：按其原 CFI 发 unannotate（foliate
+                    // 以 value=CFI 为删除键——删除后不复活）。
+                    var k int = 0
+                    while k < .ann_drawn.len() {
+                        let d2 = .ann_drawn[k]
+                        let dent2 str = "" + d2
+                        let cut int = dent2.find("|")
+                        let did2 str = dent2.substr(0, cut)
+                        let dcfi str = dent2.substr(cut + 1, dent2.len() - cut - 1)
+                        var still int = 0
+                        var m int = 0
+                        while m < keep.len() {
+                            let kd = keep[m]
+                            let kent str = "" + kd
+                            let kcut int = kent.find("|")
+                            let kid str = kent.substr(0, kcut)
+                            if kid == did2 {
+                                still = 1
+                            }
+                            m = m + 1
+                        }
+                        if still == 0 {
+                            try {
+                                Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "unannotate", value: dcfi, note_id: "ann:" + did2, color: "", style: "" }))
+                            } catch { }
+                        }
+                        k = k + 1
+                    }
+                    .ann_drawn = keep
+                }
             }
         }
         // T-06 批注所选：取会话最新 canonical locator（adapter 选区回传→
@@ -2823,6 +3065,9 @@ widget reading_page {
                         .ann_comment = ""
                         .ann_tags = ""
                         .ann_kind = "highlight"
+                        .ann_style = "highlight"
+                        .ann_color = "yellow"
+                        .ann_color_input = ""
                         .ann_locator = "" + w.locator_json
                         .ann_dlg_note = "已捕获引擎选区（canonical locator，保存时逐字核验）"
                         .sel_note = ""
@@ -4085,13 +4330,19 @@ widget reading_page {
                     // T-06：EPUB 引擎选区新建经 annotations-v2 携带 canonical
                     // v2 锚（服务器恢复环核验+同一性）；其余写路径沿旧端点
                     //（存量 v2 锚在读改写中 canonical 保留，T-05 record_emit）。
-                    if .is_epub {
-                        if .ann_locator != "" {
-                            if op == "create" {
-                                resp = Http.post("/api/library/annotations-v2", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: .ann_locator }))
-                            }
-                        }
+                    // READER-011 T-02：全部写路径改走 annotations-styled（旧端点
+                    // 形态 + style/color；非书签携带样式，服务端严格门）。
+                    var sty str = ""
+                    var col str = ""
+                    if .ann_kind != "bookmark" {
+                        sty = .ann_style
+                        col = .ann_color
                     }
+                    var locj str = ""
+                    if op == "create" {
+                        locj = .ann_locator
+                    }
+                    resp = Http.post("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: locj, style: sty, color: col }))
                     if resp == "" {
                         resp = Http.post("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote }))
                     }
@@ -4107,6 +4358,7 @@ widget reading_page {
                     .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
                     .show_anns = true
                     .ann_note = "已保存"
+                    .AnnRedraw
                 } else {
                     var msg str = "保存失败"
                     try {

@@ -38,13 +38,23 @@ def main():
     tags = ['标签,一', '引号"与\\反斜杠', '中文']
     record = dict(annotation_id='identity', kind='comment', chapter_number=1, para_idx=1,
                   quote='正文', occurrence=1, comment='批注', tags=tags)
+    CFI = 'epubcfi(/6/4!/4/2,/1:0,/1:10)'
     variants = [dict(record), dict(record, quote='不存在'), dict(record, para_idx=-1),
                 dict(record, para_idx=-1, locator=dict(schema='reader-locator')),
                 dict(record, para_idx=-1, locator=dict(schema='unknown')),
-                dict(record, chapter_number=2, quote='尚未检查')]
+                dict(record, chapter_number=2, quote='尚未检查'),
+                # READER-011 T-02：v2 锚 range 起点 CFI + 样式（预设色名 → 显示色值）
+                dict(record, para_idx=-1, locator=dict(schema='reader-locator', range=dict(start=dict(cfi=CFI))),
+                     style=dict(kind='underline', color='blue')),
+                # 自定义色值原样透传；无 range 的记录不带 CFI
+                dict(record, style=dict(kind='squiggly', color='#abcdef'))]
     encode = lambda value: json.dumps(value, ensure_ascii=False, separators=(',', ':'))
     cases = [dict(ann_src=encode(dict(annotations=[value])), body='标题\n正文', ch=1) for value in variants]
-    wanted_bad = [0, 1, 1, 0, 1, 0]
+    wanted_bad = [0, 1, 1, 0, 1, 0, 0, 0]
+    # 期望 (cfi, style_kind, style_color, style_hex)
+    wanted_style = [('', 'highlight', '', ''), ('', 'highlight', '', ''), ('', 'highlight', '', ''),
+                    ('', 'highlight', '', ''), ('', 'highlight', '', ''), ('', 'highlight', '', ''),
+                    (CFI, 'underline', 'blue', '#60a5fa'), ('', 'squiggly', '#abcdef', '#abcdef')]
     initial = ','.join(tags)
     original = encode(tags)
     edits = [dict(current=initial, initial=initial, original=original, editing=True),
@@ -81,7 +91,11 @@ pub fn tags(idx int) str {
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    env = dict(os.environ, AUTO_LANG_ROOT=str(ROOT.parent/'auto-lang'), READER_EDITOR_DATA=out.as_posix(),
+    # lang 根：组内兄弟树优先，缺失时沿环境覆盖 → 组外主检出（AGENTS §2 解析序）。
+    lang_root = ROOT.parent/'auto-lang'
+    if not lang_root.is_dir():
+        lang_root = Path(os.environ.get('AUTO_LANG_ROOT', str(ROOT.parents[1]/'auto-lang')))
+    env = dict(os.environ, AUTO_LANG_ROOT=str(lang_root), READER_EDITOR_DATA=out.as_posix(),
                TEMP=str(out/'TMP').upper(), TMP=str(out/'TMP').upper())
     results, proc = [], None
 
@@ -109,7 +123,9 @@ pub fn tags(idx int) str {
                 assert len(actual) == 1, actual
                 item = actual[0]
                 assert item['annotation_id'] == 'identity' and item['bad'] == bad, item
-                assert item['engine_range'] == (1 if idx == 3 else 0), item
+                assert item['engine_range'] == (1 if idx in (3, 6) else 0), item
+                actual_style = tuple(item[key] for key in ('cfi', 'style_kind', 'style_color', 'style_hex'))
+                assert actual_style == wanted_style[idx], (idx, actual_style)
                 assert item['tags_text'] == initial and json.loads(item['tags_json']) == tags, item
                 results.append(dict(case='projection-'+str(idx), outcome='PASS', actual=item))
             for idx, wanted in enumerate(wanted_tags):
@@ -123,8 +139,8 @@ pub fn tags(idx int) str {
         unchanged = source == (ROOT/'src/front/pages/reading_page.at').read_bytes() and lib == (ROOT/'src/front/libview.at').read_bytes()
         (out/'results.json').write_text(json.dumps(dict(source_unchanged=unchanged,
             reading_source_sha256=hashlib.sha256(source).hexdigest(), results=results), ensure_ascii=False, indent=2), encoding='utf-8')
-    assert unchanged and len(results) == 11
-    print('PASS: 11 production annotation projection/editor cases; source unchanged')
+    assert unchanged and len(results) == 13
+    print('PASS: 13 production annotation projection/editor cases; source unchanged')
 
 
 if __name__ == '__main__':
