@@ -1,16 +1,16 @@
 ---
 plan_id: READER-011
-status: drafting
+status: executing
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-11-05
-plan_revision: 1
+updated_at: 2026-11-26
+plan_revision: 4
 current_step: 0
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
-depends_on: [READER-010]
+depends_on: [READER-010, READER-013]
 supersedes_spec_components: [docs/specs/reader/reading-annotations.md, docs/specs/reader/epub-engine-reading.md, docs/specs/reader/readest-interface-parity.md]
 new_spec_components: [docs/specs/reader/notebook-and-interoperability.md]
 touched_goals: []
@@ -20,19 +20,19 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-把已有批注抽屉升级为Readest式精确标注工具与本地笔记本，补行内样式、筛选检索、可恢复的笔记编辑及结构化导入导出。只交付本地能力，不用同步入口代替同步实现。 当前drafting/r1、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+把已有批注抽屉升级为Readest式精确标注工具与本地笔记本，补行内样式、筛选检索、可恢复的笔记编辑及结构化导入导出。只交付本地能力，不用同步入口代替同步实现。 当前drafting/r4、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
-真实范围上渲染三类标注样式/五个预设色及受控自定义色；稳定annotation_id的编辑/删除/回访；本地笔记本、单书/跨书检索和本应用JSON回导，保持v1/v2兼容。
+真实范围上渲染三类标注样式/五个预设色及受控自定义色；旧本地annotation_id与新共享note_id分别稳定的编辑/删除/回访；复用Notes的本地笔记本、单书/跨书检索和本应用JSON回导，保持v1/v2兼容。
 
 非目标：不做云同步、系统URI注册、ReadEra/Moon+第三方导入、手写、任意Jinja模板、正则搜索和锚范围可变编辑；这些均保留后继。书签/摘录与全局批注的高级语义不凭本期普通标注计完整。
 
 ## 2. 架构方案
 
-主导仓auto-reader，唯一预定实施/内检/顺序复审位为D:/autostack/auto-reader独立clone、main；沿app规约不另建worktree/共享Git目录，不在OS apps子模块开发。一app一写入者，先交接再写；当前未跟踪a2r assembly是既有材料，不接管。
+主导仓auto-reader；预定唯一实施/内检/顺序复审树为 D:/autostack/.wt/reader-011/auto-reader，分支 codex/reader-011-dev，尚未建立。work先按届时有效规则核准实际工作位/提交，计划簿记留主检出，不接管009或013当前写入。实施与独立上下文复审顺序使用同一权威树；本轮不创建工作树或改动产品。
 
-真实range选区 → .at canonical locator → annotations-v2/版本化样式 → 本书引擎overlay与笔记本条目 → 稳定ID回访/导出/回导；笔记文档引用书籍/批注身份，不把复制出来的摘录当第二份可随意改锚的权威数据。
+阅读面复用 [READER-013](archived/013-notes-featurepack-host.md) 的 EPUB 捕获、共享编辑器与来源回访。旧本地标注沿用 v1/v2；共享笔记的正文、修订与保存回执归 Notes，Reader 持有定位、展示样式和书目。跨书检索由 Reader 组合已授权的笔记查询与本地书目/旧标注；若 v0 的按书分页不足以覆盖验收，T-01 给出 Notes 查询扩展前置。
 
 UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；本计划只修改Reader，若缺必要接口，T-00/01明确最小owner前置及交付提交，不能在本合同中默许改他仓源码。框架候选计划先核现有匹配避免重复取号。跨仓环境覆盖→兄弟clone→主检出，不建junction/symlink。OS装配另做精确pin交付。
 
@@ -48,6 +48,8 @@ UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按
 
 现有annotations update只允许kind/comment/tags，换锚语义=删除+新建；v2保旧字段并带canonical locator。现有search是精确子串≤2000章/≤50结果、诚实truncated；导出主要为MD。标注工具栏/笔记本/多色range覆盖没有独立现行合同，adapter没有显式addAnnotation/draw-annotation消费，须T-00核实际引擎接缝，不从foliate库存在推断产品已实现。
 
+2026-11-10补充授权与核查：用户要求评估Notes FeaturePack讨论对既定未实施计划的影响。已读取引用聊天及OS-067、NOTES-006 r2、READER-013 r2、READER-011 r3的当前合同/代码；本轮只修订计划与目标设计/导航，不实施或宣称产品验证。原起草源hash保留为历史，work须重核最新交付。此前用户提供的AGENTS指令已撤回，不沿用旧“必须main实现”的限制。
+
 Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/code-map.md)、[矩阵](../research/readest/capability-matrix.md)与[UI研究](../research/readest/ui-study.md)；是固定版本证据，不宣称最新。研究检出D:/autostack/readest只读；原始006工件已清理。执行参考先证独立未登录、真实profile/cookies零接触，沿008 v4隔离与断网，不运行用户云会话。
 
 | 真实起草源 | SHA256 |
@@ -59,20 +61,81 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 ## 5. 详细设计
 
 1. T-00重建Readest HighlightOptions/BooknoteView/SearchOptions/Notebook/ExportMarkdownDialog实际状态，冻结选择工具条、样式、筛选、笔记自动保存、结果/导出预览的宽窄明暗判据。先整链验证应用控制真实引擎overlay、跨段与跨页范围以及当前页面生命周期，不扩展成重写排版器。
-2. T-01冻结annotations兼容扩展/样式版本、颜色/不透明度/样式枚举、笔记文档schema、并发修订及导入格式。旧v1/v2可读写不丢未知已支持字段，必要版本迁移先备份/读回；范围仍不可变，编辑评论/颜色不改locator/annotation_id，范围变更继续明确删除+新建。
+2. T-01冻结annotations兼容扩展/样式版本、颜色/不透明度/样式枚举、Notes 字段映射、并发修订及导入格式。旧v1/v2可读写不丢未知已支持字段，必要版本迁移先备份/读回；范围仍不可变，编辑评论/颜色不改locator/annotation_id，范围变更继续明确删除+新建。
 3. 高亮/下划线/波浪线与五预设/自定义色实际画在canonical range，不用整段底色或侧栏色点替代。多条相交、跨段、CJK/ruby样本、滚动/重排/冷重启、删除后不复活直接验证；无法唯一重定位保quote及needs_relocate，不静默跳第一处。选择工具条复制/保存的文本保原有段落语义。
-4. 本地笔记本支持书籍/批注回链、Markdown纯文本编辑预览、自动保存状态/失败重试、标签与搜索；自动保存按文档revision拒绝覆盖更新版本，切书/关闭/网络写失败不丢草稿或标已保存。用户手写笔记内容与自动引用块分开，删批注后笔记保留并明确来源已删。
+4. Reader 笔记本组合共享编辑器与本书视图，支持书籍/批注回链、Markdown纯文本编辑预览、自动保存状态/失败重试、标签与搜索；自动保存按文档revision拒绝覆盖更新版本，切书/关闭/网络写失败不丢草稿或标已保存。用户手写笔记内容与自动引用块分开，删批注后笔记保留并明确来源已删。
 5. 单书检索增加大小写/整词/章范围选项、章节分组与可定位命中；跨书覆盖题名/批注/笔记文本及明确选择范围。CJK整词规则、Unicode大小写与重叠出现序在T-01冻结，不宣称通用语言学分词。结果分页/总量/截断和冷重启索引一致；不扩为跨书原文全文索引，不把原有限50条静默删除。
 6. 导出MD/纯文本/版本化本应用JSON，过滤/预览/转义/来源齐；JSON回导在相同书籍source_hash与有效canonical锚下保留ID并去重，冲突预检/明确选择，不静默覆盖评论或合并错书。跨版本未知字段/格式/伪造书ID/quote/CFI拒绝且零写入；导入逐书提交，部分失败如实反馈。第三方格式另立适配，不能称Readest原生JSON已兼容。
 7. 文档、选区、样式与批操作资源限额/自动保存节流/检索分页/导入大小在T-01先冻结。导出不执行用户Markdown/模板脚本；JSON导入不能信任客户端自述验证通过，必须走已有原文核验及新的版本门。
 
 共同约束：book_id/source_hash、受管原件与annotation_id保持；坏文件/未知版本/写失败要具名并保原件/备份，不空数组回落。写协议按已证明能力，不冒充断电原子性。发布/数据机制不确定先做T-00/01有界核查和决策，再实施；不能为过门降阈值、删必需case或将具名GAP计PASS。
 
+### 2026-11-10 r3 FeaturePack 边界审核
+
+本计划消费 READER-013 r2 和 NOTES-006 r2 的固定交付。首包产品验收由 [OS-067](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md) 承接。013 的基础 EPUB 高亮与来源回访先交付，本计划继续扩展三式五色、复杂筛选和互操作，既有 AC/N 用例全部保留。
+
+T-01 必须产出字段/操作/owner 对照，明确 annotation_id 与 note_id 的关联、样式与正文分别落哪边、来源删除和笔记软删各自行为。共享正文/revision/receipt 一律走 Notes；本地样式字段可由 Reader 管理，但以 note_id/来源版本稳定关联。跨书检索先使用授权范围内分页读取组合，不默默截断到首50条；若该方式无法满足既定验收，列精确 Notes 查询扩展前置。
+
+本期 JSON 回导的“保留ID”区分本地 annotation_id 和服务分配 note_id。旧本地行维持原校验；共享条目必须在 Reader 验来源、经 Notes 合同写入，禁止直接修改数据库/逐书边车复制共享正文。v0 没有指定已有 note_id 的导入接口，T-01 必须选定既有可证明映射或另立 Notes 导入扩展前置。扩展需要保留服务ID时，由 Notes 验证来源与冲突，Reader 不自授新ID。逐书部分提交按条目回执恢复，失败保原条目，重复导入有稳定操作映射。未有此能力前 T-04/AC-05 待完成，保持原目标。
+
+Markdown预览、标签、自动保存属于通用编辑扩展，T-01 逐项核 Notes 已支持接口；缺口分配 Notes 后续计划，不能在 Reader 再造共享正文写入规则。本次只审核此分工，不将这些扩展塞入首包v0。
+
+### 2026-11-10 r4 下游执行一致性核对
+
+保留并承接另一讨论刚完成的r3修订，不重写r2/r3记录。T-00可在010交付后做接口/参考核查；共享笔记实现T-03及后续发布须核READER-013 r2、NOTES-006 r2的精确交付与OS-067首包联合验收，不能以OS-065归档或API冒烟判就绪。OS067不等待011完成，013也不等待010/011，无环。
+
+T-01输出可执行的双轨所有权表：旧本地标注及纯书签保现有CRUD/导出；新共享note_id的正文、修订、保存/冲突/回执只经Notes服务，草稿/请求机制复用Notes适配；Reader只做书目/格式定位/本书组织视图、range样式与来源权限映射。本地视图缓存不成为第二份权威笔记库，不把共享写入失败静默降为本地成功。旧库全量迁移不包含在本期，未来须按旧annotation_id→note_id映射和真实回执逐条移交，禁止自动双写或删旧库。
+
+N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在Notes主UI修改后，Reader重读得到同note_id的新revision，Reader样式仍关联原来源；编辑/回导共享条目均通过服务，旧本地条目和书签仍可独立编辑/导出。删除共享笔记、只删Reader范围样式、删除书目/原文件是不同操作，T-01冻结作用域与失败结果，不能用一个“删除”同时破坏多域。
+
+011的原Markdown预览/自动保存/查询/导入目标保留。缺少跨书查询、标签编辑或保留note_id回导等能力先给出Notes扩展的接口/测试/精确交付前置；这不是已经交付的v0能力，也不在Reader偷偷再做通用编辑器。相关门未满足保持未完成，不以FeaturePack重构为由删AC/N用例。
+
+### 2026-11-26 work 核查与冻结（T-00 静态面 / T-01 样式与所有权）
+
+授权：`/goal 完成计划011`（整链授权：work/review/有界修复/merge）。实际工作位 `D:/autostack/.wt/reader-011/auto-reader`，分支 `codex/reader-011-dev`，base = main `973fd66`；兄弟依赖树 `.wt/reader-011/auto-notes@2b47583`（只读）。前置现状：READER-010/013、NOTES-006、OS-067 均已归档交付。
+
+**T-00 静态决策摘要**（动态整链验证尚未执行，T-00 未闭合）：
+
+| 项 | 现状（源码证据） | 决定 |
+|---|---|---|
+| 引擎 overlay 通道 | `engine-adapter.js` 监听 `draw-annotation`、执行命令队列 `annotate/unannotate`（轮询 1200ms）；今天只画 `Overlayer.highlight`，唯一调用方是 013 共享笔记回访 | 复用同一通道；按 `style` 分派三式；库内标注以 `annotation_id` 为键 |
+| 库内标注渲染 | EPUB 中从不绘制；TXT/MD 面板用整段底色（`merge_marks`）；`fpHighlights` 仅内存，冷重启不重放 | 保存后/Init/删除时重放本书标注；TXT/MD 行内样式仍是具名平台缺口 N-002-A-1，不以整段底色冒充 |
+| 选区 → 标注 | `locator_select` → proposal 文件 → 「批注所选」→ `/annotations-v2`；选区事件不带坐标，页面无推送 | 工具条落在页面侧既有「批注所选」入口旁；像素级跟随选区的浮条列为后续 |
+| 记录写入 | 逐书 JSON 边车，无数据库；`rec_json/reemit` 白名单重建会丢未知字段 | 新字段必须同批穿透 reemit |
+| 检索 | 大小写敏感、每段一条、≤2000 章/≤50 条、`truncated` 粗粒度；`str.lower()` 在 VM 可用（源码注释已过时） | T-04 另立 `-v2` 检索端点，旧端点语义不动 |
+| 导出/导入 | 仅 MD、无转义；无导入、无 TXT/JSON 导出 | T-04 扩展格式参数 + 新导入端点 |
+| 构建 | `auto build` 停在 013 §10 在案的 rust 发射链 schema-drift 门（fp_* 端点，与本计划无关）；新端点不在报错清单 | 后端经 `auto service --server vm` 验证；前端 SFC 走 dev-server codegen |
+
+**T-01 样式与版本冻结**（已实现于 `1449c77`）：记录级可选 `style = {"kind": highlight|underline|squiggly, "color": <red|yellow|green|blue|violet | #rrggbb 小写>}`；Readest v0.12.16 五色同值 red `#f87171` / yellow `#facc15` / green `#4ade80` / blue `#60a5fa` / violet `#a78bfa`；大写 hex 归一接受。无样式 = 不带对象（旧 v1/v2 记录字节形态不变）；含任一样式记录的文件 `version: 3`（旧客户端具名拒绝，末枚样式删除后回落）；bookmark 不携带样式；update 携带即替换、未携带原样保留；范围仍不可变。限额沿旧值（quote/comment ≤2000 字节、tags ≤10×32）。
+
+**T-01 双轨所有权表**：
+
+| 数据/操作 | 旧本地标注 / 纯书签 | 共享笔记（note_id） |
+|---|---|---|
+| 正文、修订、保存回执 | Reader 边车 `comment` | 只经 Notes 服务（Reader 不建第二份权威正文） |
+| 定位、样式、书目 | Reader | Reader（待新增 `annotation_id → note_id` 映射；今日无任何持久映射） |
+| 编辑/删除/导出 | 现有 CRUD + 导出 | 经 Notes 合同；删除作用域（删笔记 / 只删范围样式 / 删书目）T-03 冻结 |
+| 检索 | 本地 | 需 Notes 查询能力（见下） |
+
+**Notes FeaturePack v0 实际能力与缺口**（源码核查 auto-notes@2b47583）：凭据门控面仅 `capture/get/list/update/receipt` 五端点；`list` 仅单书 + 游标（limit≤100，无文本筛选、无总量）；来源快照为 7 键封闭集；编辑器为纯文本 textarea + 手动 Submit。
+
+| 011 所需 | v0 现状 | 归属 |
+|---|---|---|
+| 跨书笔记文本检索 | 无（`/api/notes/search` 无凭据门、无分页、不回来源） | **Notes 扩展前置** |
+| 保留 note_id 的回导 | 无（ID 由计数器分配） | **Notes 扩展前置** |
+| 标签读写 | fp 面无 | **Notes 扩展前置** |
+| Markdown 预览 | 服务与组件均无 | **Notes 扩展前置**（组件契约冻结，需组件版本提升） |
+| 自动保存/失败重试 | 无服务端自动保存；宿主侧草稿检查点 + 同 operation_id 重试已有 | Reader 侧可实现（节流 + 既有 update 幂等） |
+| 共享笔记删除 | fp 面无 | **Notes 扩展前置** |
+
+按第 2 节“本计划只修改 Reader，不能默许改他仓源码”：T-03 的预览/标签与 T-04 的跨书笔记检索、共享条目回导、N-05 的删除作用域腿，在 Notes 扩展交付前无法闭合。T-02（样式/工具条/overlay）与 T-04 的本地部分（单书检索选项、MD/TXT/JSON 导出、旧本地标注 JSON 回导）不依赖该扩展，先行实施。
+
+
 ### 规范增量
 
 | delta_id | add/modify/retire | docs/specs/... target | before/after rule | rationale | acceptance IDs |
 |---|---|---|---|---|---|
-| SD-01 | add | docs/specs/reader/notebook-and-interoperability.md | 无文档/回导合同 → 本地笔记/revision/来源与检索、三格式及本应用JSON导入协议 | 使功能/数据与证据一致 | AC-01/04/05 |
+| SD-01 | add | docs/specs/reader/notebook-and-interoperability.md | 无文档/回导合同 → Notes 共享笔记的 Reader 视图、revision/来源与检索、三格式及本应用JSON导入协议 | 使功能/数据与证据一致 | AC-01/04/05 |
 | SD-02 | modify | docs/specs/reader/reading-annotations.md | 基础kind/comment/tags与MD → 兼容样式/筛选/导出回导验证，不改锚不可变原则 | 使功能/数据与证据一致 | AC-02/03/05 |
 | SD-03 | modify | docs/specs/reader/epub-engine-reading.md | 选区回传 → canonical range overlay消费/清理/重排恢复 | 使功能/数据与证据一致 | AC-02/03 |
 | SD-04 | modify | docs/specs/reader/readest-interface-parity.md | 注释抽屉 → 选区工具/笔记本/检索/导出状态及真实交互 | 使功能/数据与证据一致 | AC-01/03～06 |
@@ -81,7 +144,7 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 ## 6. 测试设计
 
-拟新增 python tests/product/verify_notebook_interop.py --profile vue|vm --auto-bin <固定auto> --out-dir <隔离>；T-02注册N-01～04，T-05闭合；并复用tests/annotations/verify_local.py、007产品门的相关身份/回访/导出负控。
+拟新增 python tests/product/verify_notebook_interop.py --profile vue|vm --auto-bin <固定auto> --out-dir <隔离>；T-02注册N-01～05，T-05闭合；并复用tests/annotations/verify_local.py、007产品门的相关身份/回访/导出负控。
 
 | Case ID | owner_stage / AC | 输入、操作与实际路径 | 可观察oracle/关闭条件 |
 |---|---|---|---|
@@ -89,23 +152,24 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 | N-02 | work；AC-04 | 笔记保存与回链：编辑/自动保存、切书/迟到写/写失败、来源批注删除 | revision冲突拒写、草稿/内容保留，保存状态真实；回链同处/来源已删明确 |
 | N-03 | work；AC-05 | 检索与筛选：中文/混排/大小写/整词、同句多处/分页/章域和跨书 | 命中集合/次序/总数/定位与独立oracle一致，截断可见，不偷换全书全文范围 |
 | N-04 | work；AC-02/05/06 | 导出回导及拒绝：三格式导出、合法JSON回导、重复/冲突/错书/伪CFI/截断文件 | 独立解析比对稳定ID/quote/locator/文本转义；拒绝旧文件hash不变，合法回导/冷读回正确 |
+| N-05 | work；AC-02/04/05/06 | 新共享/旧本地/纯书签分域；Notes主UI修改→Reader重读与样式回访；共享导入/删除及服务故障 | note_id/revision服务单源、来源/样式映射正确、无共享正文权威双写或静默本地降级；旧annotation_id/书签路径与原文件保持 |
 
 实际生产者/消费者即第2节流向，work阶段的T-00/01记录接口/版本/支持与拒绝边界，T-02注册永久case及自制/可再分发语料。每case覆盖本表声明的所有腿；根ID有一条PASS不代表其他腿已关闭。UI必须真实输入→产品动作→独立API/文件读回，不能预写/直接JS设Range冒充选择或保存。两profile分别真实产品窗/页面，独立Rust实验窗不作替代。
 
 必需case缺失/重复/零选择/GAP/not_run/环境失败非零，全体真实PASS才exit0；对照任务/截图/几何/数据分账。工件使用自有隔离目录/自有进程，内容hash/命令/预期实际/退出码可追溯，清理前保耐久摘要，旧已删材料不当新证据。实际破坏性变异只进隔离数据，证明红→还原绿，不只测试mock或静态文字。
 
-实施者内检后，同clone暂停写入，由独立上下文final reviewer复演全部四组核心case中的高风险实际UI、冷读回、反例及视觉对照，绑定精确source/tool/engine/参考身份。用户未指定角色/模型，本轮不派代理；同会话自审不能记为独立终审。前置尚未通过时可以继续只读准备，不能抢写同一app或推进依赖实现。
+实施者内检后，同clone暂停写入，由独立上下文final reviewer复演全部五组核心case中的高风险实际UI、冷读回、反例及视觉对照，绑定精确source/tool/engine/参考身份。用户未指定角色/模型，本轮不派代理；同会话自审不能记为独立终审。前置尚未通过时可以继续只读准备，不能抢写同一app或推进依赖实现。
 
 ## 7. 验收标准
 
 | ID | owner_stage | 可观察标准与验证 |
 |---|---|---|
-| AC-01 | work | 标注/笔记本/搜索/导出参考状态、overlay路径与资源/版本规则在写入前冻结；验证见N-01～04及T-00～05 |
-| AC-02 | work | 旧v1/v2兼容、annotation_id/source_hash/locator语义不变；合法样式扩展与坏数据拒写正确；验证见N-01～04及T-00～05 |
-| AC-03 | work | 三式五色与自定义色真实range渲染、复制/编辑/删除/回访/重排重启全链正确；验证见N-01～04及T-00～05 |
-| AC-04 | work | 笔记本编辑预览/自动保存/失败草稿/revision冲突/回链及删除来源提示冷读回正确；验证见N-01～04及T-00～05 |
-| AC-05 | work | 单书/跨书声明范围检索及MD/TXT/JSON导出、本应用JSON回导去重/冲突/错锚拒绝均实证；验证见N-01～04及T-00～05 |
-| AC-06 | work | 两端新旧必需门和本期视觉状态全PASS，真实负控红→还原绿；Spec/RDT只记实际子范围；验证见N-01～04及T-00～05 |
+| AC-01 | work | 标注/笔记本/搜索/导出参考状态、overlay路径与资源/版本规则在写入前冻结；验证见N-01～05及T-00～05 |
+| AC-02 | work | 旧v1/v2兼容、annotation_id/source_hash/locator语义不变；共享note_id/revision单源与样式映射、合法样式扩展/坏数据拒写正确；验证见N-01～05及T-00～05 |
+| AC-03 | work | 三式五色与自定义色真实range渲染、复制/编辑/删除/回访/重排重启全链正确；验证见N-01～05及T-00～05 |
+| AC-04 | work | 笔记本编辑预览/自动保存/失败草稿/revision冲突/回链及删除来源提示冷读回正确；验证见N-01～05及T-00～05 |
+| AC-05 | work | 单书/跨书声明范围检索及MD/TXT/JSON导出、本应用JSON回导去重/冲突/错锚拒绝均实证；验证见N-01～05及T-00～05 |
+| AC-06 | work | 两端新旧必需门和本期视觉状态全PASS，真实负控红→还原绿；Spec/RDT只记实际子范围；验证见N-01～05及T-00～05 |
 | AC-07 | review | 独立上下文按第6节复演，绑定精确revision/commit/cohort，AC-01～06全部通过才reviewed；否则needs_fix/needs_replan/具体阻塞 |
 | AC-08 | merge | 独立review pass后精确主干交付/canonical/导航/归档/计数、耐久回执与自有清理闭合，不碰其他WIP或OS pin |
 
@@ -118,11 +182,11 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 | ID | owner_stage | 依赖 | 真实改面/动作 | 关闭验证与预期 | AC |
 |---|---|---|---|---|---|
 | T-00 | work | 010交付 | 参考与引擎overlay核实：核annotations/locator、reading_page、adapter和Readest标注/笔记/导出状态 | 静态/整链决策摘要及参考状态表可复查，未验证保持具名 | AC-01 |
-| T-01 | work | T-00 | 版本与互操作冻结：冻结新笔记/样式schema、ID/冲突/回导协议、Unicode检索规则与资源限额 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
+| T-01 | work | T-00 | 版本与互操作冻结：冻结共享笔记接口与样式schema、ID/冲突/回导协议、Unicode检索规则与资源限额 | 协议/合法坏样例/限额与owner前置有实证，未知机制不先持久化 | AC-01/02 |
 | T-02 | work | T-01 | 范围样式和工具条：改annotations/jsonx/api及adapter/reading_page，三式五色/自定义色、overlay生命周期 | 本步相关数据/协议与合法拒绝对照通过；后续UI腿不提前标PASS | AC-02/03 |
-| T-03 | work | T-02 | 笔记本与保存回链：新增笔记本.at模块/页面（路径T-01冻结），revision保存/草稿/预览/回链 | 本步相关用户任务真实UI腿通过；数据oracle只是独立读回 | AC-04 |
-| T-04 | work | T-03 | 检索和导入导出：改搜索/注释与导出端点及新增JSON回导，过滤/分页/冲突预检和UI预览 | 本步相关合法/失败/恢复逐腿成立，保身份与原文件 | AC-05 |
-| T-05 | work | T-04 | 两端新旧门及沉淀：建立verify_notebook_interop.py，完整N-01～04/真实反例，007/009/010受影响回归与Spec/矩阵沉淀 | N-01～04及冻结旧门双端完整全PASS，反例真红→还原绿 | AC-01～06 |
+| T-03 | work | T-02、013/NOTES006精确交付且OS067首包联合验收通过 | 笔记本与保存回链：在笔记本页面复用 READER-013 和 Notes 编辑器，补齐预览/回链及来源删除提示；缺少的通用编辑能力先由 Notes 交付 | 本步相关用户任务真实UI腿通过；数据oracle只是独立读回 | AC-04 |
+| T-04 | work | T-03、T-01列出的Notes导入/查询扩展就绪 | 检索和导入导出：改搜索/注释与导出端点及新增JSON回导，过滤/分页/冲突预检和UI预览 | 本步相关合法/失败/恢复逐腿成立，保身份与原文件 | AC-05 |
+| T-05 | work | T-04 | 两端新旧门及沉淀：建立verify_notebook_interop.py，完整N-01～05/真实反例，007/009/010受影响回归与Spec/矩阵沉淀 | N-01～05及冻结旧门双端完整全PASS，反例真红→还原绿 | AC-01～06 |
 | T-06 | review | T-05 | 独立上下文同clone复演第6节，核Spec/范围/证据与视觉业务 | AC-01～06全PASS，精确reviewed_commit/revision；不得只写HEAD或同会话pass | AC-07 |
 | T-07 | merge | T-06 pass | 精确落地/canonical核验、归档导航/8-of-8与耐久摘要、自有scope清理 | 实际交付回执/归档一致，不动008旧历史标准、他人WIP或OS gitlink | AC-08 |
 
@@ -134,8 +198,22 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 起草自检：本批12份Reader文档166个本地链接有效；四份计划0～10节、各8任务/8AC/4组用例完整，009～012唯一、下一号013；引用源hash与既有Spec路径已核，本轮改动范围的两仓diff --check通过。只说明合同结构/引用可交接，不是产品门已通过。
 
+2026-11-07 · stage: new · READER-011 r2 · outcome: blocked（实施前置）· next: 010交付后开始 T-00，T-03 消费 013。调整 T-01/03/04 和 SD-01 的所有权，保留 AC-01～08 与 N-01～04。新建共享条目的导入必须走 Notes 幂等写入，旧本地条目维持原格式。原 r1 记录保留。
+
+2026-11-10 · stage: review/new（计划审核） · plan_revision: 3 · review_scope: phase · reviewer_identity/limitations: 原起草会话、只读源码与合同、未跑产品测试 · outcome: needs_replan（r2归属缺口）；r3补清边界，next: work T-00/01按原前置推进。保留 T-00～07、AC-01～08、N-01～04，新增明确的跨仓前置判定，当前0/8。现阶段可以做接口核查，不能据首包v0宣称导入/查询扩展已交付。
+
+2026-11-10 文档自检通过。四份计划各有0～10节；任务数依次为7/8/8/8，ID唯一、当前相对文档链接有效、限定仓归属后的任务依赖图无环，改动文件 diff --check 通过。仅记录文档检查，产品验收待work。
+
+2026-11-10 · stage: new · READER-011 r4 · outcome: blocked（仅实施前置；计划修订可审查，依赖仍按第8节） · source: main@c2a78b56649512e79ef792d57654e49679b27eb8及013 r2/011 r3本地修订 · change: 延续r3，增补N-05与AC-02、T-03的真实单源/身份/兼容前置；没有重做通用编辑器或降低导入检索目标。013/Notes/OS067首包门先于共享功能，不阻断T-00只读准备。 本轮无产品实现/测试，原起草hash是历史而非当前cohort。未修改013 r2、Notes/OS计划或canonical Spec；next: work按有效前置/唯一工作树续行。
+
+2026-11-26 · stage: goal | plan_id: READER-011 | plan_revision: r4 | round: 1 | from: drafting | to: executing | status: executing | outcome: pass（进入 work；授权 `/goal 完成计划011`） | worktree: D:/autostack/.wt/reader-011/auto-reader | commit: base 973fd66 | next: work
+
+2026-11-26 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: executing（进度检查点，未交接） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | base_commit: 973fd66 | code_commit: 1449c77 | dependency_revisions: auto-notes 兄弟树 2b47583（只读）；auto 0.1.0+plan-890-verified-r7-t19-116-gc879b3e；AUTO_*_ROOT 指向主检出 | task_ids: T-00 静态面完成、动态整链未做（未闭合）；T-01 样式 schema/所有权表已冻结（见 §5 2026-11-26）；T-02 后端+引擎分派已提交（UI 腿未做，未闭合）；T-03/T-04/T-05 未开始 | evidence: `python -I plan-artifacts/plan-011/probe_style_api.py`（隔离 VM 服务 127.0.0.1:17861，数据目录 plan-011/data-api）28/28 PASS、exit 0——S-01 非法样式拒绝且零写入、S-04/S-06 预设与自定义色落盘、S-07 旧端点记录无 style、S-08 文件 version 3、S-09 改样式不改锚/ID、S-10/S-11 未携带样式时保留、S-12 书签不带样式、S-13 非法更新文件 hash 不变、S-14 整文件重写后样式仍在、S-15 删尽样式后回落 version 1、S-16 坏样式文件具名拒绝→还原后读回正常（红→绿）、S-17 命令路由接受 style 形参（无会话，仅路由面）。新增用例耗时：各 <1s。`auto build` exit 1，停于 013 §10 在案的 fp_* db.rs 一致性门（既有，非本计划回归） | blockers: 见 §10（Notes 扩展前置） | next_responsible_role: work（T-02 UI 腿 → T-04 本地部分 → T-05）
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
 
 无阻塞规划的用户问题；实施前由上述任务核实。涉及改变目标/降低验收/扩大仓范围的实质变更另修revision并具体说明，不把合理实现选择变成重复请求用户许可。
+
+2026-11-26 work 新增（需用户决定）：Notes FeaturePack v0 不具备跨书笔记检索、保留 note_id 的回导、标签读写、Markdown 预览、凭据门控删除（证据见 §5 2026-11-26 表）。011 合同不允许改他仓源码，故 T-03 的预览/标签腿、T-04 的跨书笔记检索与共享条目回导、N-05 删除作用域腿无法在 Reader 侧闭合。解锁动作（二选一）：(a) 另立 auto-notes 扩展计划并交付上述五项能力，011 在其交付后续行 T-03/T-04 共享腿；(b) 明确授权 011 跨仓修改 auto-notes（扩大仓范围，需修 revision）。未决定前，work 只推进不依赖该扩展的 T-02 与 T-04 本地部分，不把共享腿记 PASS、不降验收。
