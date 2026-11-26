@@ -62,9 +62,10 @@ try {
   // ── A-01：排版偏好（宽栏 + 米色主题）──
   await page.locator('text=Aa').first().click()
   await page.waitForTimeout(600)
-  await page.locator('button', { hasText: '宽' }).first().click()
+  // READER-011 T-05：010 抽屉含「等宽」字体按钮——子串匹配会点错；版面「宽」须精确匹配。
+  await page.getByRole('button', { name: '宽', exact: true }).first().click()
   await page.waitForTimeout(900)
-  await page.locator('button', { hasText: '米' }).first().click()
+  await page.getByRole('button', { name: '米', exact: true }).first().click()
   await page.waitForTimeout(1200)
   // 主题底色类生效（sepia 底色）
   const bodyCls = await page.locator('.max-w-4xl').count()
@@ -125,7 +126,8 @@ try {
   // 还原布局偏好（L-27 断言 wide——重排腿不能污染后续冷重启读回）
   await page.locator('text=Aa').first().click()
   await page.waitForTimeout(600)
-  await page.locator('button', { hasText: '宽' }).first().click()
+  // READER-011 T-05：010 抽屉含「等宽」字体按钮——子串匹配会点错；版面「宽」须精确匹配。
+  await page.getByRole('button', { name: '宽', exact: true }).first().click()
   await page.waitForTimeout(900)
 } catch (e) {
   check(false, 'EXCEPTION: ' + String(e).slice(0, 180))

@@ -135,7 +135,22 @@ try {
   // ── 重排回访：字号变更→重载→重进→抽屉回访 ──
   await page.locator('text=Aa').first().click()
   await page.waitForTimeout(600)
-  await page.locator('button', { hasText: '大' }).first().click()
+  // READER-011 T-05：010 重构后抽屉无「大」按钮——改走字号步进器（行内 label
+  // 「字号 Npx」+ ＋；与 verify_reading_preferences.stepper 同通道）。
+  {
+    const okStep = await page.evaluate(() => {
+      for (const b of document.querySelectorAll('button')) {
+        if ((b.textContent || '').trim() !== '＋') continue
+        const row = b.parentElement
+        if (!row) continue
+        for (const c of row.children) {
+          if ((c.textContent || '').trim().startsWith('字号 ')) { b.click(); return true }
+        }
+      }
+      return false
+    })
+    check(okStep, 'E-U07a font-size stepper clicked')
+  }
   await page.waitForTimeout(1500)
   await page.goto(base + '/#/', { waitUntil: 'domcontentloaded' })
   await page.waitForTimeout(2200)
