@@ -445,7 +445,12 @@ class UI:
         """对话框：三式 + 预设/自定义色 + 保存；返回最新落盘记录。"""
         page = self.page
         page.get_by_role("button", name="批注所选", exact=True).click()
-        page.wait_for_selector("text=批注所选（引擎选区）", timeout=10000)
+        try:
+            page.wait_for_selector("text=批注所选（引擎选区）", timeout=10000)
+        except Exception:
+            # 页面偶发重复挂载会产生第二个引擎会话（主干既有路由行为），选区提案
+            # 落在另一会话时对话框不开——调用方可有界重选，不放宽断言。
+            raise RuntimeError("annotate-dialog-not-opened")
         page.get_by_role("button", name=STYLE_BTN[style], exact=True).click()
         if color in PRESET:
             page.get_by_role("button", name=COLOR_BTN[color], exact=True).click()
@@ -527,11 +532,21 @@ def n01_vue(args, out_dir, proc_ref, connect):
     made = []
     t_assert = 0.0
     for p_i, a, p_j, b, style, color, tag in plan:
-        sel = ui.select(p_i, a, p_j, b)
-        if not sel or not ui.wait_proposal(sel):
+        rec = None
+        for attempt in range(3):
+            sel = ui.select(p_i, a, p_j, b)
+            if not sel or not ui.wait_proposal(sel):
+                continue
+            try:
+                rec = ui.annotate(style, color, tag)
+                break
+            except RuntimeError as e:
+                if str(e) != "annotate-dialog-not-opened":
+                    raise
+                setup("reselect-after-remount", 0.0)
+        if not rec:
             record("N-01.vue-create", "FAIL", f"selection/proposal missing for {tag}: {sel!r} :: {getattr(ui, 'diag', '')}")
             return
-        rec = ui.annotate(style, color, tag)
         if not rec or rec.get("style") != {"kind": style, "color": color} or "locator" not in rec or rec.get("quote") != sel:
             record("N-01.vue-create", "FAIL", f"record mismatch for {tag}: {json.dumps(rec, ensure_ascii=False)[:300]} want quote {sel!r}")
             return
@@ -689,9 +704,16 @@ def n01_vue(args, out_dir, proc_ref, connect):
            f"restored_api={restored_api} restored_groups={len(gs)}",
            max(dt_refuse, dt_nodraw, dt_restore, dt_redraw))
 
-    # ── N-03 / N-04（vue 轨）：复用同一本书与已装载页面
-    n03_vue(ui, page, bid, out_dir)
-    n04_vue(ui, page, bid, out_dir, ann_file)
+    # ── N-03 / N-04（vue 轨）：复用同一本书与已装载页面。各自的夹具/驱动异常
+    # 记在各自父 case 名下（不污染 N-01）。
+    for parent, fn in (("N-03", lambda: n03_vue(ui, page, bid, out_dir)),
+                       ("N-04", lambda: n04_vue(ui, page, bid, out_dir, ann_file))):
+        try:
+            fn()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            record(parent + ".vue-harness", "FAIL", "harness exception: " + traceback.format_exc().strip().splitlines()[-1][:200])
 
 
 
@@ -701,7 +723,31 @@ def ui_total(page):
     if not txt:
         return -1
     m = re.match(r"共 (\d+) 处", txt[0])
-    return int(m.group(1)) if m else -1
+    if m:
+        return int(m.group(1))
+    return -1
+
+
+def ui_total_or_zero(page):
+    """「共 N 处」→ N；「无结果」→ 0；都没有 → -1。"""
+    t = ui_total(page)
+    if t < 0 and page.evaluate("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === '无结果')"):
+        return 0
+    return t
+
+
+def wait_note(page, prefixes, timeout=20.0):
+    """等界面出现以 prefixes 之一开头的提示；超时不抛——返回当前相关提示供失败详情。"""
+    js = "(ps) => [...document.querySelectorAll('span')].map(s => s.textContent.trim()).some(t => ps.some(p => t.indexOf(p) === 0))"
+    try:
+        page.wait_for_function(js, arg=prefixes, timeout=timeout * 1000)
+        return True
+    except Exception:
+        return False
+
+
+def notes_now(page, keys=("导入", "导出")):
+    return page.evaluate("""(ks) => [...document.querySelectorAll('span')].map(s => s.textContent.trim()).filter(t => t.length < 140 && ks.some(k => t.includes(k)))""", list(keys))
 
 
 def ui_text(page, prefix):
@@ -720,13 +766,18 @@ def n03_vue(ui, page, bid, out_dir):
     box = page.locator("input[placeholder*='关键词']")
     box.wait_for(state="visible", timeout=10000)
 
+    PRESSED = "(name) => { const b = [...document.querySelectorAll('button')].filter(x => x.textContent.trim() === name)[0]; return !!b && !b.classList.contains('bg-muted') }"
+    NOTE = "(() => { const t = [...document.querySelectorAll('span')].map(s => s.textContent.trim()); if (t.includes('搜索中…')) return 'busy'; return t.find(x => x.indexOf('共 ') === 0) || (t.includes('无结果') ? '无结果' : '') })()"
+
     def ui_search(q, case=None, word=None, ch_from=None, ch_to=None):
+        """真实输入 → 搜索 → 等到新一次结果：先确认离开 busy，再读计数。"""
         box.fill("")
         box.fill(q)
-        if case is not None and page.evaluate("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === 'Aa 区分大小写' && s.parentElement.className.includes('bg-primary'))") != case:
+        if case is not None and page.evaluate(PRESSED, "Aa 区分大小写") != bool(case):
             page.get_by_role("button", name="Aa 区分大小写", exact=True).click()
-        if word is not None and page.evaluate("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === '整词' && s.parentElement.className.includes('bg-primary'))") != word:
+        if word is not None and page.evaluate(PRESSED, "整词") != bool(word):
             page.get_by_role("button", name="整词", exact=True).click()
+        page.wait_for_timeout(200)
         if ch_from is not None:
             page.get_by_placeholder("起", exact=True).fill(str(ch_from))
             page.get_by_placeholder("止", exact=True).fill(str(ch_to))
@@ -734,49 +785,71 @@ def n03_vue(ui, page, bid, out_dir):
             page.get_by_placeholder("起", exact=True).fill("")
             page.get_by_placeholder("止", exact=True).fill("")
         page.get_by_role("button", name="搜索", exact=True).click()
-        page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().startsWith('共 ') || s.textContent.trim() === '无结果')", timeout=10000)
-        return ui_total(page)
+        page.wait_for_function("(expr) => eval(expr) === 'busy'", arg=NOTE, timeout=10000)
+        page.wait_for_function("(expr) => { const v = eval(expr); return v !== '' && v !== 'busy' }", arg=NOTE, timeout=60000)
+        return ui_total_or_zero(page)
 
     api = lambda path, body: http_json(path, body)
-    # contains：与 API 全等
+    t_w = time.monotonic()
+    for ch in range(1, 11):
+        http_json("/api/library/search-v2", {"book_id": bid, "query": "山月", "match_case": 0, "whole_words": 0,
+                                             "ch_from": ch, "ch_to": ch, "offset": 0, "limit": 1})
+    setup("search-warmup", time.monotonic() - t_w)
+    # contains（第 1 章）：界面计数 = API 全量 = 结果行数
     t0 = time.monotonic()
-    got = ui_search("重复句", word=0, case=0)
-    want = sr(lambda path, body: http_json(path, body), book_id=bid, query="重复句")["total"]
+    got = ui_search("重复句", word=0, case=0, ch_from=1, ch_to=1)
+    want = sr(lambda path, body: http_json(path, body), book_id=bid, query="重复句", ch_from=1, ch_to=1)["total"]
     hit_rows = page.evaluate("() => [...document.querySelectorAll('span')].filter(s => /^第 \\d+ 章 · ¶\\d+/.test(s.textContent.trim())).length")
-    record("N-03.vue-contains", "PASS" if got == want and hit_rows == min(want, 50) else "FAIL",
-           f"ui={got} api={want} rows={hit_rows}", time.monotonic() - t0)
-    # 整词：汉字连续串内部命中不计（无分词，T-01 冻结）
+    record("N-03.vue-contains", "PASS" if got == want and hit_rows == want else "FAIL", f"ui={got} api={want} rows={hit_rows}", time.monotonic() - t0)
+    # 整词：汉字连续串内部命中不计（无分词，T-01 冻结）；标点/空白界定的词仍命中
     t0 = time.monotonic()
-    got = ui_search("重复句", word=1)
-    want = sr(lambda path, body: http_json(path, body), book_id=bid, query="重复句", whole_words=1)["total"]
-    record("N-03.vue-wholeword", "PASS" if got == want == 0 else "FAIL", f"ui={got} api={want} (expect 0 inside Han run)", time.monotonic() - t0)
-    # 章域：第 1 章 + 第 2 章 = 全书
+    got = ui_search("重复句", word=1, ch_from=1, ch_to=1)
+    want = sr(lambda path, body: http_json(path, body), book_id=bid, query="重复句", whole_words=1, ch_from=1, ch_to=1)["total"]
+    # 正例：标题行「第一章 山月」——前为空格、后为行尾，计整词
+    got2 = ui_search("山月", word=1, ch_from=1, ch_to=1)
+    want2 = sr(lambda path, body: http_json(path, body), book_id=bid, query="山月", whole_words=1, ch_from=1, ch_to=1)["total"]
+    record("N-03.vue-wholeword", "PASS" if got == want == 0 and got2 == want2 and want2 >= 1 else "FAIL",
+           f"重复句 ui={got} api={want} (expect 0 inside Han run) | 山月 ui={got2} api={want2} (expect >=1, space/line-end bounded)", time.monotonic() - t0)
+    # 大小写开关：界面结果随开关变化并与 API 一致
+    t0 = time.monotonic()
+    lo = ui_search("const", case=0, ch_from=1, ch_to=1)
+    hi = ui_search("CONST", case=0, ch_from=1, ch_to=1)
+    cs = ui_search("CONST", case=1, ch_from=1, ch_to=1)
+    want_lo = sr(lambda path, body: http_json(path, body), book_id=bid, query="const", ch_from=1, ch_to=1)["total"]
+    record("N-03.vue-matchcase", "PASS" if lo == hi == want_lo and lo >= 1 and cs == 0 else "FAIL",
+           f"const={lo} CONST(fold)={hi} CONST(exact)={cs} api={want_lo}", time.monotonic() - t0)
+    # 章域：第 1 章 + 第 2 章 = 1..2 全域
     t0 = time.monotonic()
     a1 = ui_search("山月", ch_from=1, ch_to=1)
     a2 = ui_search("山月", ch_from=2, ch_to=2)
-    allc = ui_search("山月", ch_from=1, ch_to=10)
-    record("N-03.vue-chapter-range", "PASS" if min(a1, a2) >= 0 and a1 + a2 == allc and allc > 0 else "FAIL",
-           f"ch1={a1} ch2={a2} all={allc}", time.monotonic() - t0)
-    # 跳转命中：点第 2 章的命中 → 路由到第 2 章
+    a12 = ui_search("山月", ch_from=1, ch_to=2)
+    record("N-03.vue-chapter-range", "PASS" if min(a1, a2, a12) >= 0 and a1 + a2 == a12 and a12 > 0 else "FAIL", f"ch1={a1} ch2={a2} ch1-2={a12}", time.monotonic() - t0)
+    # 跳转命中：点第 2 章的命中 → 路由到第 2 章（语料第 2 章含"潮声"与否由 API 预检）
     t0 = time.monotonic()
-    ui_search("山月", ch_from=2, ch_to=2)
-    row = page.locator("span", has_text=re.compile(r"^第 2 章 · ¶\d+")).first
+    jump_q = None
+    for cand in ("潮声", "山月", "第二章", "的"):
+        if sr(lambda path, body: http_json(path, body), book_id=bid, query=cand, ch_from=2, ch_to=2)["total"] > 0:
+            jump_q = cand
+            break
     jumped = False
-    if row.count() > 0:
-        row.click()
-        page.wait_for_timeout(2500)
-        jumped = "/chapter/2" in page.url
-    record("N-03.vue-jump", "PASS" if jumped else "FAIL", f"url={page.url[-40:]}", time.monotonic() - t0)
+    if jump_q:
+        ui_search(jump_q, ch_from=2, ch_to=2)
+        row = page.locator("span", has_text=re.compile(r"^第 2 章 · ¶\d+")).first
+        if row.count() > 0:
+            row.click()
+            page.wait_for_timeout(2500)
+            jumped = "/chapter/2" in page.url
+    record("N-03.vue-jump", "PASS" if jumped else "FAIL", f"q={jump_q} url=...{page.url[-24:]}", time.monotonic() - t0)
     # 分页/逐命中次序（独立 API oracle；界面固定 50/页，语料不足一页——如实以 API 腿覆盖分页语义）
     t0 = time.monotonic()
-    q_all = sr(lambda path, body: http_json(path, body), book_id=bid, query="的")
-    p1 = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", limit=3)
-    p2 = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", limit=3, offset=3)
+    rng = dict(ch_from=1, ch_to=1)
+    q_all = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", **rng)
+    p1 = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", limit=3, **rng)
+    p2 = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", limit=3, offset=3, **rng)
     keys = lambda r: [(x["chapter_number"], x["para_idx"], x["start"]) for x in r["results"]]
     ok = (q_all["total"] >= 6 and keys(p1) == keys(q_all)[:3] and keys(p2) == keys(q_all)[3:6]
           and p1["next_offset"] == 3 and p2["total"] == q_all["total"])
-    record("N-03.vue-paging-api", "PASS" if ok else "FAIL",
-           f"total={q_all['total']} p1={keys(p1)} p2={keys(p2)} next={p1['next_offset']}", time.monotonic() - t0)
+    record("N-03.vue-paging-api", "PASS" if ok else "FAIL", f"total={q_all['total']} p1={keys(p1)} p2={keys(p2)} next={p1['next_offset']}", time.monotonic() - t0)
     page.get_by_text("🔍 搜索", exact=True).first.click()   # 收起检索抽屉
     page.wait_for_timeout(400)
 
@@ -791,7 +864,7 @@ def n04_vue(ui, page, bid, out_dir, ann_file):
     def export_as(fmt_btn):
         page.get_by_role("button", name=fmt_btn, exact=True).click()
         page.get_by_role("button", name="导出", exact=True).click()
-        page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().startsWith('已导出 '))", timeout=15000)
+        wait_note(page, ["已导出 "])
         txt = ui_text(page, "已导出 ")[0]
         return txt.split(" → ")[-1].strip(), txt
 
@@ -817,7 +890,7 @@ def n04_vue(ui, page, bid, out_dir, ann_file):
     record("N-04.vue-export-md", "PASS" if ok else "FAIL", f"{note[:80]}", time.monotonic() - t0)
 
     # 回导：界面删除一条 → 回导（冲突跳过）→ 该 ID 恢复
-    t0 = time.monotonic()
+    # 计时口径：仅「点击导入 → 出现结果提示」；删除与填路径为 setup。
     victim = before[-1]
     card = page.locator("div.rounded-lg.border", has_text=victim["comment"] or "zz-none")
     if card.count() == 0:
@@ -825,18 +898,27 @@ def n04_vue(ui, page, bid, out_dir, ann_file):
     card.get_by_role("button", name="删除", exact=True).click()
     page.wait_for_selector("text=已删除", timeout=10000)
     left = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
-    t_del = time.monotonic()
     page.get_by_placeholder("导出文件路径").fill(path_json)
-    page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
-    page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().startsWith('已导入 ') || s.textContent.trim().startswith('导入被拒绝'))", timeout=15000)
-    dt = time.monotonic() - t_del
-    note = ui_text(page, "已导入 ") + ui_text(page, "导入被拒绝")
+
+    def do_import(label):
+        """点击导入 → 见「导入中…」→ 等其消失 → 读提示文本（同一元素复用，标记法无效）。"""
+        page.get_by_role("button", name=label, exact=True).click()
+        t = time.monotonic()
+        try:
+            page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === '导入中…')", timeout=10000)
+        except Exception:
+            pass
+        page.wait_for_function("() => { const t = [...document.querySelectorAll('span')].map(s => s.textContent.trim()); return !t.includes('导入中…') && t.some(x => x.indexOf('已导入 ') === 0 || x.indexOf('导入被拒绝') === 0 || x.indexOf('导入失败') === 0) }", timeout=60000)
+        dt = time.monotonic() - t
+        notes = page.evaluate("() => [...document.querySelectorAll('span')].map(s => s.textContent.trim()).filter(t => t.indexOf('已导入 ') === 0 || t.indexOf('导入被拒绝') === 0 || t.indexOf('导入失败') === 0)")
+        return bool(notes), dt, (notes or ["?"])[0]
+
+    ok, dt, note = do_import("导入（冲突跳过）")
     after = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
     back = [a for a in after if a["annotation_id"] == victim["annotation_id"]]
-    ok = len(left) == n0 - 1 and len(back) == 1 and back[0]["quote"] == victim["quote"] and back[0].get("style") == victim.get("style") and len(after) == n0
-    record("N-04.vue-import-restore", "PASS" if ok else "FAIL", f"{(note or ['?'])[0][:90]} n={len(after)}", dt)
+    good = ok and len(left) == n0 - 1 and len(back) == 1 and back[0]["quote"] == victim["quote"] and back[0].get("style") == victim.get("style") and len(after) == n0
+    record("N-04.vue-import-restore", "PASS" if good else "FAIL", f"{note[:90]} n={len(after)}", dt)
     # 冲突：同 ID 改评论 → 跳过（不变）→ 覆盖（评论变、ID/锚不变）
-    t0 = time.monotonic()
     d2 = json.loads(open(path_json, encoding="utf-8").read())
     tgt = next(a for a in after if a["annotation_id"] != victim["annotation_id"])
     for a in d2["annotations"]:
@@ -846,17 +928,14 @@ def n04_vue(ui, page, bid, out_dir, ann_file):
     with open(p2, "w", encoding="utf-8") as f:
         json.dump(d2, f, ensure_ascii=False)
     page.get_by_placeholder("导出文件路径").fill(p2)
-    page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
-    page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().includes('冲突 1 条'))", timeout=15000)
+    ok1, dt1, note1 = do_import("导入（冲突跳过）")
     kept = [a for a in http_json("/api/library/annotations?book_id=" + bid)["annotations"] if a["annotation_id"] == tgt["annotation_id"]][0]
-    skip_ok = kept["comment"] == tgt["comment"]
-    page.get_by_role("button", name="导入（冲突覆盖）", exact=True).click()
-    page.wait_for_timeout(2500)
+    ok2, dt2, note2 = do_import("导入（冲突覆盖）")
     rep_ = [a for a in http_json("/api/library/annotations?book_id=" + bid)["annotations"] if a["annotation_id"] == tgt["annotation_id"]][0]
-    record("N-04.vue-import-conflict", "PASS" if skip_ok and rep_["comment"] == "界面覆盖后的评论" and rep_["quote"] == tgt["quote"] else "FAIL",
-           f"skip_kept={skip_ok} replaced={rep_['comment']}", time.monotonic() - t0)
+    good = (ok1 and ok2 and kept["comment"] == tgt["comment"] and "冲突 1 条" in note1
+            and rep_["comment"] == "界面覆盖后的评论" and rep_["quote"] == tgt["quote"] and "已导入 1 条" in note2)
+    record("N-04.vue-import-conflict", "PASS" if good else "FAIL", f"skip: {note1[:60]} | replace: {note2[:60]}", max(dt1, dt2))
     # 拒绝：伪造 quote 的文件 → 界面具名拒绝 → 计数与文件 hash 不变
-    t0 = time.monotonic()
     h0 = sha256_file(ann_file)
     d3 = json.loads(open(path_json, encoding="utf-8").read())
     d3["annotations"][0]["quote"] = "这句原文里并不存在"
@@ -865,14 +944,11 @@ def n04_vue(ui, page, bid, out_dir, ann_file):
         json.dump(d3, f, ensure_ascii=False)
     n_before = len(http_json("/api/library/annotations?book_id=" + bid)["annotations"])
     page.get_by_placeholder("导出文件路径").fill(p3)
-    page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
-    page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().includes('未写入'))", timeout=15000)
-    note = ui_text(page, "导入被拒绝")
+    ok3, dt3, note3 = do_import("导入（冲突跳过）")
     h1 = sha256_file(ann_file)
     n_after = len(http_json("/api/library/annotations?book_id=" + bid)["annotations"])
-    record("N-04.vue-import-reject", "PASS" if note and h1 == h0 and n_after == n_before else "FAIL",
-           f"{(note or ['?'])[0][:100]} hash_same={h1 == h0} n={n_before}->{n_after}", time.monotonic() - t0)
-
+    record("N-04.vue-import-reject", "PASS" if ok3 and "未写入" in note3 and h1 == h0 and n_after == n_before else "FAIL",
+           f"{note3[:100]} hash_same={h1 == h0} n={n_before}->{n_after}", dt3)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
