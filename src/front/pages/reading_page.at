@@ -1759,7 +1759,7 @@ widget reading_page {
                                     } else {
                                         "text-foreground hover:bg-accent"
                                     }]
-                                text "高亮" {}
+                                text "高亮底色" {}
                             }
                             button {
                                 onclick: .AnnStylePick("underline")

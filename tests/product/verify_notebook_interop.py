@@ -1,0 +1,749 @@
+#!/usr/bin/env python3
+"""READER-011 T-05 永久门：精确标注 / 笔记本 / 本地互操作（N-01～N-05）。
+
+用法：
+  python tests/product/verify_notebook_interop.py --profile vue|vm --auto-bin <auto.exe>
+         --out-dir <隔离目录> [--only N-01,...] [--keep]
+
+纪律（计划 §6）：
+  - 真实输入 → 产品动作 → 独立 API/文件/引擎 DOM 读回；不预写数据、不以 JS 设
+    Range 冒充选区（选区一律真实鼠标拖选）。
+  - 必需 case 缺失/零选择/GAP/not_run/环境失败均非零；全体真实 PASS 才 0。
+  - 每个 case 的断言段 ≤10s；挂载/提案回传等待计 setup，单列。
+  - 破坏性变异只进隔离数据目录，证明红→还原绿。
+"""
+import argparse
+import hashlib
+import io as _io
+import json
+import os
+import shutil
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+PARENT = os.path.dirname(ROOT)
+def _main_root():
+    """主检出根：从仓库根上溯到名为 autostack 的目录；找不到则取组目录的上两级。"""
+    d = ROOT
+    while d and d != os.path.dirname(d):
+        if os.path.basename(d) == "autostack":
+            return d
+        d = os.path.dirname(d)
+    return os.path.dirname(PARENT)
+
+
+MAIN = _main_root()
+BACK = 17881
+FRONT = 17882
+CDP = int(os.environ.get("AUTO_CDP_PORT", "9347"))
+
+# Readest v0.12.16 五预设色（services/constants.ts:304-310）
+PRESET = {"red": "#f87171", "yellow": "#facc15", "green": "#4ade80", "blue": "#60a5fa", "violet": "#a78bfa"}
+STYLE_BTN = {"highlight": "高亮底色", "underline": "下划线", "squiggly": "波浪线"}
+COLOR_BTN = {"red": "红", "yellow": "黄", "green": "绿", "blue": "蓝", "violet": "紫"}
+
+REQUIRED = {
+    "N-01": {"vm": True, "vue": True, "task": "T-02", "ac": "AC-02/03",
+             "desc": "范围样式与身份：三式五色/自定义色真实 overlay、相交、跨段、重排、重启、删后不复活；坏样式红→还原绿"},
+    "N-02": {"vm": True, "vue": True, "task": "T-03", "ac": "AC-04",
+             "desc": "笔记保存与回链：自动保存、切书/迟到写/写失败、revision 冲突、来源删除"},
+    "N-03": {"vm": True, "vue": True, "task": "T-04", "ac": "AC-05",
+             "desc": "检索与筛选：大小写/整词/章域/同句多处/分页；跨书"},
+    "N-04": {"vm": True, "vue": True, "task": "T-04", "ac": "AC-02/05/06",
+             "desc": "导出回导及拒绝：三格式导出、合法 JSON 回导、重复/冲突/错书/伪 CFI/截断文件"},
+    "N-05": {"vm": True, "vue": True, "task": "T-03/T-04", "ac": "AC-02/04/05/06",
+             "desc": "新共享/旧本地/纯书签分域；Notes 主 UI 修改→Reader 重读与样式回访"},
+}
+
+RECORDS = []
+SETUPS = []
+
+
+def record(case, outcome, detail="", secs=None):
+    t = f" [{secs:.1f}s]" if secs is not None else ""
+    RECORDS.append({"case": case, "outcome": outcome, "detail": str(detail)[:400],
+                    "secs": round(secs, 2) if secs is not None else None})
+    print(f"{outcome:8s} {case}{t}" + (f" :: {str(detail)[:220]}" if detail else ""), flush=True)
+
+
+def setup(tag, secs):
+    SETUPS.append({"tag": tag, "secs": round(secs, 2)})
+
+
+def parent_of(case):
+    return case.split(".")[0]
+
+
+def aggregate(only):
+    """父 case 取最差腿；exit 0 仅当全部声明父 case PASS。"""
+    rank = {"PASS": 0, "SKIP": 1, "GAP": 2, "env_fail": 2, "not_run": 3, "FAIL": 4}
+    worst = {}
+    for r in RECORDS:
+        p = parent_of(r["case"])
+        if p not in worst or rank[r["outcome"]] > rank[worst[p]]:
+            worst[p] = r["outcome"]
+    exit_code = 0
+    for p in REQUIRED:
+        o = worst.get(p, "not_run")
+        print(f"  {p}: {o}")
+        if o != "PASS" and (not only or p in only):
+            exit_code = max(exit_code, {"FAIL": 1, "GAP": 2, "env_fail": 2}.get(o, 3))
+    return exit_code
+
+
+# ───────── 环境与进程 ─────────
+
+def run_env(out_dir):
+    """隔离数据目录 + VM 步进预算 + 依赖根。
+
+    解析序同 010 门 run_env：组内兄弟树优先；缺失时 ui 优先主检出（auto-ui-tool
+    需已构建），其余回主检出。"""
+    env = dict(os.environ,
+               AUTO_READER_DATA=os.path.join(out_dir, "reader-data"),
+               AUTO_HTTP_STEP_BUDGET="1000000000",
+               AUTO_HTTP_REQUEST_TIMEOUT_MS="300000")
+    for n in ("man", "down", "lang", "ui", "web"):
+        sibling = os.path.join(PARENT, f"auto-{n}")
+        main_cand = os.path.join(MAIN, f"auto-{n}")
+        if os.path.isdir(main_cand) and (n == "ui" or not os.path.isdir(sibling)):
+            cand = main_cand
+        else:
+            cand = sibling
+        env[f"AUTO_{n.upper()}_ROOT"] = cand
+    return env
+
+
+def boot_prep():
+    """dev 树 FileDialog shim（READER-010/013 先例；codegen 缺口 owner 在案）。"""
+    comp = os.path.join(ROOT, "gen", "front", "vue", "src", "components")
+    fd = os.path.join(comp, "FileDialog.vue")
+    if not os.path.exists(fd):
+        os.makedirs(comp, exist_ok=True)
+        with open(fd, "w", encoding="utf-8", newline="") as f:
+            f.write('<template>\n  <span v-if="false" data-filedialog-shim="1"></span>\n</template>\n'
+                    '<script setup>\ndefineProps({ open: Boolean, title: String, selectionMode: String, filters: Array })\n'
+                    "const emit = defineEmits(['accepted', 'cancelled', 'error'])\n</script>\n")
+
+
+def spawn(args, out_dir, profile, tag, attempts=3):
+    """启动正式产品（vm 分离窗口 / vue 前端+后端）。后端与前端均就绪才返回。
+
+    启动期工具宿主断流（run_ui/build_ui: tool host closed the control stream）
+    是在案的机器相位抖动——进程早退时有界重试，不放宽任何断言。"""
+    last = None
+    for attempt in range(attempts):
+        proc = _spawn_once(args, out_dir, profile, tag, attempt)
+        last = proc
+        if proc is not None:
+            return proc
+        time.sleep(5)
+    return last
+
+
+def _spawn_once(args, out_dir, profile, tag, attempt):
+    env = run_env(out_dir)
+    logf = open(os.path.join(out_dir, f"boot-{profile}-{tag}-{attempt}.log"), "w", encoding="utf-8", errors="replace")
+    if profile == "vm":
+        env["AUTO_VM_WINDOW"] = "1200x800"
+        env["AUTO_CDP_PORT"] = str(CDP)
+        env["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = f"--remote-debugging-port={CDP}"
+        with socket.socket() as _s:
+            _s.bind(("127.0.0.1", 0))
+            front = _s.getsockname()[1]
+        cmd = [args.auto_bin, "run", "-r", "vm", "--server", "vm", "-B", str(BACK), "-F", str(front)]
+    else:
+        cmd = [args.auto_bin, "run", "--server=vm", "-B", str(BACK), "-F", str(FRONT)]
+    proc = subprocess.Popen(cmd, cwd=ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT)
+    t0 = time.monotonic()
+    shimmed = False
+    while time.monotonic() - t0 < 420:
+        if proc.poll() is not None:
+            print(f"  [boot {tag}#{attempt}] exited rc={proc.returncode} after {time.monotonic() - t0:.0f}s", flush=True)
+            return None
+        if not shimmed and os.path.isdir(os.path.join(ROOT, "gen", "front", "vue", "src", "pages")):
+            time.sleep(3)
+            boot_prep()
+            shimmed = True
+        back_up = http_json("/api/library/books") is not None
+        front_up = True
+        if profile == "vue" and back_up:
+            try:
+                urllib.request.urlopen(f"http://127.0.0.1:{FRONT}/", timeout=3)
+            except Exception:
+                front_up = False
+        if back_up and front_up:
+            setup("boot-" + tag, time.monotonic() - t0)
+            return proc
+        time.sleep(3)
+    return proc
+
+
+def kill_tree(proc):
+    if proc and proc.poll() is None:
+        subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
+        try:
+            proc.wait(timeout=20)
+        except Exception:
+            pass
+    for _ in range(30):
+        with socket.socket() as s:
+            if s.connect_ex(("127.0.0.1", BACK)) != 0 and s.connect_ex(("127.0.0.1", FRONT)) != 0:
+                return
+        time.sleep(1)
+
+
+def http_json(path, data=None):
+    url = f"http://127.0.0.1:{BACK}{path}"
+    if data is None:
+        req = urllib.request.Request(url)
+    else:
+        req = urllib.request.Request(url, data=json.dumps(data).encode(), method="POST")
+        req.add_header("Content-Type", "application/json")
+    out = None
+    for _ in range(50):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                out = json.load(r)
+            break
+        except urllib.error.HTTPError:
+            return None
+        except Exception:
+            time.sleep(0.4)
+    for _ in range(2):
+        if isinstance(out, str):
+            try:
+                out = json.loads(out)
+            except Exception:
+                break
+    return out
+
+
+def sha256_file(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+# ───────── 引擎 overlay 读回 ─────────
+
+DEEP_GROUPS = """() => {
+  const roots = [document]
+  const walk = r => { for (const el of r.querySelectorAll('*')) { if (el.shadowRoot) { roots.push(el.shadowRoot); walk(el.shadowRoot) } } }
+  walk(document)
+  const out = []
+  for (const r of roots) for (const g of r.querySelectorAll('svg g')) {
+    const fill = g.getAttribute('fill') || '', stroke = g.getAttribute('stroke') || ''
+    if ((fill === 'none' && !stroke) || (!fill && !stroke)) continue
+    const k = g.firstElementChild
+    out.push({fill, stroke, kids: g.children.length, kid: k ? k.tagName : '',
+              geom: k ? [k.getAttribute('x'), k.getAttribute('y'), k.getAttribute('width'), k.getAttribute('height'), (k.getAttribute('d') || '').slice(0, 48)].join(',') : ''})
+  }
+  return out
+}"""
+
+
+def groups(page):
+    try:
+        return page.evaluate(DEEP_GROUPS)
+    except Exception:
+        return []
+
+
+def count_groups(gs, kind, color):
+    """三式签名：underline = g[fill=色]>rect；highlight = g[fill=色]（半透明块）；
+    squiggly = g[fill=none,stroke=色]>path。"""
+    n = 0
+    for g in gs:
+        if kind == "underline" and g["fill"] == color and g["stroke"] == "" and g["kid"] == "rect":
+            n += 1
+        elif kind == "squiggly" and g["stroke"] == color and g["kid"] == "path":
+            n += 1
+        elif kind == "highlight" and g["fill"] == color and g["stroke"] == "" and g["kids"] >= 1:
+            n += 1
+    return n
+
+
+def pixel_hits(png_bytes, rgb, tol=6):
+    """截图内精确色像素数（下划线/波浪线为实色；高亮为 30% 混合色，调用方给混合值）。"""
+    from PIL import Image
+    im = Image.open(_io.BytesIO(png_bytes)).convert("RGB")
+    w, h = im.size
+    px = im.load()
+    tr, tg, tb = rgb
+    n = 0
+    for y in range(h):
+        for x in range(w):
+            p = px[x, y]
+            if abs(p[0] - tr) <= tol and abs(p[1] - tg) <= tol and abs(p[2] - tb) <= tol:
+                n += 1
+    return n
+
+
+def font_pref(page):
+    """引擎已应用的排版偏好（adapter applyPrefs 写入 __reader.appliedPrefs）。"""
+    try:
+        return page.evaluate("() => JSON.stringify(window.__reader.appliedPrefs || null)")
+    except Exception:
+        return None
+
+
+def hex_rgb(h):
+    return int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16)
+
+
+# ───────── 页面驱动 ─────────
+
+def stepper(page, label, delta):
+    """排版抽屉步进器（010 门同式通道）：行内 label 唯一，按前缀定位行内＋/−。"""
+    glyph = "＋" if delta > 0 else "−"
+    for _ in range(abs(delta)):
+        ok = page.evaluate("""(args) => {
+            const [label, glyph] = args;
+            for (const b of document.querySelectorAll('button')) {
+                if ((b.textContent || '').trim() !== glyph) continue;
+                const row = b.parentElement;
+                if (!row) continue;
+                for (const c of row.children) {
+                    if ((c.textContent || '').trim().startsWith(label + ' ')) { b.click(); return true; }
+                }
+            }
+            return false;
+        }""", [label, glyph])
+        if not ok:
+            raise RuntimeError(f"stepper-row-not-found [{label} {glyph}]")
+        time.sleep(0.6)
+
+
+class UI:
+    def __init__(self, page, bid, data_dir):
+        self.page, self.bid, self.data_dir = page, bid, data_dir
+
+    def open_book(self):
+        """010 门 goto_book 同式：about:blank 中转直载书路由；15s 未挂载整页重载。"""
+        t0 = time.monotonic()
+        page = self.page
+        try:
+            page.goto("about:blank", wait_until="domcontentloaded", timeout=30000)
+        except Exception:
+            pass
+        page.goto(f"http://127.0.0.1:{FRONT}/#/book/{self.bid}/chapter/1", wait_until="domcontentloaded", timeout=60000)
+        reloaded = False
+        while time.monotonic() - t0 < 200:
+            if self.mounted():
+                setup("open-book", time.monotonic() - t0)
+                return True
+            if not reloaded and time.monotonic() - t0 > 15:
+                reloaded = True
+                try:
+                    page.reload(wait_until="domcontentloaded", timeout=60000)
+                except Exception:
+                    pass
+            time.sleep(0.5)
+        return False
+
+    def mounted(self):
+        try:
+            return self.page.evaluate("() => !!(window.__reader && window.__reader.view) && !!document.getElementById('epub-engine-host')")
+        except Exception:
+            return False
+
+    def frame_offset(self, frame):
+        """frame → 顶层页面坐标偏移（沿 frameElement 链累加）。"""
+        off = [0.0, 0.0]
+        f = frame
+        while f is not None and f.parent_frame is not None:
+            r = f.evaluate("() => { const r = window.frameElement.getBoundingClientRect(); return [r.left, r.top] }")
+            off[0] += r[0]
+            off[1] += r[1]
+            f = f.parent_frame
+        return off
+
+    def engine_frame(self):
+        """可见正文 frame：分栏并排装载相邻章节（contents [0,1,2]），只取落在
+        顶层视口内、含长段落的那个——屏外分栏不可拖选。"""
+        vw = self.page.viewport_size["width"]
+        vh = self.page.viewport_size["height"]
+        for f in self.page.frames:
+            if f == self.page.main_frame or f.parent_frame is None:
+                continue
+            try:
+                if not f.evaluate("() => [...document.querySelectorAll('p')].filter(p => p.textContent.trim().length > 30).length >= 3"):
+                    continue
+                off = self.frame_offset(f)
+                if 0 <= off[0] < vw - 200 and 0 <= off[1] < vh - 200:
+                    return f
+            except Exception:
+                continue
+        return None
+
+    def select(self, p_i, a, p_j, b):
+        """真实鼠标拖选：可见段落 p_i 的第 a 字 → 段落 p_j 的第 b 字（p_j ≥ p_i）。返回选中文本。"""
+        # 正文 frame 就绪（section 装载）——setup 等待
+        t_ready = time.monotonic()
+        ef = self.engine_frame()
+        while ef is None and time.monotonic() - t_ready < 60:
+            time.sleep(0.5)
+            ef = self.engine_frame()
+        if ef is None:
+            info = []
+            for f in self.page.frames:
+                try:
+                    info.append((f.url[:24], len(f.evaluate("() => [...document.querySelectorAll('p')].filter(p => p.textContent.trim().length > 30)")),
+                                 [round(v) for v in self.frame_offset(f)]))
+                except Exception as e:
+                    info.append((f.url[:24], "ERR " + str(e)[:60]))
+            self.diag = f"no engine frame; frames={len(self.page.frames)} {info}"
+            return None
+        t0 = time.monotonic()
+        rect = ef.evaluate("""([i, a, j, b]) => {
+          const ps = [...document.querySelectorAll('p')].filter(p => p.textContent.trim().length > 30)
+          const tn = p => [...p.childNodes].find(n => n.nodeType === 3 && n.textContent.trim().length > 10)
+          const r1 = document.createRange(), r2 = document.createRange()
+          const t1 = tn(ps[i]), t2 = tn(ps[j])
+          r1.setStart(t1, a); r1.setEnd(t1, a + 1)
+          r2.setStart(t2, b - 1); r2.setEnd(t2, b)
+          const b1 = r1.getBoundingClientRect(), b2 = r2.getBoundingClientRect()
+          return {x1: b1.left, y1: b1.top + b1.height / 2, x2: b2.right, y2: b2.top + b2.height / 2,
+                  want: (i === j ? t1.data.slice(a, b) : 'CROSS:' + t1.data.slice(a) + '…' + t2.data.slice(0, b))}
+        }""", [p_i, a, p_j, b])
+        off = self.frame_offset(ef)
+        x1, y1 = rect["x1"] + off[0], rect["y1"] + off[1]
+        x2, y2 = rect["x2"] + off[0], rect["y2"] + off[1]
+        self.page.mouse.move(x1, y1)
+        self.page.mouse.down()
+        self.page.mouse.move(x2, y2, steps=16)
+        self.page.mouse.up()
+        got = ef.evaluate("() => window.getSelection().toString()")
+        setup("mouse-select", time.monotonic() - t0)
+        self.diag = f"want={rect['want']!r} got={got!r} drag=({x1:.0f},{y1:.0f})->({x2:.0f},{y2:.0f}) off={off}"
+        return got or None
+
+    def wait_proposal(self, expect):
+        """选区提案回传（引擎→/api/reader/locator；全书出现序计算，实测数秒）。"""
+        t0 = time.monotonic()
+        path = os.path.join(self.data_dir, "sessions.json")
+        while time.monotonic() - t0 < 60:
+            try:
+                with open(path, encoding="utf-8") as f:
+                    sid = json.load(f)["sessions"][-1]["session_id"]
+                w = http_json("/api/reader/locator?session_id=" + sid)
+                if w and w.get("found") and expect and expect in json.dumps(w, ensure_ascii=False):
+                    setup("locator-proposal", time.monotonic() - t0)
+                    return True
+            except Exception:
+                pass
+            time.sleep(0.5)
+        return False
+
+    def annotate(self, style, color, comment=""):
+        """对话框：三式 + 预设/自定义色 + 保存；返回最新落盘记录。"""
+        page = self.page
+        page.get_by_role("button", name="批注所选", exact=True).click()
+        page.wait_for_selector("text=批注所选（引擎选区）", timeout=10000)
+        page.get_by_role("button", name=STYLE_BTN[style], exact=True).click()
+        if color in PRESET:
+            page.get_by_role("button", name=COLOR_BTN[color], exact=True).click()
+        else:
+            page.get_by_placeholder("自定义 #rrggbb").fill(color)
+        if comment:
+            page.get_by_placeholder("写点什么（可空）").fill(comment)
+        page.get_by_role("button", name="保存注释", exact=True).click()
+        page.wait_for_selector("text=已保存", timeout=20000)
+        return self.records()[-1]
+
+    def records(self):
+        return http_json("/api/library/annotations?book_id=" + self.bid)["annotations"]
+
+    def wait_groups(self, pred, timeout=10.0):
+        """断言段：≤timeout 内谓词成立。返回 (groups, 用时, 成立)。"""
+        t0 = time.monotonic()
+        gs = []
+        ok = False
+        while True:
+            gs = groups(self.page)
+            ok = pred(gs)
+            if ok or time.monotonic() - t0 >= timeout:
+                break
+            time.sleep(0.5)
+        return gs, time.monotonic() - t0, ok
+
+    def reload(self):
+        """整页重载并等待引擎挂载（F5 等价；setup）。"""
+        t0 = time.monotonic()
+        try:
+            self.page.reload(wait_until="domcontentloaded", timeout=60000)
+        except Exception:
+            pass
+        while time.monotonic() - t0 < 200:
+            if self.mounted():
+                break
+            time.sleep(0.5)
+        return self.mounted()
+
+    def registry_size(self):
+        try:
+            return self.page.evaluate("() => window.__reader.fpHighlights.size")
+        except Exception:
+            return -1
+
+
+def n01_vue(args, out_dir, proc_ref, connect):
+    """N-01（vue 轨）：三式 overlay 全链——真实鼠标拖选 → 对话框样式 → 保存 →
+    引擎 shadow DOM 组签名 + 像素 → 相交 → 跨段 → 重排 → 冷重启 → 删除不复活 →
+    坏样式红→还原绿。"""
+    data_dir = os.path.join(out_dir, "reader-data")
+    corpus = os.path.join(out_dir, "corpus")
+    subprocess.run([sys.executable, os.path.join(HERE, "gen_product_corpus.py"), "--out-dir", corpus],
+                   check=True, capture_output=True, timeout=300)
+    r = http_json("/api/library/import", {"path": os.path.join(corpus, "product-alpha.epub"), "author": "", "force": False})
+    if not r or r.get("code") not in ("ok", "duplicate"):
+        record("N-01.vue-create", "env_fail", f"import {r}")
+        return
+    bid = r.get("book_id") or r.get("existing_id")
+    ann_file = os.path.join(data_dir, "annotations", bid + ".json")
+    page = connect()
+    ui = UI(page, bid, data_dir)
+    if not ui.open_book():
+        record("N-01.vue-create", "env_fail", "engine not mounted")
+        return
+    page.wait_for_timeout(2000)
+    host_box = page.evaluate("() => { const r = document.getElementById('epub-engine-host').getBoundingClientRect(); return {x: r.left, y: r.top, width: r.width, height: r.height} }")
+
+    def shot(name):
+        png = page.screenshot(clip=host_box)
+        with open(os.path.join(out_dir, f"n01-{name}.png"), "wb") as f:
+            f.write(png)
+        return png
+
+    # ── N-01.vue-create：三式各一（下划线/蓝、高亮/黄、波浪线/自定义色）
+    plan = [(0, 2, 0, 9, "underline", "blue", "ul-blue"), (1, 2, 1, 9, "highlight", "yellow", "hl-yellow"),
+            (3, 2, 3, 9, "squiggly", "#abcdef", "sq-custom")]
+    made = []
+    t_assert = 0.0
+    for p_i, a, p_j, b, style, color, tag in plan:
+        sel = ui.select(p_i, a, p_j, b)
+        if not sel or not ui.wait_proposal(sel):
+            record("N-01.vue-create", "FAIL", f"selection/proposal missing for {tag}: {sel!r} :: {getattr(ui, 'diag', '')}")
+            return
+        rec = ui.annotate(style, color, tag)
+        if not rec or rec.get("style") != {"kind": style, "color": color} or "locator" not in rec or rec.get("quote") != sel:
+            record("N-01.vue-create", "FAIL", f"record mismatch for {tag}: {json.dumps(rec, ensure_ascii=False)[:300]} want quote {sel!r}")
+            return
+        made.append((tag, style, color, rec["annotation_id"]))
+    t0 = time.monotonic()
+    want = {c: sum(1 for m in made if m[2] == c) for c in ("blue", "yellow", "#abcdef")}
+
+    def all_drawn(gs):
+        return (count_groups(gs, "underline", PRESET["blue"]) >= 1
+                and count_groups(gs, "highlight", PRESET["yellow"]) >= 1
+                and count_groups(gs, "squiggly", "#abcdef") >= 1)
+    gs, dt, ok = ui.wait_groups(all_drawn)
+    png = shot("create")
+    px_blue = pixel_hits(png, hex_rgb(PRESET["blue"]))
+    px_squig = pixel_hits(png, hex_rgb("#abcdef"))
+    px_yellow = pixel_hits(png, (253, 240, 185), tol=30)   # #facc15 @30% 叠白
+    good = ok and px_blue >= 20 and px_squig >= 20 and px_yellow >= 150 and ui.registry_size() == 3
+    record("N-01.vue-create", "PASS" if good else "FAIL",
+           f"groups={len(gs)} px blue={px_blue} squig={px_squig} yellow={px_yellow} registry={ui.registry_size()} want={want}",
+           time.monotonic() - t0)
+
+    # ── N-01.vue-intersect：与蓝色下划线相交的红色下划线
+    sel = ui.select(0, 4, 0, 8)
+    if not sel or not ui.wait_proposal(sel):
+        record("N-01.vue-intersect", "FAIL", f"selection/proposal missing: {sel!r}")
+        return
+    rec = ui.annotate("underline", "red", "ul-red-overlap")
+    t0 = time.monotonic()
+    gs, dt, ok = ui.wait_groups(lambda g: count_groups(g, "underline", PRESET["red"]) >= 1
+                                and count_groups(g, "underline", PRESET["blue"]) >= 1)
+    shot("intersect")
+    record("N-01.vue-intersect", "PASS" if ok and rec.get("quote") == sel else "FAIL",
+           f"quote={rec.get('quote')!r} sel={sel!r} groups={len(gs)} red={count_groups(gs, 'underline', PRESET['red'])} blue={count_groups(gs, 'underline', PRESET['blue'])}",
+           time.monotonic() - t0)
+
+    # ── N-01.vue-crosspara：相邻两段之间的跨段拖选
+    sel = ui.select(0, 12, 1, 6)
+    if not sel or not ui.wait_proposal(sel[:6]):
+        record("N-01.vue-crosspara", "FAIL", f"selection/proposal missing: {sel!r}")
+        return
+    rec = ui.annotate("squiggly", "green", "sq-cross")
+    t0 = time.monotonic()
+    gs, dt, ok = ui.wait_groups(lambda g: count_groups(g, "squiggly", PRESET["green"]) >= 1)
+    shot("crosspara")
+    record("N-01.vue-crosspara", "PASS" if ok and "\n" in rec.get("quote", "") and "locator" in rec else "FAIL",
+           f"quote={rec.get('quote')!r} groups={len(gs)}", time.monotonic() - t0)
+
+    total = len(made) + 2   # 三式 + 相交 + 跨段 = 5 组
+
+    # ── N-01.vue-reflow：改字号重排后 overlay 重绘
+    t0 = time.monotonic()
+    page.get_by_text("Aa", exact=True).first.click()
+    page.wait_for_timeout(800)
+    pref_before = font_pref(page)
+    geom_before = sorted(g["geom"] for g in groups(page))
+    stepper(page, "字号", 2)   # 字号 +2 → 引擎重排（重排等待计 setup）
+    t_pref = time.monotonic()
+    while time.monotonic() - t_pref < 20 and font_pref(page) == pref_before:
+        page.wait_for_timeout(250)
+    setup("reflow-apply", time.monotonic() - t_pref)
+    t0 = time.monotonic()
+    gs, dt, ok = ui.wait_groups(lambda g: len(g) >= total)
+    geom_after = sorted(g["geom"] for g in gs)
+    moved = geom_after != geom_before
+    shot("reflow")
+    record("N-01.vue-reflow", "PASS" if ok and moved else "FAIL",
+           f"groups={len(gs)} want>={total} pref_changed={font_pref(page) != pref_before} geometry_changed={moved}",
+           time.monotonic() - t0)
+
+    # ── N-01.vue-cold：杀进程重启后重放
+    page.close()
+    kill_tree(proc_ref[0])
+    proc_ref[0] = spawn(args, out_dir, "vue", "cold")
+    page = connect()
+    ui.page = page
+    if not ui.open_book():
+        record("N-01.vue-cold", "env_fail", "engine not mounted after restart")
+        return
+    t0 = time.monotonic()
+    gs, dt, ok = ui.wait_groups(lambda g: len(g) >= total)
+    png = shot("cold")
+    px_blue = pixel_hits(png, hex_rgb(PRESET["blue"]))
+    record("N-01.vue-cold", "PASS" if ok and px_blue >= 20 else "FAIL",
+           f"groups={len(gs)} registry={ui.registry_size()} px blue={px_blue}", time.monotonic() - t0)
+
+    # ── N-01.vue-delete：抽屉真实点击删除高亮 → overlay 消失
+    t0 = time.monotonic()
+    page.get_by_text("✎ 注释", exact=True).first.click()
+    page.wait_for_timeout(800)
+    card = page.locator("div.rounded-lg.border", has_text="hl-yellow")
+    if card.count() == 0:
+        record("N-01.vue-delete", "FAIL", "drawer card for hl-yellow not found")
+        return
+    card.first.get_by_role("button", name="删除", exact=True).click()
+    page.wait_for_selector("text=已删除", timeout=10000)
+    gs, dt, ok = ui.wait_groups(lambda g: count_groups(g, "highlight", PRESET["yellow"]) == 0 and len(g) == total - 1)
+    left = ui.records()
+    shot("delete")
+    record("N-01.vue-delete", "PASS" if ok and len(left) == total - 1 and all(r["comment"] != "hl-yellow" for r in left) else "FAIL",
+           f"groups={len(gs)} records={len(left)} yellow={count_groups(gs, 'highlight', PRESET['yellow'])}", time.monotonic() - t0)
+
+    # ── N-01.vue-noresurrect：再冷重启，已删条目不复活
+    page.close()
+    kill_tree(proc_ref[0])
+    proc_ref[0] = spawn(args, out_dir, "vue", "nores")
+    page = connect()
+    ui.page = page
+    if not ui.open_book():
+        record("N-01.vue-noresurrect", "env_fail", "engine not mounted after restart")
+        return
+    t0 = time.monotonic()
+    gs, dt, ok = ui.wait_groups(lambda g: len(g) == total - 1)
+    record("N-01.vue-noresurrect", "PASS" if ok and count_groups(gs, "highlight", PRESET["yellow"]) == 0 else "FAIL",
+           f"groups={len(gs)} want={total - 1} registry={ui.registry_size()}", time.monotonic() - t0)
+
+    # ── N-01.vue-negcontrol：坏样式 → 具名拒绝不绘制 → 还原绿
+    # 计时纪律：变异后的 API 读回为断言段；整页重载/挂载为 setup，单列。
+    good = open(ann_file, "rb").read()
+    bad = good.replace(b'"tags":', b'"style":{"kind":"blink","color":"red"},"tags":', 1)
+    if bad == good:
+        record("N-01.vue-negcontrol", "FAIL", "mutation did not change file")
+        return
+    with open(ann_file, "wb") as f:
+        f.write(bad)
+    h_bad = sha256_file(ann_file)
+    t0 = time.monotonic()
+    api = http_json("/api/library/annotations?book_id=" + bid)
+    refused = bool(api) and api.get("ok") is False and "style kind invalid" in api.get("message", "")
+    untouched = sha256_file(ann_file) == h_bad
+    dt_refuse = time.monotonic() - t0
+    t_reload = time.monotonic()
+    ui.reload()
+    setup("reload-bad", time.monotonic() - t_reload)
+    t0 = time.monotonic()
+    page.wait_for_timeout(4000)   # 命令轮询 1200ms ×3 的否定观察窗
+    gs_bad = groups(page)
+    reg_bad = ui.registry_size()
+    dt_nodraw = time.monotonic() - t0
+    with open(ann_file, "wb") as f:
+        f.write(good)
+    t0 = time.monotonic()
+    api2 = http_json("/api/library/annotations?book_id=" + bid)
+    restored_api = bool(api2) and api2.get("ok") is True and len(api2.get("annotations", [])) == total - 1
+    dt_restore = time.monotonic() - t0
+    t_reload = time.monotonic()
+    ui.reload()
+    setup("reload-restored", time.monotonic() - t_reload)
+    t0 = time.monotonic()
+    gs, dt, ok = ui.wait_groups(lambda g: len(g) == total - 1)
+    shot("restored")
+    dt_redraw = time.monotonic() - t0
+    good_all = refused and untouched and not gs_bad and reg_bad == 0 and restored_api and ok
+    record("N-01.vue-negcontrol", "PASS" if good_all else "FAIL",
+           f"refused={refused} untouched={untouched} groups_bad={len(gs_bad)} registry_bad={reg_bad} "
+           f"restored_api={restored_api} restored_groups={len(gs)}",
+           max(dt_refuse, dt_nodraw, dt_restore, dt_redraw))
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--profile", choices=["vue", "vm"], required=True)
+    ap.add_argument("--auto-bin", required=True)
+    ap.add_argument("--out-dir", required=True)
+    ap.add_argument("--only", default="")
+    ap.add_argument("--keep", action="store_true")
+    args = ap.parse_args()
+    only = {x.strip() for x in args.only.split(",") if x.strip()}
+    out_dir = os.path.abspath(args.out_dir)
+    if os.path.isdir(out_dir) and not args.keep:
+        shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(os.path.join(out_dir, "reader-data"), exist_ok=True)
+    ver = subprocess.run([args.auto_bin, "--version"], capture_output=True, text=True).stdout.strip()
+
+    proc_ref = [None]
+    pw = None
+    try:
+        proc_ref[0] = spawn(args, out_dir, args.profile, "main")
+        if args.profile == "vue":
+            from playwright.sync_api import sync_playwright
+            pw = sync_playwright().start()
+
+            def connect():
+                browser = pw.chromium.launch(headless=True)
+                page = browser.new_page(viewport={"width": 1200, "height": 800})
+                return page
+            n01_vue(args, out_dir, proc_ref, connect)
+        else:
+            # vm 轨引擎 UI 驱动（CDP 连产品 WebView2）尚未接入本门——具名 not_run，不计 PASS。
+            for leg in ("create", "intersect", "crosspara", "reflow", "cold", "delete", "noresurrect", "negcontrol"):
+                record(f"N-01.vm-{leg}", "not_run", "vm 引擎 UI 腿：CDP 驱动未接入 verify_notebook_interop（待接）")
+        for p in ("N-02", "N-03", "N-04", "N-05"):
+            for prof in ("vm", "vue"):
+                if prof == args.profile:
+                    record(f"{p}.{prof}-all", "not_run", "case 未实现/未接入（对应任务未完成）")
+    except Exception:
+        # 夹具/驱动异常必须显式成账——不得被收尾的 sys.exit 吞掉。
+        import traceback
+        traceback.print_exc()
+        record("N-01.vue-harness", "FAIL", "harness exception: " + traceback.format_exc().strip().splitlines()[-1][:200])
+    finally:
+        if pw is not None:
+            try:
+                pw.stop()
+            except Exception:
+                pass
+        kill_tree(proc_ref[0])
+        code = max(aggregate(only), 1 if any(r["case"].endswith("-harness") and r["outcome"] == "FAIL" for r in RECORDS) else 0)
+        with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
+            json.dump({"profile": args.profile, "auto_version": ver, "records": RECORDS, "setups": SETUPS,
+                       "exit": code}, f, ensure_ascii=False, indent=2)
+        print(f"EXIT {code}")
+        sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()
