@@ -206,6 +206,14 @@ pub fn library_search(book_id str, query str) str {
     return db.library_search(book_id, query)
 }
 
+/// POST /api/library/search-v2 — READER-011 T-04：逐命中检索（大小写折叠/
+/// 整词/章域/分页；total 为章域内命中总数）。body: { book_id, query,
+/// match_case(0|1), whole_words(0|1), ch_from, ch_to, offset, limit }
+#[api(method = "POST", path = "/api/library/search-v2")]
+pub fn library_search_v2(book_id str, query str, match_case int, whole_words int, ch_from int, ch_to int, offset int, limit int) str {
+    return db.library_search_v2(book_id, query, match_case, whole_words, ch_from, ch_to, offset, limit)
+}
+
 /// POST /api/library/export — 注释 Markdown 导出（本地文件交付）。
 /// body: { book_id }
 #[api(method = "POST", path = "/api/library/export")]

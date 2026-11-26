@@ -135,7 +135,7 @@ fn reemit(it JsonValue, lj str) str {
 
 /// 单条记录 canonical 重发（重建/读回路共用）。v2 锚在场必须 canonical
 /// 可重发，否则返回 ""（调用方具名拒绝——不静默丢锚）。
-fn record_emit(it JsonValue) str {
+pub fn record_emit(it JsonValue) str {
     var lj str = ""
     if has_locator(it) {
         let emitted str = locator_emit(it.locator)
