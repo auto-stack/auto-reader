@@ -13,6 +13,7 @@
   - 破坏性变异只进隔离数据目录，证明红→还原绿。
 """
 import argparse
+import re
 import hashlib
 import io as _io
 import json
@@ -688,6 +689,190 @@ def n01_vue(args, out_dir, proc_ref, connect):
            f"restored_api={restored_api} restored_groups={len(gs)}",
            max(dt_refuse, dt_nodraw, dt_restore, dt_redraw))
 
+    # ── N-03 / N-04（vue 轨）：复用同一本书与已装载页面
+    n03_vue(ui, page, bid, out_dir)
+    n04_vue(ui, page, bid, out_dir, ann_file)
+
+
+
+def ui_total(page):
+    """抽屉「共 N 处」文本 → N；无则 -1。"""
+    txt = page.evaluate("() => [...document.querySelectorAll('span')].map(e => e.textContent.trim()).filter(t => t.startsWith('共 ') && t.includes(' 处'))")
+    if not txt:
+        return -1
+    m = re.match(r"共 (\d+) 处", txt[0])
+    return int(m.group(1)) if m else -1
+
+
+def ui_text(page, prefix):
+    return page.evaluate("""(p) => [...document.querySelectorAll('span')].map(e => e.textContent.trim()).filter(t => t.startsWith(p))""", prefix)
+
+
+def sr(api_fn, **kw):
+    b = {"book_id": None, "query": "", "match_case": 0, "whole_words": 0, "ch_from": 0, "ch_to": 0, "offset": 0, "limit": 0}
+    b.update(kw)
+    return api_fn("/api/library/search-v2", b)
+
+
+def n03_vue(ui, page, bid, out_dir):
+    """N-03（vue 轨）：检索选项——界面真实输入 → 「共 N 处」↔ 独立 search-v2 API。"""
+    page.get_by_text("🔍 搜索", exact=True).first.click()
+    box = page.locator("input[placeholder*='关键词']")
+    box.wait_for(state="visible", timeout=10000)
+
+    def ui_search(q, case=None, word=None, ch_from=None, ch_to=None):
+        box.fill("")
+        box.fill(q)
+        if case is not None and page.evaluate("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === 'Aa 区分大小写' && s.parentElement.className.includes('bg-primary'))") != case:
+            page.get_by_role("button", name="Aa 区分大小写", exact=True).click()
+        if word is not None and page.evaluate("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim() === '整词' && s.parentElement.className.includes('bg-primary'))") != word:
+            page.get_by_role("button", name="整词", exact=True).click()
+        if ch_from is not None:
+            page.get_by_placeholder("起", exact=True).fill(str(ch_from))
+            page.get_by_placeholder("止", exact=True).fill(str(ch_to))
+        else:
+            page.get_by_placeholder("起", exact=True).fill("")
+            page.get_by_placeholder("止", exact=True).fill("")
+        page.get_by_role("button", name="搜索", exact=True).click()
+        page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().startsWith('共 ') || s.textContent.trim() === '无结果')", timeout=10000)
+        return ui_total(page)
+
+    api = lambda path, body: http_json(path, body)
+    # contains：与 API 全等
+    t0 = time.monotonic()
+    got = ui_search("重复句", word=0, case=0)
+    want = sr(lambda path, body: http_json(path, body), book_id=bid, query="重复句")["total"]
+    hit_rows = page.evaluate("() => [...document.querySelectorAll('span')].filter(s => /^第 \\d+ 章 · ¶\\d+/.test(s.textContent.trim())).length")
+    record("N-03.vue-contains", "PASS" if got == want and hit_rows == min(want, 50) else "FAIL",
+           f"ui={got} api={want} rows={hit_rows}", time.monotonic() - t0)
+    # 整词：汉字连续串内部命中不计（无分词，T-01 冻结）
+    t0 = time.monotonic()
+    got = ui_search("重复句", word=1)
+    want = sr(lambda path, body: http_json(path, body), book_id=bid, query="重复句", whole_words=1)["total"]
+    record("N-03.vue-wholeword", "PASS" if got == want == 0 else "FAIL", f"ui={got} api={want} (expect 0 inside Han run)", time.monotonic() - t0)
+    # 章域：第 1 章 + 第 2 章 = 全书
+    t0 = time.monotonic()
+    a1 = ui_search("山月", ch_from=1, ch_to=1)
+    a2 = ui_search("山月", ch_from=2, ch_to=2)
+    allc = ui_search("山月", ch_from=1, ch_to=10)
+    record("N-03.vue-chapter-range", "PASS" if min(a1, a2) >= 0 and a1 + a2 == allc and allc > 0 else "FAIL",
+           f"ch1={a1} ch2={a2} all={allc}", time.monotonic() - t0)
+    # 跳转命中：点第 2 章的命中 → 路由到第 2 章
+    t0 = time.monotonic()
+    ui_search("山月", ch_from=2, ch_to=2)
+    row = page.locator("span", has_text=re.compile(r"^第 2 章 · ¶\d+")).first
+    jumped = False
+    if row.count() > 0:
+        row.click()
+        page.wait_for_timeout(2500)
+        jumped = "/chapter/2" in page.url
+    record("N-03.vue-jump", "PASS" if jumped else "FAIL", f"url={page.url[-40:]}", time.monotonic() - t0)
+    # 分页/逐命中次序（独立 API oracle；界面固定 50/页，语料不足一页——如实以 API 腿覆盖分页语义）
+    t0 = time.monotonic()
+    q_all = sr(lambda path, body: http_json(path, body), book_id=bid, query="的")
+    p1 = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", limit=3)
+    p2 = sr(lambda path, body: http_json(path, body), book_id=bid, query="的", limit=3, offset=3)
+    keys = lambda r: [(x["chapter_number"], x["para_idx"], x["start"]) for x in r["results"]]
+    ok = (q_all["total"] >= 6 and keys(p1) == keys(q_all)[:3] and keys(p2) == keys(q_all)[3:6]
+          and p1["next_offset"] == 3 and p2["total"] == q_all["total"])
+    record("N-03.vue-paging-api", "PASS" if ok else "FAIL",
+           f"total={q_all['total']} p1={keys(p1)} p2={keys(p2)} next={p1['next_offset']}", time.monotonic() - t0)
+    page.get_by_text("🔍 搜索", exact=True).first.click()   # 收起检索抽屉
+    page.wait_for_timeout(400)
+
+
+def n04_vue(ui, page, bid, out_dir, ann_file):
+    """N-04（vue 轨）：三格式导出 + 回导（界面真实输入 → 文件/API 读回）。"""
+    page.get_by_text("✎ 注释", exact=True).first.click()
+    page.wait_for_timeout(800)
+    before = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
+    n0 = len(before)
+
+    def export_as(fmt_btn):
+        page.get_by_role("button", name=fmt_btn, exact=True).click()
+        page.get_by_role("button", name="导出", exact=True).click()
+        page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().startsWith('已导出 '))", timeout=15000)
+        txt = ui_text(page, "已导出 ")[0]
+        return txt.split(" → ")[-1].strip(), txt
+
+    # TXT
+    t0 = time.monotonic()
+    path_txt, note = export_as("TXT")
+    body_txt = open(path_txt, encoding="utf-8").read() if path_txt and os.path.exists(path_txt) else ""
+    ok = path_txt.endswith(".txt") and all(a["annotation_id"] in body_txt and a["quote"].split("\n")[0][:8] in body_txt for a in before)
+    record("N-04.vue-export-txt", "PASS" if ok else "FAIL", f"{note[:80]} bytes={len(body_txt)}", time.monotonic() - t0)
+    # JSON
+    t0 = time.monotonic()
+    path_json, note = export_as("JSON")
+    doc = json.load(open(path_json, encoding="utf-8")) if path_json and os.path.exists(path_json) else {}
+    ids_doc = [a["annotation_id"] for a in doc.get("annotations", [])]
+    ok = (doc.get("schema") == "reader-annotations-export" and doc.get("version") == 1 and doc.get("book", {}).get("book_id") == bid
+          and ids_doc == [a["annotation_id"] for a in before])
+    record("N-04.vue-export-json", "PASS" if ok else "FAIL", f"{note[:80]} schema={doc.get('schema')} n={len(ids_doc)}", time.monotonic() - t0)
+    # MD（形态同旧导出：标题/书目 ID/来源指纹/annotation_id）
+    t0 = time.monotonic()
+    path_md, note = export_as("MD")
+    md = open(path_md, encoding="utf-8").read() if path_md and os.path.exists(path_md) else ""
+    ok = path_md.endswith(".md") and ("# " in md) and ("书目 ID：" + bid) in md and "来源指纹：" in md and all(("annotation_id: " + a["annotation_id"]) in md for a in before)
+    record("N-04.vue-export-md", "PASS" if ok else "FAIL", f"{note[:80]}", time.monotonic() - t0)
+
+    # 回导：界面删除一条 → 回导（冲突跳过）→ 该 ID 恢复
+    t0 = time.monotonic()
+    victim = before[-1]
+    card = page.locator("div.rounded-lg.border", has_text=victim["comment"] or "zz-none")
+    if card.count() == 0:
+        card = page.locator("div.rounded-lg.border", has_text=victim["quote"][:6]).first
+    card.get_by_role("button", name="删除", exact=True).click()
+    page.wait_for_selector("text=已删除", timeout=10000)
+    left = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
+    t_del = time.monotonic()
+    page.get_by_placeholder("导出文件路径").fill(path_json)
+    page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
+    page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().startsWith('已导入 ') || s.textContent.trim().startswith('导入被拒绝'))", timeout=15000)
+    dt = time.monotonic() - t_del
+    note = ui_text(page, "已导入 ") + ui_text(page, "导入被拒绝")
+    after = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
+    back = [a for a in after if a["annotation_id"] == victim["annotation_id"]]
+    ok = len(left) == n0 - 1 and len(back) == 1 and back[0]["quote"] == victim["quote"] and back[0].get("style") == victim.get("style") and len(after) == n0
+    record("N-04.vue-import-restore", "PASS" if ok else "FAIL", f"{(note or ['?'])[0][:90]} n={len(after)}", dt)
+    # 冲突：同 ID 改评论 → 跳过（不变）→ 覆盖（评论变、ID/锚不变）
+    t0 = time.monotonic()
+    d2 = json.loads(open(path_json, encoding="utf-8").read())
+    tgt = next(a for a in after if a["annotation_id"] != victim["annotation_id"])
+    for a in d2["annotations"]:
+        if a["annotation_id"] == tgt["annotation_id"]:
+            a["comment"] = "界面覆盖后的评论"
+    p2 = os.path.join(out_dir, "conflict.json")
+    with open(p2, "w", encoding="utf-8") as f:
+        json.dump(d2, f, ensure_ascii=False)
+    page.get_by_placeholder("导出文件路径").fill(p2)
+    page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
+    page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().includes('冲突 1 条'))", timeout=15000)
+    kept = [a for a in http_json("/api/library/annotations?book_id=" + bid)["annotations"] if a["annotation_id"] == tgt["annotation_id"]][0]
+    skip_ok = kept["comment"] == tgt["comment"]
+    page.get_by_role("button", name="导入（冲突覆盖）", exact=True).click()
+    page.wait_for_timeout(2500)
+    rep_ = [a for a in http_json("/api/library/annotations?book_id=" + bid)["annotations"] if a["annotation_id"] == tgt["annotation_id"]][0]
+    record("N-04.vue-import-conflict", "PASS" if skip_ok and rep_["comment"] == "界面覆盖后的评论" and rep_["quote"] == tgt["quote"] else "FAIL",
+           f"skip_kept={skip_ok} replaced={rep_['comment']}", time.monotonic() - t0)
+    # 拒绝：伪造 quote 的文件 → 界面具名拒绝 → 计数与文件 hash 不变
+    t0 = time.monotonic()
+    h0 = sha256_file(ann_file)
+    d3 = json.loads(open(path_json, encoding="utf-8").read())
+    d3["annotations"][0]["quote"] = "这句原文里并不存在"
+    p3 = os.path.join(out_dir, "forged.json")
+    with open(p3, "w", encoding="utf-8") as f:
+        json.dump(d3, f, ensure_ascii=False)
+    n_before = len(http_json("/api/library/annotations?book_id=" + bid)["annotations"])
+    page.get_by_placeholder("导出文件路径").fill(p3)
+    page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
+    page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().includes('未写入'))", timeout=15000)
+    note = ui_text(page, "导入被拒绝")
+    h1 = sha256_file(ann_file)
+    n_after = len(http_json("/api/library/annotations?book_id=" + bid)["annotations"])
+    record("N-04.vue-import-reject", "PASS" if note and h1 == h0 and n_after == n_before else "FAIL",
+           f"{(note or ['?'])[0][:100]} hash_same={h1 == h0} n={n_before}->{n_after}", time.monotonic() - t0)
+
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -721,10 +906,13 @@ def main():
             # vm 轨引擎 UI 驱动（CDP 连产品 WebView2）尚未接入本门——具名 not_run，不计 PASS。
             for leg in ("create", "intersect", "crosspara", "reflow", "cold", "delete", "noresurrect", "negcontrol"):
                 record(f"N-01.vm-{leg}", "not_run", "vm 引擎 UI 腿：CDP 驱动未接入 verify_notebook_interop（待接）")
-        for p in ("N-02", "N-03", "N-04", "N-05"):
+        for p in ("N-02", "N-05"):
             for prof in ("vm", "vue"):
                 if prof == args.profile:
-                    record(f"{p}.{prof}-all", "not_run", "case 未实现/未接入（对应任务未完成）")
+                    record(f"{p}.{prof}-all", "not_run", "依赖 Notes 扩展前置（计划 §10）——未完成，不计 PASS")
+        if args.profile == "vm":
+            for p in ("N-03", "N-04"):
+                record(f"{p}.vm-all", "not_run", "vm 轨腿未接入（CDP 驱动待接）")
     except Exception:
         # 夹具/驱动异常必须显式成账——不得被收尾的 sys.exit 吞掉。
         import traceback

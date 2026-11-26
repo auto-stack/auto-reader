@@ -417,6 +417,23 @@ pub fn import_annotations_json(book_id str, payload str, on_conflict str) str {
     return res_raw
 }
 
+/// POST /api/library/import-annotations-file：按本地路径读导出文件后回导
+/// （界面入口；文件不存在/过大具名拒绝零写入，语义同 import_annotations_json）。
+pub fn import_annotations_file(book_id str, path str, on_conflict str) str {
+    let p str = path.trim()
+    if p == "" {
+        return im_err("import path required")
+    }
+    if !fs.exists(p) {
+        return im_err("import file not found")
+    }
+    let payload str = fs.read_text(p)
+    if payload == "" {
+        return im_err("import file unreadable or empty")
+    }
+    return import_annotations_json(book_id, payload, on_conflict)
+}
+
 /// 载荷头校验：schema/版本/书目 ID。
 /// 返回 {"err":"<原因，空=通过>","hash":"<载荷 source_hash>"}。
 fn im_header(doc JsonValue) str {

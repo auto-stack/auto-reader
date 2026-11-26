@@ -229,6 +229,13 @@ pub fn library_import_annotations(book_id str, payload str, on_conflict str) str
     return db.library_import_annotations(book_id, payload, on_conflict)
 }
 
+/// POST /api/library/import-annotations-file — READER-011 T-04：按路径回导。
+/// body: { book_id, path, on_conflict("skip"|"replace") }。
+#[api(method = "POST", path = "/api/library/import-annotations-file")]
+pub fn library_import_annotations_file(book_id str, path str, on_conflict str) str {
+    return db.library_import_annotations_file(book_id, path, on_conflict)
+}
+
 /// POST /api/library/export — 注释 Markdown 导出（本地文件交付）。
 /// body: { book_id }
 #[api(method = "POST", path = "/api/library/export")]

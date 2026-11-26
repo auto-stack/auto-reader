@@ -7,7 +7,7 @@ use library: books_json, book_json, toc_json, chapter_json, import_book_json, re
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use searchv2: search_book_v2_json
 use exportv2: export_annotations_v2_json
-use importann: import_annotations_json
+use importann: import_annotations_json, import_annotations_file
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
@@ -310,6 +310,10 @@ pub fn library_export_annotations_v2(book_id str, format str) str {
 /// READER-011 T-04：本应用 JSON 回导（保留 annotation_id；伪造整笔拒绝零写入）。
 pub fn library_import_annotations(book_id str, payload str, on_conflict str) str {
     return import_annotations_json(book_id, payload, on_conflict)
+}
+
+pub fn library_import_annotations_file(book_id str, path str, on_conflict str) str {
+    return import_annotations_file(book_id, path, on_conflict)
 }
 
 // ═══════════════════════════════════════════════════════════

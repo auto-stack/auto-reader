@@ -590,6 +590,20 @@ widget reading_page {
         var search_results List = []
         var search_note str = ""
         var search_total int = 0
+        // READER-011 T-04：检索选项（search-v2）、分页；导出格式；回导入口。
+        var sr_case int = 0
+        var sr_word int = 0
+        var sr_from str = ""
+        var sr_to str = ""
+        var sr_from_n int = 0
+        var sr_to_n int = 0
+        var sr_offset int = 0
+        var sr_next int = -1
+        var sr_trunc int = 0
+        var exp_fmt_sel int = 0
+        var imp_path str = ""
+        var imp_note str = ""
+        var sr_q_last str = ""
         // ── 注释（T-03）──
         var show_anns bool = false
         var anns List = []
@@ -846,6 +860,47 @@ widget reading_page {
                             placeholder: "输入关键词（精确子串）"
                             style: "w-full px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
                         }
+                        // READER-011 T-04：检索选项（大小写/整词/章域）——Readest SearchOptions 同构子集。
+                        row {
+                            style: "gap-2 items-center"
+                            button {
+                                onclick: .SrCase
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .sr_case == 1 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "Aa 区分大小写" {}
+                            }
+                            button {
+                                onclick: .SrWord
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .sr_word == 1 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "整词" {}
+                            }
+                        }
+                        row {
+                            style: "gap-2 items-center"
+                            text "章" { style: "text-xs text-muted-foreground" }
+                            input {
+                                value: .sr_from
+                                oninput: .SrFromInput
+                                placeholder: "起"
+                                style: "w-14 px-2 py-1 bg-background border border-border rounded-lg text-xs text-foreground outline-none focus:border-primary"
+                            }
+                            text "至" { style: "text-xs text-muted-foreground" }
+                            input {
+                                value: .sr_to
+                                oninput: .SrToInput
+                                placeholder: "止"
+                                style: "w-14 px-2 py-1 bg-background border border-border rounded-lg text-xs text-foreground outline-none focus:border-primary"
+                            }
+                        }
                         button {
                             onclick: .DoSearch
                             style: "px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
@@ -864,6 +919,16 @@ widget reading_page {
                         }
                         if .search_total > 0 {
                             text f"共 ${.search_total} 处（点击跳转）" { style: "text-xs text-muted-foreground px-2 py-1" }
+                        }
+                        if .sr_trunc == 1 {
+                            text "章域超出扫描上限（≤2000 章），结果不完整" { style: "text-xs text-destructive px-2 py-1" }
+                        }
+                        if .sr_next >= 0 {
+                            button {
+                                onclick: .SearchNext
+                                style: "px-3 py-1.5 text-sm border border-border rounded-lg hover:bg-accent transition-colors"
+                                text "下一页" {}
+                            }
                         }
                     }
                 }
@@ -926,10 +991,67 @@ widget reading_page {
                                 }
                             }
                         }
+                        // READER-011 T-04：导出格式（MD/TXT/JSON）与回导入入口。
+                        row {
+                            style: "gap-2 items-center"
+                            button {
+                                onclick: .ExpFmt0
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .exp_fmt_sel == 0 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "MD" {}
+                            }
+                            button {
+                                onclick: .ExpFmt1
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .exp_fmt_sel == 1 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "TXT" {}
+                            }
+                            button {
+                                onclick: .ExpFmt2
+                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
+                                    if .exp_fmt_sel == 2 {
+                                        "bg-primary text-primary-foreground"
+                                    } else {
+                                        "text-foreground hover:bg-accent"
+                                    }]
+                                text "JSON" {}
+                            }
+                        }
                         button {
                             onclick: .DoExport
                             style: "px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors shrink-0"
-                            text "导出 Markdown" {}
+                            text "导出" {}
+                        }
+                        text "回导本应用 JSON（旧本地标注；保留 ID）" { style: "text-xs text-muted-foreground px-2 shrink-0" }
+                        input {
+                            value: .imp_path
+                            oninput: .ImpPathInput
+                            placeholder: "导出文件路径"
+                            style: "w-full px-3 py-2 bg-background border border-border rounded-lg text-xs text-foreground outline-none focus:border-primary"
+                        }
+                        row {
+                            style: "gap-2"
+                            button {
+                                onclick: .DoImport("skip")
+                                style: "px-3 py-1.5 text-sm border border-border rounded-lg hover:bg-accent transition-colors"
+                                text "导入（冲突跳过）" {}
+                            }
+                            button {
+                                onclick: .DoImport("replace")
+                                style: "px-3 py-1.5 text-sm border border-border rounded-lg hover:bg-accent transition-colors"
+                                text "导入（冲突覆盖）" {}
+                            }
+                        }
+                        if .imp_note != "" {
+                            text .imp_note { style: "text-xs text-muted-foreground px-2 shrink-0" }
                         }
                     }
                 }
@@ -2537,6 +2659,46 @@ widget reading_page {
         // NoOp 丢值，T-04 实测：原生编辑注释提交仍带旧 comment；Vue 轨
         // 同 handler 语义不变。auto-photos SetSearch 同款约定）──
         .SearchInput(v str) -> { .search_q = v }
+        // READER-011 T-04：检索选项输入。
+        .SrCase -> {
+            var tc int = 1
+            if .sr_case == 1 {
+                tc = 0
+            }
+            .sr_case = tc
+        }
+        .SrWord -> {
+            var tw int = 1
+            if .sr_word == 1 {
+                tw = 0
+            }
+            .sr_word = tw
+        }
+        .ExpFmt0 -> { .exp_fmt_sel = 0 }
+        .ExpFmt1 -> { .exp_fmt_sel = 1 }
+        .ExpFmt2 -> { .exp_fmt_sel = 2 }
+        .ImpPathInput(v str) -> { .imp_path = v }
+        // 章域：输入时解析为整数状态（vue 轨空串 .to_int() 得 null → 请求被 400 拒绝）。
+        .SrFromInput(v str) -> {
+            .sr_from = v
+            var n1 int = 0
+            if v.trim() != "" {
+                n1 = v.trim().to_int()
+            }
+            .sr_from_n = n1
+        }
+        .SrToInput(v str) -> {
+            .sr_to = v
+            var n2 int = 0
+            if v.trim() != "" {
+                n2 = v.trim().to_int()
+            }
+            .sr_to_n = n2
+        }
+        .SearchNext -> {
+            .sr_offset = .sr_next
+            .DoSearch()
+        }
         .QuoteInput(v str) -> { .ann_quote = v }
         .OccInput(v str) -> { .ann_occ_str = v }
         .CommentInput(v str) -> { .ann_comment = v }
@@ -2552,9 +2714,15 @@ widget reading_page {
         // 返回；点击结果走 JumpTo（跨章先换章再锚点定位）。
         .DoSearch -> {
             .search_note = "搜索中…"
+            if .sr_q_last != .search_q {
+                .sr_offset = 0
+            }
+            .sr_q_last = .search_q
             var resp str = ""
             try {
-                resp = Http.post("/api/library/search", json.from_value({ book_id: .route_id, query: .search_q }))
+                // READER-011 T-04：改走逐命中检索 v2（大小写/整词/章域/分页）；
+                // 缺省选项（不区分大小写、包含、全书、第 1 页 50 条）。
+                resp = Http.post("/api/library/search-v2", json.from_value({ book_id: .route_id, query: .search_q, match_case: .sr_case, whole_words: .sr_word, ch_from: .sr_from_n, ch_to: .sr_to_n, offset: .sr_offset, limit: 50 }))
             } catch {
                 resp = ""
             }
@@ -2584,9 +2752,15 @@ widget reading_page {
                     if okp {
                         .search_results = wrap.results
                         .search_total = wrap.total
+                        .sr_next = wrap.next_offset
+                        var srn int = 0
+                        if wrap.truncated == true {
+                            srn = 1
+                        }
+                        .sr_trunc = srn
                         var tt int = wrap.total
                         if tt == 0 {
-                            .search_note = "无结果（精确子串匹配）"
+                            .search_note = "无结果"
                         } else {
                             .search_note = ""
                         }
@@ -4374,11 +4548,77 @@ widget reading_page {
         }
         // Markdown 导出（T-05 本地面）：后端生成 <data>/exports/*.md，
         // 读回校验后返回真实路径；Notes 缺席不阻塞（纯本地交付）。
+        // READER-011 T-04：回导（按路径读导出文件 → 整笔校验 → 冲突按明确选择）。
+        .DoImport(mode str) -> {
+            .imp_note = "导入中…"
+            var iresp str = ""
+            try {
+                iresp = Http.post("/api/library/import-annotations-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode }))
+            } catch {
+                iresp = ""
+            }
+            if iresp == "" {
+                .imp_note = "导入失败：后端未响应"
+            } else {
+                if iresp.find("\"ok\":true") < 0 {
+                    var imsg str = "导入被拒绝（未写入）"
+                    try {
+                        var ie0 = json.parse(iresp)
+                        var tie str = "" + ie0
+                        var ie = ie0
+                        if tie.substr(0, 1) == "{" {
+                            ie = json.parse(tie)
+                        }
+                        imsg = "导入被拒绝（未写入）：" + ie.message
+                    } catch {
+                        imsg = "导入被拒绝（未写入）"
+                    }
+                    .imp_note = imsg
+                } else {
+                    var iok bool = false
+                    var iw0 = null
+                    try {
+                        iw0 = json.parse(iresp)
+                        iok = true
+                    } catch {
+                        iok = false
+                    }
+                    if iok {
+                        var tiw str = "" + iw0
+                        var iw = iw0
+                        if tiw.substr(0, 1) == "{" {
+                            iw = json.parse(tiw)
+                        }
+                        var nimp int = iw.imported
+                        var ndup int = iw.dups
+                        var iconf = iw.conflicts
+                        var nconf2 int = iconf.len()
+                        .imp_note = f"已导入 ${nimp} 条 · 重复 ${ndup} 条 · 冲突 ${nconf2} 条"
+                        if nimp > 0 {
+                            .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
+                            .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
+                            .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
+                            .AnnRedraw()
+                        }
+                    } else {
+                        .imp_note = "导入响应解析失败"
+                    }
+                }
+            }
+        }
         .DoExport -> {
             .ann_note = "导出中…"
             var resp str = ""
             try {
-                resp = Http.post("/api/library/export", json.from_value({ book_id: .route_id }))
+                // READER-011 T-04：三格式导出（export-v2；md 形态同旧导出）。
+                var expf str = "md"
+                if .exp_fmt_sel == 1 {
+                    expf = "txt"
+                }
+                if .exp_fmt_sel == 2 {
+                    expf = "json"
+                }
+                resp = Http.post("/api/library/export-v2", json.from_value({ book_id: .route_id, format: expf }))
             } catch {
                 resp = ""
             }
