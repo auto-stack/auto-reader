@@ -47,3 +47,24 @@ FileDialog component channel (W-11 harness section).
 - 原生 WebView2 表面的 CDP 自动化通道当前构建不消费注入参——vm profile
   引擎 UI 腿以命名边界记 SKIP（verify_local vm 先例），vue profile 全绿
   承担同一 adapter/命令链；原生面自动化归后继（013 t08 形态专属套件）。
+
+## 标注/检索/导出交互对齐（READER-011 SD-04 交付态 2026-11-27，work 沉淀）
+
+范围：Readest v0.12.16 的 HighlightOptions / SearchOptions / 导出对话框在本产品的
+**实际子集**；未到达的参考状态逐项列出，不把子集记为整行完整。
+
+| 参考状态 | 本产品 | 证据 |
+|---|---|---|
+| 三式标注（highlight/underline/squiggly） | 已到：对话框内三式按钮 | verify_notebook_interop N-01.vue-create |
+| 五预设色 + 自定义色 | 已到：五色按钮 + `#rrggbb` 输入（Readest 为色点条与长按标签预览——形态不同） | N-01.vue-create |
+| 选区工具条跟随选区浮现 | **未到**：当前在点击「批注所选」后的对话框内；工具条含复制/搜索/词典/翻译/朗读——仅保存类动作 | — |
+| 相交/跨段范围 | 已到（引擎选区） | N-01.vue-intersect / crosspara |
+| 重排、重启后 overlay 恢复、删除不复活 | 已到（vue 轨） | N-01.vue-reflow / cold / noresurrect |
+| 注释抽屉按章分组、按颜色/样式筛选 | **未到**：卡片显示样式标签，无筛选器 | — |
+| 检索：整书/章域、包含/整词、区分大小写 | 已到（Readest 另有正则/邻近词、变音符——本期非目标） | N-03.vue-* |
+| 检索结果分组与可定位命中 | 部分：结果行可点击跳章；未按章分组、不高亮命中处 | N-03.vue-jump |
+| 导出 md/txt/json | 已到（Readest 的模板、封面、深链等选项为非目标） | N-04.vue-export-* |
+| 导入（Readest 原生 JSON） | **未到且非兼容**：仅本应用 JSON 回导；Readest 格式按未知 schema 拒绝 | N-04.vue-import-reject |
+| Notebook（多标签、摘录、自动保存） | **未到**：依赖 Notes FeaturePack 扩展 | — |
+
+双轨：以上“已到”项证据均来自 vue 轨；vm 轨（原生窗口）引擎 UI 腿未接入永久门。

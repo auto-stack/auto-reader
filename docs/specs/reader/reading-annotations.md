@@ -109,3 +109,25 @@
 - 回访面：共享条目回访走 notes-featurepack-host 的 verify 环
   （`/api/library/locator/verify`），与本规范本地注释的 verify-ann 环
   相互独立、互不混用。
+
+## 样式、检索 v2、三格式导出与本应用回导（READER-011 SD-02，work 沉淀 2026-11-27）
+
+状态：proposed（work T-02/T-04 本地部分；vue 轨门已验，vm 轨与共享腿未交付）。完整合同见
+[notebook-and-interoperability](notebook-and-interoperability.md)，本节只列对上文既有规则的增量：
+
+- 记录新增可选 `style = {"kind": highlight|underline|squiggly, "color": 预设名|#rrggbb}`；
+  五预设 red/yellow/green/blue/violet（Readest v0.12.16 同值），自定义色小写归一。
+  无样式记录字节形态不变；`bookmark` 不带样式。
+- 文件 `version: 3` = 含任一样式记录（旧客户端具名拒绝；末枚样式记录删除后回落 2/1）。
+  `jsonx.valid_annotations` 接受 1|2|3 并校验样式对象（封闭键集、枚举、色值）。
+- 「update 只允许 kind/comment/tags」扩展为 **kind/comment/tags/style**；锚字段
+  （chapter/para/quote/occurrence/created_at/locator）与 `annotation_id` 仍不可变。
+  新写端点 `POST /api/library/annotations-styled`；`/annotations`、`/annotations-v2` 不变。
+- 检索 v2 `POST /api/library/search-v2`：大小写折叠/整词/章域/逐命中/分页；上文
+  「全文搜索」一节描述的旧端点语义不变。整词口径：两侧为边界符（空白/ASCII 标点/
+  中日韩标点），CJK 不分词。
+- 导出 v2 `POST /api/library/export-v2`：md（既有形态 + 跨段逐行引用 + 样式行）、
+  txt、json（`reader-annotations-export` v1）。上文「Markdown 导出」的旧端点不变。
+- 回导 `POST /api/library/import-annotations[-file]`：保留 `annotation_id`；任何伪造
+  整笔拒绝零写入；同 ID 全等 = 重复，不同 = 冲突（skip/replace）。仅旧本地标注域。
+- 已知性能未决：带锚写入约 20s、回导 16–32s、整书检索首查约 18s（章文本加载路径）。

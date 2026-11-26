@@ -111,3 +111,22 @@ docs/design/02-epub-engine-reading.md。
   另发 image_open 事件（会话级 reader-image/<sid>.json，审计/观测面，
   零注释/阅读态写入）。输入焦点守卫：事件目标为输入控件/contenteditable
   或 IME 组合中不触发阅读导航。
+
+## 库内标注 overlay：消费、清理与重排恢复（READER-011 SD-03，work 沉淀 2026-11-27）
+
+状态：proposed（vue 轨已验；vm 轨未接入）。范围：既有 `annotate`/`unannotate` 命令队列
+从“仅共享笔记回访”扩展到库内标注的持久 overlay。
+
+- 命令面：`POST /api/reader/command/annotate` 追加可选 `style`（`""`|highlight|underline|
+  squiggly，非法具名拒绝）；`value` 仍为 canonical range CFI，`note_id` 为稳定键。
+- 库内标注以 `ann:<annotation_id>` 为键；保存成功、抽屉删除、冷启动（**服务端会话建立
+  之后**——早于建会话即 `rejected_no_session`）由页面重放本书 v2 锚标注。
+- 适配器 `draw-annotation` 按 `annotation.style` 分派 `Overlayer.highlight/underline/
+  squiggly`（缺省/未知回 highlight）；登记表条目携带 color/style，section `load` 重放同式重绘。
+- 清理：已删条目按其原 CFI `unannotate`（foliate 以 `value` 为删除键）——重排、重启、
+  删除后不复活、不留影。
+- 选区回传：`locator_select` 消息须携带路由要求的 `img_index/alt/natural_width/
+  natural_height`（文本选区取零值）。READER-010 起路由四参必填而消息未带，当前工具下
+  EPUB 选区提案一直 400——本节随 011 修正。
+- 边界：仅 v2 锚（EPUB）标注可绘制；v1 段锚与 TXT/MD 面板无范围 overlay
+  （N-002-A-1 具名平台缺口不变）；点击已有 overlay 打开对应条目、精确 CFI 回访未做。
