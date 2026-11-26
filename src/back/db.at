@@ -6,6 +6,7 @@ use api: Book, Chapter
 use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, library_image_save, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use searchv2: search_book_v2_json
+use exportv2: export_annotations_v2_json
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
@@ -298,6 +299,11 @@ pub fn library_export_annotations(book_id str) str {
 /// READER-011 T-04：逐命中检索 v2（大小写折叠/整词/章域/分页）。
 pub fn library_search_v2(book_id str, query str, match_case int, whole_words int, ch_from int, ch_to int, offset int, limit int) str {
     return search_book_v2_json(book_id, query, match_case, whole_words, ch_from, ch_to, offset, limit)
+}
+
+/// READER-011 T-04：三格式导出（md|txt|json）。
+pub fn library_export_annotations_v2(book_id str, format str) str {
+    return export_annotations_v2_json(book_id, format)
 }
 
 // ═══════════════════════════════════════════════════════════

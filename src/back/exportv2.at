@@ -1,0 +1,261 @@
+// exportv2.at — READER-011 T-04：三格式导出（POST /api/library/export-v2）。
+//
+// 口径（T-01 冻结）：
+//   md   = 既有 Markdown 形态（兼容 002/007 门解析；跨段 quote 逐行引用前缀）
+//          + 「样式：」行；
+//   txt  = 纯文本（无模板、不执行用户脚本；字段逐行键值）；
+//   json = 本应用版本化导出（schema=reader-annotations-export, version=1；
+//          记录 = 边车 canonical 记录原样，供回导保留 annotation_id）。
+// 文件写入 <data>/exports/<book_id>-annotations-<uuid8>.<ext>（读回校验写）。
+//
+// VM 纪律：拼接链每步 ≤2 操作数；格式分支各自顶层函数（不在嵌套块里拼串）。
+
+use pathx: join, mkdirs, json_escape
+use library: book_json, data_dir, verified_write
+use annotations: get_annotations_json, record_emit, has_style
+use locator: locator_emit, has_locator
+
+fn ex_err(msg str) str {
+    var out str = "{\"ok\":false,\"message\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+/// export-v2 的 Markdown 正文（与 export_annotations_json 同头同形）。
+fn ex_md(book_id str, title str, author str, src_hash str, count int, now int) str {
+    let gj str = get_annotations_json(book_id)
+    let g = json.parse(gj)
+    let arr = g.annotations
+    var md str = "# " + title
+    md = md + " — 注释导出\n\n"
+    md = md + "- 作者：" + author + "\n"
+    md = md + "- 书目 ID：" + book_id + "\n"
+    md = md + "- 来源指纹：" + src_hash + "\n"
+    md = md + "- 导出时间（epoch 秒）：" + now.to_string() + "\n"
+    md = md + "- 注释数：" + count.to_string() + "\n\n"
+    for it in arr {
+        let fkind str = "" + it.kind
+        let fch int = it.chapter_number
+        let fpi int = it.para_idx
+        let fq str = "" + it.quote
+        let foc int = it.occurrence
+        let fcm str = "" + it.comment
+        let fid str = "" + it.annotation_id
+        md = md + "## " + fkind + " · 第 " + fch.to_string() + " 章 · 第 " + fpi.to_string() + " 段\n\n"
+        if fq != "" {
+            // 跨段 quote：逐行引用前缀（保持引用块结构）。
+            let qlines = fq.split("\n")
+            for qline in qlines {
+                md = md + "> " + qline + "\n"
+            }
+            md = md + "\n"
+            if foc > 1 {
+                md = md + "（段内第 " + foc.to_string() + " 次出现）\n\n"
+            }
+        }
+        if fcm != "" {
+            md = md + fcm + "\n\n"
+        }
+        var first bool = true
+        for tg in it.tags {
+            let tg_s str = "" + tg
+            if first {
+                md = md + "标签：" + tg_s
+                first = false
+            } else {
+                md = md + "、" + tg_s
+            }
+        }
+        if !first {
+            md = md + "\n\n"
+        }
+        // 样式行（无样式记录不伪造）。
+        if has_style(it) {
+            let sk str = "" + it.style.kind
+            let sc str = "" + it.style.color
+            md = md + "样式：" + sk + " · " + sc + "\n\n"
+        }
+        md = md + "（annotation_id: " + fid + "）\n\n"
+        if has_locator(it) {
+            let lemitted str = locator_emit(it.locator)
+            if lemitted != "" {
+                let lo = it.locator
+                let lspine str = "" + lo.resource.spine_index
+                let lcfi str = "" + lo.range.start.cfi
+                let lscope str = "" + lo.occurrence.scope
+                let lidx str = "" + lo.occurrence.index
+                var loc_line str = "定位（v2）：spine=" + lspine
+                loc_line = loc_line + " cfi=" + lcfi
+                loc_line = loc_line + " occurrence=" + lscope
+                loc_line = loc_line + "#" + lidx
+                md = md + loc_line + "\n\n"
+            }
+        }
+    }
+    return md
+}
+
+/// export-v2 的纯文本正文。
+fn ex_txt(book_id str, title str, author str, src_hash str, count int, now int) str {
+    let gj str = get_annotations_json(book_id)
+    let g = json.parse(gj)
+    let arr = g.annotations
+    var tx str = title
+    tx = tx + " — 注释导出\n"
+    tx = tx + "作者：" + author + "\n"
+    tx = tx + "书目 ID：" + book_id + "\n"
+    tx = tx + "来源指纹：" + src_hash + "\n"
+    tx = tx + "导出时间（epoch 秒）：" + now.to_string() + "\n"
+    tx = tx + "注释数：" + count.to_string() + "\n\n"
+    for it in arr {
+        let fkind str = "" + it.kind
+        let fch int = it.chapter_number
+        let fpi int = it.para_idx
+        let fq str = "" + it.quote
+        let foc int = it.occurrence
+        let fcm str = "" + it.comment
+        let fid str = "" + it.annotation_id
+        tx = tx + "[" + fkind + "] 第 " + fch.to_string() + " 章 · 第 " + fpi.to_string() + " 段"
+        if has_style(it) {
+            let sk str = "" + it.style.kind
+            let sc str = "" + it.style.color
+            tx = tx + " · " + sk + " · " + sc
+        }
+        tx = tx + "\n"
+        if fq != "" {
+            tx = tx + "摘录：" + fq + "\n"
+            if foc > 1 {
+                tx = tx + "（段内第 " + foc.to_string() + " 次出现）\n"
+            }
+        }
+        if fcm != "" {
+            tx = tx + "批注：" + fcm + "\n"
+        }
+        var first bool = true
+        for tg in it.tags {
+            let tg_s str = "" + tg
+            if first {
+                tx = tx + "标签：" + tg_s
+                first = false
+            } else {
+                tx = tx + "、" + tg_s
+            }
+        }
+        if !first {
+            tx = tx + "\n"
+        }
+        tx = tx + "annotation_id: " + fid + "\n\n"
+    }
+    return tx
+}
+
+/// export-v2 的本应用版本化 JSON 正文（records = canonical 记录逗号串）。
+fn ex_json(book_id str, title str, author str, src_hash str, records str, now int) str {
+    var j_out str = "{\"schema\":\"reader-annotations-export\","
+    j_out = j_out + "\"version\":1,\"app\":\"auto-reader\","
+    j_out = j_out + "\"exported_at\":"
+    j_out = j_out + now.to_string()
+    j_out = j_out + ",\"book\":{\"book_id\":\""
+    j_out = j_out + json_escape(book_id)
+    j_out = j_out + "\",\"source_hash\":\""
+    j_out = j_out + json_escape(src_hash)
+    j_out = j_out + "\",\"title\":\""
+    j_out = j_out + json_escape(title)
+    j_out = j_out + "\",\"author\":\""
+    j_out = j_out + json_escape(author)
+    j_out = j_out + "\"},\"annotations\":["
+    j_out = j_out + records
+    j_out = j_out + "]}"
+    return j_out
+}
+
+/// 格式分派 + 落盘。sel ∈ md|txt|json（"" = md）。
+pub fn export_annotations_v2_json(book_id str, sel str) str {
+    if book_id == "" {
+        return ex_err("book_id required")
+    }
+    var want str = sel
+    if want == "" {
+        want = "md"
+    }
+    var known bool = false
+    if want == "md" {
+        known = true
+    }
+    if want == "txt" {
+        known = true
+    }
+    if want == "json" {
+        known = true
+    }
+    if !known {
+        return ex_err("format must be md|txt|json")
+    }
+    let rj str = book_json(book_id)
+    if rj == "" {
+        return ex_err("book not found")
+    }
+    let rec = json.parse(rj)
+    let title str = "" + rec.title
+    let author str = "" + rec.author
+    let src_hash str = "" + rec.source_hash
+    let gj str = get_annotations_json(book_id)
+    if gj.find("\"ok\":true") < 0 {
+        return ex_err("annotations unavailable")
+    }
+    let g = json.parse(gj)
+    let arr = g.annotations
+    var count int = 0
+    var records str = ""
+    for it in arr {
+        count = count + 1
+        let rj6 str = record_emit(it)
+        if rj6 == "" {
+            return ex_err("record locator unreadable — refusing export")
+        }
+        if count > 1 {
+            records = records + ","
+        }
+        records = records + rj6
+    }
+    if count == 0 {
+        var none str = "{\"ok\":true,\"path\":\"\",\"count\":0,\"message\":\"no annotations\"}"
+        return none
+    }
+    let now int = time.now_sec()
+    var body str = ""
+    var x_ext str = "md"
+    if want == "md" {
+        body = ex_md(book_id, title, author, src_hash, count, now)
+    }
+    if want == "txt" {
+        body = ex_txt(book_id, title, author, src_hash, count, now)
+        x_ext = "txt"
+    }
+    if want == "json" {
+        body = ex_json(book_id, title, author, src_hash, records, now)
+        x_ext = "json"
+    }
+    let ed str = data_dir()
+    let exp_dir str = join(ed, "exports")
+    let mrc int = mkdirs(exp_dir)
+    if mrc != 0 {
+        return ex_err("exports dir create failed rc=" + mrc.to_string())
+    }
+    let uid str = str.uuid()
+    let fname str = book_id + "-annotations-" + uid.substr(0, 8) + "." + x_ext
+    let fpath str = join(exp_dir, fname)
+    let wrc int = verified_write(fpath, body)
+    if wrc != 0 {
+        return ex_err("export write failed rc=" + wrc.to_string())
+    }
+    var out str = "{\"ok\":true,\"path\":\""
+    out = out + json_escape(fpath)
+    out = out + "\",\"count\":"
+    out = out + count.to_string()
+    out = out + ",\"format\":\""
+    out = out + want
+    out = out + "\",\"message\":\"\"}"
+    return out
+}

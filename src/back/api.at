@@ -214,6 +214,13 @@ pub fn library_search_v2(book_id str, query str, match_case int, whole_words int
     return db.library_search_v2(book_id, query, match_case, whole_words, ch_from, ch_to, offset, limit)
 }
 
+/// POST /api/library/export-v2 — READER-011 T-04：三格式导出。
+/// body: { book_id, format: "md"|"txt"|"json" }（json = 本应用版本化导出）。
+#[api(method = "POST", path = "/api/library/export-v2")]
+pub fn library_export_v2(book_id str, format str) str {
+    return db.library_export_annotations_v2(book_id, format)
+}
+
 /// POST /api/library/export — 注释 Markdown 导出（本地文件交付）。
 /// body: { book_id }
 #[api(method = "POST", path = "/api/library/export")]
