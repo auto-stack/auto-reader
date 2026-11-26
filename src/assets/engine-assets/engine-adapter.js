@@ -358,6 +358,9 @@ export async function mountProbe(opts) {
             occurrence: occ,
             context_before: '',
             context_after: '',
+            // READER-011 T-02：/api/reader/locator 路由自 READER-010 起要求图片
+            // 事件四参必填——文本选区取零值（此前缺参即 400，选区提案不落库）。
+            img_index: 0, alt: '', natural_width: 0, natural_height: 0,
             seq: (window.__reader.seq = (window.__reader.seq || 0) + 1),
             ts: Math.floor(Date.now() / 1000),
         }

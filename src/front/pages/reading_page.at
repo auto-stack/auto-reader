@@ -2122,13 +2122,6 @@ widget reading_page {
                     let sid str = "r7-" + Time.now_ms().to_string()
                     // T-04：记录会话 id（目录/设置/分页滚动命令的宿主侧手柄）
                     .epub_sid = sid
-                    // READER-011 T-02：冷启动重放本书标注 overlay（登记面为空，
-                    // 全量登记；adapter 就绪后按命令队列落墨）。
-                    try {
-                        let ar0 str = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                        .anns = enrich_ann(ar0, "" + .chapter.body, .chapter_num)
-                    } catch { }
-                    .AnnRedraw
                     // 先取书目记录的真实 source_hash（探针里已有），再一次
                     // 建会话——"pending" 占位必被服务端拒（hash 核验），
                     // 属无效调用，不发起。
@@ -2146,6 +2139,14 @@ widget reading_page {
                             let sess2 = parse_lib(Http.post("/api/reader/session", json.from_value({ session_id: sid, book_id: .route_id, source_hash: shash, engine: "foliate-js@3d794195" })))
                         }
                     }
+                    // READER-011 T-02：冷启动重放本书标注 overlay（登记面为空，
+                    // 全量登记；须在服务端会话建立之后——早于建会话即被
+                    // rejected_no_session；adapter 就绪后按命令队列落墨）。
+                    try {
+                        let ar0 str = Http.get_json("/api/library/annotations?book_id=" + .route_id)
+                        .anns = enrich_ann(ar0, "" + .chapter.body, .chapter_num)
+                    } catch { }
+                    .AnnRedraw()
                     var sres = parse_lib(Http.get_json("/api/reader/surface-url"))
                     var surl str = ""
                     if sres != null {
@@ -2865,7 +2866,7 @@ widget reading_page {
                 .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
                 .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
                 .ann_note = "已删除"
-                .AnnRedraw
+                .AnnRedraw()
             } else {
                 var msg str = "删除失败"
                 try {
@@ -4358,7 +4359,7 @@ widget reading_page {
                     .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
                     .show_anns = true
                     .ann_note = "已保存"
-                    .AnnRedraw
+                    .AnnRedraw()
                 } else {
                     var msg str = "保存失败"
                     try {
