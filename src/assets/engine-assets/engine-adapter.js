@@ -247,12 +247,16 @@ export async function mountProbe(opts) {
     const fpHighlights = new Map()
     view.addEventListener('draw-annotation', ({ detail }) => {
         try {
-            detail.draw(Overlayer.highlight, { color: (detail.annotation && detail.annotation.color) || '' })
+            // READER-011 T-02：三式落墨（highlight|underline|squiggly）按
+            // annotation.style 分派；缺省/未知回 highlight（013 共享笔记面不变）。
+            const sk = String((detail.annotation && detail.annotation.style) || 'highlight')
+            const drawer = Overlayer[sk] || Overlayer.highlight
+            detail.draw(drawer, { color: (detail.annotation && detail.annotation.color) || '' })
         } catch (e) { say('draw-annotation error: ' + e) }
     })
     const redrawHighlights = async () => {
-        for (const [nid, val] of fpHighlights) {
-            try { await view.addAnnotation({ value: val, note_id: nid }, false) } catch (e) { say('redraw ' + nid + ' error: ' + e) }
+        for (const [nid, ent] of fpHighlights) {
+            try { await view.addAnnotation({ value: ent.value, note_id: nid, color: ent.color || '', style: ent.style || '' }, false) } catch (e) { say('redraw ' + nid + ' error: ' + e) }
         }
     }
 
@@ -779,8 +783,9 @@ export async function mountProbe(opts) {
                 const val = String(payload.value || '')
                 const nid = String(payload.note_id || '')
                 if (val.startsWith('epubcfi(') && nid !== '') {
-                    fpHighlights.set(nid, val)
-                    await view.addAnnotation({ value: val, note_id: nid, color: payload.color || '' }, false)
+                    // READER-011 T-02：注册表条目携带 color/style，load 重放同式重绘。
+                    fpHighlights.set(nid, { value: val, color: payload.color || '', style: payload.style || '' })
+                    await view.addAnnotation({ value: val, note_id: nid, color: payload.color || '', style: payload.style || '' }, false)
                     say('cmd annotate nid=' + nid)
                 } else say('cmd annotate rejected (value/note_id)')
             } else if (op === 'unannotate') {

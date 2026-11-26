@@ -191,6 +191,14 @@ pub fn library_put_annotations_v2(book_id str, op str, annotation_id str, kind s
     return db.library_put_annotations_locator(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, locator_json)
 }
 
+/// POST /api/library/annotations-styled — READER-011 T-02：携带样式与可选
+/// v2 锚的注释写端点。body 在 annotations-v2 形态上追加 style/color；
+/// 锚字段不可变；op=update 的 style/color 皆空 = 保留存量样式。
+#[api(method = "POST", path = "/api/library/annotations-styled")]
+pub fn library_put_annotations_styled(book_id str, op str, annotation_id str, kind str, chapter_number int, para_idx int, occurrence int, comment str, tags_json str, quote str, locator_json str, style str, color str) str {
+    return db.library_put_annotations_styled(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, locator_json, style, color)
+}
+
 /// POST /api/library/search — 段粒度全文搜索。
 /// body: { book_id, query }
 #[api(method = "POST", path = "/api/library/search")]
@@ -263,7 +271,7 @@ pub fn reader_surface_url() str {
 /// POST /api/reader/command — 会话命令（宿主→引擎控制：goto/settings/flow/
 /// annotate/unannotate——T-07 共享笔记高亮）。
 /// body: { session_id, op, index?, font_size?, layout?, theme?, flow_mode?,
-///         value?, note_id?, color? }（annotate 面后三参）。
+///         value?, note_id?, color?, style? }（annotate 面后四参）。
 #[api(method = "POST", path = "/api/reader/command")]
 pub fn reader_command(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str) str {
     return db.reader_command_create(session_id, op, index, font_size, layout, theme, flow_mode)
@@ -272,8 +280,8 @@ pub fn reader_command(session_id str, op str, index int, font_size str, layout s
 /// POST /api/reader/command/annotate — T-07 共享笔记高亮命令（annotate/
 /// unannotate；value=canonical range CFI，note_id=稳定标识）。
 #[api(method = "POST", path = "/api/reader/command/annotate")]
-pub fn reader_command_annotate(session_id str, op str, value str, note_id str, color str) str {
-    return db.reader_command_create_annotate(session_id, op, value, note_id, color)
+pub fn reader_command_annotate(session_id str, op str, value str, note_id str, color str, style str) str {
+    return db.reader_command_create_annotate(session_id, op, value, note_id, color, style)
 }
 
 /// GET /api/reader/command — 拉取会话待执行命令（query: session_id, after_seq）。

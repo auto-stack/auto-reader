@@ -254,11 +254,18 @@ pub fn library_get_annotations(book_id str) str {
 }
 
 pub fn library_put_annotations(book_id str, op str, annotation_id str, kind str, chapter_number int, para_idx int, occurrence int, comment str, tags_json str, quote str) str {
-    return put_annotations_json(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, "")
+    return put_annotations_json(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, "", "", "")
 }
 
 pub fn library_put_annotations_locator(book_id str, op str, annotation_id str, kind str, chapter_number int, para_idx int, occurrence int, comment str, tags_json str, quote str, locator_json str) str {
-    return put_annotations_json(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, locator_json)
+    return put_annotations_json(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, locator_json, "", "")
+}
+
+/// READER-011 T-02：携带样式（及可选 v2 锚）的注释写端点。
+/// style = highlight|underline|squiggly；color = 预设名或 #rrggbb；
+/// op=update 两者皆空 = 原样保留存量样式。
+pub fn library_put_annotations_styled(book_id str, op str, annotation_id str, kind str, chapter_number int, para_idx int, occurrence int, comment str, tags_json str, quote str, locator_json str, style str, color str) str {
+    return put_annotations_json(book_id, op, annotation_id, kind, chapter_number, para_idx, occurrence, comment, tags_json, quote, locator_json, style, color)
 }
 
 /// READER-007 T-05：locator v2 录入环（adapter locator_select 消息校验 +
@@ -317,8 +324,8 @@ pub fn reader_command_create(session_id str, op str, index int, font_size str, l
 }
 
 /// READER-013 T-07：共享笔记高亮命令委托（annotate/unannotate）。
-pub fn reader_command_create_annotate(session_id str, op str, value str, note_id str, color str) str {
-    return reader_command_put_v2(session_id, op, 0, "", "", "", "", value, note_id, color)
+pub fn reader_command_create_annotate(session_id str, op str, value str, note_id str, color str, style str) str {
+    return reader_command_put_v2(session_id, op, 0, "", "", "", "", value, note_id, color, style)
 }
 
 pub fn reader_command_list(session_id str, after_seq int) str {

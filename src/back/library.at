@@ -1968,13 +1968,13 @@ fn cmds_dir() str {
 /// session 存在 + op/枚举合法，通过则追加写（seq = 当前 max+1）。拒绝零落盘。
 /// 返回 {"ok":true,"seq":N} 或 {"ok":false,"error":...}。
 pub fn reader_command_put(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str) str {
-    return reader_command_put_v2(session_id, op, index, font_size, layout, theme, flow_mode, "", "", "")
+    return reader_command_put_v2(session_id, op, index, font_size, layout, theme, flow_mode, "", "", "", "")
 }
 
 /// READER-013 T-07：命令面扩展（annotate/unannotate——共享笔记高亮）。
 /// value=canonical range CFI（epubcfi( 前缀校验），note_id=稳定标识。
 /// 既有 goto/settings/flow 语义不变（v1 调用方透传空三参）。
-pub fn reader_command_put_v2(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str, ann_value str, ann_note_id str, ann_color str) str {
+pub fn reader_command_put_v2(session_id str, op str, index int, font_size str, layout str, theme str, flow_mode str, ann_value str, ann_note_id str, ann_color str, ann_style str) str {
     if !session_id_ok(session_id) {
         return "{\"ok\":false,\"error\":\"rejected_bad_session\"}"
     }
@@ -2098,9 +2098,19 @@ pub fn reader_command_put_v2(session_id str, op str, index int, font_size str, l
                     if ann_note_id.trim() == "" {
                         return "{\"ok\":false,\"error\":\"rejected_bad_annotate\"}"
                     }
+                    // READER-011 T-02：可选样式（highlight|underline|squiggly；
+                    // "" = highlight）——库内标注 overlay 按三式落墨。
+                    var sty_ok bool = false
+                    if ann_style == "" || ann_style == "highlight" || ann_style == "underline" || ann_style == "squiggly" {
+                        sty_ok = true
+                    }
+                    if !sty_ok {
+                        return "{\"ok\":false,\"error\":\"rejected_bad_annotate\"}"
+                    }
                     var po str = "{\"value\":\"" + json_escape(ann_value)
                     po = po + "\",\"note_id\":\"" + json_escape(ann_note_id)
-                    po = po + "\",\"color\":\"" + json_escape(ann_color) + "\"}"
+                    po = po + "\",\"color\":\"" + json_escape(ann_color)
+                    po = po + "\",\"style\":\"" + json_escape(ann_style) + "\"}"
                     payload = po
                 } else {
                     return "{\"ok\":false,\"error\":\"rejected_bad_op\"}"

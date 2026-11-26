@@ -1603,6 +1603,7 @@ fn valid_ann_record(t str, start int, end int) str {
     var seen_ca int = 0
     var seen_ua int = 0
     var seen_loc int = 0
+    var seen_sty int = 0
     var guard int = 0
     while i < end {
         if guard > 512 {
@@ -1781,6 +1782,20 @@ fn valid_ann_record(t str, start int, end int) str {
                 return lerr
             }
         }
+        if key == "style" {
+            if seen_sty == 1 {
+                return "annotations record duplicate key: style"
+            }
+            seen_sty = 1
+            // READER-011 T-02：可选样式对象 {kind, color}（封闭键集）。
+            if kind != "obj" {
+                return "annotations record style must be an object"
+            }
+            let serr str = valid_ann_style(t, i, ve)
+            if serr != "" {
+                return serr
+            }
+        }
         i = skip_ws(t, ve)
     }
     if seen_aid == 0 {
@@ -1814,6 +1829,104 @@ fn valid_ann_record(t str, start int, end int) str {
         return "annotations record missing updated_at"
     }
     return ""
+}
+
+/// annotations 记录 style 对象词法校验（READER-011 T-01 冻结）：
+/// {"kind":"highlight|underline|squiggly","color":<预设名|#rrggbb 小写>}；
+/// 两键必需、键集封闭、不接受重复键。返回 "" = 合法。
+fn valid_ann_style(t str, start int, end int) str {
+    var i int = skip_ws(t, start + 1)
+    var seen_kind int = 0
+    var seen_color int = 0
+    var guard int = 0
+    while i < end {
+        if guard > 8 {
+            return "annotations record style too large"
+        }
+        guard = guard + 1
+        if t.substr(i, 1) == "}" {
+            break
+        }
+        if t.substr(i, 1) == "," {
+            i = skip_ws(t, i + 1)
+            continue
+        }
+        if t.substr(i, 1) != "\"" {
+            return "annotations record style expected property name"
+        }
+        let ke int = scan_string_end(t, i)
+        if ke < 0 {
+            return "annotations record style bad property name"
+        }
+        let key str = unquote(t.substr(i, ke - i))
+        i = skip_ws(t, ke)
+        if i >= end || t.substr(i, 1) != ":" {
+            return "annotations record style expected colon"
+        }
+        i = skip_ws(t, i + 1)
+        let ve int = scan_value_end(t, i, 3)
+        if ve < 0 || ve > end {
+            return "annotations record style bad value"
+        }
+        if value_kind(t, i) != "str" {
+            return "annotations record style value must be a string"
+        }
+        let val str = unquote(t.substr(i, ve - i))
+        if key == "kind" {
+            if seen_kind == 1 {
+                return "annotations record style duplicate key: kind"
+            }
+            seen_kind = 1
+            if val != "highlight" {
+                if val != "underline" {
+                    if val != "squiggly" {
+                        return "annotations record style kind invalid"
+                    }
+                }
+            }
+        } else {
+            if key != "color" {
+                return "annotations record style unknown key"
+            }
+            if seen_color == 1 {
+                return "annotations record style duplicate key: color"
+            }
+            seen_color = 1
+            if !ann_color_ok(val) {
+                return "annotations record style color invalid"
+            }
+        }
+        i = skip_ws(t, ve)
+    }
+    if seen_kind == 0 {
+        return "annotations record style missing kind"
+    }
+    if seen_color == 0 {
+        return "annotations record style missing color"
+    }
+    return ""
+}
+
+/// 样式色值词法：五预设名或 #rrggbb（小写十六进制）。
+fn ann_color_ok(c str) bool {
+    if c == "red" || c == "yellow" || c == "green" || c == "blue" || c == "violet" {
+        return true
+    }
+    if c.len() != 7 {
+        return false
+    }
+    if c.substr(0, 1) != "#" {
+        return false
+    }
+    let digits str = "0123456789abcdef"
+    var i int = 1
+    while i < 7 {
+        if digits.find(c.substr(i, 1)) < 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
 }
 
 /// annotations 文件词法校验（READER-002 阶段A）。规则见文件头注释。
@@ -1881,14 +1994,17 @@ pub fn valid_annotations(raw str) str {
             }
             let span str = t.substr(i, ve - i)
             if !span_is_int(span) {
-                return "annotations version must be the integer 1 or 2"
+                return "annotations version must be the integer 1, 2 or 3"
             }
             let nv int = span.to_int()
             // READER-007 T-05：1 = 纯 v1；2 = 含任一 v2 锚（方案甲同文件
             // 版本化——旧客户端对 version:2 具名拒绝，优于静默丢引用）。
+            // READER-011 T-02：3 = 含任一样式记录（同理）。
             if nv != 1 {
                 if nv != 2 {
-                    return "annotations version must be the integer 1 or 2"
+                    if nv != 3 {
+                        return "annotations version must be the integer 1, 2 or 3"
+                    }
                 }
             }
             ver_ok = 1

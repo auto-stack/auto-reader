@@ -57,7 +57,7 @@ fn ann_err(msg str) str {
 // 记录序列化（canonical —— 服务器拥有文件形态）
 // ═══════════════════════════════════════════════════════════
 
-fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, tags str, ca int, ua int, lj str) str {
+fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, tags str, ca int, ua int, lj str, sty str) str {
     var out str = "{\"annotation_id\":\""
     out = out + json_escape(aid)
     out = out + "\",\"kind\":\""
@@ -78,6 +78,11 @@ fn rec_json(aid str, kind str, ch int, pi int, quote str, occ int, comment str, 
     out = out + ca.to_string()
     out = out + ",\"updated_at\":"
     out = out + ua.to_string()
+    // READER-011 T-02：可选样式对象（canonical；"" = 无样式，旧 v1/v2 记录形态不变）。
+    if sty != "" {
+        out = out + ",\"style\":"
+        out = out + sty
+    }
     // READER-007 T-05：可选 v2 锚（reader-locator canonical；"" = 纯 v1 记录）。
     if lj != "" {
         out = out + ",\"locator\":"
@@ -125,7 +130,7 @@ fn reemit(it JsonValue, lj str) str {
     let fca int = it.created_at
     let fua int = it.updated_at
     let tags str = tags_json_of(it)
-    return rec_json(fid, fkind, fch, fpi, fq, foc, fcm, tags, fca, fua, lj)
+    return rec_json(fid, fkind, fch, fpi, fq, foc, fcm, tags, fca, fua, lj, style_frag_of(it))
 }
 
 /// 单条记录 canonical 重发（重建/读回路共用）。v2 锚在场必须 canonical
@@ -164,6 +169,132 @@ fn live_para(book_id str, ch int, pi int) str {
     }
     let ln str = "" + lines[pi]
     return ln.trim()
+}
+
+// ═══════════════════════════════════════════════════════════
+// 样式（READER-011 T-01 冻结）：记录级可选 style = {kind, color}。
+// kind ∈ highlight|underline|squiggly；color = 五预设名（red|yellow|
+// green|blue|violet，Readest v0.12.16 同名）或自定义 #rrggbb（小写归一）。
+// 缺省 = 无样式对象（旧记录字节形态不变）；bookmark 不携带样式。
+// 文件版本：含任一样式记录 → version 3（旧客户端具名拒绝，不静默丢样式）。
+// ═══════════════════════════════════════════════════════════
+
+fn style_kind_ok(kind str) bool {
+    if kind == "highlight" {
+        return true
+    }
+    if kind == "underline" {
+        return true
+    }
+    if kind == "squiggly" {
+        return true
+    }
+    return false
+}
+
+fn preset_color_ok(color str) bool {
+    if color == "red" {
+        return true
+    }
+    if color == "yellow" {
+        return true
+    }
+    if color == "green" {
+        return true
+    }
+    if color == "blue" {
+        return true
+    }
+    if color == "violet" {
+        return true
+    }
+    return false
+}
+
+/// 预设名 → 显示色值（Readest Tailwind *-400 同值）；非预设回 ""。
+pub fn preset_hex(name str) str {
+    if name == "red" {
+        return "#f87171"
+    }
+    if name == "yellow" {
+        return "#facc15"
+    }
+    if name == "green" {
+        return "#4ade80"
+    }
+    if name == "blue" {
+        return "#60a5fa"
+    }
+    if name == "violet" {
+        return "#a78bfa"
+    }
+    return ""
+}
+
+fn hex6_ok(c str) bool {
+    if c.len() != 6 {
+        return false
+    }
+    let digits str = "0123456789abcdef"
+    var i int = 0
+    while i < 6 {
+        let ch str = c.substr(i, 1)
+        if digits.find(ch) < 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+/// 样式入参 → canonical 对象片段；非法回 ""（调用方具名拒绝零落盘）。
+pub fn canonical_style(style str, color str) str {
+    if !style_kind_ok(style) {
+        return ""
+    }
+    var c str = color
+    if !preset_color_ok(c) {
+        if c.len() != 7 {
+            return ""
+        }
+        if c.substr(0, 1) != "#" {
+            return ""
+        }
+        c = c.lower()
+        if !hex6_ok(c.substr(1, 6)) {
+            return ""
+        }
+    }
+    var out str = "{\"kind\":\""
+    out = out + json_escape(style)
+    out = out + "\",\"color\":\""
+    out = out + json_escape(c)
+    out = out + "\"}"
+    return out
+}
+
+/// 记录是否携带样式对象（在场判别同 has_locator：concat raise，不用 typed 强转）。
+pub fn has_style(rec JsonValue) bool {
+    var hit bool = false
+    try {
+        let probe = rec.style
+        if probe != null {
+            hit = true
+        }
+    } catch {
+        hit = false
+    }
+    return hit
+}
+
+/// 既有记录样式 → canonical 重发（已过词法门；无样式 = ""）。
+pub fn style_frag_of(it JsonValue) str {
+    if !has_style(it) {
+        return ""
+    }
+    let k str = "" + it.style.kind
+    let c str = "" + it.style.color
+    return canonical_style(k, c)
 }
 
 fn kind_ok(kind str) bool {
@@ -389,8 +520,15 @@ pub fn get_annotations_json(book_id str) str {
 /// ver = 文件版本（1 = 纯 v1；2 = 含任一 v2 锚——方案甲：仅因存在 v2 锚
 /// 而升 2；末枚 v2 锚删除后回落 1，字节兼容旧客户端）。
 fn rebuild_and_write(book_id str, src_hash str, records str, count int, ua int, ver int) str {
+    // READER-011 T-02：含任一样式记录 → version 3（末枚样式记录删除后回落）。
+    var ver_out int = ver
+    if ver_out < 3 {
+        if records.find("\"style\":") >= 0 {
+            ver_out = 3
+        }
+    }
     var stored str = "{\"version\":"
-    stored = stored + ver.to_string()
+    stored = stored + ver_out.to_string()
     stored = stored + ",\"book_id\":\""
     stored = stored + json_escape(book_id)
     stored = stored + "\",\"source_hash\":\""
@@ -428,7 +566,7 @@ fn rebuild_and_write(book_id str, src_hash str, records str, count int, ua int, 
     return ok
 }
 
-pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, chapter_number int, para_idx int, occurrence int, comment str, tags_json str, quote str, locator_json str) str {
+pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, chapter_number int, para_idx int, occurrence int, comment str, tags_json str, quote str, locator_json str, style str, color str) str {
     if book_id == "" {
         return ann_err("book_id required")
     }
@@ -486,6 +624,17 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
         if comment.len() > 2000 {
             return ann_err("comment too long (<=2000)")
         }
+        // READER-011 T-02：可选样式（create 携带即必须合法；bookmark 无样式）。
+        var sty1 str = ""
+        if style != "" || color != "" {
+            if kind == "bookmark" {
+                return ann_err("bookmark has no style")
+            }
+            sty1 = canonical_style(style, color)
+            if sty1 == "" {
+                return ann_err("style invalid (kind highlight|underline|squiggly; color preset name or #rrggbb)")
+            }
+        }
         var has_v2_1 bool = false
         if locator_json != "" {
             has_v2_1 = true
@@ -520,7 +669,7 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
             }
         }
         let aid str = str.uuid()
-        let nr str = rec_json(aid, kind, chapter_number, para_idx, quote, occurrence, comment, ct, now, now, lc1)
+        let nr str = rec_json(aid, kind, chapter_number, para_idx, quote, occurrence, comment, ct, now, now, lc1, sty1)
         // 原序保留 + 尾部追加：for-in 重建（F-8），每记录一次拼接；
         // 存量 v2 锚 canonical 重发（不可重发 = 具名拒绝整笔写）。
         var records str = ""
@@ -613,7 +762,7 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
                 if n4 > 1 {
                     records4 = records4 + ","
                 }
-                records4 = records4 + rec_json(tid, ekind, ech, epi, eq, eoc, ecm, tg4, eca, eua, lc4)
+                records4 = records4 + rec_json(tid, ekind, ech, epi, eq, eoc, ecm, tg4, eca, eua, lc4, style_frag_of(it))
                 any4 = true
             } else {
                 let rj4 str = record_emit(it)
@@ -650,6 +799,15 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
         if comment.len() > 2000 {
             return ann_err("comment too long (<=2000)")
         }
+        var sty_req str = ""
+        var has_sty_req bool = false
+        if style != "" || color != "" {
+            has_sty_req = true
+            sty_req = canonical_style(style, color)
+            if sty_req == "" {
+                return ann_err("style invalid (kind highlight|underline|squiggly; color preset name or #rrggbb)")
+            }
+        }
         var found bool = false
         var records2 str = ""
         var n2 int = 0
@@ -663,7 +821,18 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
             if tid == annotation_id {
                 found = true
                 // 锚字段（chapter/para/quote/occurrence/created_at/locator）
-                // 不可变——v2 锚原样保留；kind/comment/tags 可变。
+                // 不可变——v2 锚原样保留；kind/comment/tags/style 可变。
+                // READER-011 T-02：未携带样式入参 = 原样保留；携带即替换；
+                // 书签不携带样式（存量样式不静默丢弃——具名拒绝）。
+                var sty2 str = style_frag_of(it)
+                if has_sty_req {
+                    sty2 = sty_req
+                }
+                if kind == "bookmark" {
+                    if sty2 != "" {
+                        return ann_err("bookmark has no style")
+                    }
+                }
                 let ech int = it.chapter_number
                 let epi int = it.para_idx
                 let eq str = "" + it.quote
@@ -678,7 +847,7 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
                     lj2 = em2
                     any2 = true
                 }
-                records2 = records2 + rec_json(tid, kind, ech, epi, eq, eoc, comment, ct2, eca, now, lj2)
+                records2 = records2 + rec_json(tid, kind, ech, epi, eq, eoc, comment, ct2, eca, now, lj2, sty2)
             } else {
                 let rj2 str = record_emit(it)
                 if rj2 == "" {
