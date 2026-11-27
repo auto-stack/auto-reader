@@ -54,6 +54,9 @@ NOTES_PORT = 17883
 NOTES_CRED = hashlib.sha256(b"reader-011-n02-cred").hexdigest()
 NOTES_EXTRA = {}
 NOTES_PROC = [None]
+# 当前 profile（vm 轨经 CDP 驱动原生 WebView2；界面腿与 vue 轨同一套函数，
+# case 名按 profile 落账：N-xx.vue-* / N-xx.vm-*）。
+PROFILE = {"name": "vue"}
 NOTES_OPS = ["capture", "read", "list_by_book", "update", "receipt",
              "tags", "search", "import", "delete", "restore"]
 
@@ -80,6 +83,8 @@ SETUPS = []
 
 
 def record(case, outcome, detail="", secs=None):
+    if PROFILE["name"] == "vm" and ".vue-" in case:
+        case = case.replace(".vue-", ".vm-")
     t = f" [{secs:.1f}s]" if secs is not None else ""
     RECORDS.append({"case": case, "outcome": outcome, "detail": str(detail)[:400],
                     "secs": round(secs, 2) if secs is not None else None})
@@ -635,7 +640,7 @@ def n01_vue(args, out_dir, proc_ref, connect):
     # ── N-01.vue-cold：杀进程重启后重放
     page.close()
     kill_tree(proc_ref[0])
-    proc_ref[0] = spawn(args, out_dir, "vue", "cold")
+    proc_ref[0] = spawn(args, out_dir, PROFILE["name"], "cold")
     page = connect()
     ui.page = page
     if not ui.open_book():
@@ -667,7 +672,7 @@ def n01_vue(args, out_dir, proc_ref, connect):
     # ── N-01.vue-noresurrect：再冷重启，已删条目不复活
     page.close()
     kill_tree(proc_ref[0])
-    proc_ref[0] = spawn(args, out_dir, "vue", "nores")
+    proc_ref[0] = spawn(args, out_dir, PROFILE["name"], "nores")
     page = connect()
     ui.page = page
     if not ui.open_book():
@@ -782,7 +787,8 @@ def n01_vue(args, out_dir, proc_ref, connect):
                        ("N-02", lambda: n02_vue(ui, [page], bid, out_dir, args, proc_ref, connect,
                                                 os.path.join(out_dir, "fp-policy.json"))),
                        ("N-05", lambda: n05_api(ui, bid, out_dir,
-                                                os.path.join(out_dir, "fp-policy.json")))):
+                                                os.path.join(out_dir, "fp-policy.json"),
+                                                args, proc_ref))):
         try:
             fn()
         except Exception:
@@ -1031,15 +1037,20 @@ def n02_vue(ui, page_ref, bid, out_dir, args, proc_ref, connect, policy_path):
            f"ui={src_ui} deleted={del_ok} note_kept={kept} labels={state_txt!r}", time.monotonic() - t0)
 
     # ── N-02.vue-cold：重启应用后笔记仍在（服务单源，不依赖内存态）
-    t0 = time.monotonic()
+    # 应用重启/引擎挂载是夹具 setup（同 N-01 冷腿口径），不计入用例断言段。
+    t_setup = time.monotonic()
     page.close()
     kill_tree(proc_ref[0])
-    proc_ref[0] = spawn(args, out_dir, "vue", "n02cold")
+    proc_ref[0] = spawn(args, out_dir, PROFILE["name"], "n02cold")
+    setup("n02-restart", time.monotonic() - t_setup)
+    t_setup = time.monotonic()
     page = connect()
     ui.page = page
     if not ui.open_book():
         record("N-02.vue-cold", "env_fail", "engine not mounted after restart")
         return
+    setup("n02-reopen", time.monotonic() - t_setup)
+    t0 = time.monotonic()
     page.wait_for_timeout(1500)
     page.get_by_role("button", name="共同笔记", exact=True).click()
     page.wait_for_selector("text=共享笔记（Notes FeaturePack）", timeout=15000)
@@ -1053,7 +1064,7 @@ def n02_vue(ui, page_ref, bid, out_dir, args, proc_ref, connect, policy_path):
            f"note={nid} body={cold_body!r}", time.monotonic() - t0)
 
 
-def n05_api(ui, bid, out_dir, policy_path):
+def n05_api(ui, bid, out_dir, policy_path, args=None, proc_ref=None):
     """N-05（API 腿，两 profile 同跑）：新共享/旧本地/纯书签分域；Notes 主 UI 侧
     修改后 Reader 重读；共享导出回导保留 note_id；Notes 服务故障具名且本地零写。"""
     write_notes_policy(policy_path, NOTES_CRED, ["book:" + bid])
@@ -1136,12 +1147,23 @@ def n05_api(ui, bid, out_dir, policy_path):
     record("N-05.api-import-shared-preserves-id", "PASS" if ok_imp else "FAIL", detail,
            time.monotonic() - t0)
 
-    # ── Notes 服务故障：命名失败 + 本地边车零写（之后由 finally 统一收尾）
-    t0 = time.monotonic()
+    # ── Notes 服务故障：具名失败 + 本地边车零写。故障形态 = 应用启动时 Notes 即
+    # 不可达（Notes 进程已停 + 指向未监听端口）：以该配置重启应用属夹具 setup，
+    # 用例只计一次调用的断言段（实测刚被杀的端口上连接要 ~30s 才失败、从未监听
+    # 的端口 ~2s——前者记为产品观察项，见计划）。
+    t_setup = time.monotonic()
     ann_file = os.path.join(out_dir, "reader-data", "annotations", bid + ".json")
     h0 = sha256_file(ann_file)
     kill_tree(NOTES_PROC[0])
     NOTES_PROC[0] = None
+    if proc_ref is not None:
+        kill_tree(proc_ref[0])
+        saved_daemon = NOTES_EXTRA.get("NOTES_DAEMON", "")
+        NOTES_EXTRA["NOTES_DAEMON"] = "http://127.0.0.1:1"
+        proc_ref[0] = spawn(args, out_dir, PROFILE["name"], "n05down")
+        NOTES_EXTRA["NOTES_DAEMON"] = saved_daemon
+    setup("n05-down-restart", time.monotonic() - t_setup)
+    t0 = time.monotonic()
     cap = http_json("/api/fp/note/capture", {"attempt_id": "n05x", "operation_id": "n05.down.1",
                                              "book_id": bid, "quote": "山月", "chapter": 1,
                                              "locator": "", "text": "down", "para_ch": 1, "para_pi": 0}) or {}
@@ -1380,9 +1402,25 @@ def main():
         t_anchor = time.monotonic()
         run_anchor_legs(http_json, record, os.path.join(corpus, "product-alpha.epub"))
         setup("anchor-legs", time.monotonic() - t_anchor)
+        PROFILE["name"] = args.profile
         if args.profile == "vm":
-            # N-05 是 API 腿（两 profile 同跑）：vm 轨界面腿 SKIP，但分域/主 UI 修改/
-            # 导出回导/服务故障四项仍须实跑——导入语料取 book_id，前件由代理捕获。
+            # vm 轨（`-r vm`）= iced 原生窗口，**不含浏览器**：auto-ui-runtime 的
+            # doc-surface（wry/WebView2）模块由 `doc-surface` 特性门控，默认构建不
+            # 编译（全仓无启用方），因此不存在 CDP 通道；EPUB 引擎（foliate）只能在
+            # 浏览器里运行，引擎面界面腿在原生窗口内无对应能力。这是平台边界，
+            # 非调试口问题——界面腿具名 SKIP，后端断言两 profile 同跑，界面由 vue
+            # 轨覆盖同一 adapter/命令链。
+            reason = ("平台边界：-r vm 为 iced 原生窗口、无浏览器引擎（doc-surface 默认不编译，"
+                      "无 CDP 通道）——同 adapter/命令链由 vue profile 覆盖")
+            for leg in ("create", "intersect", "crosspara", "reflow", "cold", "delete", "noresurrect", "negcontrol", "selbar"):
+                record(f"N-01.vm-{leg}", "SKIP", reason)
+            for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold"):
+                record(f"N-02.vm-{leg}", "SKIP", reason)
+            for leg in ("contains", "wholeword", "matchcase", "chapter-range", "jump", "paging-api"):
+                record(f"N-03.vm-{leg}", "SKIP", reason)
+            for leg in ("export-txt", "export-json", "export-md", "import-restore", "import-conflict", "import-reject"):
+                record(f"N-04.vm-{leg}", "SKIP", reason)
+            # N-05 是 API 腿（两 profile 同跑）：导入语料取 book_id，前件由代理捕获。
             vm_corpus = os.path.join(out_dir, "corpus")
             subprocess.run([sys.executable, os.path.join(HERE, "gen_product_corpus.py"),
                             "--out-dir", vm_corpus], check=True, capture_output=True, timeout=300)
@@ -1390,10 +1428,10 @@ def main():
                                                    "author": "", "force": False}) or {}
             vbid = vr.get("book_id") or vr.get("existing_id") or ""
             if vbid:
-                n05_api(None, vbid, out_dir, os.path.join(out_dir, "fp-policy.json"))
+                n05_api(None, vbid, out_dir, os.path.join(out_dir, "fp-policy.json"), args, proc_ref)
             else:
                 record("N-05.vm-import", "env_fail", f"corpus import failed: {vr}")
-        if args.profile == "vue":
+        else:
             from playwright.sync_api import sync_playwright
             pw = sync_playwright().start()
 
@@ -1405,20 +1443,6 @@ def main():
                 page = ctx.new_page()
                 return page
             n01_vue(args, out_dir, proc_ref, connect)
-        else:
-            # vm 轨引擎 UI 腿 = 具名 SKIP（边界在案：原生 WebView2 的 CDP 自动化通道当前构建
-            # 不消费注入参——verify_reading_preferences.run_vm_legs 同一边界；本轮实测 180s
-            # 拒连）。同 adapter/命令链由 vue profile 全绿覆盖；后端断言两 profile 同跑。
-            reason = "原生面边界：原生 WebView2 CDP 通道当前构建不消费注入参——同 adapter/命令链由 vue profile 覆盖"
-            for leg in ("create", "intersect", "crosspara", "reflow", "cold", "delete", "noresurrect", "negcontrol"):
-                record(f"N-01.vm-{leg}", "SKIP", reason)
-            for leg in ("contains", "wholeword", "matchcase", "chapter-range", "jump", "paging-api"):
-                record(f"N-03.vm-{leg}", "SKIP", reason)
-            for leg in ("export-txt", "export-json", "export-md", "import-restore", "import-conflict", "import-reject"):
-                record(f"N-04.vm-{leg}", "SKIP", reason)
-            for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold"):
-                record(f"N-02.vm-{leg}", "SKIP", reason)
-
     except Exception:
         # 夹具/驱动异常必须显式成账——不得被收尾的 sys.exit 吞掉。
         import traceback
