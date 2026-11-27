@@ -1319,8 +1319,15 @@ def n05_api(ui, bid, out_dir, policy_path, args=None, proc_ref=None):
         same_note = (n2.get("note_id") == nid and n2.get("body") == before.get("body") == mainui
                      and n2.get("revision") == before.get("revision")
                      and json.dumps(n2.get("source"), sort_keys=True, ensure_ascii=False) == json.dumps(before.get("source"), sort_keys=True, ensure_ascii=False))
-        ok_imp = ir.get("ok") is True and statuses_ok and same_note
-        detail = f"receipts={[(x.get('note_id'), x.get('status')) for x in items]} rev={n2.get('revision')} body_same={n2.get('body') == before.get('body')}"
+        # 同 operation_id + 同载荷再调一次 = Notes 幂等重放：仍须如实汇总（非 notes_unreachable）。
+        ir2 = http_json("/api/library/import-shared", {"book_id": bid, "payload": payload,
+                                                       "on_conflict": "skip",
+                                                       "operation_id": "n05.imp.1",
+                                                       "attempt_id": "a1"}) or {}
+        replay_ok = ir2.get("ok") is True and (ir2.get("duplicate"), ir2.get("committed")) == (ir.get("duplicate"), ir.get("committed"))
+        ok_imp = ir.get("ok") is True and statuses_ok and same_note and replay_ok
+        detail = (f"receipts={[(x.get('note_id'), x.get('status')) for x in items]} rev={n2.get('revision')} "
+                  f"body_same={n2.get('body') == before.get('body')} replay_ok={replay_ok} replay={ {k: ir2.get(k) for k in ('ok', 'err_code', 'duplicate', 'committed')} }")
     else:
         ok_imp = False
         detail = "export missing/invalid shared_notes"

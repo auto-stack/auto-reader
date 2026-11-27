@@ -115,6 +115,11 @@ def n11_vue(ui, bid, out_dir, policy_path, nid_a, title_a):
 
     # ══ N-02.vue-inflight-typing（复审 F-01）：自动保存在途时继续键入 → 服务端最终含
     #    全部输入，且在全部落盘前界面不显示 Saved。
+    # 夹具：自动保存的前沿节流以「打开笔记」为计时起点（≥1.5s 才发第一次）——上一腿
+    # 刚打开该笔记，先等过阈值（setup，不计入断言段；否则首个输入不触发保存）。
+    t_w = time.monotonic()
+    page.wait_for_timeout(1700)
+    V.setup("n11-autosave-throttle-wait", time.monotonic() - t_w)
     V.set_shim(delay={"/api/fp/v1/update": 2.5})
     t0 = time.monotonic()
     ta(page).fill("x")

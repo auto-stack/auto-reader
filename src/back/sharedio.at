@@ -705,8 +705,47 @@ pub fn sh_import_summary(resp str) str {
     var items str = ""
     var first bool = true
     var unreadable bool = false
+    // 回执数组：首发在顶层 receipts；同 operation_id 的幂等重放（replayed:true，不带
+    // 顶层 receipts）在 note.receipts（导入：首发汇总文档）或 receipt.receipts。
+    var rcs = null
+    var have_rc bool = false
     try {
-        let rcs = e.receipts
+        let pr = e.receipts
+        rcs = pr
+        if json.len(rcs) >= 1 {
+            have_rc = true
+        }
+    } catch {
+        have_rc = false
+    }
+    if !have_rc {
+        // 导入重放：Notes 把首发时的汇总文档放在 note（含 receipts）。
+        try {
+            let pr2 = e.note.receipts
+            rcs = pr2
+            if json.len(rcs) >= 1 {
+                have_rc = true
+            }
+        } catch {
+            have_rc = false
+        }
+    }
+    if !have_rc {
+        try {
+            let pr3 = e.receipt.receipts
+            rcs = pr3
+            if json.len(rcs) >= 1 {
+                have_rc = true
+            }
+        } catch {
+            have_rc = false
+        }
+    }
+    if !have_rc {
+        unreadable = true
+    }
+    if have_rc {
+    try {
         for r in rcs {
             let st str = "" + r.status
             if st == "committed" {
@@ -747,6 +786,7 @@ pub fn sh_import_summary(resp str) str {
         }
     } catch {
         unreadable = true
+    }
     }
     if unreadable {
         return sh_err("notes_unreachable", "Notes service receipts unreadable")
