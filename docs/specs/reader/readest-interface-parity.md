@@ -57,7 +57,7 @@ FileDialog component channel (W-11 harness section).
 |---|---|---|
 | 三式标注（highlight/underline/squiggly） | 已到：对话框内三式按钮 | verify_notebook_interop N-01.vue-create |
 | 五预设色 + 自定义色 | 已到：五色按钮 + `#rrggbb` 输入（Readest 为色点条与长按标签预览——形态不同） | N-01.vue-create |
-| 选区工具条跟随选区浮现 | **未到**：当前在点击「批注所选」后的对话框内；工具条含复制/搜索/词典/翻译/朗读——仅保存类动作 | — |
+| 选区工具条跟随选区浮现 | 已到（子集）：浮条 = 复制 + 三式 + 五色，点样式即创建并落墨；搜索/词典/翻译/朗读/校对、长按色标签预览、「应用到全书」**未到** | N-01.vue-selbar |
 | 相交/跨段范围 | 已到（引擎选区） | N-01.vue-intersect / crosspara |
 | 重排、重启后 overlay 恢复、删除不复活 | 已到（vue 轨） | N-01.vue-reflow / cold / noresurrect |
 | 注释抽屉按章分组、按颜色/样式筛选 | **未到**：卡片显示样式标签，无筛选器 | — |

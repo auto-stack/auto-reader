@@ -125,6 +125,9 @@ docs/design/02-epub-engine-reading.md。
   squiggly`（缺省/未知回 highlight）；登记表条目携带 color/style，section `load` 重放同式重绘。
 - 清理：已删条目按其原 CFI `unannotate`（foliate 以 `value` 为删除键）——重排、重启、
   删除后不复活、不留影。
+- 选区浮条：适配器在选区回传成功（录入环响应 `ok:true`）后显示浮条（宿主内绝对定位，按
+  section iframe 与宿主矩形换算）；一键创建经 `annotations-styled`，响应回传
+  `annotation_id`，适配器即时 `addAnnotation` 并登记；页面打开抽屉时重拉标注并入登记面。
 - 选区回传：`locator_select` 消息须携带路由要求的 `img_index/alt/natural_width/
   natural_height`（文本选区取零值）。READER-010 起路由四参必填而消息未带，当前工具下
   EPUB 选区提案一直 400——本节随 011 修正。
