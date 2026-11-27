@@ -1,0 +1,232 @@
+// sharedio.at — READER-011 T-04：共享笔记的导出补充与保留 note_id 的回导。
+//
+// 分工（T-01 冻结）：来源核验在 Reader（本机受管书目），授权/冲突/ID 归 Notes
+// （`/api/fp/v1/import`）。Reader 不自授 note_id、不建第二份正文权威；回导成功
+// 后正文/revision 仍只由 Notes 持有。
+//
+// 导出：`shared_notes` 为**附加**数组（schema/version 不变）；Notes 不可用或本
+// 书无共享笔记时省略该键——导出主体（本地边车记录）不因 Notes 故障而失败。
+// 回导：逐条验来源（书目 ID/quote 在章内/canonical locator 过既有核验），全部
+// 通过才组 entries 交 Notes 一次导入；任一条来源不符 → 整笔拒绝零写入（与本地
+// 回导同一纪律，不做部分静默）。逐条冲突/重复由 Notes 回执表达。
+
+use pathx: json_escape
+use library: chapter_json, locator_verify_str
+
+fn sh_base() str {
+    let prod = Env.get("015_NOTES_DAEMON")
+    if prod != "" {
+        return prod
+    }
+    let o = Env.get("NOTES_DAEMON")
+    if o != "" {
+        return o
+    }
+    return "http://127.0.0.1:17819"
+}
+
+fn sh_cred() str {
+    return Env.get("NOTES_FP_CRED")
+}
+
+fn sh_post(path str, body_json str) str {
+    try {
+        return http.post_json(sh_base() + path, body_json)
+    } catch {
+        return ""
+    }
+}
+
+fn sh_err(code str, detail str) str {
+    var out str = "{\"ok\":false,\"err_code\":\"" + code
+    out = out + "\",\"err_detail\":\"" + json_escape(detail) + "\"}"
+    return out
+}
+
+/// 本书共享笔记 → 导出附加数组文本（Notes 不可用/无条目 → ""）。
+/// 分页同 list 语义（limit 100、末条 seq 作游标、20 页护栏）。
+pub fn sh_book_notes_json(book_id str) str {
+    var items str = ""
+    var cursor int = 0
+    var pages int = 0
+    while pages < 20 {
+        pages = pages + 1
+        var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\""
+        b = b + json_escape(sh_cred())
+        b = b + "\",\"book_id\":\"book:" + json_escape(book_id)
+        b = b + "\",\"cursor\":" + ("" + cursor)
+        b = b + ",\"limit\":100}"
+        let resp str = sh_post("/api/fp/v1/list", b)
+        if resp == "" {
+            return ""
+        }
+        var okv bool = false
+        var page_n int = 0
+        try {
+            var e = json.parse(resp)
+            var t1 str = "" + e
+            if t1.substr(0, 1) == "{" {
+                e = json.parse(t1)
+            }
+            okv = e.ok == true
+            let arr = e.items
+            page_n = arr.len()
+            var i int = 0
+            for it in arr {
+                if i > 0 {
+                    items = items + ","
+                }
+                var o str = "{\"note_id\":" + json.encode("" + it.note_id)
+                o = o + ",\"title\":" + json.encode("" + it.title)
+                o = o + ",\"body\":" + json.encode("" + it.body)
+                o = o + ",\"tags_json\":" + json.encode("" + it.tags)
+                o = o + ",\"revision\":" + ("" + it.revision)
+                o = o + ",\"source\":" + json.encode("" + it.source) + "}"
+                items = items + o
+                i = i + 1
+                cursor = it.seq
+            }
+        } catch {
+            return ""
+        }
+        if !okv {
+            return ""
+        }
+        if page_n < 100 {
+            break
+        }
+    }
+    return items
+}
+
+/// 单条来源核验：book_id 前缀/book 命中/quote 在场。返回 "" = 通过，否则具名原因。
+fn sh_check_source(book_id str, src_json str) str {
+    var src = null
+    try {
+        src = json.parse(src_json)
+    } catch {
+        return "source unparseable"
+    }
+    let sb str = "" + src.book_id
+    if sb != "book:" + book_id {
+        return "source book mismatch"
+    }
+    let quote str = "" + src.quote
+    if quote.trim() == "" {
+        return "source quote empty"
+    }
+    let loc = src.locator
+    let lkind str = "" + loc.kind
+    if lkind == "" {
+        return "source locator missing"
+    }
+    let lvalue str = "" + loc.value
+    if lkind == "reader_para" {
+        var chn int = 0
+        try {
+            let pv = json.parse(lvalue)
+            let cn str = "" + pv.chapter_number
+            chn = cn.to_int()
+        } catch {
+            chn = 0
+        }
+        if chn < 1 {
+            return "para chapter invalid"
+        }
+        let cj str = chapter_json(book_id, chn)
+        if cj == "" {
+            return "chapter unavailable"
+        }
+        let cd = json.parse(cj)
+        let body str = "" + cd.body
+        if body.find(quote) < 0 {
+            return "quote not in chapter"
+        }
+        return ""
+    }
+    // canonical locator（EPUB）：复用既有核验（含书指纹/章/CFI/原文）。
+    let verr str = locator_verify_str(book_id, lvalue)
+    if verr != "" {
+        return verr
+    }
+    return ""
+}
+
+/// 保留 note_id 的回导（payload = 本应用导出 JSON；读 shared_notes 数组）。
+/// operation_id 由调用方按意图传入（同意图重试复用 → Notes 幂等重放）。
+pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, attempt_id str) str {
+    if book_id == "" {
+        return sh_err("invalid_book_id", "book_id required")
+    }
+    if operation_id.trim() == "" {
+        return sh_err("invalid_operation_id", "operation_id required")
+    }
+    var doc = null
+    try {
+        doc = json.parse(payload)
+    } catch {
+        return sh_err("invalid_payload", "payload is not JSON")
+    }
+    let schema str = "" + doc.schema
+    if schema != "reader-annotations-export" {
+        return sh_err("invalid_payload", "unknown schema")
+    }
+    let bk = doc.book
+    let pbid str = "" + bk.book_id
+    if pbid != book_id {
+        return sh_err("book_mismatch", "payload book_id differs from target")
+    }
+    var arr = doc.shared_notes
+    var n_arr int = 0
+    try {
+        n_arr = json.len(arr)
+    } catch {
+        n_arr = 0
+    }
+    if n_arr < 1 {
+        return "{\"ok\":true,\"err_code\":\"\",\"imported\":0,\"items\":[]}"
+    }
+    // 来源核验（整笔零写入）：任一条不符即拒绝，回执逐条具名。
+    var entries str = ""
+    var errs str = ""
+    var n int = 0
+    for it in arr {
+        let nid str = "" + it.note_id
+        let src_str str = "" + it.source
+        let why str = sh_check_source(book_id, src_str)
+        if why != "" {
+            if errs != "" {
+                errs = errs + ","
+            }
+            var eo str = "{\"note_id\":" + json.encode(nid)
+            eo = eo + ",\"status\":\"invalid\",\"detail\":" + json.encode(why) + "}"
+            errs = errs + eo
+        } else {
+            if n > 0 {
+                entries = entries + ","
+            }
+            var eo2 str = "{\"note_id\":" + json.encode(nid)
+            eo2 = eo2 + ",\"source_json\":" + json.encode(src_str)
+            eo2 = eo2 + ",\"text\":" + json.encode("" + it.body)
+            eo2 = eo2 + ",\"tags_json\":" + json.encode("" + it.tags_json) + "}"
+            entries = entries + eo2
+            n = n + 1
+        }
+    }
+    if errs != "" {
+        var rej str = "{\"ok\":false,\"err_code\":\"source_verify_failed\",\"imported\":0,\"errors\":["
+        rej = rej + errs + "]}"
+        return rej
+    }
+    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\""
+    b = b + json_escape(sh_cred())
+    b = b + "\",\"attempt_id\":\"" + json_escape(attempt_id)
+    b = b + "\",\"entries_json\":\"" + json_escape("[" + entries + "]")
+    b = b + "\",\"on_conflict\":\"" + json_escape(on_conflict)
+    b = b + "\",\"operation_id\":\"" + json_escape(operation_id) + "\"}"
+    let resp str = sh_post("/api/fp/v1/import", b)
+    if resp == "" {
+        return sh_err("notes_unreachable", "Notes service connection failed")
+    }
+    return resp
+}

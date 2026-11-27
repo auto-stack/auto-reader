@@ -89,6 +89,35 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
 - vm 轨（原生窗口 + WebView2 doc-surface）引擎 UI 腿**尚未接入**永久门——
   当前证据仅 vue 轨。
 
+## 笔记本（READER-011 T-03，消费 NOTES-008 扩展）
+
+- 入口：阅读页「共同笔记」抽屉。组成 = 跨书检索 + 本书共享笔记列表 + 共享编辑器
+  （纯文本 / 受限 Markdown 预览）+ 标签 + 来源状态 + 删除/恢复。
+- 跨书检索：`POST /api/fp/note/search`（Reader 代理 `/api/fp/note/search`）——授权范围
+  由 Notes 按 policy 裁剪（空 `book_ids_json` = 全部授权范围；显式书集只保留授权内）；
+  `query` ≤200 字节；分页 `cursor`=上一页末条 seq、`limit` 1..100；响应 `items`
+  （note_id/revision/title/body/tags/state/seq/book_id）+ `total` + 可选 `next_cursor`。
+  Reader 不做本地二次过滤、不把截断结果冒充全集。
+- 标签：输入以逗号分隔 → `tags_json` 整组替换（`/api/fp/note/tags`，≤10×32）；
+  `expected_revision` 不符 → `revision_conflict`，界面明示且不改本地输入。
+- 自动保存：**输入事件驱动的前沿节流**（相邻两次间隔 ≥1.5s 触发一次条件更新；本页
+  无定时器原语，故不做 debounce）。复用既有提交臂：出站前落本地检查点、成功只清
+  已提交版、`revision_conflict` → conflict（保输入 + 显示服务器修订 + Rebase 后新
+  意图）、传输失败 → error 且输入/检查点保留。新建仍走显式 Submit（不把半成品写入）。
+- 检查点：切换笔记/关闭抽屉时落 `data/fp_drafts/`（64KiB 槽，键
+  `fpdraft|local|reader|note:<id>|edit`）；重开笔记恢复未提交稿；提交成功清槽。
+- 来源状态：打开笔记时按 `source.book_id` 取本书标注列表，`source.quote` 不在其中
+  → 界面明示「来源批注已删除（笔记保留）」；笔记正文不因来源消失而删除。无来源/
+  旧形态记录保持空白，不猜状态。
+- 删除/恢复：`/api/fp/note/delete|restore`（软删 state=trashed；revision 前置；越权
+  `permission_denied`）。作用域仅共享正文；旧本地标注与纯书签不受影响。
+- 共享回导与导出（T-04 共享腿）：JSON 导出附加 `shared_notes`
+  （note_id/title/body/tags_json/revision/source 快照；schema/version 不变，Notes 不可用
+  时省略该键）。回导 `POST /api/library/import-shared[-file]` 先逐条验来源（书目 ID、
+  quote 在章内、canonical locator 过既有核验），全部通过才交 Notes `/api/fp/v1/import`
+  （保留 note_id；`on_conflict` skip/replace；同 operation_id 幂等重放）；任一来源不符
+  → 整笔拒绝零写入，回执逐条具名。
+
 ## 故障语义
 
 坏样式/未知版本/非法色值的边车：读面具名拒绝、文件原样保留、界面不绘制任何 overlay；
@@ -96,10 +125,12 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
 
 ## 未交付与前置（不计完成）
 
-- 笔记本（复用 Notes 共享编辑器的本书视图、Markdown 预览、标签、自动保存）、
-  跨书笔记检索、保留 `note_id` 的回导、共享笔记删除作用域、N-02/N-05：
-  依赖 Notes FeaturePack 扩展（v0 无跨书查询、标签读写、Markdown 预览、
-  保留 note_id 的导入、凭据门控删除）——见计划 READER-011 §10。
+- 笔记本（共享编辑器本书视图 / Markdown 预览 / 标签 / 自动保存 / 来源状态）、跨书检索、
+  保留 `note_id` 的回导、共享删除作用域：已消费 NOTES-008 扩展实现（见「笔记本」节），
+  N-02（vue 7 腿）与 N-05（API 4 项）在永久门内实跑全绿。NOTES-008 自身的编辑器电池
+  受 npm 源阻塞（其计划 §10-4 具名），不影响本计划的共享腿证据（本门自起兄弟树服务）。
+- vm 轨界面腿：具名 SKIP（原生 WebView2 CDP 通道边界，同 READER-010 先例）；后端断言
+  两 profile 同跑，界面由 vue 轨覆盖同一 adapter/命令链。
 - 性能：带锚写入慢已定位并修正（锚核验改章内 + 链接表缓存命中修正，见
   [epub-engine-reading](epub-engine-reading.md)）；整书检索首查的章文本冷读仍是既有成本。
 - 锚核验口径（用户裁定 2026-11-27）：book 作用域出现位次由引擎算出、后端不复核全书，
@@ -109,8 +140,11 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
 ## 永久验证入口
 
 - `python tests/product/verify_notebook_interop.py --profile vue|vm --auto-bin <auto> --out-dir <隔离>`
-  ——N-01（范围样式与身份）、N-03（检索与筛选）、N-04（导出回导及拒绝）vue 轨已接入；
-  N-02/N-05 与全部 vm 轨腿具名 not_run（依赖未满足/未接入，非零退出）。
+  ——N-01（范围样式与身份）、N-02（笔记本保存/自动保存/冲突/预览/草稿/来源删除/冷读回）、
+  N-03（检索与筛选）、N-04（导出回导及拒绝）、N-05（分域/主 UI 重读/共享回导/服务故障）
+  vue 轨全绿（`exit 0`）；vm 轨界面腿具名 SKIP（同一边界），后端断言两 profile 同跑。
+  门自起 NOTES-008 兄弟树服务（`auto service --server rust`），按导入所得 book_id 回填
+  policy scope。
 - `python tests/product/verify_annotation_editor.py --auto-bin <auto> --out-dir <隔离>`
   ——注释投影（含 CFI/样式字段）13 例。
 - `python tests/annotations/verify_local.py --profile vue|vm`——v1/v2 兼容与旧端点回归。

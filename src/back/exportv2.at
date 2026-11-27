@@ -14,6 +14,7 @@ use pathx: join, mkdirs, json_escape
 use library: book_json, data_dir, verified_write
 use annotations: get_annotations_json, record_emit, has_style
 use locator: locator_emit, has_locator
+use sharedio: sh_book_notes_json
 
 fn ex_err(msg str) str {
     var out str = "{\"ok\":false,\"message\":\""
@@ -151,7 +152,7 @@ fn ex_txt(book_id str, title str, author str, src_hash str, count int, now int) 
 }
 
 /// export-v2 的本应用版本化 JSON 正文（records = canonical 记录逗号串）。
-fn ex_json(book_id str, title str, author str, src_hash str, records str, now int) str {
+fn ex_json(book_id str, title str, author str, src_hash str, records str, now int, shnotes str) str {
     var j_out str = "{\"schema\":\"reader-annotations-export\","
     j_out = j_out + "\"version\":1,\"app\":\"auto-reader\","
     j_out = j_out + "\"exported_at\":"
@@ -166,7 +167,15 @@ fn ex_json(book_id str, title str, author str, src_hash str, records str, now in
     j_out = j_out + json_escape(author)
     j_out = j_out + "\"},\"annotations\":["
     j_out = j_out + records
-    j_out = j_out + "]}"
+    j_out = j_out + "]"
+    if shnotes != "" {
+        // T-04 附加面：共享笔记（note_id/body/tags/source 快照）——schema/
+        // version 不变；本应用回导据此保留服务身份。
+        j_out = j_out + ",\"shared_notes\":["
+        j_out = j_out + shnotes
+        j_out = j_out + "]"
+    }
+    j_out = j_out + "}"
     return j_out
 }
 
@@ -234,7 +243,8 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
         x_ext = "txt"
     }
     if want == "json" {
-        body = ex_json(book_id, title, author, src_hash, records, now)
+        let shn str = sh_book_notes_json(book_id)
+        body = ex_json(book_id, title, author, src_hash, records, now, shn)
         x_ext = "json"
     }
     let ed str = data_dir()

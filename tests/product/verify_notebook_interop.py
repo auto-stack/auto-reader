@@ -27,6 +27,10 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# 本目录的兄弟模块（notebook_interop_api）须可导入——`python -I` 不把脚本
+# 目录放进 sys.path（隔离执行下显式补齐，避免只在普通 python 下可跑）。
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PARENT = os.path.dirname(ROOT)
 def _main_root():
@@ -43,6 +47,15 @@ MAIN = _main_root()
 BACK = 17881
 FRONT = 17882
 CDP = int(os.environ.get("AUTO_CDP_PORT", "9347"))
+# NOTES-008 前置（N-02/N-05）：兄弟树只读运行 + 服务侧策略文件。policy 每次
+# 请求重读，故先起服务（空 scope）再按真实 book_id 回填（Reader 导入后才有 id）。
+NOTES_ROOT = os.path.join(PARENT, "auto-notes")
+NOTES_PORT = 17883
+NOTES_CRED = hashlib.sha256(b"reader-011-n02-cred").hexdigest()
+NOTES_EXTRA = {}
+NOTES_PROC = [None]
+NOTES_OPS = ["capture", "read", "list_by_book", "update", "receipt",
+             "tags", "search", "import", "delete", "restore"]
 
 # Readest v0.12.16 五预设色（services/constants.ts:304-310）
 PRESET = {"red": "#f87171", "yellow": "#facc15", "green": "#4ade80", "blue": "#60a5fa", "violet": "#a78bfa"}
@@ -110,6 +123,7 @@ def run_env(out_dir):
                AUTO_READER_DATA=os.path.join(out_dir, "reader-data"),
                AUTO_HTTP_STEP_BUDGET="1000000000",
                AUTO_HTTP_REQUEST_TIMEOUT_MS="300000")
+    env.update(NOTES_EXTRA)
     for n in ("man", "down", "lang", "ui", "web"):
         sibling = os.path.join(PARENT, f"auto-{n}")
         main_cand = os.path.join(MAIN, f"auto-{n}")
@@ -764,7 +778,11 @@ def n01_vue(args, out_dir, proc_ref, connect):
     # ── N-03 / N-04（vue 轨）：复用同一本书与已装载页面。各自的夹具/驱动异常
     # 记在各自父 case 名下（不污染 N-01）。
     for parent, fn in (("N-03", lambda: n03_vue(ui, page, bid, out_dir)),
-                       ("N-04", lambda: n04_vue(ui, page, bid, out_dir, ann_file))):
+                       ("N-04", lambda: n04_vue(ui, page, bid, out_dir, ann_file)),
+                       ("N-02", lambda: n02_vue(ui, [page], bid, out_dir, args, proc_ref, connect,
+                                                os.path.join(out_dir, "fp-policy.json"))),
+                       ("N-05", lambda: n05_api(ui, bid, out_dir,
+                                                os.path.join(out_dir, "fp-policy.json")))):
         try:
             fn()
         except Exception:
@@ -815,6 +833,316 @@ def sr(api_fn, **kw):
     b = {"book_id": None, "query": "", "match_case": 0, "whole_words": 0, "ch_from": 0, "ch_to": 0, "offset": 0, "limit": 0}
     b.update(kw)
     return api_fn("/api/library/search-v2", b)
+
+
+def write_notes_policy(path, cred, scopes):
+    """授权策略：十名操作 + 精确 book scope（服务无通配——收窄规则在案）。"""
+    doc = {"entries": [{"cred": cred, "principal": "reader-011",
+                        "operations": NOTES_OPS, "book_scopes": list(scopes)}]}
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(doc, f, ensure_ascii=False)
+
+
+def start_notes_service(auto_bin, out_dir):
+    """起 NOTES-008 兄弟树服务（只读运行）。健康串=notes.fpack/1 才算就绪。"""
+    data = os.path.join(out_dir, "notes-data")
+    os.makedirs(data, exist_ok=True)
+    policy = os.path.join(out_dir, "fp-policy.json")
+    write_notes_policy(policy, NOTES_CRED, [])
+    logf = open(os.path.join(out_dir, "notes-service.log"), "w", encoding="utf-8", errors="replace")
+    env = dict(os.environ,
+               NOTES_DATA_DIR=data,
+               NOTES_TEST_MODE="1",
+               AUTO_ALLOW_PARTIAL_DB="1",
+               NOTES_FP_POLICY=policy,
+               AUTO_HTTP_PORT=str(NOTES_PORT))
+    proc = subprocess.Popen([auto_bin, "service", "--server", "rust", "-B", str(NOTES_PORT)],
+                            cwd=NOTES_ROOT, env=env, stdout=logf, stderr=subprocess.STDOUT,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < 300:
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{NOTES_PORT}/api/health", timeout=3) as r:
+                got = json.loads(r.read().decode())
+                # 框架对 str 端点再包一层 JSON（双层编码）——解到对象为止。
+                for _ in range(2):
+                    if isinstance(got, str):
+                        got = json.loads(got)
+                if isinstance(got, dict) and got.get("interface") == "notes.fpack/1":
+                    setup("notes-service", time.monotonic() - t0)
+                    return proc, logf, policy
+        except Exception:
+            pass
+        time.sleep(1)
+    return proc, logf, policy
+
+
+def notes_list(bid):
+    r = http_json("/api/fp/note/list", {"book_id": "book:" + bid, "cursor": 0, "limit": 100}) or {}
+    return r.get("items", [])
+
+
+def note_get(nid):
+    r = http_json("/api/fp/note/get", {"note_id": nid}) or {}
+    return r.get("note") or {}
+
+
+def wait_note_body(nid, want, timeout=12.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        n = note_get(nid)
+        if n.get("body") == want:
+            return True, time.monotonic() - t0
+        time.sleep(0.4)
+    return False, time.monotonic() - t0
+
+
+def n02_vue(ui, page_ref, bid, out_dir, args, proc_ref, connect, policy_path):
+    """N-02（vue 轨，AC-04）：保存/自动保存/冲突/预览/关抽屉草稿/来源删除/冷读回。"""
+    write_notes_policy(policy_path, NOTES_CRED, ["book:" + bid])
+    page = page_ref[0]
+
+    # ── 来源批注（真实拖选→对话框；与 N-01 同式，有界重选）
+    src = None
+    for attempt in range(3):
+        # 选一段 N-01 未用过的范围：避免同范围仍有别的标注时「来源已删」被
+        # 判成在架（同摘录多处标注的歧义由 CFI 再核，但同 CFI 仍会命中）。
+        sel = ui.select(2, 2, 2, 9) if attempt == 0 else ui.select(3, 2, 3, 9)
+        if not sel or not ui.wait_proposal(sel):
+            continue
+        try:
+            src = ui.annotate("highlight", "green")
+            break
+        except Exception:
+            continue
+    if src is None:
+        record("N-02.vue-save", "env_fail", "source annotation not created")
+        return
+
+    # ── N-02.vue-save：抽屉内用当前选区建共享笔记（显式 Submit）
+    t0 = time.monotonic()
+    page.get_by_role("button", name="共同笔记", exact=True).click()
+    page.wait_for_selector("text=共享笔记（Notes FeaturePack）", timeout=15000)
+    page.get_by_role("button", name="用当前选区", exact=True).click()
+    page.wait_for_timeout(1200)
+    body1 = "第一版：自动保存基线"
+    page.get_by_placeholder("FP body").first.fill(body1)
+    page.locator("button", has_text=re.compile("^Submit$")).first.click()
+    try:
+        page.wait_for_selector("text=Saved ✓", timeout=25000)
+        saved = True
+    except Exception:
+        saved = False
+    items = notes_list(bid)
+    nid = items[0]["note_id"] if items else ""
+    nb = note_get(nid) if nid else {}
+    record("N-02.vue-save", "PASS" if saved and nid and nb.get("body") == body1 else "FAIL",
+           f"saved_ui={saved} note={nid} server_body={nb.get('body')!r}", time.monotonic() - t0)
+
+    def open_note(title):
+        page.locator("button", has_text=re.compile("^" + re.escape(title) + "$")).first.click()
+        page.wait_for_timeout(1500)
+
+    if nid:
+        open_note(items[0]["title"])
+
+    # ── N-02.vue-autosave：不点 Submit，输入后服务器正文更新（1.5s 节流）
+    t0 = time.monotonic()
+    body2 = "第二版：自动保存已生效"
+    ta = page.get_by_placeholder("FP body").last
+    page.wait_for_timeout(1600)
+    ta.fill(body2)
+    ok2, dt2 = wait_note_body(nid, body2) if nid else (False, 0.0)
+    record("N-02.vue-autosave", "PASS" if ok2 else "FAIL",
+           f"server_body={note_get(nid).get('body')!r}", time.monotonic() - t0)
+
+    # ── N-02.vue-conflict：外部修订推进 → UI 自动保存撞 revision → 保输入不覆盖
+    t0 = time.monotonic()
+    rev = note_get(nid).get("revision", 0) if nid else 0
+    ext_body = "外部修改：服务端单据"
+    http_json("/api/fp/note/update", {"attempt_id": "ext1", "note_id": nid,
+                                      "expected_revision": rev, "text": ext_body,
+                                      "operation_id": "n02.external.1"})
+    body3 = "本地第三版：冲突时应保留"
+    ta = page.get_by_placeholder("FP body").last
+    page.wait_for_timeout(1600)
+    ta.fill(body3)
+    try:
+        page.wait_for_selector("text=Conflict", timeout=15000)
+        conflict_shown = True
+    except Exception:
+        conflict_shown = False
+    server_kept = note_get(nid).get("body") == ext_body
+    draft_kept = body3 in (page.get_by_placeholder("FP body").last.input_value() or "")
+    record("N-02.vue-conflict", "PASS" if conflict_shown and server_kept and draft_kept else "FAIL",
+           f"conflict_ui={conflict_shown} server={note_get(nid).get('body')!r} draft_kept={draft_kept}",
+           time.monotonic() - t0)
+    # Rebase + 再提交 = 显式认领服务端修订后写入
+    try:
+        page.get_by_role("button", name="Rebase", exact=True).first.click()
+        page.wait_for_timeout(500)
+        page.locator("button", has_text=re.compile("^Submit$")).last.click()
+        okr, dtr = wait_note_body(nid, body3)
+    except Exception:
+        okr = False
+    page.get_by_role("button", name="Preview", exact=True).last.click()
+    page.wait_for_timeout(600)
+    prev = page.locator("text=本地第三版：冲突时应保留").count()
+    record("N-02.vue-preview", "PASS" if prev > 0 else "FAIL", f"preview_node={prev}")
+    page.get_by_role("button", name="Edit", exact=True).last.click()
+    page.wait_for_timeout(400)
+
+    # ── N-02.vue-draft-on-close：未达节流阈值即关抽屉 → 检查点 → 重开恢复
+    t0 = time.monotonic()
+    body4 = "第四版：未提交即关闭"
+    page.get_by_placeholder("FP body").last.fill(body4)
+    page.get_by_role("button", name="×", exact=True).first.click()   # 关抽屉（落检查点）
+    page.wait_for_timeout(700)
+    page.get_by_role("button", name="共同笔记", exact=True).click()
+    page.wait_for_selector("text=共享笔记（Notes FeaturePack）", timeout=10000)
+    page.wait_for_timeout(800)
+    open_note(items[0]["title"])
+    draft_val = page.get_by_placeholder("FP body").last.input_value()
+    record("N-02.vue-draft-on-close", "PASS" if draft_val == body4 else "FAIL",
+           f"restored={draft_val!r}", time.monotonic() - t0)
+    # 恢复出的草稿显式提交（冷读回腿以服务单源为准，不把本地检查点当持久面）
+    try:
+        page.locator("button", has_text=re.compile("^Submit$")).last.click()
+        wait_note_body(nid, body4)
+    except Exception:
+        pass
+
+    # ── N-02.vue-source-deleted：删来源批注 → 笔记保留且界面明示
+    t0 = time.monotonic()
+    delr = http_json("/api/library/annotations", {"book_id": bid, "op": "delete",
+                                                  "annotation_id": src.get("annotation_id", ""),
+                                                  "kind": "", "chapter_number": 0, "para_idx": 0,
+                                                  "occurrence": 0, "comment": "", "tags_json": "[]", "quote": ""}) or {}
+    del_ok = delr.get("ok") is True
+    open_note(items[0]["title"])
+    try:
+        page.wait_for_selector("text=来源批注已删除（笔记保留）", timeout=10000)
+        src_ui = True
+    except Exception:
+        src_ui = False
+    kept = note_get(nid).get("body") == body4
+    state_txt = page.evaluate("() => [...document.querySelectorAll('span')].map(e => e.textContent.trim()).filter(t => t.indexOf('来源') === 0).join('|')")
+    record("N-02.vue-source-deleted", "PASS" if src_ui and kept and del_ok else "FAIL",
+           f"ui={src_ui} deleted={del_ok} note_kept={kept} labels={state_txt!r}", time.monotonic() - t0)
+
+    # ── N-02.vue-cold：重启应用后笔记仍在（服务单源，不依赖内存态）
+    t0 = time.monotonic()
+    page.close()
+    kill_tree(proc_ref[0])
+    proc_ref[0] = spawn(args, out_dir, "vue", "n02cold")
+    page = connect()
+    ui.page = page
+    if not ui.open_book():
+        record("N-02.vue-cold", "env_fail", "engine not mounted after restart")
+        return
+    page.wait_for_timeout(1500)
+    page.get_by_role("button", name="共同笔记", exact=True).click()
+    page.wait_for_selector("text=共享笔记（Notes FeaturePack）", timeout=15000)
+    page.wait_for_timeout(800)
+    items2 = notes_list(bid)
+    cold_ok = bool(items2) and items2[0]["note_id"] == nid
+    if items2:
+        open_note(items2[0]["title"])
+    cold_body = page.get_by_placeholder("FP body").last.input_value() if items2 else ""
+    record("N-02.vue-cold", "PASS" if cold_ok and cold_body == body4 else "FAIL",
+           f"note={nid} body={cold_body!r}", time.monotonic() - t0)
+
+
+def n05_api(ui, bid, out_dir, policy_path):
+    """N-05（API 腿，两 profile 同跑）：新共享/旧本地/纯书签分域；Notes 主 UI 侧
+    修改后 Reader 重读；共享导出回导保留 note_id；Notes 服务故障具名且本地零写。"""
+    write_notes_policy(policy_path, NOTES_CRED, ["book:" + bid])
+    ann0 = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
+    n0 = len(ann0)
+    # 旧域并存：纯书签（与共享笔记互不干扰）
+    # 旧端点参数集（与界面新建同形；不带 locator_json/style 扩展键）
+    bm = http_json("/api/library/annotations", {"book_id": bid, "op": "create", "annotation_id": "",
+                                                "kind": "bookmark", "chapter_number": 1,
+                                                "para_idx": 0, "occurrence": 1,
+                                                "comment": "n05-bookmark", "tags_json": "[]",
+                                                "quote": ""})
+    items = notes_list(bid)
+    if not items:
+        record("N-05.api-domain-separation", "env_fail", "no shared note (N-02 prerequisite)")
+        return
+    nid = items[0]["note_id"]
+    rev = items[0]["revision"]
+
+    # ── 主 UI 侧修改（Notes 端点）→ Reader 重读得新 revision/正文
+    t0 = time.monotonic()
+    mainui = "主 UI 修改后的正文"
+    http_json("/api/fp/note/update", {"attempt_id": "n05a", "note_id": nid,
+                                      "expected_revision": rev, "text": mainui,
+                                      "operation_id": "n05.mainui.1"})
+    n1 = note_get(nid)
+    ok_main = n1.get("body") == mainui and n1.get("revision") == rev + 1
+
+    # ── 共享软删 → 旧本地标注/书签不变；恢复
+    http_json("/api/fp/note/delete", {"attempt_id": "n05d", "note_id": nid,
+                                      "expected_revision": n1.get("revision"),
+                                      "operation_id": "n05.del.1"})
+    ann1 = http_json("/api/library/annotations?book_id=" + bid)["annotations"]
+    ok_sep = len(ann1) == n0 + 1 and any(a.get("comment") == "n05-bookmark" for a in ann1)
+    http_json("/api/fp/note/restore", {"attempt_id": "n05r", "note_id": nid,
+                                       "expected_revision": n1.get("revision", 0) + 1,
+                                       "operation_id": "n05.res.1"})
+    n_after = note_get(nid)
+    record("N-05.api-domain-separation", "PASS" if ok_main and ok_sep and n_after.get("state") == "active" else "FAIL",
+           f"mainui={ok_main} rev={n1.get('revision')} local={len(ann1)}(want {n0 + 1}) "
+           f"bookmark={any(a.get('comment') == 'n05-bookmark' for a in ann1)} "
+           f"restored={n_after.get('state')}", time.monotonic() - t0)
+
+    # ── 导出 JSON 含 shared_notes（note_id/source 快照）
+    t0 = time.monotonic()
+    e = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
+    path = e.get("path", "")
+    doc = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            doc = json.load(f)
+    except Exception:
+        doc = {}
+    sh = doc.get("shared_notes") or []
+    ok_exp = any(x.get("note_id") == nid and (x.get("source") or "") for x in sh)
+    record("N-05.api-export-shared", "PASS" if ok_exp else "FAIL",
+           f"path={os.path.basename(path) if path else ''} shared={len(sh)}", time.monotonic() - t0)
+
+    # ── 同一 payload 回导：保留 note_id；重复 → 逐条 duplicate/回执，不覆盖正文
+    t0 = time.monotonic()
+    if ok_exp:
+        with open(path, encoding="utf-8") as f:
+            payload = f.read()
+        ir = http_json("/api/library/import-shared", {"book_id": bid, "payload": payload,
+                                                      "on_conflict": "skip",
+                                                      "operation_id": "n05.imp.1",
+                                                      "attempt_id": "a1"}) or {}
+        n2 = note_get(nid)
+        ok_imp = ir.get("ok") is True and n2.get("note_id") == nid and n2.get("body") == mainui
+        detail = json.dumps(ir, ensure_ascii=False)[:160]
+    else:
+        ok_imp = False
+        detail = "export missing shared_notes"
+    record("N-05.api-import-shared-preserves-id", "PASS" if ok_imp else "FAIL", detail,
+           time.monotonic() - t0)
+
+    # ── Notes 服务故障：命名失败 + 本地边车零写（之后由 finally 统一收尾）
+    t0 = time.monotonic()
+    ann_file = os.path.join(out_dir, "reader-data", "annotations", bid + ".json")
+    h0 = sha256_file(ann_file)
+    kill_tree(NOTES_PROC[0])
+    NOTES_PROC[0] = None
+    cap = http_json("/api/fp/note/capture", {"attempt_id": "n05x", "operation_id": "n05.down.1",
+                                             "book_id": bid, "quote": "山月", "chapter": 1,
+                                             "locator": "", "text": "down", "para_ch": 1, "para_pi": 0}) or {}
+    h1 = sha256_file(ann_file)
+    ok_down = cap.get("ok") is False and "notes_unreachable" in json.dumps(cap) and h0 == h1
+    record("N-05.api-notes-down-named", "PASS" if ok_down else "FAIL",
+           f"code={cap.get('err_code')} hash_same={h0 == h1}", time.monotonic() - t0)
 
 
 def n03_vue(ui, page, bid, out_dir):
@@ -1023,8 +1351,15 @@ def main():
     ver = subprocess.run([args.auto_bin, "--version"], capture_output=True, text=True).stdout.strip()
 
     proc_ref = [None]
+    notes_proc = [None]
     pw = None
     try:
+        # NOTES-008 前置：先起 Notes 服务并注入 daemon/cred（book scope 由 N-02
+        # 在导入拿到 book_id 后回填——policy 每次请求重读）。
+        notes_proc[0], _notes_logf, _policy = start_notes_service(args.auto_bin, out_dir)
+        NOTES_PROC[0] = notes_proc[0]
+        NOTES_EXTRA["NOTES_DAEMON"] = f"http://127.0.0.1:{NOTES_PORT}"
+        NOTES_EXTRA["NOTES_FP_CRED"] = NOTES_CRED
         proc_ref[0] = spawn(args, out_dir, args.profile, "main")
         # 后端断言集（样式/版本/身份、检索 v2、导出/回导）——vue/vm 同跑（后端同为 VM 服务）。
         from notebook_interop_api import run_api_legs
@@ -1062,16 +1397,17 @@ def main():
                 record(f"N-03.vm-{leg}", "SKIP", reason)
             for leg in ("export-txt", "export-json", "export-md", "import-restore", "import-conflict", "import-reject"):
                 record(f"N-04.vm-{leg}", "SKIP", reason)
-        for p in ("N-02", "N-05"):
-            for prof in ("vm", "vue"):
-                if prof == args.profile:
-                    record(f"{p}.{prof}-all", "not_run", "依赖 Notes 扩展前置（计划 §10）——未完成，不计 PASS")
+            for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold"):
+                record(f"N-02.vm-{leg}", "SKIP", reason)
+
     except Exception:
         # 夹具/驱动异常必须显式成账——不得被收尾的 sys.exit 吞掉。
         import traceback
         traceback.print_exc()
         record("N-01.vue-harness", "FAIL", "harness exception: " + traceback.format_exc().strip().splitlines()[-1][:200])
     finally:
+        if notes_proc[0] is not None:
+            kill_tree(notes_proc[0])
         if pw is not None:
             try:
                 pw.stop()
