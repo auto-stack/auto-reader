@@ -242,6 +242,8 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 
 2026-11-27 待用户裁定（vm 引擎面界面腿，替代原 §10-2）：事实已更正——`-r vm` 原生窗口不含浏览器（`doc-surface` 特性默认不编译、全仓无启用方），EPUB 引擎/overlay/选区在该窗口内无对应能力；可驱动原生 iced UI 的是 AutoUI MCP（010 的 `P-00` 与 NOTES 编辑器电池 vm 轨即此通道），但覆盖不到引擎面。选项：(a) **接受引擎面界面腿在 vm 轨具名 SKIP**（后端断言两轨同跑；界面由 vue 轨覆盖同一 adapter/命令链）——这是对 AC-06「两端…全 PASS」的明示放宽，需您点头；非引擎面（检索抽屉/注释抽屉/导入导出/笔记本抽屉）可另追加 MCP 驱动的 vm 腿，但属新增工作；(b) 另立 AutoUI 计划启用并稳定 doc-surface（实验特性），让原生窗口承载浏览器后再做引擎面 vm 腿；(c) 其他您指定的口径。未裁定前 work 保持 `executing`，不以 SKIP 充当 PASS。
 
+2026-11-27 晚 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: **waiting**（计时纪律已合规、两轨门 exit 0；仅余 §10-2′ 用户裁定） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | code_commit: 617415f→（本提交）门修订 | evidence: **最终复跑（计时修订后）**：`gate-final2-vue` EXIT 0——PASS 103 / FAIL 0 / SKIP 0（N-01～N-05 全 PASS）；`gate-final2-vm` EXIT 0——PASS 75 / SKIP 28（N-01～N-04 界面腿具名 SKIP＝平台边界：原生窗口不含浏览器；N-05 四项 API 腿 PASS）。**新增用例计时（含其断言段内 setup/wait）**：vue 轨带计时用例 31 项，最大 4.1s（N-01.vue-negcontrol），无 >10s 项；其中 N-02.vue-cold 3.9s（应用重启/引擎挂载约 50s 记为夹具 setup）、N-05.api-notes-down-named 2.9s（vm 2.1s；以「Notes 不在」配置重启应用为 setup）。后端断言集（notebook_interop_api）各腿沿用 0.1–4s 量级（本计划此前检查点在案）。**更正本轮一处尝试**：曾给门加 `AUTO_HTTP_CLIENT_TIMEOUT_MS=6000` 以图缩短停机腿——实测无效（慢的不是该期限），已撤回，门保持产品默认配置。**产品观察项（非本计划合同，未改代码）**：Notes 进程刚被杀死的那次连接约 30s 才失败，而端口从未监听时约 2s——差异原因未定位。**机器占用说明**：复跑期间机器上仍有他会话的 cargo test（-j 4）在跑，两轨结果未见与负载相符的抖动。 | blockers: §10-2′（vm 引擎面界面腿裁定：接受具名 SKIP 属对 AC-06「两端」的明示放宽，需用户点头） | next_responsible_role: user
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
