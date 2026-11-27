@@ -112,14 +112,17 @@
 
 ## 样式、检索 v2、三格式导出与本应用回导（READER-011 SD-02，work 沉淀 2026-11-27）
 
-状态：proposed（work T-02/T-04 本地部分；vue 轨门已验，vm 轨与共享腿未交付）。完整合同见
+状态：proposed（work T-02/T-04 本地部分与 T-03/T-04 共享腿均已交付；永久门两 profile 通过，
+vm 轨引擎面界面腿为平台边界具名 SKIP）。完整合同见
 [notebook-and-interoperability](notebook-and-interoperability.md)，本节只列对上文既有规则的增量：
 
 - 记录新增可选 `style = {"kind": highlight|underline|squiggly, "color": 预设名|#rrggbb}`；
   五预设 red/yellow/green/blue/violet（Readest v0.12.16 同值），自定义色小写归一。
   无样式记录字节形态不变；`bookmark` 不带样式。
-- 文件 `version: 3` = 含任一样式记录（旧客户端具名拒绝；末枚样式记录删除后回落 2/1）。
-  `jsonx.valid_annotations` 接受 1|2|3 并校验样式对象（封闭键集、枚举、色值）。
+- 文件版本按**整份记录**推导：`3` = 含任一样式记录（旧客户端具名拒绝），`2` = 含任一
+  v2 锚，`1` = 全无；创建/更新/删除三个写分支同律——末枚样式记录删除后回落 2/1，
+  末枚锚删除后回落 1。`jsonx.valid_annotations` 接受 1|2|3 并校验样式对象（封闭键集、
+  枚举、色值）。
 - 「update 只允许 kind/comment/tags」扩展为 **kind/comment/tags/style**；锚字段
   （chapter/para/quote/occurrence/created_at/locator）与 `annotation_id` 仍不可变。
   新写端点 `POST /api/library/annotations-styled`；`/annotations`、`/annotations-v2` 不变。

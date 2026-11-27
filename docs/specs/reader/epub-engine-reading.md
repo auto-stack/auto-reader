@@ -79,13 +79,16 @@ docs/design/02-epub-engine-reading.md。
   spine-1）。失配/越界诚实 needs_relocate + 原摘录（实测反例：spine
   越界 canonical → rejected_bad_locator: locator occurrence miss），
   不跳第一处、不静默。
-- 原生 doc-surface 自动化（T-08 冻结前置）：分体原生窗口
-  （`auto run -r vm --server vm`）下引擎表面为 WebView2 子表面——
-  自动化经 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 注入的 CDP 端口
-  驱动同一 engine-adapter 链；auto-ui-tool 须带
-  `auto-ui-runtime/doc-surface` feature 构建（缺省构建该投影臂缺席、
-  表面静默不出现）；`AUTO_READER_ENGINE_ASSETS` 在分体模式须绝对路径
-  （后端 cwd 不同——相对路径资产 404）。
+- 原生 doc-surface 自动化（T-08 冻结前置；**2026-11-28 更正**）：分体原生窗口
+  （`auto run -r vm --server vm`）在当前构建里**不含** WebView2 子表面——
+  `auto-ui-runtime` 的 doc-surface 模块由 `doc-surface` 特性门控，缺省构建不编译
+  且 autostack 各仓无启用方，窗口是纯 iced 渲染。因此 EPUB 引擎面在该窗口内没有
+  对应能力，vm profile 的引擎面界面腿是平台边界（具名 SKIP，用户裁定 2026-11-28），
+  不是 CDP 注入参的问题。下列为**启用该特性后**才成立的运行条件（归后继）：
+  自动化经 `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` 注入的 CDP 端口驱动同一
+  engine-adapter 链；auto-ui-tool 须带 `auto-ui-runtime/doc-surface` feature 构建
+  （缺省构建该投影臂缺席、表面静默不出现）；`AUTO_READER_ENGINE_ASSETS` 在分体
+  模式须绝对路径（后端 cwd 不同——相对路径资产 404）。
 
 ## 版本化排版偏好命令与应用（READER-010 SD-02）
 

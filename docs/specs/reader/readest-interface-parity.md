@@ -44,14 +44,16 @@ FileDialog component channel (W-11 harness section).
   面板控件清单）；本计划新增冻结状态 = 三面板展开/更改/重置、缺字体
   错误、图片浮层、帮助抽屉、覆盖开关两态、冷重启恢复（门证据
   verify_reading_preferences.vue exit0 28/28 + vm exit0 数据面）。
-- 原生 WebView2 表面的 CDP 自动化通道当前构建不消费注入参——vm profile
-  引擎 UI 腿以命名边界记 SKIP（verify_local vm 先例），vue profile 全绿
-  承担同一 adapter/命令链；原生面自动化归后继（013 t08 形态专属套件）。
+- 原生窗口（`auto run -r vm`）为 iced 渲染、**不含浏览器**：auto-ui-runtime 的
+  doc-surface（wry/WebView2）模块由 `doc-surface` 特性门控，缺省构建不编译、全仓无
+  启用方——EPUB 引擎面在该窗口内无对应能力，vm profile 引擎 UI 腿以**平台边界**记
+  SKIP（verify_local vm 先例；用户裁定 2026-11-28），vue profile 全绿承担同一
+  adapter/命令链；原生面自动化归后继。
 
-## 标注/检索/导出交互对齐（READER-011 SD-04 交付态 2026-11-27，work 沉淀）
+## 标注/检索/导出交互对齐（READER-011 SD-04 交付态 2026-11-28，work 沉淀）
 
-范围：Readest v0.12.16 的 HighlightOptions / SearchOptions / 导出对话框在本产品的
-**实际子集**；未到达的参考状态逐项列出，不把子集记为整行完整。
+范围：Readest v0.12.16 的 HighlightOptions / SearchOptions / 导出对话框 / BooknoteView /
+Notebook 在本产品的**实际子集**；未到达的参考状态逐项列出，不把子集记为整行完整。
 
 | 参考状态 | 本产品 | 证据 |
 |---|---|---|
@@ -60,11 +62,15 @@ FileDialog component channel (W-11 harness section).
 | 选区工具条跟随选区浮现 | 已到（子集）：浮条 = 复制 + 三式 + 五色，点样式即创建并落墨；搜索/词典/翻译/朗读/校对、长按色标签预览、「应用到全书」**未到** | N-01.vue-selbar |
 | 相交/跨段范围 | 已到（引擎选区） | N-01.vue-intersect / crosspara |
 | 重排、重启后 overlay 恢复、删除不复活 | 已到（vue 轨） | N-01.vue-reflow / cold / noresurrect |
+| 编辑样式后 overlay 更新 | 已到：抽屉里改样式即对新样式重绘，无需整页重载 | N-01.vue-style-edit-overlay |
 | 注释抽屉按章分组、按颜色/样式筛选 | **未到**：卡片显示样式标签，无筛选器 | — |
 | 检索：整书/章域、包含/整词、区分大小写 | 已到（Readest 另有正则/邻近词、变音符——本期非目标） | N-03.vue-* |
 | 检索结果分组与可定位命中 | 部分：结果行可点击跳章；未按章分组、不高亮命中处 | N-03.vue-jump |
-| 导出 md/txt/json | 已到（Readest 的模板、封面、深链等选项为非目标） | N-04.vue-export-* |
+| 跨书笔记检索 | 已到（子集）：「共同笔记」抽屉内按关键词检索授权范围内全部书的笔记（题名/正文/标签子串）；越权书不出现；无分组/筛选 | N-03.vue-crossbook-search |
+| 导出 md/txt/json | 已到（Readest 的模板、封面、深链等选项为非目标）；json 附带共享笔记快照并如实标注其状态 | N-04.vue-export-* |
 | 导入（Readest 原生 JSON） | **未到且非兼容**：仅本应用 JSON 回导；Readest 格式按未知 schema 拒绝 | N-04.vue-import-reject |
-| Notebook（多标签、摘录、自动保存） | **未到**：依赖 Notes FeaturePack 扩展 | — |
+| 本应用 JSON 回导（含共享笔记） | 已到：冲突跳过/覆盖两个明确选择；共享条目按逐条回执如实汇总（不显示虚假「完成」） | N-04.vue-import-restore / import-conflict / import-shared-summary |
+| Notebook（摘录、编辑、自动保存、标签） | 已到（子集）：「共同笔记」抽屉 = 本书共享笔记 + 共享编辑器 + 受限 Markdown 预览 + 自动保存/检查点/冲突 Rebase + 标签 + 来源状态 + 删除/恢复；多标签页式 Notebook 容器与摘录分组**未到** | N-02.vue-* |
 
-双轨：以上“已到”项证据均来自 vue 轨；vm 轨（原生窗口）引擎 UI 腿未接入永久门。
+双轨：以上“已到”项界面证据均来自 vue 轨；vm 轨（原生窗口，不含浏览器）引擎面界面腿
+为平台边界具名 SKIP，后端断言与 N-05 API 腿两 profile 同跑。
