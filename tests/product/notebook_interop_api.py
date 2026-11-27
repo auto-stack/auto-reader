@@ -1,7 +1,8 @@
 """READER-011 后端断言集（verify_notebook_interop 的 api-* 腿；vue/vm 两 profile 共用——
 后端同为 VM 服务，断言只经 HTTP 与隔离数据目录读回）。
 
-腿前缀由调用方给定（N-01 / N-03 / N-04）；每条断言经 `record(case, outcome, detail)` 成账。
+腿前缀由调用方给定（N-01 / N-03 / N-04）；每条断言经 `record(case, outcome, detail, secs)`
+成账，secs 为该条断言自上一条成账以来的墙钟耗时（复审 F-10：逐例计时）。
 用法：run_api_legs(http_json, data_dir, record)
   http_json(path, data=None) -> dict（已解双层编码；失败回 None / {"__status": ...}）
   data_dir = AUTO_READER_DATA（用于直接读边车文件做 hash/红绿证明）
@@ -9,6 +10,7 @@
 import hashlib
 import json
 import os
+import time
 
 BOOK = ("第一章 起\nSpring comes, the river warms.\n\n桥边的老树开花了，桥边的老树开花了，年年如此。\n"
         "第四段。山里的夜来得早。\n\n第二章 承\n尾段：灯火可亲，step by step。\n")
@@ -16,12 +18,17 @@ PRESET = {"red", "yellow", "green", "blue", "violet"}
 
 
 def run_api_legs(http_json, data_dir, record, parent_prefix=""):
-    """返回失败腿数。三组：N-01 样式/版本/身份，N-03 检索 v2，N-04 导出/回导。"""
+    """返回失败腿数。三组：N-01 样式/版本/身份，N-03 检索 v2，N-04 导出/回导。
+    每条断言逐例计时（READER-011 复审 F-10：此前 secs=null）——secs = 自上一条
+    断言成账到本条成账的墙钟耗时（即本条断言的夹具动作 + 调用 + 读回）。"""
     fails = []
+    _mark = [time.monotonic()]
 
     def rec(parent, name, cond, detail=""):
         case = f"{parent_prefix}{parent}.api-{name}"
-        record(case, "PASS" if cond else "FAIL", "" if cond else str(detail)[:300])
+        now = time.monotonic()
+        record(case, "PASS" if cond else "FAIL", "" if cond else str(detail)[:300], now - _mark[0])
+        _mark[0] = now
         if not cond:
             fails.append(case)
 
@@ -267,14 +274,16 @@ LOCATOR_SAMPLE = {
 
 def run_anchor_legs(http_json, record, epub_path):
     """返回失败腿数。核验判定/文案与改动前基线逐条一致（2026-11-27 base e41fc7d 对照），
-    外加耗时上限与章缓存生效证明。"""
-    import copy
-    import time
+    外加耗时上限与章缓存生效证明。每条断言逐例计时（复审 F-10）。"""
+    _mark = [time.monotonic()]
     fails = []
+    import copy
 
     def rec(name, cond, detail=""):
         case = f"N-01.api-anchor-{name}"
-        record(case, "PASS" if cond else "FAIL", "" if cond else str(detail)[:300])
+        now = time.monotonic()
+        record(case, "PASS" if cond else "FAIL", "" if cond else str(detail)[:300], now - _mark[0])
+        _mark[0] = now
         if not cond:
             fails.append(case)
 
@@ -330,10 +339,47 @@ def run_anchor_legs(http_json, record, epub_path):
         "locator_json": json.dumps(base, ensure_ascii=False), "style": "underline", "color": "blue"}) or {}
     dt = time.monotonic() - t
     rec("anchored-create-under-2s", x.get("ok") is True and dt < 2.0, f"{dt:.2f}s {x}")
-    if x.get("annotation_id"):
-        http_json("/api/library/annotations-styled", {
-            "book_id": bid, "op": "delete", "annotation_id": x["annotation_id"], "kind": "", "chapter_number": 0, "para_idx": 0,
-            "occurrence": 0, "comment": "", "tags_json": "[]", "quote": "", "locator_json": "", "style": "", "color": ""})
+    # 文件版本按**整份剩余记录**推导（READER-011 复审 F-08；此前 delete 分支恒落 1，
+    # 即使剩余记录仍带 v2 锚）：3 = 含样式；2 = 含任一 v2 锚；1 = 全无。
+    a_id = x.get("annotation_id", "")
+    # epub_path = <out>/corpus/product-alpha.epub → 边车在 <out>/reader-data/annotations/
+    ann_file = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(epub_path))),
+                            "reader-data", "annotations", bid + ".json")
+
+    def fver():
+        try:
+            with open(ann_file, encoding="utf-8") as f:
+                return json.load(f)["version"]
+        except Exception:
+            return -1
+
+    def styled(op, **kw):
+        b = {"book_id": bid, "op": op, "annotation_id": "", "kind": "highlight", "chapter_number": 1, "para_idx": -1,
+             "occurrence": 1, "comment": "", "tags_json": "[]", "quote": base["quote"],
+             "locator_json": "", "style": "", "color": ""}
+        b.update(kw)
+        return http_json("/api/library/annotations-styled", b) or {}
+
+    def anchored(comment, style="", color=""):
+        r = styled("create", comment=comment, locator_json=json.dumps(base, ensure_ascii=False), style=style, color=color)
+        return r.get("annotation_id", "")
+
+    if a_id:
+        # a_id 是「带锚 + 带样式」的记录（anchored-create-under-2s）→ 3
+        rec("file-version-styled-anchored", fver() == 3, fver())
+        b_id = anchored("ver-anchored-2")
+        rec("anchored-added-keeps-3", bool(b_id) and fver() == 3, fver())
+        styled("delete", annotation_id=a_id, kind="")
+        # 唯一带样式的记录删除、带锚记录仍在 → 回落 2（此前 delete 分支恒落 1）
+        rec("version-fallback-3-to-2-anchored-remains", fver() == 2, fver())
+        c_id = anchored("ver-anchored-3")
+        styled("delete", annotation_id=b_id, kind="")
+        # 两条带锚删一条 → 仍为 2
+        rec("delete-anchored-keeps-2-while-anchor-remains", bool(c_id) and fver() == 2, fver())
+        styled("delete", annotation_id=c_id, kind="")
+        rec("delete-last-anchored-falls-to-1", fver() == 1, fver())
+    else:
+        rec("file-version-styled-anchored", False, "anchored create gave no id")
     # 提案按引擎序号单调更新：先发新序号、再补到旧序号（连续两次选区、先发后到），
     # 读回必须是新序号那一次的选区。
     sid = "r7-" + str(int(time.time() * 1000))
