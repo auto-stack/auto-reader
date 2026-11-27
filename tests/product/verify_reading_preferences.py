@@ -304,6 +304,23 @@ def connect_page(profile, out_dir):
     return pw, browser, page
 
 
+def ann_identity_v1(bid, ann, q):
+    """P-05.ann-identity-across-reflow 的如实断言（READER-11 修正）。
+    本腿经旧端点创建的是**段锚（v1）**记录，不带 v2 范围锚：verify-ann 须明确回答
+    ok:true + anchored:false（「记录无 v2 锚」），且记录 id/quote 在排版变更后原样。
+    原写法拿创建响应里的 annotation_id——响应此前不含该字段，空 id 调用返回错误对象，
+    而 `anchored is not False` 对错误对象恒真，腿一直空过。范围锚跨重排的身份保持
+    由 verify_notebook_interop N-01.vue-reflow 覆盖。"""
+    aid = str(ann.get("annotation_id", ""))
+    ver = http_json("/api/library/locator/verify-ann", data={
+        "book_id": bid, "annotation_id": aid}) if aid else {}
+    recs = (http_json(f"/api/library/annotations?book_id={bid}") or {}).get("annotations", [])
+    same = [a for a in recs if a.get("annotation_id") == aid]
+    honest = bool(aid) and ver.get("ok") is True and ver.get("anchored") is False
+    kept = len(same) == 1 and same[0].get("quote") == q and "locator" not in same[0]
+    return honest and kept, f"honest_v1={honest} identity_kept={kept} verify={str(ver)[:90]}"
+
+
 def goto_book(page, bid):
     # 单次导航 + 长等待（重复导航会双重 mount 引擎面——vue 冷 transform
     # 首挂可达 90s+，一次等足）。
@@ -618,13 +635,10 @@ def run_vm_legs(args, out_dir, bid):
             "chapter_number": 1, "para_idx": pi, "occurrence": 1,
             "comment": "vm-p05", "tags_json": "[]", "quote": q})
         okc = ann.get("ok") is True
-        ver = http_json("/api/library/locator/verify-ann", data={
-            "book_id": bid, "annotation_id": str(ann.get("annotation_id", ""))}) \
-            if okc else {}
-        anchored = ver.get("anchored") is not False
+        okv, why = ann_identity_v1(bid, ann, q) if okc else (False, "")
         record("P-05.ann-identity-across-reflow",
-               "PASS" if okc and anchored else ("GAP" if not okc else "FAIL"),
-               f"create={okc} anchored={anchored}", time.monotonic() - t)
+               "PASS" if okc and okv else ("GAP" if not okc else "FAIL"),
+               f"create={okc} {why}", time.monotonic() - t)
     else:
         record("P-05.ann-identity-across-reflow", "GAP", "章体不可读")
 
@@ -1003,13 +1017,10 @@ def p05(args, out_dir, page, bid):
             "scope": "book", "book_id": bid,
             "values_json": json.dumps({"font_size": eff["font_size"] + 3})})
         time.sleep(1.5)
-        ver = http_json("/api/library/locator/verify-ann", data={
-            "book_id": bid, "annotation_id": str(ann.get("annotation_id", ""))}) \
-            if okc else {}
-        anchored = ver.get("anchored") is not False
+        okv, why = ann_identity_v1(bid, ann, q) if okc else (False, "")
         record("P-05.ann-identity-across-reflow",
-               "PASS" if okc and anchored else ("GAP" if not okc else "FAIL"),
-               f"create={okc} anchored={anchored} resp={str(ann)[:120]}",
+               "PASS" if okc and okv else ("GAP" if not okc else "FAIL"),
+               f"create={okc} {why}",
                time.monotonic() - t)
     else:
         record("P-05.ann-identity-across-reflow", "GAP", "章体不可读")

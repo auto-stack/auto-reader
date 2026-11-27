@@ -131,5 +131,21 @@ docs/design/02-epub-engine-reading.md。
 - 选区回传：`locator_select` 消息须携带路由要求的 `img_index/alt/natural_width/
   natural_height`（文本选区取零值）。READER-010 起路由四参必填而消息未带，当前工具下
   EPUB 选区提案一直 400——本节随 011 修正。
+- 锚核验（READER-11 调整，用户裁定 2026-11-27）：`locator_verify_str` 只在 locator 所在章内核验，
+  不再从第 1 章逐章重数全书出现位次。book 作用域位次由引擎从当前渲染面算出（与 Readest
+  信任 CFI 同理），后端在章内单遍扫描找前后文都对得上的出现；resource/section 作用域仍
+  精确定位第 N 次。`needs_relocate` 文案（原文不在资源内 / 前文不匹配 / 后文不匹配 /
+  href 不符）与调整前逐条一致。实测（product-alpha）：核验 0.07s、带锚新建 0.09s
+  （调整前 8.7s，冷基线 15.4s）。
+- 既有缺陷在案（本次未改创建路径）：`nth_occurrence_window` 对章内第一次出现提前退出
+  循环、位置不推进，且 `len`（字节）与 `substr`（字符）单位混用——存量 locator 的
+  `context.before/after` 是这套旧算法的形态（第一次出现：前文恒空、后文取自章首偏移；
+  第 2 次起整体偏移）。核验同时接受正确窗口与旧函数窗口形态，存量标注不被误判。
+- 链接表缓存（READER-11 修正）：`epub_links_json` 的命中判定 `find("\"links\":") == 0`
+  恒假，链接表从不命中、每读一章重新解压重建（含超大章的书每读数秒）。现按真实文件头
+  判定；逐章读取 0.02–0.32s。
+- 选区提案（READER-11 修正）：按引擎序号单调更新（`POST /api/reader/locator` 追加
+  `seq`；`seq=0` 视为最新）。引擎每次选区异步回传数秒，连续两次选区先发后到曾覆盖
+  新提案，「批注所选」读到上一次选区。后到的旧序号不再覆盖。
 - 边界：仅 v2 锚（EPUB）标注可绘制；v1 段锚与 TXT/MD 面板无范围 overlay
   （N-002-A-1 具名平台缺口不变）；点击已有 overlay 打开对应条目、精确 CFI 回访未做。
