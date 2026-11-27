@@ -1,12 +1,12 @@
 ---
 plan_id: READER-011
-status: execution_done
+status: executing
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-28
 plan_revision: 4
-current_step: 6
+current_step: 2
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -251,6 +251,60 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 2026-11-28 · stage: goal | plan_id: READER-011 | plan_revision: r4 | round: 5 | from: work | to: review | status: execution_done | outcome: pass（用户授权：派独立子代理复审——替代计划 §6「本轮不派代理」的缺省；复审者须为独立上下文的子代理，同会话自审仍不作数） | worktree: D:/autostack/.wt/reader-011/auto-reader | commit: 8dfa294 | next: review
 
 2026-11-28 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: **pass**（execution_done；依赖重钉后的证据刷新） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | base_commit: 973fd66 | code_commit: 8dfa294（未变） | dependency_revisions: **auto-notes 侧车树 `8a6b623`**（NOTES-008 交付提交，main 线性尖端；此前钉的 `b8c9ebe` 是复审前代码，已被取代） | task_ids: T-00～T-05（6/8） | evidence: **前置变化**：NOTES-008 经三轮独立复审（两轮 needs_fix → pass）后合并——修复含导入跨书越权写（F-01）、坏输入清空标签（F-02）、字节上限、LIKE 元字符、前导零 ID 等 11 条，并做 r3 有界修订（标签 = 独立 `/tags` 端点 + 第十名授权；search 条目含 `state`、`limit` 缺省 20；导入逐条回执含 `permission_denied`；组件包 0.2.0）。本计划的共享腿直接消费这些接口，故旧证据失效。**重钉后复跑**（`gate-repin-vue.log`、`gate-repin-vm.log`）：`verify_notebook_interop.py --profile vue` **EXIT 0**——PASS 103 / FAIL 0 / SKIP 0；`--profile vm` **EXIT 0**——PASS 75 / SKIP 28（界面腿具名 SKIP = 平台边界；N-05 四项 API 腿两轨同跑 PASS：domain-separation 0.7s、export-shared 0.6s、import-shared-preserves-id 0.1s、notes-down 2.5s）。新增用例计时：vue 带计时用例 31 项，最大 4.0s，无 >10s。**兼容性结论**：Reader 侧未因 NOTES-008 的收紧而需改代码——检索请求显式带 `limit:50`；导出的 `shared_notes` 条目带 `tags_json` 与 `source`；回导经 Notes 逐条回执 `ok:true`。**未重跑**：旧门回归（verify_local、verify_reading_preferences）本轮未重跑——Reader 代码自上次全绿（55/55、28 腿）后未变，变的只是 Notes 依赖，且这两组旧门不触及共享笔记面；留待独立复审按需复演。 | blockers: 无 | next_responsible_role: review（独立子代理，用户 2026-11-28 授权）
+2026-11-28 · stage: review | plan_id: READER-011 | plan_revision: r4 | review_scope: final | reviewer_identity/limitations: **独立子代理**（ZCode 子代理上下文，模型 GLM-5.4；未参与实现；一切以本会话亲自复演为准。限制：vm 轨界面腿未驱动（平台边界，见核实结论）；视觉对照只看了本次门产出的 3 张截图（create/intersect/crosspara），细线在缩略图下不易辨，以门的像素计数为准；未做实现变异实跑——复审不改实现）| outcome: **needs_fix** | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | reviewed_commit: 8dfa2942b6b792be62895676e778983d556c27a5（工作树干净，复演前后各核一次）| base_commit: 973fd66 | dependency_revisions: auto-notes 侧车树 8a6b623（= auto-notes main 尖端，树干净；NOTES-008 已合并，不再构成顺序前置）；auto 0.1.0+plan-890-verified-r7-t19-116-gc879b3e；AUTO_{MAN,DOWN,LANG,UI,WEB}_ROOT 指主检出 | spec_inputs（sha256 前 12 位）: notebook-and-interoperability 3025f0095714 · reading-annotations ccd7cd9579c8 · epub-engine-reading a4446da8fed5 · readest-interface-parity 2342a73e0f14；engine-adapter.js 751c140bdd27 与 manifest 一致；`git diff --check 973fd66..HEAD` 干净 | acceptance_results: AC-01 **fail**（Spec/设计增量过时且自相矛盾；共享回导限额未冻结）· AC-02 **fail**（删除后文件 version 回落 1；共享回导坏数据未拒）· AC-03 **fail**（编辑样式后引擎 overlay 不更新）· AC-04 **fail**（在途输入被标已保存并丢失；标签不显示且原样保存即清空；迟到写无守卫；冲突态重开后首次 Rebase 必再冲突）· AC-05 **fail**（导出来源快照损坏；来源核验可绕过；跨书检索零证据）· AC-06 **fail**（N-05 两腿空过；计时证据不全；声明腿缺覆盖；两轨门与旧门数字本身可复现）· AC-07 本回执 · AC-08 未到 | pending_closeout_gates: 修复提交后受影响腿复验 + 新基线上两轨永久门与两组旧门 | findings: F-01～F-13（见下）| evidence: `D:/autostack/plan-artifacts/plan-011/review/`（gate-vue/、gate-vm/、api-probe/、ui-probe/、ui-probe-conflict/、legacy-local.log、legacy-prefs.log、legacy-prefs-rerun.log、chain-summary.txt；探针 probe_api.py / probe_ui.py / probe_ui_conflict.py / delay_proxy.py）| next: **work**（重开 T-02、T-03、T-04、T-05；T-00/T-01 保留完成，current_step=2/8；§8 为表格无勾选框，以本行为准）
+
+**本会话复演（均为隔离目录；占用检查：02:57–03:02 另一会话在 auto-ui 跑 `cargo test -p auto-ui-runtime --features ace-bridge`（PLAN-105/114/110），按纪律等到空闲才开跑；03:10:27 有一次他人单文件 rustc）**
+
+| 命令 | 退出码 | 结果 | 耗时 |
+|---|---|---|---|
+| `python tests/product/verify_notebook_interop.py --profile vue --auto-bin auto --out-dir review/gate-vue`（复演）| 0 | PASS 103 / FAIL 0 / SKIP 0（N-01 44、N-02 7、N-03 21、N-04 27、N-05 4）| 03:02:10–03:10:05 = 475s |
+| 同上 `--profile vm --out-dir review/gate-vm`（复演）| 0 | PASS 75 / SKIP 28（N-01 35P+9S、N-02 7S、N-03 15P+6S、N-04 21P+6S、N-05 4P）| 04:21:34–04:25:05 = 211s |
+| `python tests/annotations/verify_local.py --profile vue`（复演；`V_PORT=17848` 覆盖——默认 17846 被他人遗留的 vite 进程 PID 27240 占用，未动）| 0 | PASS 55 / FAIL 0 / SKIP 0 | 282s |
+| `python tests/product/verify_reading_preferences.py --profile vue --auto-bin auto --out-dir …`（复演）首跑 | **1** | 25 腿，P-04 `locator("input").first` 15s 超时（当时我的冲突探针在并行启动应用）| 82s |
+| 同上，机器空闲单独重跑 | 0 | 28 腿全 PASS | 75s |
+| 独立探针 `probe_api.py`（隔离端口 17981–17983）| — | 127 行观测，见 F-03/04/07/08/09 | 403s |
+| 独立探针 `probe_ui.py`（17984 为只做延迟/断连的传输垫片 delay_proxy.py）| — | 3 次有效运行结论一致；末次 PASS 6 / 反例成立 9 | 295s |
+| 独立探针 `probe_ui_conflict.py` | — | K1/K2 PASS，K3 反例成立、K3b PASS | 216s |
+
+**核实结论（用户点名的三项）**
+
+- vm 轨界面腿 SKIP 的理由**属实**：`D:/autostack/auto-ui/crates/auto-ui-runtime/src/ui/mod.rs:355-356` 为 `#[cfg(all(windows, feature = "doc-surface"))] pub mod doc_surface;`；该特性只定义在同 crate 的 `Cargo.toml:89`（`doc-surface = ["dep:wry"]`），autostack 各仓 Cargo.toml 无启用方，auto-man 构建链不传 `--features`。vm 轨里 N-05 四项与 71 条 `api-*` 后端断言**确在同跑**（75 = 71 + 4；两组永久门在 profile 分支之前执行）。
+- N-05 停机腿：`ok:false + notes_unreachable + 边车 hash 不变` 成立，但只打 capture 一条；Notes 侧零写因服务已死而恒真；export/import/search 的故障面无腿。
+- 计时口径：断言段数字属实（vue 带计时 31 项最大 4.01s；N-02 七腿 1.4–3.9s；N-05 四腿 0.09–2.1s），但把重启挪到 setup **只改了记账、没减成本**，且确有产品等待被记在计时之外（F-10）。
+- 带锚写入性能腿**能区分**缓存是否生效：本次门日志第 3 章冷读 5709ms、第 2 章 2121ms，暖读 256ms / 15ms，阈值 2s 落在两者之间。但「≤2s」只在预热后成立：冷书首次选区提案 7.3s / 8.0s（我的 API 探针 boot 日志 `POST /api/reader/locator`）。
+- 「Notes 刚被杀约 30s 才失败」**未复现**：杀进程后 capture/import-shared/search/list 各 2.0–2.1s 即具名失败；vm 门自身的 N-05 停机腿也是 2.07s。
+
+**发现（发现 → 不变量 → 受影响路径 → 可复现输入 → 建议）**
+
+- **F-01（高，AC-04 / T-03）自动保存在途的后续键入被标「Saved ✓」，关抽屉后丢失。** 不变量：保存状态真实、关闭不丢草稿（§5.4、SD-01「成功只清已提交版」）。路径：`reading_page.at` `.FpEditDraft` 的自动保存 → `.FpEditSubmit` 的 ack 分支无条件置 saved、清检查点，不比对提交版与当前输入版；`fp_state_next("saving","type")` 仍为 saving。复现：probe_ui.py U2——垫片把 `/api/fp/v1/update` 延迟 4s，输入 `x` 后 1.8s 连打 `ABCDEFG`；结果编辑框 `xABCDEFG`、界面 `Saved ✓`、服务端仅 `x`（另一次运行 `xA`），关抽屉重开只剩服务端文本。建议：ack 只对提交时的输入版生效（宿主按 input_ver 守卫），其后若输入版已变则保持 dirty 并重触发保存；补「在途继续输入」腿。
+- **F-02（高，AC-04 / T-03）标签在抽屉里恒不显示，原样点「保存标签」即清空服务端标签。** 不变量：标签读写经 Notes、不静默丢数据（§5.4、Spec「标签」）。路径：`FpEditStart` 的 `tags_csv_of("" + e.note.tags)`——数组转字符串得到的不是 JSON（与 F-03 同一写法），解析失败回空串；`NbTagsSave` 以空输入整组替换。复现：U8——经 Notes `/tags` 置 `["t1","t2"]`，重开笔记后标签框为空，点「保存标签」→ 服务端 `[]`、提示「标签已保存（修订 3）」（3 次运行一致）。建议：按数组逐项取值再拼逗号串；输入未改动时不发替换；补标签腿。
+- **F-03（高，AC-05 / T-04、T-05）JSON 导出的 `shared_notes[].source` 与 `tags_json` 不是 JSON，而是句柄数字串；原样回导恒被 Notes 判 `tags invalid`；门的 N-05 两腿因此空过。** 不变量：导出来源齐、回导保留 note_id（§5.6、SD-01）。路径：`sharedio.at` `sh_book_notes_json` 的 `json.encode("" + it.tags)` / `json.encode("" + it.source)`。证据：我的 vue 门导出 `"tags_json":"4001049","source":"4001051"`，vm 门 `"4004517"/"4004519"`，实现者末轮 `gate-repin-vue` 为 `"4000959"/"4000961"`；把这份导出原样 `import-shared` → Reader `ok:true`，Notes 回执 `{note_id:n-1,status:invalid,err_detail:"tags invalid"}`。门断言只查「source 为真值」与「ok 且正文未变」，拒绝与成功不可分。建议：按对象/数组逐字段序列化；导出后读回校验；N-05 断言改为比对来源快照字段并要求逐条回执为 committed/duplicate。
+- **F-04（高，AC-02/05 / T-04）共享回导的来源核验可绕过。** 不变量：伪造 quote/CFI/书 ID 拒绝且零写入；Reader 不自授新 ID（§5.6、r3 段）。路径：`sh_check_source` 只验 `source.locator` 自身的 quote/上下文，不比对 `source.quote`；`/api/fp/note/import` 裸代理不经任何核验。复现（probe_api.py）：① `source.quote` 改成「伪造摘录：这句话在书里并不存在」、locator 保持合法、note_id 换新 → Notes `committed`，笔记 `forged-new-1` 的来源 quote 即伪造文本；② 同法 `on_conflict=replace` 作用于既有 `n-1` → `committed` revision 2，原笔记来源被改写；③ 裸代理提交不存在的书/引文 → `proxy-new-1` committed；④ note_id 取 `abc`/`0`/`1e3`/`-1`/`null`/12/40 位数字均凭空建成笔记。建议：核验须比对 `source.quote` 与 locator 的 quote（同 `locator_cross_err`），并约束「只回导已存在的 note_id」或明示新建语义；裸代理不对外暴露或同走核验；限额见 F-09。
+- **F-05（中，AC-03 / T-02）抽屉里改样式后引擎 overlay 不更新。** 不变量：编辑后真实 range 渲染正确（AC-03、SD-03「保存成功…重放」）。路径：`AnnRedraw` 只在 `was == 0` 时发 `annotate`，注释却写「样式变更重发」。复现：U1——黄高亮改「下划线·红」保存，记录已是 `{"underline","red"}`，引擎仍是黄高亮组（8s 内无红下划线），整页重载后才正确（6 次运行一致）。门的 N-01 无「编辑样式→overlay」腿。建议：按 `aid|cfi|style|color` 比对变更即重发；补腿。
+- **F-06（中，N-02 迟到写 / T-03）切笔记后在到的回执把另一条笔记标成已保存，并引发假冲突。** 不变量：N-02「切书/迟到写」、保存状态真实。路径：`fp_gen` 在 `ToggleFp`/`FpEditStart` 递增，但 `FpEditSubmit` 的 ack 分支从不检查它——回执到达时把 `.fp_rev` 改成前一条的修订、清掉当前笔记的检查点槽、状态置 saved。复现：U3——A 的自动保存因垫片延迟在途时切到 B；A 回执到达后 B 的编辑器显示 `Saved ✓`，随后保存 B 得 `Conflict`（A 修订 5/6、B 修订 1），服务端 B 未被覆盖、草稿保留。建议：回执按提交时的 note_id+generation+input_ver 守卫；补迟到写腿。
+- **F-07（中，AC-05 / T-04）导出/回导的故障语义不如实。** 不变量：写失败具名、不空回落（§5 共同约束）、部分失败如实反馈（§5.6）。① Notes 不可达或凭据未授权时 `export-v2 json` 回 `ok:true`、`message:""`，文件静默无 `shared_notes`（2.12s）；界面显示「已导出 1 条 → …」；把这份文件回导时界面显示「… · 共享回导完成」（U6）。② `import-shared` 在 Notes 逐条回执 `invalid`/`permission_denied` 时仍回 `ok:true`。③ 本书零本地标注时 `export-v2 json` 回 `{"ok":true,"path":"","count":0,"message":"no annotations"}`，不产文件——只有共享笔记的书无从导出。建议：导出响应/文件/界面标注「共享笔记不可用」；回导的 ok 以逐条回执为准并在界面显示失败原因；零本地标注时仍产出含 `shared_notes` 的文件。
+- **F-08（中，AC-02 / T-02）删除任一记录后文件 `version` 回落为 1，即使剩余记录仍带 v2 锚。** 不变量：2 = 含任一 v2 锚；本计划 Spec 写明「末枚样式记录删除后回落 2/1」。路径：`put_annotations_json` 的 delete 分支 `any3` 恒假（主干既有），本计划的 Spec 断言把它覆盖在内却只测了「全删」。复现（probe_api.py）：带样式+带锚两条 → version 3；删掉唯一带样式的一条（带锚记录仍在）→ **1**；两条带锚删一条 → **1**。另：`version` 为 1 或 2 而记录含 `style` 的文件被读面接受（不交叉校验，观察项）。建议：delete 分支按剩余记录重算版本；补「删后回落 2」腿，或更正 Spec 并把既有缺陷具名。
+- **F-09（中，§5.7 / T-01、T-04）`import-shared` 无大小/条数上限，坏输入 500。** 不变量：导入大小限额在 T-01 先冻结；伪造输入具名拒绝。复现：300 条合法来源 → Reader 逐条核验 17.2–17.5s 后才被 Notes 以 `entries too many (<=200)` 拒绝（单线程 VM 服务期间整体不可用）；载荷缺 `source`、缺 `body` 或 `note_id:null` → HTTP 500 `RuntimeError("TypeError: unsupported operand type(s) for +: 'str' and 'NoneType'")`（零写成立）。建议：Reader 侧先限条数/字节并具名拒绝；缺字段走 `invalid_payload`。
+- **F-10（中，测试纪律 / T-05）计时与构建。** ① 四条腿从用例入口到结束实为 34–64s：N-01.vue-cold ≈ 29.2+3.6+1.2、N-01.vue-noresurrect ≈ 30.3+2.6+1.0、N-02.vue-cold ≈ 33.0+3.7+3.9、N-05.api-notes-down-named ≈ 62.4+2.1；修订前记 53.9s / 32.4s，修订只是把重启改记为 setup。② 后端断言 72 条 `secs=null`（vm 轨只有 N-05 四项有计时）。③ N-01.vue-selbar 记 0.0s，其 1.9s 的创建等待只在 detail 里。④ 记为 setup 的产品等待：选区→提案回传在门里 0.5–1.2s（已预热），冷态 7.3–8.0s；应用启动 28–30s×5。⑤ 门内 `auto service --server rust` 先做 119–133s 代码生成再 `cargo run --release`（本次二进制已在，1s 内启动）——日测内可达的 release 构建路径，且未绑定预备产物。建议：合并冷重启腿（现 5 次启动可减到 2 次）并按「含 setup」口径给出每例实耗；后端断言逐例记时；Notes 服务改为显式预备的 exe（NOTES-008 门先例）；应用自身的 `auto run` 启动属同一类，请用户裁定是否沿用既有口径。
+- **F-11（中，AC-04/05/06 / T-05）永久门缺声明腿。** §6 的 N-02 声明「切书/迟到写/写失败」、N-03 声明「跨书」：门内 `/api/fp/note/search` 0 处、标签 0 处、删除/恢复界面 0 处、切笔记/迟到写/传输失败 0 处。F-01/F-02/F-06/F-13 全部落在这片无覆盖区。AC-05「跨书…均实证」目前没有任何证据。
+- **F-12（中，知识增量 / AC-01、AC-06）Spec 与设计文档残留过时、自相矛盾的表述。** `notebook-and-interoperability.md`：文件头「T-03 笔记本与 T-04 共享腿未交付」「共享笔记域…不声明已交付」与同文「笔记本」节已交付矛盾；所有权表「需 Notes 查询能力（v0 无）」「删除作用域等未冻结」；「vm 轨（原生窗口 + WebView2 doc-surface）引擎 UI 腿尚未接入」与同文「未交付与前置」节的平台边界说法矛盾；「未交付与前置（不计完成）」标题下列的是已交付项；「`POST /api/fp/note/search`（Reader 代理 `/api/fp/note/search`）」应为代理 Notes 的 `/api/fp/v1/search`。`reading-annotations.md`「vm 轨与共享腿未交付」；`readest-interface-parity.md` 表「Notebook…未到」；`docs/design/04` §7 标「未交付态」、011 行仍写「Notes 笔记本视图、…跨书笔记检索、保留 note_id 回导未交付」、§7.4 把 Notebook 列为未到达。建议：按实际交付态改写，并补 F-04/F-07/F-09 定下的回导语义（是否允许新建、限额、故障标注）。
+- **F-13（中，AC-04 / T-03）冲突态关抽屉再打开后，首次 Rebase + Submit 必然再次冲突，第二次才成功。** 不变量：revision 冲突后可恢复、冷读回正确（AC-04）。路径：`FpEditStart` 把 `fp_conflict_rev` 置 0，检查点恢复只还原 text/op/state，不还原 `base_rev`（检查点里其实存了 `base_rev:1`）；`FpRebase` 于是把 `fp_rev` 设成 0。复现（probe_ui_conflict.py）：外部修订 → 本地自动保存得 Conflict → 关抽屉重开（草稿与 Conflict 标签都在，K2 PASS）→ Rebase+Submit → 仍 Conflict、服务端未变（K3）；再做一次 → Saved、服务端为草稿（K3b）。根因在 013 既有的检查点恢复路径，但本计划 AC-04 明示覆盖冲突冷读回。建议：恢复时一并还原 `base_rev`/服务器修订；补「冲突态重开→Rebase 一次成功」腿。
+
+**已独立验证成立的面（修复时可直接复用，不必重证）**
+
+- 本地域：样式非法/书签带样式具名拒绝零写；update 不带样式入参时样式保留；带样式记录改书签被拒；回导整体伪造（schema/版本/book_id/source_hash/截断/非 JSON）与逐条伪造（载荷内重复 ID、章域外、超长评论）均整笔拒绝且文件 hash 不变；replace 模式下改范围被拒；非法 `on_conflict` 被拒；version 4 文件具名拒绝、坏样式文件拒绝后还原即恢复（门 N-01 negcontrol）。
+- 检索 v2 负控：limit 201/-1、offset -1、章域倒置、空/超长 query 均具名拒绝；正则元字符与 NUL 按字面处理。
+- 共享域：指向他章的 locator、篡改前后文、错书、非 JSON 来源 → `source_verify_failed` 零写；超长正文/非法标签由 Notes 逐条 `invalid` 零写；`on_conflict` 非法值被拒；同 operation_id 异载荷 → `request_conflict`、同载荷 → 重放；越权凭据 → `permission_denied` 零写；Notes 停机时 capture/import/search/list 均 ~2s 具名失败且边车不变，本地检索与 MD 导出不受影响。
+- 界面：传输失败 → `Save failed`、草稿保留并在重开后恢复，显式 Submit 重试成功（U5）；真实冲突下服务端不被覆盖、重开后草稿与 Conflict 标签都在（K1/K2）；来源批注在架/已删除两种标签正确（U7）；Notes 可达时回导产品自身导出的文件显示「共享回导失败（未写入共享侧）」（U6b，属实但属偶然——见 F-03）。
+- vm 轨 SKIP 理由与两轨门、两组旧门的数字均可复现（见上表）。
+
+**没做/做不到的事（如实）**
+
+- 未对章缓存腿做「改回坏实现看它变红」的变异实跑（复审不改实现），区分性依据是冷/暖时延与代码路径读查。
+- 未探针 TXT/MD 书（`reader_para` 来源）的共享回导路径；未在运行期探针跨书检索与删除/恢复界面（只确认门内零覆盖）。
+- 「Notes 刚被杀 30s」未能复现，其成因未定位。
+- 迟到写之后的 Rebase 行为未单独定性（与 F-13 的干净复现分开记）。
+- 旧门 verify_local 因 17846 被他人进程占用而改用 `V_PORT=17848`；verify_reading_preferences 首跑失败按负载巧合处理，依据是同机空闲时全绿，未再追 P-04 首跑的现场。
 
 ## 10. 待澄清事项
 
