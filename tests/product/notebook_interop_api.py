@@ -248,3 +248,112 @@ def run_api_legs(http_json, data_dir, record, parent_prefix=""):
 
 def path_txt_ok(x):
     return bool(x) and x.get("ok") is True and str(x.get("path", "")).endswith(".txt")
+
+
+# ── 锚核验对照（READER-11 核验改章内后的回归钉）：样本取自真实引擎选区提案
+# （product-alpha 语料；context 为旧算法窗口形态——见 library.locator_verify_str 注释）。
+LOCATOR_SAMPLE = {
+    "schema": "reader-locator", "version": 1, "kind": "epub_range",
+    "source_hash": "",  # 运行时以书目记录为准
+    "resource": {"spine_index": 1, "href": "ch1.xhtml"},
+    "engine": {"name": "foliate-js", "revision": "3d794195"},
+    "range": {"start": {"cfi": "epubcfi(/6/2!/4/4,/1:2,/1:9)"}, "end": {"cfi": "0"}},
+    "quote": "不知心底事，水",
+    "context": {"before": "", "after": "月不知心底事，水风空落眼前花。这是全书的第"},
+    "occurrence": {"scope": "book", "index": 1},
+    "created_at": 1795738927,
+}
+
+
+def run_anchor_legs(http_json, record, epub_path):
+    """返回失败腿数。核验判定/文案与改动前基线逐条一致（2026-11-27 base e41fc7d 对照），
+    外加耗时上限与章缓存生效证明。"""
+    import copy
+    import time
+    fails = []
+
+    def rec(name, cond, detail=""):
+        case = f"N-01.api-anchor-{name}"
+        record(case, "PASS" if cond else "FAIL", "" if cond else str(detail)[:300])
+        if not cond:
+            fails.append(case)
+
+    r = http_json("/api/library/import", {"path": epub_path, "author": "", "force": False})
+    if not r or r.get("code") not in ("ok", "duplicate"):
+        rec("import", False, f"import {r}")
+        return 1
+    bid = r.get("book_id") or r.get("existing_id")
+    book = http_json(f"/api/library/books/{bid}") or {}
+    # 逐章读取两遍：第二遍全部 ≤2s（链接表缓存命中；改前含超大章的书每读 4s）
+    slow2 = []
+    for rnd in (1, 2):
+        for n in range(1, int(book.get("chapter_count", 0)) + 1):
+            t = time.monotonic()
+            http_json(f"/api/library/chapter?book_id={bid}&number={n}")
+            dt = time.monotonic() - t
+            # 阈值 2s：区分缓存命中（大章 ≤~0.9s）与未命中（每读重新解压重建，≈4s）
+            if rnd == 2 and dt > 2.0:
+                slow2.append((n, round(dt, 2)))
+    rec("chapter-cache-effective", not slow2, f"slow on warm pass: {slow2[:6]}")
+    base = copy.deepcopy(LOCATOR_SAMPLE)
+    base["book_id"] = bid
+    base["source_hash"] = book.get("source_hash", "")
+
+    def verify(loc):
+        t = time.monotonic()
+        out = http_json("/api/library/locator/verify", {"book_id": bid, "locator": json.dumps(loc, ensure_ascii=False)}) or {}
+        return out, time.monotonic() - t
+
+    out, dt = verify(base)
+    rec("real-match", out.get("ok") is True and out.get("match") is True, out)
+    rec("real-match-under-2s", dt < 2.0, f"{dt:.2f}s (baseline before change: 15.4s)")
+
+    def mutate(name, fn, want):
+        m = copy.deepcopy(base)
+        fn(m)
+        out, d = verify(m)
+        reason = str(out.get("reason", ""))
+        rec(name, out.get("ok") is True and out.get("match") is False and reason.startswith(want) and d < 2.0, f"{d:.2f}s {reason[:90]}")
+
+    mutate("forged-quote", lambda m: m.__setitem__("quote", "这句话并不存在于书中"), "needs_relocate: quote not in resource")
+    mutate("mutated-before", lambda m: m["context"].__setitem__("before", "XX篡改的前文XX"), "needs_relocate: context.before mismatch")
+    mutate("mutated-after", lambda m: m["context"].__setitem__("after", "YY篡改的后文YY"), "needs_relocate: context.after mismatch")
+    mutate("spine-without-quote", lambda m: m.__setitem__("resource", {"spine_index": 2, "href": "ch2.xhtml"}), "needs_relocate: quote not in resource")
+    mutate("href-mismatch", lambda m: m["resource"].__setitem__("href", "ch9.xhtml"), "needs_relocate: resource href mismatch")
+    mutate("bad-cfi-shape", lambda m: m["range"]["start"].__setitem__("cfi", "not-a-cfi"), "rejected_bad_locator")
+    mutate("missing-context", lambda m: m.pop("context"), "needs_relocate: context.before mismatch")
+    # 带锚新建（写入 + 核验）整体 ≤2s
+    t = time.monotonic()
+    x = http_json("/api/library/annotations-styled", {
+        "book_id": bid, "op": "create", "annotation_id": "", "kind": "highlight", "chapter_number": 1, "para_idx": -1,
+        "occurrence": 1, "comment": "anchor-perf", "tags_json": "[]", "quote": base["quote"],
+        "locator_json": json.dumps(base, ensure_ascii=False), "style": "underline", "color": "blue"}) or {}
+    dt = time.monotonic() - t
+    rec("anchored-create-under-2s", x.get("ok") is True and dt < 2.0, f"{dt:.2f}s {x}")
+    if x.get("annotation_id"):
+        http_json("/api/library/annotations-styled", {
+            "book_id": bid, "op": "delete", "annotation_id": x["annotation_id"], "kind": "", "chapter_number": 0, "para_idx": 0,
+            "occurrence": 0, "comment": "", "tags_json": "[]", "quote": "", "locator_json": "", "style": "", "color": ""})
+    # 提案按引擎序号单调更新：先发新序号、再补到旧序号（连续两次选区、先发后到），
+    # 读回必须是新序号那一次的选区。
+    sid = "r7-" + str(int(time.time() * 1000))
+    http_json("/api/reader/session", {"session_id": sid, "book_id": bid, "source_hash": base["source_hash"], "engine": "foliate-js@3d794195"})
+
+    def proposal(quote, occ, seq):
+        return http_json("/api/reader/locator", {
+            "session_id": sid, "kind": "locator_select", "book_id": bid, "source_hash": base["source_hash"], "engine": "foliate-js@3d794195",
+            "resource_index": 0, "cfi": base["range"]["start"]["cfi"], "range_cfi": "", "text_quote": quote, "occurrence": occ,
+            "img_index": 0, "alt": "", "natural_width": 0, "natural_height": 0, "seq": seq}) or {}
+
+    def latest_quote():
+        g = http_json("/api/reader/locator?session_id=" + sid) or {}
+        try:
+            return str(json.loads(g["locator_json"])["quote"]) if g.get("found") else None
+        except Exception:
+            return "ERR:" + str(g)[:80]
+
+    newer = proposal("山月", 2, 5)
+    older = proposal("不知心底事，水", 1, 4)
+    got = latest_quote()
+    rec("proposal-monotonic", newer.get("ok") is True and older.get("ok") is True and got == "山月", f"newer={newer} older={older} latest={got!r}")
+    return len(fails)

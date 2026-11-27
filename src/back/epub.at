@@ -1121,7 +1121,10 @@ pub fn epub_links_json(managed str, opf_dir str, hrefs str, number int) str {
     if file.exists(cpath) {
         let cached str = fs.read_text(cpath)
         if cached != "" {
-            if cached.find("\"links\":") == 0 {
+            // READER-011：原判定 find("\"links\":") == 0 恒假（带引号的查找串在
+            // 文件里位于第 1 字节），缓存从不命中——每读一章都重新解压并重建
+            // 链接表；含超大章的书每章读因此多耗数秒。按真实文件头判定。
+            if cached.find("{\"links\":") == 0 {
                 return cached
             }
         }

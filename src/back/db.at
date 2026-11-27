@@ -273,8 +273,8 @@ pub fn library_put_annotations_styled(book_id str, op str, annotation_id str, ki
 
 /// READER-007 T-05：locator v2 录入环（adapter locator_select 消息校验 +
 /// canonical 装配）与恢复/回访环 oracle（只读比对）委托。
-pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int) str {
-    return reader_locator_select(kind, session_id, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence, img_index, alt, natural_width, natural_height)
+pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int, seq int) str {
+    return reader_locator_select(kind, session_id, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence, img_index, alt, natural_width, natural_height, seq)
 }
 
 pub fn library_locator_verify(book_id str, locator str) str {

@@ -1031,6 +1031,14 @@ def main():
         t_api = time.monotonic()
         run_api_legs(http_json, os.path.join(out_dir, "reader-data"), record)
         setup("api-legs", time.monotonic() - t_api)
+        # 语料（product-alpha.epub）与锚核验对照腿
+        corpus = os.path.join(out_dir, "corpus")
+        subprocess.run([sys.executable, os.path.join(HERE, "gen_product_corpus.py"), "--out-dir", corpus],
+                       check=True, capture_output=True, timeout=300)
+        from notebook_interop_api import run_anchor_legs
+        t_anchor = time.monotonic()
+        run_anchor_legs(http_json, record, os.path.join(corpus, "product-alpha.epub"))
+        setup("anchor-legs", time.monotonic() - t_anchor)
         if args.profile == "vue":
             from playwright.sync_api import sync_playwright
             pw = sync_playwright().start()

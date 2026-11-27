@@ -413,8 +413,8 @@ pub fn library_image_save(book_id str, res str) str {
 /// {"ok":true,"locator":{…}}（canonical reader-locator v1，UI 消费面）或
 /// 具名拒绝；零写入。
 #[api(method = "POST", path = "/api/reader/locator")]
-pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int) str {
-    return db.reader_locator(session_id, kind, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence, img_index, alt, natural_width, natural_height)
+pub fn reader_locator(session_id str, kind str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int, seq int) str {
+    return db.reader_locator(session_id, kind, book_id, source_hash, engine, resource_index, cfi, range_cfi, text_quote, occurrence, img_index, alt, natural_width, natural_height, seq)
 }
 
 /// POST /api/library/locator/verify — 恢复/回访环 oracle（只读比对零写入）。

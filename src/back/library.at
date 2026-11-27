@@ -2532,7 +2532,7 @@ fn nth_occurrence_window(body str, quote str, k int) str {
 /// 零写入。occurrence 口径 = 全书 spine 序（adapter 回传面冻结），
 /// resource.spine_index = resource_index + 1（0-based spine → 1-based 章），
 /// href 由 epub meta 权威派生。返回 {"ok":true,"locator":{…}}。
-pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int) str {
+pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash str, engine str, resource_index int, cfi str, range_cfi str, text_quote str, occurrence int, img_index int, alt str, natural_width int, natural_height int, seq int) str {
     if kind == "input_probe" {
         // 输入可达性探针（iframe 无 window.ipc 的 HTTP 回报面，T-03 建立）：
         // 只 ack 不装配不写盘。
@@ -2703,17 +2703,47 @@ pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash 
     // 同会话幂等覆盖（永远=最新选区）；写失败不阻断回传应答。
     let pdir str = join(data_dir(), "locator-proposals")
     let pmrc int = mkdirs(pdir)
+    // READER-011：提案按引擎序号单调更新。引擎每次选区异步回传（全书位次
+    // 计算耗时数秒），连续两次选区时先发出的可能后到——此前谁后到谁覆盖，
+    // 「批注所选」会读到上一次选区的提案。后到的旧序号不覆盖新提案；
+    // seq=0（未知序号的调用方）视为最新，保持旧行为。
+    var stored_seq int = 0
+    let ppath str = join(pdir, session_id + ".json")
+    if seq > 0 {
+        if fs.exists(ppath) {
+            let prev_raw str = fs.read_text(ppath)
+            if prev_raw != "" {
+                try {
+                    let prev = json.parse(prev_raw)
+                    let ps str = "" + prev.seq
+                    stored_seq = ps.to_int()
+                } catch {
+                    stored_seq = 0
+                }
+            }
+        }
+    }
     if pmrc == 0 {
-        var prop str = "{\"session_id\":\""
-        prop = prop + json_escape(session_id)
-        prop = prop + "\",\"book_id\":\""
-        prop = prop + json_escape(book_id)
-        prop = prop + "\",\"created_at\":"
-        prop = prop + now.to_string()
-        prop = prop + ",\"locator\":"
-        prop = prop + loc
-        prop = prop + "}"
-        let _ int = write_with_backup(join(pdir, session_id + ".json"), prop)
+        var stale bool = false
+        if seq > 0 {
+            if seq < stored_seq {
+                stale = true
+            }
+        }
+        if !stale {
+            var prop str = "{\"session_id\":\""
+            prop = prop + json_escape(session_id)
+            prop = prop + "\",\"book_id\":\""
+            prop = prop + json_escape(book_id)
+            prop = prop + "\",\"seq\":"
+            prop = prop + seq.to_string()
+            prop = prop + ",\"created_at\":"
+            prop = prop + now.to_string()
+            prop = prop + ",\"locator\":"
+            prop = prop + loc
+            prop = prop + "}"
+            let _ int = write_with_backup(ppath, prop)
+        }
     }
     var out str = "{\"ok\":true,\"locator\":"
     out = out + loc
@@ -3361,26 +3391,22 @@ pub fn locator_verify_str(book_id str, locator_raw str) str {
     if count_occurrences_fast(body, quote) < 1 {
         return "needs_relocate: quote not in resource (verbatim)"
     }
-    // 作用域位次：book = 全书 spine 序；resource/section = 章内序
-    // （换算为全书位次后统一走上下文重算）。
-    var book_occ int = oidx
-    if scope != "book" {
-        let earlier int = book_count_before(book_id, quote, spine - 1)
-        book_occ = earlier + oidx
-    }
-    let available int = book_count_before(book_id, quote, ch_total)
-    if book_occ > available {
-        return "needs_relocate: occurrence out of range"
-    }
-    let ctx str = ctx_at_occurrence(book_id, quote, book_occ, ch_total)
-    if ctx == "" {
-        return "needs_relocate: claimed occurrence not locatable"
-    }
-    let c = json.parse(ctx)
-    let want_b str = "" + c.before
-    let want_a str = "" + c.after
     var got_b str = ""
     var got_a str = ""
+    // context 整体缺失：typed 访问静默强转，显式探在场——与旧实现同一落点
+    // （旧实现因比对不等而报「前文不匹配」，此处直接给出同一文案）。
+    var has_ctx bool = false
+    try {
+        let probe_ctx = parsed.context
+        if probe_ctx != null {
+            has_ctx = true
+        }
+    } catch {
+        has_ctx = false
+    }
+    if !has_ctx {
+        return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+    }
     try {
         let stored = parsed.context
         got_b = "" + stored.before
@@ -3388,13 +3414,221 @@ pub fn locator_verify_str(book_id str, locator_raw str) str {
     } catch {
         return "rejected_bad_locator: context"
     }
-    if got_b != want_b {
-        return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+    // READER-011（用户裁定 2026-11-27）：核验只在 locator 所在章内做，不再从
+    // 第 1 章逐章重数全书出现位次（原实现每次核验两遍全书扫描，耗时随章数增长）。
+    //   book 作用域：位次由引擎从当前渲染面算出（与 Readest 信任 CFI 同理），
+    //     后端只在章内单遍扫描，找到前后文都对得上的出现即通过；
+    //   resource/section 作用域：位次是章内序，仍精确定位第 oidx 次并比对前后文。
+    // 原文不在资源内、前文/后文不匹配的 needs_relocate 文案保持不变。
+    // 既有数据兼容（主干既有缺陷，READER-11 实测在案）：创建与旧核验共用的
+    // nth_occurrence_window 对「章内第一次出现」提前退出循环、位置不推进，
+    // 且 len（字节）与 substr（字符）单位混用，第 2 次起的窗口整体偏移。存量
+    // locator 的 context 因此都是这套旧算法的形态。核验顺序：先按正确窗口在
+    // 章内找前后文都对得上的出现；不中再调旧函数本身逐次比对其窗口形态——
+    // 存量标注不被误判 needs_relocate，伪造/错位的定位仍被拒绝。
+    if scope != "book" {
+        if oidx > count_occurrences_fast(body, quote) {
+            return "needs_relocate: occurrence out of range"
+        }
+        let hit_exact int = ctx_probe_in_body(body, quote, oidx, got_b, got_a, 0)
+        var leg_ok bool = false
+        let leg_k int = legacy_ctx_hit(body, quote, got_b, got_a, 0)
+        if leg_k == oidx {
+            leg_ok = true
+        }
+        if hit_exact == 0 {
+            if !leg_ok {
+                let hb int = ctx_probe_in_body(body, quote, oidx, got_b, got_a, 1)
+                if hb == 0 {
+                    return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+                }
+                return "needs_relocate: context.after mismatch at claimed occurrence (may point at another occurrence)"
+            }
+        }
+        return ""
     }
-    if got_a != want_a {
+    let hit int = ctx_probe_in_body(body, quote, 0, got_b, got_a, 0)
+    let leg_any int = legacy_ctx_hit(body, quote, got_b, got_a, 0)
+    if hit > 0 {
+        return ""
+    }
+    if leg_any > 0 {
+        return ""
+    }
+    // 文案细分（与旧实现同一口径：前文先比）：存量 context 整体缺失/为空
+    // → 旧实现同样落到前文不匹配；否则前文能在章内某次出现对上（正确或旧
+    // 窗口）→ 后文不匹配，反之亦然。
+    let empty_b bool = got_b == ""
+    let empty_a bool = got_a == ""
+    if empty_b {
+        if empty_a {
+            return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+        }
+    }
+    let any_b int = ctx_probe_in_body(body, quote, 0, got_b, got_a, 1)
+    let leg_b int = legacy_ctx_hit(body, quote, got_b, got_a, 1)
+    let any_a int = ctx_probe_in_body(body, quote, 0, got_b, got_a, 2)
+    let leg_a int = legacy_ctx_hit(body, quote, got_b, got_a, 2)
+    if any_b > 0 {
         return "needs_relocate: context.after mismatch at claimed occurrence (may point at another occurrence)"
     }
-    return ""
+    if leg_b > 0 {
+        return "needs_relocate: context.after mismatch at claimed occurrence (may point at another occurrence)"
+    }
+    if any_a > 0 {
+        return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+    }
+    if leg_a > 0 {
+        return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+    }
+    return "needs_relocate: context mismatch at every occurrence in resource (content changed or wrong occurrence)"
+}
+
+/// 旧算法窗口兼容：对章内第 k 次出现（k = 1..n，n 为章内出现数）调用
+/// nth_occurrence_window（创建路径同一函数），其前后文与给定值全等则返回 k，
+/// 无则 0。仅在正确窗口未命中时调用；大正文限次以免长章高频词拖慢。
+fn legacy_ctx_hit(body str, quote str, want_b str, want_a str, mode int) int {
+    let n int = count_occurrences_fast(body, quote)
+    var cap int = n
+    if cap > 400 {
+        cap = 400
+    }
+    if body.len() > 200000 {
+        if cap > 20 {
+            cap = 20
+        }
+    }
+    var k int = 1
+    while k <= cap {
+        let w str = nth_occurrence_window(body, quote, k)
+        if w != "" {
+            var okp bool = false
+            var c = null
+            try {
+                c = json.parse(w)
+                okp = true
+            } catch {
+                okp = false
+            }
+            if okp {
+                let wb str = "" + c.before
+                let wa str = "" + c.after
+                var okb bool = true
+                if mode == 0 || mode == 1 {
+                    if wb != want_b {
+                        okb = false
+                    }
+                }
+                var oka bool = true
+                if mode == 0 || mode == 2 {
+                    if wa != want_a {
+                        oka = false
+                    }
+                }
+                if okb {
+                    if oka {
+                        return k
+                    }
+                }
+            }
+        }
+        k = k + 1
+    }
+    return 0
+}
+
+/// 两组前后文是否全等。
+fn ctx_eq(b1 str, a1 str, b2 str, a2 str) bool {
+    if b1 != b2 {
+        return false
+    }
+    if a1 != a2 {
+        return false
+    }
+    return true
+}
+
+/// 窗口文本规整：与创建路径同一口径（窗口按长度截取可能切开多字节字符，
+/// 存储值是 json_escape→parse 往返后的形态）——经同一往返再比对。
+fn ctx_norm(t str) str {
+    var wrapped str = "{\"v\":\""
+    wrapped = wrapped + json_escape(t)
+    wrapped = wrapped + "\"}"
+    var out str = ""
+    try {
+        let o = json.parse(wrapped)
+        out = "" + o.v
+    } catch {
+        out = t
+    }
+    return out
+}
+
+/// 章内单遍扫描（split 定位，非重叠口径，窗口取法与 nth_occurrence_window
+/// 同族：before/after 各 ≤64）：返回前后文比对成立的章内出现序号，无则 0。
+/// only_k > 0 = 只看第 only_k 次出现；0 = 任意一次。
+/// mode 0 = 前后文都须相等；1 = 只比前文；2 = 只比后文。
+fn ctx_probe_in_body(body str, quote str, only_k int, want_b str, want_a str, mode int) int {
+    let hl int = body.len()
+    let nl int = quote.len()
+    if nl == 0 {
+        return 0
+    }
+    if nl > hl {
+        return 0
+    }
+    let parts = body.split(quote)
+    var pos int = 0
+    var k int = 0
+    for part in parts {
+        let pend int = pos + part.len()
+        if pend + nl > hl {
+            break
+        }
+        k = k + 1
+        if only_k > 0 {
+            if k != only_k {
+                pos = pend + nl
+                continue
+            }
+        }
+        var bstart int = pend - 64
+        if bstart < 0 {
+            bstart = 0
+        }
+        let before str = ctx_norm(body.substr(bstart, pend - bstart))
+        var astart int = pend + nl
+        var alen int = hl - astart
+        if alen < 0 {
+            alen = 0
+        }
+        if alen > 64 {
+            alen = 64
+        }
+        var after str = ""
+        if alen > 0 {
+            after = ctx_norm(body.substr(astart, alen))
+        }
+        var okb bool = true
+        if mode == 0 || mode == 1 {
+            if before != want_b {
+                okb = false
+            }
+        }
+        var oka bool = true
+        if mode == 0 || mode == 2 {
+            if after != want_a {
+                oka = false
+            }
+        }
+        if okb {
+            if oka {
+                return k
+            }
+        }
+        pos = pend + nl
+    }
+    return 0
 }
 
 /// POST /api/library/locator/verify — 恢复/回访环 oracle（只读比对，零写入）。
