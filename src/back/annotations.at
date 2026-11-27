@@ -53,6 +53,27 @@ fn ann_err(msg str) str {
     return out
 }
 
+/// 写成功响应追加 annotation_id：{"ok":true,"annotation_id":"..","message":..,"count":N}
+/// （失败响应原样返回；wr 为 ASCII，find/substr 同口径）。
+fn echo_aid(wr str, aid str) str {
+    if aid == "" {
+        return wr
+    }
+    if wr.find("\"ok\":true") < 0 {
+        return wr
+    }
+    let idx int = wr.find("\"message\"")
+    if idx < 0 {
+        return wr
+    }
+    let tail str = wr.substr(idx, wr.len() - idx)
+    var out str = "{\"ok\":true,\"annotation_id\":\""
+    out = out + json_escape(aid)
+    out = out + "\","
+    out = out + tail
+    return out
+}
+
 // ═══════════════════════════════════════════════════════════
 // 记录序列化（canonical —— 服务器拥有文件形态）
 // ═══════════════════════════════════════════════════════════
@@ -697,7 +718,9 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
         if any1 {
             ver1 = 2
         }
-        return rebuild_and_write(book_id, src_hash, records, n + 1, now, ver1)
+        // READER-011 T-02：create 响应回传 annotation_id（选区浮条即时登记 overlay 用）。
+        let w1 str = rebuild_and_write(book_id, src_hash, records, n + 1, now, ver1)
+        return echo_aid(w1, aid)
     }
     if op == "anchor" {
         // v1 存量记录追加可选 v2 锚（方案甲迁移面）：仅在能证明唯一映射时

@@ -2775,6 +2775,16 @@ widget reading_page {
             .show_search = false
             .show_style = false
             .ann_note = ""
+            // READER-011 T-02：打开抽屉即重拉标注——引擎选区浮条直接创建的
+            // 记录（适配器经正式写端点落盘）由此进入抽屉与登记面。
+            if .show_anns {
+                try {
+                    let ar1 str = Http.get_json("/api/library/annotations?book_id=" + .route_id)
+                    .anns = enrich_ann(ar1, "" + .chapter.body, .chapter_num)
+                    .paragraphs = merge_marks("" + .chapter.body, ar1, .chapter_num, .chapter_src)
+                    .AnnRedraw()
+                } catch { }
+            }
         }
         .ToggleStyle -> {
             .show_style = !.show_style

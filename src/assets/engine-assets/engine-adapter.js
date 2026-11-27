@@ -291,6 +291,155 @@ export async function mountProbe(opts) {
     }
     window.addEventListener('keydown', onKey)
 
+    // READER-011 T-02：选区浮条（Readest HighlightOptions 同构子集）——选区回传
+    // 成功后浮现于选区上方：复制 / 高亮底色·下划线·波浪线 / 五预设色。点样式即
+    // 以当前提案（canonical locator）创建库内标注并立即落墨；创建经正式写端点，
+    // 服务端照常恢复环核验。位置按 section iframe 与宿主矩形换算（绝对定位于宿主）。
+    const PRESET_HEX = { red: '#f87171', yellow: '#facc15', green: '#4ade80', blue: '#60a5fa', violet: '#a78bfa' }
+    const selbar = { el: null, cur: null, color: 'yellow', busy: false, dismissed: '' }
+    const unwrap = async (r) => {
+        let v = await r.json()
+        for (let i = 0; i < 3 && typeof v === 'string'; i++) { try { v = JSON.parse(v) } catch (e) { break } }
+        return v
+    }
+    const sbEnsure = () => {
+        if (selbar.el && selbar.el.isConnected) return selbar.el
+        const bar = document.createElement('div')
+        bar.setAttribute('data-reader-selbar', '1')
+        bar.style.cssText = 'position:absolute;z-index:70;display:none;gap:4px;align-items:center;'
+            + 'padding:4px;border-radius:8px;background:rgba(28,30,38,.96);box-shadow:0 4px 16px rgba(0,0,0,.28);'
+            + 'font:12px/1 system-ui,sans-serif;user-select:none;'
+        bar.innerHTML = [
+            '<button data-sb-act="copy" title="复制">复制</button>',
+            '<span data-sb-sep style="width:1px;height:16px;background:#454b58;"></span>',
+            '<button data-sb-style="highlight" title="高亮底色">高亮底色</button>',
+            '<button data-sb-style="underline" title="下划线">下划线</button>',
+            '<button data-sb-style="squiggly" title="波浪线">波浪线</button>',
+            '<span data-sb-sep style="width:1px;height:16px;background:#454b58;"></span>',
+            '<button data-sb-color="red" style="background:#f87171 !important;" title="红"></button>',
+            '<button data-sb-color="yellow" style="background:#facc15 !important;" title="黄"></button>',
+            '<button data-sb-color="green" style="background:#4ade80 !important;" title="绿"></button>',
+            '<button data-sb-color="blue" style="background:#60a5fa !important;" title="蓝"></button>',
+            '<button data-sb-color="violet" style="background:#a78bfa !important;" title="紫"></button>',
+            '<span data-sb-note style="color:#e8eaf0;padding:0 4px;max-width:180px;white-space:nowrap;overflow:hidden;"></span>',
+            '<button data-sb-act="close" title="关闭">×</button>',
+        ].join('')
+        for (const b of bar.querySelectorAll('button')) {
+            if (b.hasAttribute('data-sb-color')) {
+                b.style.cssText += 'width:18px;height:18px;min-width:18px;padding:0;border-radius:50%;border:2px solid transparent;cursor:pointer;'
+            } else {
+                b.style.cssText += 'background:transparent;color:#e8eaf0;border:1px solid transparent;border-radius:6px;padding:5px 8px;cursor:pointer;'
+            }
+        }
+        const markColor = () => {
+            for (const b of bar.querySelectorAll('[data-sb-color]')) b.style.borderColor = (b.getAttribute('data-sb-color') === selbar.color) ? '#ffffff' : 'transparent'
+        }
+        markColor()
+        bar.addEventListener('mousedown', e => e.preventDefault())
+        // 点击浮条以外任意处即收起（避免与页面「批注所选」对话框的样式控件并存）。
+        document.addEventListener('mousedown', e => {
+            if (selbar.el && selbar.el.style.display !== 'none' && !selbar.el.contains(e.target)) {
+                // 记住「用户已收起」：同一选区的重复回传（点击引发 selectionchange 防抖
+                // 重触发）不再自动重现；换了选区才重新浮现。
+                selbar.dismissed = selbar.cur ? (selbar.cur.cfi + '|' + selbar.cur.quote) : ''
+                hideSelBar()
+            }
+        }, true)
+        bar.addEventListener('click', async e => {
+            const t = e.target.closest('button')
+            if (!t) return
+            const note = m => { const n = bar.querySelector('[data-sb-note]'); if (n) n.textContent = m }
+            note('')
+            if (t.hasAttribute('data-sb-color')) { selbar.color = t.getAttribute('data-sb-color'); markColor(); return }
+            const act = t.getAttribute('data-sb-act')
+            if (act === 'close') { hideSelBar(); return }
+            if (act === 'copy') {
+                const q = selbar.cur ? selbar.cur.quote : ''
+                try {
+                    if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(q)
+                    else {
+                        const ta = document.createElement('textarea'); ta.value = q; document.body.appendChild(ta)
+                        ta.select(); document.execCommand('copy'); ta.remove()
+                    }
+                    note('已复制')
+                } catch (err) { note('复制失败') }
+                say('selbar copy len=' + q.length)
+                return
+            }
+            const style = t.getAttribute('data-sb-style')
+            if (style) await sbCreate(style)
+        })
+        host.appendChild(bar)
+        selbar.el = bar
+        return bar
+    }
+    const hideSelBar = () => { if (selbar.el) selbar.el.style.display = 'none' }
+    const sbCreate = async (style) => {
+        const cur = selbar.cur
+        if (!cur || selbar.busy) return
+        selbar.busy = true
+        const bar = sbEnsure()
+        const note = m => { const n = bar.querySelector('[data-sb-note]'); if (n) n.textContent = m }
+        try {
+            // 当前提案 = 刚回传的选区（canonical locator 由服务端装配）。
+            let loc = await unwrap(await fetch(locatorUrl + '?session_id=' + sessionId))
+            for (let i = 0; i < 2 && loc && typeof loc === 'object' && loc.locator && typeof loc.locator === 'string'; i++) {
+                try { loc = JSON.parse(loc.locator) } catch (e) { break }
+            }
+            const inner = (loc && typeof loc === 'object' && loc.locator) || null
+            if (!inner) { note('选区提案不可用'); return }
+            const lj = loc.locator_json || ''
+            const spine = Number((inner.resource && inner.resource.spine_index) || 0)
+            const occ = Number((inner.occurrence && inner.occurrence.index) || 1)
+            const res = await unwrap(await fetch('/api/library/annotations-styled', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ book_id: bookId, op: 'create', annotation_id: '', kind: 'highlight', chapter_number: spine,
+                    para_idx: -1, occurrence: occ, comment: '', tags_json: '[]', quote: cur.quote, locator_json: lj, style: style, color: selbar.color }),
+            }))
+            if (!res || res.ok !== true) { note('保存失败：' + ((res && res.message) || '无响应')); say('selbar create rejected'); return }
+            const hex = PRESET_HEX[selbar.color] || selbar.color
+            const key = 'ann:' + (res.annotation_id || ('tmp-' + Date.now()))
+            fpHighlights.set(key, { value: cur.cfi, color: hex, style: style })
+            await view.addAnnotation({ value: cur.cfi, note_id: key, color: hex, style: style }, false)
+            window.__reader.selbarCreated = (window.__reader.selbarCreated || 0) + 1
+            say('selbar created ' + key + ' style=' + style)
+            hideSelBar()
+        } catch (e) {
+            note('保存失败')
+            say('selbar create error: ' + e)
+        } finally {
+            selbar.busy = false
+        }
+    }
+    const showSelBar = (range, quote, cfi) => {
+        try {
+            const bar = sbEnsure()
+            const fr = range && range.getBoundingClientRect ? range.getBoundingClientRect() : null
+            let frameRect = null
+            try { frameRect = range.startContainer.ownerDocument.defaultView.frameElement.getBoundingClientRect() } catch (e) { frameRect = null }
+            const hr = host.getBoundingClientRect()
+            if (!fr || !frameRect || fr.width + fr.height === 0) { hideSelBar(); return }
+            const key = cfi + '|' + quote
+            if (selbar.dismissed === key) return
+            selbar.dismissed = ''
+            selbar.cur = { quote: quote, cfi: cfi }
+            const n = bar.querySelector('[data-sb-note]'); if (n) n.textContent = ''
+            bar.style.display = 'flex'
+            const bw = bar.offsetWidth, bh = bar.offsetHeight
+            let left = frameRect.left + fr.left - hr.left + host.scrollLeft
+            let top = frameRect.top + fr.top - hr.top + host.scrollTop - bh - 6
+            if (top < 0) top = frameRect.top + fr.bottom - hr.top + host.scrollTop + 6
+            if (left + bw > host.clientWidth) left = Math.max(0, host.clientWidth - bw)
+            if (left < 0) left = 0
+            bar.style.left = left + 'px'
+            bar.style.top = top + 'px'
+        } catch (e) {
+            say('selbar show error: ' + e)
+        }
+    }
+    // 检查面：浮条状态与手动显示入口（测试/诊断用）。
+    window.__readerSelbar = { state: selbar, show: showSelBar, hide: hideSelBar }
+
     const onSectionMouseUp = async (index, doc) => {
         const sel = doc.getSelection()
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
@@ -379,6 +528,13 @@ export async function mountProbe(opts) {
         }
         window.__reader.events.push({ msg, resp: body })
         say('locator result: ' + body)
+        // READER-011 T-02：回传成功（提案即当前选区）后浮现选区浮条。录入环响应
+        // 只含 locator 对象（locator_json 由查询接口给出）——按 ok:true 判定，
+        // 兼容双层编码（\"ok\":true）与单层（"ok":true）两种文本形态。
+        const bt = String(body || '')
+        const posted = bt.indexOf('\\"ok\\":true') >= 0 || bt.indexOf('"ok":true') >= 0
+        if (posted) showSelBar(range, quote, cfi)
+        else hideSelBar()
     }
 
     // 订阅去重：同一 section doc 只接一套 listener（load 重放/重排重建
@@ -391,7 +547,7 @@ export async function mountProbe(opts) {
         // 键盘选择路径（Ctrl+A 真实输入时 selectionchange 触发回传）。
         doc.addEventListener('selectionchange', () => {
             const s = doc.getSelection()
-            if (!s || s.isCollapsed || s.rangeCount === 0) return
+            if (!s || s.isCollapsed || s.rangeCount === 0) { hideSelBar(); return }
             clearTimeout(doc.__selT)
             doc.__selT = setTimeout(() => { onSectionMouseUp(index, doc) }, 400)
         })

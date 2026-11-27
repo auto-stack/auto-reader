@@ -452,14 +452,15 @@ class UI:
             # 页面偶发重复挂载会产生第二个引擎会话（主干既有路由行为），选区提案
             # 落在另一会话时对话框不开——调用方可有界重选，不放宽断言。
             raise RuntimeError("annotate-dialog-not-opened")
-        page.get_by_role("button", name=STYLE_BTN[style], exact=True).click()
+        # 对话框内的样式/颜色按钮（排除引擎选区浮条上的同名按钮）。
+        page.locator("button:not([data-sb-style]):not([data-sb-color])", has_text=re.compile("^" + re.escape(STYLE_BTN[style]) + "$")).first.click()
         if color in PRESET:
-            page.get_by_role("button", name=COLOR_BTN[color], exact=True).click()
+            page.locator("button:not([data-sb-style]):not([data-sb-color])", has_text=re.compile("^" + re.escape(COLOR_BTN[color]) + "$")).first.click()
         else:
             page.get_by_placeholder("自定义 #rrggbb").fill(color)
         if comment:
             page.get_by_placeholder("写点什么（可空）").fill(comment)
-        page.get_by_role("button", name="保存注释", exact=True).click()
+        page.locator("button:not([data-sb-style])", has_text=re.compile("^保存注释$")).first.click()
         page.wait_for_selector("text=已保存", timeout=20000)
         return self.records()[-1]
 
@@ -704,6 +705,61 @@ def n01_vue(args, out_dir, proc_ref, connect):
            f"refused={refused} untouched={untouched} groups_bad={len(gs_bad)} registry_bad={reg_bad} "
            f"restored_api={restored_api} restored_groups={len(gs)}",
            max(dt_refuse, dt_nodraw, dt_restore, dt_redraw))
+
+
+    # ── N-01.vue-selbar：选区浮条（Readest HighlightOptions 同构子集）
+    # 真实拖选 → 浮条浮现于选区上方 →「复制」读回剪贴板 = 选中文本 →
+    # 选「紫」+「下划线」→ 记录落盘（style=underline/violet、quote=选区、带 v2 锚）
+    # → 引擎立即落墨（紫下划线组）。
+    t0 = time.monotonic()
+    sel = ui.select(3, 12, 3, 18)
+    bar = page.locator("[data-reader-selbar]")
+    shown = False
+    if sel and ui.wait_proposal(sel):
+        try:
+            bar.wait_for(state="visible", timeout=10000)
+            shown = True
+        except Exception:
+            shown = False
+    setup("selbar-wait", time.monotonic() - t0)
+    clip = None
+    if shown:
+        page.evaluate("() => navigator.clipboard.writeText('')")
+        bar.locator("[data-sb-act='copy']").click()
+        page.wait_for_timeout(400)
+        clip = page.evaluate("() => navigator.clipboard.readText()")
+    t0 = time.monotonic()
+    made_ok = False
+    note = ""
+    if shown:
+        n_before = len(ui.records())
+        bar.locator("[data-sb-color='violet']").click()
+        bar.locator("[data-sb-style='underline']").click()
+        rec = None
+        while time.monotonic() - t0 < 90:
+            rs = ui.records()
+            if len(rs) > n_before:
+                rec = rs[-1]
+                break
+            time.sleep(0.5)
+        if rec is not None:
+            made_ok = rec.get("style") == {"kind": "underline", "color": "violet"} and rec.get("quote") == sel and "locator" in rec
+            note = f"quote={rec.get('quote')!r} style={rec.get('style')}"
+        else:
+            note = "no record created: " + str(page.evaluate("() => { const b = document.querySelector('[data-sb-selbar], [data-reader-selbar]'); return b ? (b.querySelector('[data-sb-note]') || {}).textContent : 'no-bar' }"))
+        gs, dt, drew = ui.wait_groups(lambda g: count_groups(g, "underline", PRESET["violet"]) >= 1)
+    else:
+        drew = False
+        dt = 0.0
+    dt_create = time.monotonic() - t0
+    record("N-01.vue-selbar", "PASS" if shown and clip == sel and made_ok and drew else "FAIL",
+           f"bar={shown} clipboard={clip!r} sel={sel!r} created={made_ok} {note} drawn={drew} create_took={dt_create:.1f}s",
+           dt)
+    # 浮条创建的记录并入登记面（后续腿的计数以 API 为准）。
+    page.get_by_text("✎ 注释", exact=True).first.click()
+    page.wait_for_timeout(800)
+    page.get_by_text("✎ 注释", exact=True).first.click()
+    page.wait_for_timeout(300)
 
     # ── N-03 / N-04（vue 轨）：复用同一本书与已装载页面。各自的夹具/驱动异常
     # 记在各自父 case 名下（不污染 N-01）。
@@ -981,7 +1037,10 @@ def main():
 
             def connect():
                 browser = pw.chromium.launch(headless=True)
-                page = browser.new_page(viewport={"width": 1200, "height": 800})
+                # 剪贴板读写授权（选区浮条「复制」腿读回；headless 默认拒绝）。
+                ctx = browser.new_context(viewport={"width": 1200, "height": 800},
+                                          permissions=["clipboard-read", "clipboard-write"])
+                page = ctx.new_page()
                 return page
             n01_vue(args, out_dir, proc_ref, connect)
         else:
