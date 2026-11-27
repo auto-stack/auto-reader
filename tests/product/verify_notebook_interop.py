@@ -1068,7 +1068,13 @@ def n05_api(ui, bid, out_dir, policy_path):
                                                 "quote": ""})
     items = notes_list(bid)
     if not items:
-        record("N-05.api-domain-separation", "env_fail", "no shared note (N-02 prerequisite)")
+        # vm 轨跳过 N-02 界面腿：用真实代理捕获一条共享笔记作前件（来源核验同链）。
+        http_json("/api/fp/note/capture", {"attempt_id": "n05c", "operation_id": "n05.cap.1",
+                                           "book_id": bid, "quote": "山月", "chapter": 1,
+                                           "locator": "", "text": "n05 seed", "para_ch": 1, "para_pi": 0})
+        items = notes_list(bid)
+    if not items:
+        record("N-05.api-domain-separation", "env_fail", "shared note prerequisite unavailable")
         return
     nid = items[0]["note_id"]
     rev = items[0]["revision"]
@@ -1374,6 +1380,19 @@ def main():
         t_anchor = time.monotonic()
         run_anchor_legs(http_json, record, os.path.join(corpus, "product-alpha.epub"))
         setup("anchor-legs", time.monotonic() - t_anchor)
+        if args.profile == "vm":
+            # N-05 是 API 腿（两 profile 同跑）：vm 轨界面腿 SKIP，但分域/主 UI 修改/
+            # 导出回导/服务故障四项仍须实跑——导入语料取 book_id，前件由代理捕获。
+            vm_corpus = os.path.join(out_dir, "corpus")
+            subprocess.run([sys.executable, os.path.join(HERE, "gen_product_corpus.py"),
+                            "--out-dir", vm_corpus], check=True, capture_output=True, timeout=300)
+            vr = http_json("/api/library/import", {"path": os.path.join(vm_corpus, "product-alpha.epub"),
+                                                   "author": "", "force": False}) or {}
+            vbid = vr.get("book_id") or vr.get("existing_id") or ""
+            if vbid:
+                n05_api(None, vbid, out_dir, os.path.join(out_dir, "fp-policy.json"))
+            else:
+                record("N-05.vm-import", "env_fail", f"corpus import failed: {vr}")
         if args.profile == "vue":
             from playwright.sync_api import sync_playwright
             pw = sync_playwright().start()
