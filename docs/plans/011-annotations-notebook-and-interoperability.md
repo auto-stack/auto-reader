@@ -250,6 +250,8 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 
 2026-11-28 · stage: goal | plan_id: READER-011 | plan_revision: r4 | round: 5 | from: work | to: review | status: execution_done | outcome: pass（用户授权：派独立子代理复审——替代计划 §6「本轮不派代理」的缺省；复审者须为独立上下文的子代理，同会话自审仍不作数） | worktree: D:/autostack/.wt/reader-011/auto-reader | commit: 8dfa294 | next: review
 
+2026-11-28 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: **pass**（execution_done；依赖重钉后的证据刷新） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | base_commit: 973fd66 | code_commit: 8dfa294（未变） | dependency_revisions: **auto-notes 侧车树 `8a6b623`**（NOTES-008 交付提交，main 线性尖端；此前钉的 `b8c9ebe` 是复审前代码，已被取代） | task_ids: T-00～T-05（6/8） | evidence: **前置变化**：NOTES-008 经三轮独立复审（两轮 needs_fix → pass）后合并——修复含导入跨书越权写（F-01）、坏输入清空标签（F-02）、字节上限、LIKE 元字符、前导零 ID 等 11 条，并做 r3 有界修订（标签 = 独立 `/tags` 端点 + 第十名授权；search 条目含 `state`、`limit` 缺省 20；导入逐条回执含 `permission_denied`；组件包 0.2.0）。本计划的共享腿直接消费这些接口，故旧证据失效。**重钉后复跑**（`gate-repin-vue.log`、`gate-repin-vm.log`）：`verify_notebook_interop.py --profile vue` **EXIT 0**——PASS 103 / FAIL 0 / SKIP 0；`--profile vm` **EXIT 0**——PASS 75 / SKIP 28（界面腿具名 SKIP = 平台边界；N-05 四项 API 腿两轨同跑 PASS：domain-separation 0.7s、export-shared 0.6s、import-shared-preserves-id 0.1s、notes-down 2.5s）。新增用例计时：vue 带计时用例 31 项，最大 4.0s，无 >10s。**兼容性结论**：Reader 侧未因 NOTES-008 的收紧而需改代码——检索请求显式带 `limit:50`；导出的 `shared_notes` 条目带 `tags_json` 与 `source`；回导经 Notes 逐条回执 `ok:true`。**未重跑**：旧门回归（verify_local、verify_reading_preferences）本轮未重跑——Reader 代码自上次全绿（55/55、28 腿）后未变，变的只是 Notes 依赖，且这两组旧门不触及共享笔记面；留待独立复审按需复演。 | blockers: 无 | next_responsible_role: review（独立子代理，用户 2026-11-28 授权）
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
