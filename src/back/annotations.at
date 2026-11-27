@@ -539,7 +539,8 @@ pub fn get_annotations_json(book_id str) str {
 /// 现读文件 → 规范重建（服务器拥有文件形态）→ write_with_backup。
 /// 任一步失败不落盘。现存记录重建时保持原序（追加新记录于尾部）。
 /// ver = 文件版本（1 = 纯 v1；2 = 含任一 v2 锚——方案甲：仅因存在 v2 锚
-/// 而升 2；末枚 v2 锚删除后回落 1，字节兼容旧客户端）。
+/// 而升 2；末枚 v2 锚删除后回落 1，字节兼容旧客户端）。READER-011 T-02：含
+/// 任一样式记录 → 3，末枚样式删除后回落 2/1——调用方须按**整份记录**推导。
 pub fn rebuild_and_write(book_id str, src_hash str, records str, count int, ua int, ver int) str {
     // READER-011 T-02：含任一样式记录 → version 3（末枚样式记录删除后回落）。
     var ver_out int = ver
@@ -876,6 +877,11 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
                 if rj2 == "" {
                     return ann_err("record locator unreadable — refusing rewrite")
                 }
+                // READER-011 复审 F-08：文件版本按**整份记录**推导（此前只看被
+                // 更新的那一条 → 另一条带锚时误落 1）。
+                if has_locator(it) {
+                    any2 = true
+                }
                 records2 = records2 + rj2
             }
         }
@@ -904,6 +910,11 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
             let rj3 str = record_emit(it)
             if rj3 == "" {
                 return ann_err("record locator unreadable — refusing rewrite")
+            }
+            // READER-011 复审 F-08：删除后按剩余记录推导——任一剩余记录带 v2 锚
+            // → 2（rebuild_and_write 再按样式升 3）；全无 → 1。
+            if has_locator(it) {
+                any3 = true
             }
             n3 = n3 + 1
             if n3 > 1 {

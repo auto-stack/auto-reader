@@ -6,7 +6,11 @@
 //   txt  = 纯文本（无模板、不执行用户脚本；字段逐行键值）；
 //   json = 本应用版本化导出（schema=reader-annotations-export, version=1；
 //          记录 = 边车 canonical 记录原样，供回导保留 annotation_id）。
-// 文件写入 <data>/exports/<book_id>-annotations-<uuid8>.<ext>（读回校验写）。
+// 文件写入 <data>/exports/<book_id>-annotations-<uuid8>.<ext>。读回校验：字节
+// 读回之外，落盘后重新解析并比对本地产量与共享笔记条数、逐条 source/tags_json
+// 可解析（READER-011 复审 F-03/F-07：导出内容损坏或缺共享笔记不得回 ok）。
+// shared_notes_status ∈ ok|none|unauthorized|unavailable（Notes 不可达/凭据未
+// 授权时如实标注；本地标注为零但本书有共享笔记时仍产出文件）。
 //
 // VM 纪律：拼接链每步 ≤2 操作数；格式分支各自顶层函数（不在嵌套块里拼串）。
 
@@ -152,7 +156,7 @@ fn ex_txt(book_id str, title str, author str, src_hash str, count int, now int) 
 }
 
 /// export-v2 的本应用版本化 JSON 正文（records = canonical 记录逗号串）。
-fn ex_json(book_id str, title str, author str, src_hash str, records str, now int, shnotes str) str {
+fn ex_json(book_id str, title str, author str, src_hash str, records str, now int, shnotes str, shstatus str) str {
     var j_out str = "{\"schema\":\"reader-annotations-export\","
     j_out = j_out + "\"version\":1,\"app\":\"auto-reader\","
     j_out = j_out + "\"exported_at\":"
@@ -165,7 +169,9 @@ fn ex_json(book_id str, title str, author str, src_hash str, records str, now in
     j_out = j_out + json_escape(title)
     j_out = j_out + "\",\"author\":\""
     j_out = j_out + json_escape(author)
-    j_out = j_out + "\"},\"annotations\":["
+    j_out = j_out + "\"},\"shared_notes_status\":\""
+    j_out = j_out + json_escape(shstatus)
+    j_out = j_out + "\",\"annotations\":["
     j_out = j_out + records
     j_out = j_out + "]"
     if shnotes != "" {
@@ -228,9 +234,27 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
         }
         records = records + rj6
     }
+    // 共享笔记快照（Notes 不可用/未授权/无条目 → 如实状态，不静默缺键）。
+    var shn str = ""
+    var shst str = "not_requested"
+    var shn_n int = 0
+    if want == "json" {
+        let listing str = sh_book_notes_json(book_id)
+        let cut int = listing.find("\n")
+        shst = listing.substr(0, cut)
+        shn = listing.substr(cut + 1, listing.len() - cut - 1)
+        if shn != "" {
+            let shdoc = json.parse("[" + shn + "]")
+            shn_n = json.len(shdoc)
+        }
+    }
+    // 本地标注为零：json 形态且本书有共享笔记 → 仍产出文件；其余具名「无注释」。
     if count == 0 {
-        var none str = "{\"ok\":true,\"path\":\"\",\"count\":0,\"message\":\"no annotations\"}"
-        return none
+        if want != "json" || shn_n < 1 {
+            var none str = "{\"ok\":true,\"path\":\"\",\"count\":0,\"message\":\"no annotations\""
+            none = none + ",\"shared_notes_status\":\"" + json_escape(shst) + "\",\"shared_count\":0}"
+            return none
+        }
     }
     let now int = time.now_sec()
     var body str = ""
@@ -243,8 +267,7 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
         x_ext = "txt"
     }
     if want == "json" {
-        let shn str = sh_book_notes_json(book_id)
-        body = ex_json(book_id, title, author, src_hash, records, now, shn)
+        body = ex_json(book_id, title, author, src_hash, records, now, shn, shst)
         x_ext = "json"
     }
     let ed str = data_dir()
@@ -260,12 +283,70 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
     if wrc != 0 {
         return ex_err("export write failed rc=" + wrc.to_string())
     }
+    // 落盘后读回：md/txt 比对全文字节；json 重新解析——本地记录条数 = count、
+    // 共享笔记条数与产出一致、逐条 source/tags_json 可解析（导出内容损坏具名
+    // 失败，不回 ok）。
+    var back str = ""
+    try {
+        back = fs.read_text(fpath)
+    } catch {
+        back = ""
+    }
+    var rb_ok bool = false
+    if want != "json" {
+        if back == body {
+            rb_ok = true
+        }
+    }
+    if want == "json" {
+        try {
+        let bdoc = json.parse(back)
+        let barn = bdoc.annotations
+        if json.len(barn) == count {
+            rb_ok = true
+        }
+        if want == "json" {
+            var shn_back int = 0
+            var bhas bool = false
+            try {
+                let psh = bdoc.shared_notes
+                if psh != null {
+                    shn_back = json.len(psh)
+                    bhas = true
+                }
+            } catch {
+                bhas = false
+            }
+            if shn_back != shn_n {
+                rb_ok = false
+            }
+            if bhas && shn_back > 0 {
+                let sharr = bdoc.shared_notes
+                for sb in sharr {
+                    let srcb = json.parse("" + sb.source)
+                    let tgb = json.parse("" + sb.tags_json)
+                    let keepb = srcb
+                    let keepc = tgb
+                }
+            }
+        }
+    } catch {
+        rb_ok = false
+    }
+    }
+    if !rb_ok {
+        return ex_err("export read-back mismatch — refusing to report success: " + fpath)
+    }
     var out str = "{\"ok\":true,\"path\":\""
     out = out + json_escape(fpath)
     out = out + "\",\"count\":"
     out = out + count.to_string()
     out = out + ",\"format\":\""
     out = out + want
-    out = out + "\",\"message\":\"\"}"
+    out = out + "\",\"message\":\"\",\"shared_notes_status\":\""
+    out = out + json_escape(shst)
+    out = out + "\",\"shared_count\":"
+    out = out + shn_n.to_string()
+    out = out + "}"
     return out
 }

@@ -239,8 +239,10 @@ pub fn library_import_annotations_file(book_id str, path str, on_conflict str) s
 
 /// POST /api/library/import-shared — READER-011 T-04：共享笔记回导（保留
 /// note_id）。body: { book_id, payload(导出文件全文), on_conflict, operation_id,
-/// attempt_id }。来源核验在 Reader，冲突/授权/ID 归 Notes；任一来源不符整笔
-/// 拒绝零写入（回执逐条具名）。
+/// attempt_id }。来源核验在 Reader，冲突/授权/ID 归 Notes；任一条来源/ID 不符
+/// 整笔拒绝零写入（回执逐条具名）；只接受已存在的 note_id；响应为逐条回执
+/// 汇总（committed/duplicate/conflict/invalid/denied——有 invalid/denied 时
+/// ok=false，READER-011 复审 F-07）。
 #[api(method = "POST", path = "/api/library/import-shared")]
 pub fn library_import_shared(book_id str, payload str, on_conflict str, operation_id str, attempt_id str) str {
     return sh_import(book_id, payload, on_conflict, operation_id, attempt_id)
@@ -760,7 +762,7 @@ pub fn fp_note_update(attempt_id str, note_id str, expected_revision int, text s
 }
 
 // ── NOTES-008 扩展面代理（READER-011 T-03/T-04 消费）──────────
-// 五个扩展端点与旧五端点共用 notes.fpack/1 信封；本层只做参数形状预检
+// 扩展端点与旧五端点共用 notes.fpack/1 信封；本层只做参数形状预检
 // （越界/空值）与凭据注入，语义/授权/冲突判定一律由 Notes 服务给出——
 // Reader 不自授 note_id、不预判授权范围（X-05/X-13 的反例由上游决定）。
 
@@ -833,26 +835,10 @@ pub fn fp_note_restore(attempt_id str, note_id str, expected_revision int, opera
     return fp_post("/api/fp/v1/restore", b)
 }
 
-/// 保留 note_id 的导入（逐条回执；同 operation_id 幂等重放）。来源核验
-/// 在 Reader 侧完成（source_hash/quote/locator 均来自本机受管书目），
-/// Notes 只验来源快照形状与冲突——T-04 冻结的共享腿口径。
-#[api(method = "POST", path = "/api/fp/note/import")]
-pub fn fp_note_import(attempt_id str, entries_json str, on_conflict str, operation_id str) str {
-    if operation_id.trim() == "" {
-        return fp_err("invalid_operation_id", "operation_id required (per import intent)")
-    }
-    if attempt_id.trim() == "" {
-        return fp_err("invalid_attempt_id", "attempt_id required (fresh per call)")
-    }
-    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
-    b = b + ",\"attempt_id\":\"" + json_escape(attempt_id) + "\""
-    b = b + ",\"entries_json\":\"" + json_escape(entries_json) + "\""
-    b = b + ",\"on_conflict\":\"" + json_escape(on_conflict) + "\""
-    b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\"}"
-    return fp_post("/api/fp/v1/import", b)
-}
-
 // ── Reader 草稿检查点（READER-013 T-02：宿主自持，非 Notes scratch 面）──
+// 注：Notes 的 import **不**以裸代理暴露（READER-011 复审 F-04：裸代理绕过来源
+// 核验可凭空建笔记）；共享回导的唯一入口是 /api/library/import-shared(-file)
+// ——先经 Reader 来源核验与「只回导已存在 note_id」约束（sharedio.at）。
 // draft_key = fpdraft|local|reader|<target>|<instance>（fp_host.fp_draft_key
 // 同形；target ∈ create|note:<id>）。分列存 text/state/op/base_rev/input_ver
 // （对称服务端 fp_drafts 表形态）；槽位上限 64KiB 对称。文件 =

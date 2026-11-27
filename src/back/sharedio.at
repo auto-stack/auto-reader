@@ -4,14 +4,19 @@
 // （`/api/fp/v1/import`）。Reader 不自授 note_id、不建第二份正文权威；回导成功
 // 后正文/revision 仍只由 Notes 持有。
 //
-// 导出：`shared_notes` 为**附加**数组（schema/version 不变）；Notes 不可用或本
-// 书无共享笔记时省略该键——导出主体（本地边车记录）不因 Notes 故障而失败。
-// 回导：逐条验来源（书目 ID/quote 在章内/canonical locator 过既有核验），全部
-// 通过才组 entries 交 Notes 一次导入；任一条来源不符 → 整笔拒绝零写入（与本地
-// 回导同一纪律，不做部分静默）。逐条冲突/重复由 Notes 回执表达。
+// 导出：`shared_notes` 为**附加**数组（schema/version 不变），文件与响应带
+// `shared_notes_status`（ok|none|unauthorized|unavailable）；Notes 不可用/未授权
+// 时省略该键并如实标注——导出主体（本地边车记录）不因 Notes 故障而失败。
+// 回导：只回导已存在的 note_id；逐条验来源（7 键闭集/书目 ID 与指纹/quote 与
+// locator quote 逐字同一/canonical locator 过既有核验），全部通过才组 entries 交
+// Notes 一次导入；任一条不符 → 整笔拒绝零写入（与本地回导同一纪律，不做部分
+// 静默）。逐条冲突/重复由 Notes 回执汇总为 counts。
+//
+// 序列化纪律（READER-011 复审 F-03）：`"" + <JsonValue>` 对数组/对象得到的是
+// 内部句柄数字串而不是 JSON 文本——导出来源快照与标签必须逐键/逐项取值序列化。
 
 use pathx: json_escape
-use library: chapter_json, locator_verify_str
+use library: book_json, chapter_json, locator_verify_str
 
 fn sh_base() str {
     let prod = Env.get("015_NOTES_DAEMON")
@@ -43,7 +48,67 @@ fn sh_err(code str, detail str) str {
     return out
 }
 
-/// 本书共享笔记 → 导出附加数组文本（Notes 不可用/无条目 → ""）。
+/// 来源快照 → JSON 文本。7 键闭集，键序同 capture（chapter 为可选键）。
+pub fn sh_source_json(src JsonValue) str {
+    var o str = "{\"book_id\":\""
+    o = o + json_escape("" + src.book_id)
+    o = o + "\",\"source_hash\":\""
+    o = o + json_escape("" + src.source_hash)
+    o = o + "\",\"title\":\""
+    o = o + json_escape("" + src.title)
+    o = o + "\",\"author\":\""
+    o = o + json_escape("" + src.author)
+    o = o + "\",\"quote\":\""
+    o = o + json_escape("" + src.quote)
+    o = o + "\""
+    var chv str = ""
+    try {
+        let pr = src.chapter
+        if pr != null {
+            chv = "" + pr
+        }
+    } catch {
+        chv = ""
+    }
+    if chv != "" {
+        o = o + ",\"chapter\":" + chv
+    }
+    var lvv str = ""
+    try {
+        lvv = "" + src.locator.v
+    } catch {
+        lvv = "1"
+    }
+    o = o + ",\"locator\":{\"kind\":\""
+    o = o + json_escape("" + src.locator.kind)
+    o = o + "\",\"v\":" + lvv
+    o = o + ",\"value\":" + json.encode("" + src.locator.value) + "}}"
+    return o
+}
+
+/// 标签数组（JsonValue）→ 规范 JSON 数组文本。
+fn sh_tags_json(arr JsonValue) str {
+    var out str = "["
+    var n int = 0
+    try {
+        for tg in arr {
+            let s str = "" + tg
+            if n > 0 {
+                out = out + ","
+            }
+            out = out + json.encode(s)
+            n = n + 1
+        }
+    } catch {
+        return "[]"
+    }
+    out = out + "]"
+    return out
+}
+
+/// 本书共享笔记 → `<status>\n<items>`：status ∈ ok|none|unauthorized|unavailable
+/// （F-07：Notes 不可达/未授权必须如实区分，不再与「本书无共享笔记」混同）；
+/// items 为导出附加数组的 JSON 文本（status != ok 时为空）。
 /// 分页同 list 语义（limit 100、末条 seq 作游标、20 页护栏）。
 pub fn sh_book_notes_json(book_id str) str {
     var items str = ""
@@ -58,7 +123,7 @@ pub fn sh_book_notes_json(book_id str) str {
         b = b + ",\"limit\":100}"
         let resp str = sh_post("/api/fp/v1/list", b)
         if resp == "" {
-            return ""
+            return "unavailable\n"
         }
         var okv bool = false
         var page_n int = 0
@@ -69,43 +134,92 @@ pub fn sh_book_notes_json(book_id str) str {
                 e = json.parse(t1)
             }
             okv = e.ok == true
+            if !okv {
+                let ec str = "" + e.err_code
+                if ec.find("denied") >= 0 {
+                    return "unauthorized\n"
+                }
+                return "unavailable\n"
+            }
             let arr = e.items
             page_n = arr.len()
-            var i int = 0
             for it in arr {
-                if i > 0 {
+                if items != "" {
                     items = items + ","
                 }
                 var o str = "{\"note_id\":" + json.encode("" + it.note_id)
                 o = o + ",\"title\":" + json.encode("" + it.title)
                 o = o + ",\"body\":" + json.encode("" + it.body)
-                o = o + ",\"tags_json\":" + json.encode("" + it.tags)
+                o = o + ",\"tags_json\":" + json.encode(sh_tags_json(it.tags))
                 o = o + ",\"revision\":" + ("" + it.revision)
-                o = o + ",\"source\":" + json.encode("" + it.source) + "}"
+                o = o + ",\"source\":" + json.encode(sh_source_json(it.source)) + "}"
                 items = items + o
-                i = i + 1
                 cursor = it.seq
             }
         } catch {
-            return ""
-        }
-        if !okv {
-            return ""
+            return "unavailable\n"
         }
         if page_n < 100 {
             break
         }
     }
-    return items
+    if items == "" {
+        return "none\n"
+    }
+    return "ok\n" + items
 }
 
-/// 单条来源核验：book_id 前缀/book 命中/quote 在场。返回 "" = 通过，否则具名原因。
+/// canonical locator（EPUB）的 quote/spine 与来源快照的 quote/chapter 同一性
+/// （同 annotations.locator_cross_err 的双锚纪律；复审 F-04）。
+fn sh_loc_cross_err(lvalue str, quote str, src_ch str) str {
+    var lq str = ""
+    var lspine str = ""
+    try {
+        let lp = json.parse(lvalue)
+        lq = "" + lp.quote
+        lspine = "" + lp.resource.spine_index
+        let pr = lp.range
+        let st = pr.start
+        let sc str = "" + st.cfi
+        if !sc.starts_with("epubcfi(") {
+            return "locator range cfi shape invalid"
+        }
+    } catch {
+        return "locator fields unreadable"
+    }
+    if lq != quote {
+        return "source quote must equal locator quote (verbatim)"
+    }
+    if src_ch != "" {
+        if src_ch != lspine {
+            return "source chapter must equal locator spine"
+        }
+    }
+    return ""
+}
+
+/// 单条来源核验：7 键闭集/book_id 前缀/book 命中/source_hash 与本书当前指纹一致/
+/// quote 与 locator 自带 quote 逐字同一（复审 F-04）/quote 在场。返回 "" = 通过。
 fn sh_check_source(book_id str, src_json str) str {
     var src = null
+    var sparsed bool = false
     try {
         src = json.parse(src_json)
+        sparsed = true
     } catch {
+        sparsed = false
+    }
+    if !sparsed {
         return "source unparseable"
+    }
+    var nkeys int = -1
+    try {
+        nkeys = json.len(src)
+    } catch {
+        nkeys = -1
+    }
+    if nkeys > 7 {
+        return "source has unknown keys (closed 7-key set)"
     }
     let sb str = "" + src.book_id
     if sb != "book:" + book_id {
@@ -114,6 +228,26 @@ fn sh_check_source(book_id str, src_json str) str {
     let quote str = "" + src.quote
     if quote.trim() == "" {
         return "source quote empty"
+    }
+    if quote.len() > 256 {
+        return "source quote too long"
+    }
+    let shash str = "" + src.source_hash
+    if shash == "" {
+        return "source hash missing"
+    }
+    var bhash str = ""
+    try {
+        let bj = json.parse(book_json(book_id))
+        bhash = "" + bj.source_hash
+    } catch {
+        bhash = ""
+    }
+    if bhash == "" {
+        return "book unavailable"
+    }
+    if bhash != shash {
+        return "source hash mismatch (book revised)"
     }
     let loc = src.locator
     let lkind str = "" + loc.kind
@@ -144,7 +278,21 @@ fn sh_check_source(book_id str, src_json str) str {
         }
         return ""
     }
-    // canonical locator（EPUB）：复用既有核验（含书指纹/章/CFI/原文）。
+    // canonical locator（EPUB）：来源 quote/章位与 locator 同一 + 既有核验
+    // （含书指纹/章/CFI 形状/原文/前后文）。
+    var src_ch str = ""
+    try {
+        let pch = src.chapter
+        if pch != null {
+            src_ch = "" + pch
+        }
+    } catch {
+        src_ch = ""
+    }
+    let cerr str = sh_loc_cross_err(lvalue, quote, src_ch)
+    if cerr != "" {
+        return cerr
+    }
     let verr str = locator_verify_str(book_id, lvalue)
     if verr != "" {
         return verr
@@ -152,8 +300,108 @@ fn sh_check_source(book_id str, src_json str) str {
     return ""
 }
 
+/// 共享回导限额（T-01 冻结；复审 F-09）：与本地回导同量级的载荷上限；条数上限
+/// 与 Notes 导入合同一致（≤200），在 Reader 侧**核验之前**拒绝（零写、不占服务）。
+fn SH_IMPORT_MAX_BYTES() int {
+    return 8388608
+}
+
+fn SH_IMPORT_MAX_ENTRIES() int {
+    return 200
+}
+
+/// note_id 形状预检：1..64 字节、不含空白/路径分隔符（存在性另行比对本书清单）。
+fn sh_nid_shape_err(nid str) str {
+    if nid == "" {
+        return "note_id required"
+    }
+    if nid.len() > 64 {
+        return "note_id too long (<=64 bytes)"
+    }
+    var i int = 0
+    while i < nid.len() {
+        let c str = nid.substr(i, 1)
+        if c == " " || c == "\t" || c == "\n" || c == "/" || c == "\\" || c == "." {
+            return "note_id contains unsupported character"
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+/// JSON 值是否为字符串：json.encode 对字符串带引号、对数字/布尔/null 不带
+/// （数组/对象不在此判别——它们的合法性由各自的结构核验承担）。
+fn sh_is_str(v JsonValue) bool {
+    var r bool = false
+    try {
+        let e str = json.encode(v)
+        if e.substr(0, 1) == "\"" {
+            r = true
+        }
+    } catch {
+        r = false
+    }
+    return r
+}
+
+/// 载荷内 tags_json 文本 → 规范数组文本；非法回 ""（空串按 [] 处理）。
+/// 元素必须是 JSON 字符串（数字/对象经 json.encode 不带引号 → 拒）。
+fn sh_tags_norm(raw str) str {
+    let t str = raw.trim()
+    if t == "" {
+        return "[]"
+    }
+    if t.substr(0, 1) != "[" {
+        return ""
+    }
+    var out str = "["
+    var n int = 0
+    var ok bool = true
+    try {
+        let arr = json.parse(t)
+        for item in arr {
+            let s str = "" + item
+            n = n + 1
+            if n > 10 {
+                ok = false
+                break
+            }
+            if !sh_is_str(item) {
+                ok = false
+                break
+            }
+            if s.len() > 32 {
+                ok = false
+                break
+            }
+            if s == "" {
+                ok = false
+                break
+            }
+            if n > 1 {
+                out = out + ","
+            }
+            out = out + json.encode(s)
+        }
+    } catch {
+        return ""
+    }
+    if !ok {
+        return ""
+    }
+    out = out + "]"
+    return out
+}
+
 /// 保留 note_id 的回导（payload = 本应用导出 JSON；读 shared_notes 数组）。
 /// operation_id 由调用方按意图传入（同意图重试复用 → Notes 幂等重放）。
+///
+/// 口径（复审 F-04/F-07/F-09）：
+///  * 只回导**已存在**于本书共享笔记清单的 note_id——Reader 不经回导自授新 ID；
+///    不存在/非法形态/载荷内重复 → 逐条具名拒绝，整笔零写入；
+///  * 来源核验见 sh_check_source；
+///  * 缺 source/body、tags 非法、正文超限 → 具名 invalid（不再 500）；
+///  * Notes 逐条回执汇总为 counts；有 invalid/permission_denied 时 ok=false。
 pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, attempt_id str) str {
     if book_id == "" {
         return sh_err("invalid_book_id", "book_id required")
@@ -161,10 +409,26 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     if operation_id.trim() == "" {
         return sh_err("invalid_operation_id", "operation_id required")
     }
+    if attempt_id.trim() == "" {
+        return sh_err("invalid_attempt_id", "attempt_id required")
+    }
+    if on_conflict != "skip" {
+        if on_conflict != "replace" {
+            return sh_err("invalid_request", "on_conflict must be skip|replace")
+        }
+    }
+    if payload.len() > SH_IMPORT_MAX_BYTES() {
+        return sh_err("invalid_payload", "shared import payload too large (<=8MiB)")
+    }
     var doc = null
+    var parsed bool = false
     try {
         doc = json.parse(payload)
+        parsed = true
     } catch {
+        parsed = false
+    }
+    if !parsed {
         return sh_err("invalid_payload", "payload is not JSON")
     }
     let schema str = "" + doc.schema
@@ -176,46 +440,215 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     if pbid != book_id {
         return sh_err("book_mismatch", "payload book_id differs from target")
     }
-    var arr = doc.shared_notes
-    var n_arr int = 0
+    var has_sh bool = false
+    var arr = null
     try {
-        n_arr = json.len(arr)
+        let probe = doc.shared_notes
+        if probe != null {
+            arr = probe
+            has_sh = true
+        }
     } catch {
-        n_arr = 0
+        has_sh = false
+    }
+    var n_arr int = 0
+    if has_sh {
+        var arr_ok bool = false
+        var walked int = 0
+        try {
+            n_arr = json.len(arr)
+            // 数组判别：可迭代元素数 == len（对象 len>0 但不可迭代）。
+            for x in arr {
+                walked = walked + 1
+                let keepx = x
+            }
+            if walked == n_arr {
+                arr_ok = true
+            }
+        } catch {
+            arr_ok = false
+        }
+        if !arr_ok {
+            return sh_err("invalid_payload", "shared_notes must be an array")
+        }
     }
     if n_arr < 1 {
-        return "{\"ok\":true,\"err_code\":\"\",\"imported\":0,\"items\":[]}"
+        return "{\"ok\":true,\"err_code\":\"\",\"imported\":0,\"committed\":0,\"duplicate\":0,\"conflict\":0,\"invalid\":0,\"denied\":0,\"items\":[]}"
     }
-    // 来源核验（整笔零写入）：任一条不符即拒绝，回执逐条具名。
+    if n_arr > SH_IMPORT_MAX_ENTRIES() {
+        return sh_err("too_many_entries", "shared import entries exceed limit (<=200)")
+    }
+    // 既有 note_id 清单（本书共享笔记；只回导已存在的 ID）。拍平成 "|id|id|"
+    // 定界串——主循环内不嵌套迭代 JsonValue 数组。
+    let listing str = sh_book_notes_json(book_id)
+    if listing.substr(0, 3) != "ok\n" {
+        if listing.find("unauthorized") == 0 {
+            return sh_err("permission_denied", "shared notes of this book not readable for this credential")
+        }
+        return sh_err("notes_unreachable", "Notes service connection failed")
+    }
+    let known_str str = "[" + listing.substr(3, listing.len() - 3) + "]"
+    let known = json.parse(known_str)
+    var known_ids str = "|"
+    try {
+        for kn in known {
+            known_ids = known_ids + ("" + kn.note_id) + "|"
+        }
+    } catch {
+        known_ids = "|"
+    }
+    // 逐条核验（整笔零写入）：任一条不符即拒绝，回执逐条具名。
     var entries str = ""
     var errs str = ""
     var n int = 0
+    var seen str = "|"
     for it in arr {
-        let nid str = "" + it.note_id
-        let src_str str = "" + it.source
-        let why str = sh_check_source(book_id, src_str)
+        var why str = ""
+        var nid str = ""
+        var n_ok bool = false
+        var n_bad bool = false
+        try {
+            let pn = it.note_id
+            if pn != null {
+                if sh_is_str(pn) {
+                    nid = "" + pn
+                    n_ok = true
+                } else {
+                    n_bad = true
+                }
+            }
+        } catch {
+            n_ok = false
+        }
+        if !n_ok {
+            why = "note_id missing"
+        }
+        if n_bad {
+            why = "note_id must be a string"
+        }
+        if why == "" {
+            why = sh_nid_shape_err(nid)
+        }
+        if why == "" {
+            if seen.find("|" + nid + "|") >= 0 {
+                why = "duplicate note_id within payload"
+            }
+        }
+        if why == "" {
+            if known_ids.find("|" + nid + "|") < 0 {
+                why = "note_id not found among this book's shared notes (import restores existing notes only)"
+            }
+        }
+        if why == "" {
+            seen = seen + nid + "|"
+        }
+        var src_str str = ""
+        var s_bad bool = false
+        if why == "" {
+            var s_ok bool = false
+            try {
+                let ps = it.source
+                if ps != null {
+                    if sh_is_str(ps) {
+                        src_str = "" + ps
+                        s_ok = true
+                    } else {
+                        s_bad = true
+                    }
+                }
+            } catch {
+                s_ok = false
+            }
+            if !s_ok && !s_bad {
+                why = "source missing"
+            }
+            if s_bad {
+                why = "source must be a JSON string (7-key snapshot text)"
+            }
+            if s_ok && src_str.trim() == "" {
+                why = "source missing"
+            }
+        }
+        if why == "" {
+            why = sh_check_source(book_id, src_str)
+        }
+        var body str = ""
+        var b_bad bool = false
+        if why == "" {
+            var b_ok bool = false
+            try {
+                let pb = it.body
+                if pb != null {
+                    if sh_is_str(pb) {
+                        body = "" + pb
+                        b_ok = true
+                    } else {
+                        b_bad = true
+                    }
+                }
+            } catch {
+                b_ok = false
+            }
+            if !b_ok && !b_bad {
+                why = "body missing"
+            }
+            if b_bad {
+                why = "body must be a string"
+            }
+            if b_ok && body.len() > 16384 {
+                why = "body too long (<=16384 bytes)"
+            }
+        }
+        var tags str = "[]"
+        if why == "" {
+            var t_ok bool = false
+            var t_bad bool = false
+            var traw str = ""
+            try {
+                let pt = it.tags_json
+                if pt != null {
+                    if sh_is_str(pt) {
+                        traw = "" + pt
+                        t_ok = true
+                    } else {
+                        t_bad = true
+                    }
+                }
+            } catch {
+                t_ok = false
+            }
+            if t_bad {
+                why = "tags_json must be a JSON string (array text)"
+            }
+            if !t_ok && !t_bad {
+                why = "tags_json missing"
+            }
+            if t_ok {
+                tags = sh_tags_norm(traw)
+                if tags == "" {
+                    why = "tags invalid (array of <=10 non-empty strings, each <=32 bytes)"
+                }
+            }
+        }
         if why != "" {
             if errs != "" {
                 errs = errs + ","
             }
-            var eo str = "{\"note_id\":" + json.encode(nid)
-            eo = eo + ",\"status\":\"invalid\",\"detail\":" + json.encode(why) + "}"
-            errs = errs + eo
+            errs = errs + "{\"note_id\":" + json.encode(nid) + ",\"status\":\"invalid\",\"detail\":" + json.encode(why) + "}"
         } else {
             if n > 0 {
                 entries = entries + ","
             }
-            var eo2 str = "{\"note_id\":" + json.encode(nid)
-            eo2 = eo2 + ",\"source_json\":" + json.encode(src_str)
-            eo2 = eo2 + ",\"text\":" + json.encode("" + it.body)
-            eo2 = eo2 + ",\"tags_json\":" + json.encode("" + it.tags_json) + "}"
-            entries = entries + eo2
+            var eo str = "{\"note_id\":" + json.encode(nid)
+            eo = eo + ",\"source_json\":" + json.encode(src_str)
+            eo = eo + ",\"text\":" + json.encode(body)
+            eo = eo + ",\"tags_json\":" + json.encode(tags) + "}"
+            entries = entries + eo
             n = n + 1
         }
     }
     if errs != "" {
-        var rej str = "{\"ok\":false,\"err_code\":\"source_verify_failed\",\"imported\":0,\"errors\":["
-        rej = rej + errs + "]}"
+        var rej str = "{\"ok\":false,\"err_code\":\"invalid_entries\",\"err_detail\":\"shared import rejected (zero write)\",\"imported\":0,\"errors\":[" + errs + "]}"
         return rej
     }
     var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\""
@@ -228,5 +661,113 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     if resp == "" {
         return sh_err("notes_unreachable", "Notes service connection failed")
     }
-    return resp
+    return sh_import_summary(resp)
+}
+
+/// Notes 导入回执 → Reader 汇总信封（F-07：逐条 invalid/permission_denied 时
+/// 不再回 ok:true）。上游 ok:false 原样透传。
+pub fn sh_import_summary(resp str) str {
+    var e = null
+    var p_ok bool = false
+    try {
+        e = json.parse(resp)
+        var t1 str = "" + e
+        if t1.substr(0, 1) == "{" {
+            e = json.parse(t1)
+        }
+        p_ok = true
+    } catch {
+        p_ok = false
+    }
+    if !p_ok {
+        return sh_err("notes_unreachable", "Notes service response unreadable")
+    }
+    if e.ok != true {
+        var ec str = ""
+        var ed str = ""
+        try {
+            ec = "" + e.err_code
+        } catch {
+            ec = ""
+        }
+        try {
+            ed = "" + e.err_detail
+        } catch {
+            ed = ""
+        }
+        return sh_err(ec, ed)
+    }
+    var n_com int = 0
+    var n_dup int = 0
+    var n_conf int = 0
+    var n_inv int = 0
+    var n_den int = 0
+    var items str = ""
+    var first bool = true
+    var unreadable bool = false
+    try {
+        let rcs = e.receipts
+        for r in rcs {
+            let st str = "" + r.status
+            if st == "committed" {
+                n_com = n_com + 1
+            }
+            if st == "duplicate" {
+                n_dup = n_dup + 1
+            }
+            if st == "conflict" {
+                n_conf = n_conf + 1
+            }
+            if st == "invalid" {
+                n_inv = n_inv + 1
+            }
+            if st == "permission_denied" {
+                n_den = n_den + 1
+            }
+            if !first {
+                items = items + ","
+            }
+            items = items + "{\"note_id\":" + json.encode("" + r.note_id) + ",\"status\":" + json.encode(st)
+            var det str = ""
+            var d_ok bool = false
+            try {
+                let pd = r.err_detail
+                if pd != null {
+                    det = "" + pd
+                    d_ok = true
+                }
+            } catch {
+                d_ok = false
+            }
+            if d_ok && det != "" {
+                items = items + ",\"detail\":" + json.encode(det)
+            }
+            items = items + "}"
+            first = false
+        }
+    } catch {
+        unreadable = true
+    }
+    if unreadable {
+        return sh_err("notes_unreachable", "Notes service receipts unreadable")
+    }
+    var bad int = n_inv + n_den
+    var out str = "{\"ok\":"
+    if bad > 0 {
+        out = out + "false"
+    } else {
+        out = out + "true"
+    }
+    out = out + ",\"err_code\":\""
+    if bad > 0 {
+        out = out + "shared_import_incomplete"
+    }
+    out = out + "\",\"imported\":" + n_com.to_string()
+    out = out + ",\"committed\":" + n_com.to_string()
+    out = out + ",\"duplicate\":" + n_dup.to_string()
+    out = out + ",\"conflict\":" + n_conf.to_string()
+    out = out + ",\"invalid\":" + n_inv.to_string()
+    out = out + ",\"denied\":" + n_den.to_string()
+    out = out + ",\"items\":[" + items + "]}"
+    return out
 }

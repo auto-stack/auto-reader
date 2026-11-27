@@ -33,7 +33,7 @@ use store: BooksStore
 use notesfp.fp_editor: FpNoteEditor
 // READER-013 T-02：Notes 公共宿主适配消费（状态机转移 + 草稿命名空间）——
 // 两宿主同律，不再各自实现保存协议（r3/r4 冻结；点路径 use 形态，r2 实测①）。
-use notesfp.fp_host: fp_state_next, fp_draft_key
+use notesfp.fp_host: fp_state_next, fp_draft_key, fp_result_current
 use fmt: pct1
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
@@ -473,16 +473,12 @@ fn tags_json_of(input str) str {
     return out + "]"
 }
 
-/// 服务标签（JSON 数组文本）→ 输入框逗号形态（READER-011 T-03）。
-/// 非法/空 → ""（UI 显示为空，保存时重新按 tags_json_of 生成，不猜原文）。
-fn tags_csv_of(tags_json str) str {
-    var src str = tags_json.trim()
-    if src == "" {
-        return ""
-    }
+/// 服务标签数组（JsonValue）→ 输入框逗号形态（READER-011 复审 F-02）。
+/// `"" + <数组>` 得到的是句柄数字串而不是 JSON——必须逐项取值。
+/// 非法/空 → ""。
+fn tags_csv_arr(arr JsonValue) str {
     var out str = ""
     try {
-        var arr = json.parse(src)
         for v in arr {
             let s str = "" + v
             if s != "" {
@@ -642,7 +638,7 @@ widget reading_page {
         var ann_style str = "highlight"
         var ann_color str = "yellow"
         var ann_color_input str = ""
-        var ann_drawn List = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>"
+        var ann_drawn List = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>|<style_kind>|<style_hex>"
         var ann_ch int = 0
         var ann_pi int = -1
         var ann_quote str = ""
@@ -704,6 +700,9 @@ widget reading_page {
         var nb_cursor int = 0
         var nb_note str = ""
         var nb_tags str = ""
+        // 打开笔记时的服务端标签（逗号形态）——输入未改动时不发替换请求
+        // （READER-011 复审 F-02：原样点「保存标签」不得清空服务端标签）。
+        var nb_tags0 str = ""
         var nb_msg str = ""
         var nb_src_state str = ""
         var nb_autosave_state str = "idle"
@@ -3255,9 +3254,11 @@ widget reading_page {
             .ann_color = v.trim()
         }
         // READER-011 T-02：本书库内标注 → 引擎 overlay 重放（canonical range
-        // CFI，键 = ann:<annotation_id>）。逐条比对登记面：新增/样式变更
-        // 重发（addAnnotation 内置 remove-first），已删条目发 unannotate。
-        // 冷启动/换章装载后同式调用——重启不丢、删除不复活。
+        // CFI，键 = ann:<annotation_id>）。登记项 = "<id>|<cfi>|<样式>|<色值>"：
+        // 新增、或样式/锚与登记面不同 → 先对旧 CFI 发 unannotate 再 annotate
+        // （READER-011 复审 F-05：此前只在首次登记时发 annotate，抽屉里改
+        // 样式后引擎 overlay 不更新）；已删条目发 unannotate。冷启动/换章
+        // 装载后同式调用——重启不丢、删除不复活。
         .AnnRedraw -> {
             if .is_epub {
                 if .epub_sid != "" {
@@ -3267,24 +3268,40 @@ widget reading_page {
                         let a = .anns[i]
                         let aid str = "" + a.annotation_id
                         let cfi str = "" + a.cfi
+                        let want str = aid + "|" + cfi + "|" + ("" + a.style_kind) + "|" + ("" + a.style_hex)
                         var was int = 0
+                        var old_cfi str = ""
                         var j int = 0
                         while j < .ann_drawn.len() {
                             let d = .ann_drawn[j]
                             let dent str = "" + d
-                            let dkey str = dent.substr(0, aid.len())
-                            if dkey == aid {
-                                was = 1
+                            let dkey str = dent.substr(0, aid.len() + 1)
+                            if dkey == aid + "|" {
+                                if dent == want {
+                                    was = 1
+                                } else {
+                                    // 同 id 但样式/锚已变：取其旧 CFI 供撤销。
+                                    let rest str = dent.substr(aid.len() + 1, dent.len() - aid.len() - 1)
+                                    let c2 int = rest.find("|")
+                                    if c2 > 0 {
+                                        old_cfi = rest.substr(0, c2)
+                                    }
+                                }
                             }
                             j = j + 1
                         }
                         if cfi != "" {
                             if was == 0 {
+                                if old_cfi != "" {
+                                    try {
+                                        Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "unannotate", value: old_cfi, note_id: "ann:" + aid, color: "", style: "" }))
+                                    } catch { }
+                                }
                                 try {
                                     Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi, note_id: "ann:" + aid, color: "" + a.style_hex, style: "" + a.style_kind }))
                                 } catch { }
                             }
-                            keep.push(aid + "|" + cfi)
+                            keep.push(want)
                         }
                         i = i + 1
                     }
@@ -3296,7 +3313,13 @@ widget reading_page {
                         let dent2 str = "" + d2
                         let cut int = dent2.find("|")
                         let did2 str = dent2.substr(0, cut)
-                        let dcfi str = dent2.substr(cut + 1, dent2.len() - cut - 1)
+                        // 登记项 = "<id>|<cfi>|<style>|<color>"：CFI 止于第二个竖线。
+                        let rest2 str = dent2.substr(cut + 1, dent2.len() - cut - 1)
+                        let cut2 int = rest2.find("|")
+                        var dcfi str = rest2
+                        if cut2 >= 0 {
+                            dcfi = rest2.substr(0, cut2)
+                        }
                         var still int = 0
                         var m int = 0
                         while m < keep.len() {
@@ -3713,7 +3736,9 @@ widget reading_page {
                     .fp_error = ""
                     // T-03：打开即投影标签与来源状态（来源批注删除后笔记保留
                     // 并明示——“deleted”只在本书确实取到标注列表时给出）。
-                    .nb_tags = tags_csv_of("" + e.note.tags)
+                    // F-02：标签逐项取值；记住服务端形态，未改动不发替换。
+                    .nb_tags = tags_csv_arr(e.note.tags)
+                    .nb_tags0 = .nb_tags
                     .nb_msg = ""
                     .nb_src_state = ""
                     .nb_last_save_ms = Time.now_ms()
@@ -3792,6 +3817,15 @@ widget reading_page {
                                     .fp_edit_state = "pending"
                                 } else {
                                     .fp_edit_state = "" + w.state
+                                }
+                                // READER-011 复审 F-13：冲突态恢复须连同冲突修订。
+                                // 此前只还原 text/op/state、把 fp_conflict_rev 置 0 →
+                                // Rebase 把基底设成 0 → 首次 Rebase+Submit 必再冲突。
+                                // 恢复时以**本次刚取到的服务器修订/正文**为冲突面
+                                // （比落盘时的 base_rev 更新：期间服务端可能又变）。
+                                if .fp_edit_state == "conflict" {
+                                    .fp_conflict_rev = .fp_rev
+                                    .fp_server_body = "" + e.note.body
                                 }
                             }
                         }
@@ -3944,6 +3978,10 @@ widget reading_page {
             if .fp_note_id == "" {
                 .nb_msg = "请先打开一条笔记"
             } else {
+                // 未改动不发替换请求（F-02）：服务端标签原样保留，零写。
+                if .nb_tags == .nb_tags0 {
+                    .nb_msg = "标签未改动"
+                } else {
                 .fp_op_seq = .fp_op_seq + 1
                 let attempt str = "a" + ("" + .fp_op_seq)
                 let op str = "rdr." + .route_id + ".tags.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
@@ -3968,7 +4006,8 @@ widget reading_page {
                         ec = "" + e.err_code
                         if okv {
                             .fp_rev = e.note.revision
-                            .nb_tags = tags_csv_of("" + e.note.tags)
+                            .nb_tags = tags_csv_arr(e.note.tags)
+                            .nb_tags0 = .nb_tags
                             .nb_msg = "标签已保存（修订 " + ("" + .fp_rev) + "）"
                         } else {
                             if ec == "revision_conflict" {
@@ -3983,6 +4022,7 @@ widget reading_page {
                     if !okv && ec == "" {
                         .nb_msg = "标签保存失败：响应无法解析"
                     }
+                }
                 }
             }
         }
@@ -4081,6 +4121,19 @@ widget reading_page {
             // T-02：编辑意图同 create 律——fp_state_next 转移、每意图 op
             // （同意图重试复用，冲突/错误后 Rebase 或重试换新意图）、检查点
             // 出站前落盘、冲突态落盘（重开恢复冲突臂保输入）。
+            //
+            // READER-011 复审 F-01/F-06（fp_host 守卫合同：异步结果先核
+            // draft_key/generation/输入版本——过期结果不写回宿主状态）：
+            //  * 提交时捕获 note_id / generation / 输入版 / draft_key；
+            //  * 回执只对**提交时的那一版输入**生效——其后又有键入则保持
+            //    dirty、不清检查点、换新意图立即重存（服务端最终含全部输入，
+            //    落盘前界面不显示 Saved）；
+            //  * 切到别的笔记后到达的回执一律丢弃（不把另一条标成已保存、
+            //    不动其修订/检查点）；提交那条若检查点仍是「已提交版」则清槽。
+            var s_nid str = .fp_note_id
+            var s_gen int = .fp_gen
+            var s_ver int = .fp_edit_input_ver
+            var s_key str = fp_draft_key("local", "reader", "note:" + s_nid, "edit")
             .fp_edit_state = fp_state_next(.fp_edit_state, "submit")
             .fp_op_seq = .fp_op_seq + 1
             var attempt str = "a" + ("" + .fp_op_seq)
@@ -4090,14 +4143,14 @@ widget reading_page {
             }
             var cp_ok bool = true
             try {
-                Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: s_ver }))
             } catch {
                 cp_ok = false
             }
             var resp str = ""
             if cp_ok {
                 try {
-                    resp = Http.post("/api/fp/note/update", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, text: text, operation_id: .fp_op_edit }))
+                    resp = Http.post("/api/fp/note/update", json.from_value({ attempt_id: attempt, note_id: s_nid, expected_revision: .fp_rev, text: text, operation_id: .fp_op_edit }))
                 } catch {
                     resp = ""
                 }
@@ -4105,6 +4158,8 @@ widget reading_page {
             var okv bool = false
             var conflictv bool = false
             var ec str = ""
+            var new_rev int = 0
+            var have_rev bool = false
             try {
                 // 双层信封（冻结 Notes 服务形态）
                 var e = json.parse(resp)
@@ -4115,27 +4170,91 @@ widget reading_page {
                 okv = e.ok == true
                 conflictv = e.err_code == "revision_conflict"
                 ec = "" + e.err_code
+                if okv {
+                    let nr = e.note.revision
+                    let nrs str = "" + nr
+                    if nrs != "" && nrs != "null" {
+                        new_rev = nrs.to_int()
+                        have_rev = true
+                    }
+                }
             } catch {
                 okv = false
             }
-            if okv {
-                .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
-                // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
-                // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
-                // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
-                .fp_op_edit = ""
-                try {
-                    var g = json.parse(resp)
-                    var t2 str = "" + g
-                    if t2.substr(0, 1) == "{" {
-                        g = json.parse(t2)
-                    }
-                    .fp_rev = g.note.revision
-                } catch {
-                    .fp_rev = .fp_rev + 1
+            // 守卫：回执到达时编辑器是否仍是提交时的那条笔记，且 generation 未变
+            // （fp_host.fp_result_current）或——同一条笔记被关抽屉/切走再打开、
+            // 草稿正是从本次提交写的检查点恢复出来的——当前输入版 == 提交版。
+            var same_note bool = false
+            if s_nid != "" {
+                if s_nid == .fp_note_id {
+                    same_note = true
                 }
-                .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"))
-                .FpListLoad()
+            }
+            if same_note {
+                var gen_cur bool = false
+                try {
+                    gen_cur = fp_result_current(s_key, s_gen, fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), .fp_gen)
+                } catch {
+                    gen_cur = false
+                }
+                if !gen_cur {
+                    if s_ver != .fp_edit_input_ver {
+                        same_note = false
+                    }
+                }
+            }
+            if !same_note {
+                // 过期回执（已切笔记）：状态/修订/检查点一概不动。
+                if okv && cp_ok {
+                    // 提交那条已落盘：其检查点若仍是「已提交版」的 saving 槽，
+                    // 清槽（重开即干净读回服务端，不再投影 Pending）。
+                    try {
+                        var dresp str = Http.post("/api/fp/draft/get", json.from_value({ draft_key: s_key }))
+                        var dw = json.parse(dresp)
+                        var dtx str = "" + dw
+                        if dtx.substr(0, 1) == "{" {
+                            dw = json.parse(dtx)
+                        }
+                        if dw.found == true {
+                            var dcps str = "" + dw.state
+                            var dvs str = "" + dw.input_ver
+                            if dcps == "saving" {
+                                if dvs.to_int() == s_ver {
+                                    .FpCheckpointClear(s_key)
+                                }
+                            }
+                        }
+                    } catch {
+                        // 检查点读失败：保留槽位（重开按 pending 恢复，可重试）
+                    }
+                }
+            } else {
+            if okv {
+                if s_ver == .fp_edit_input_ver {
+                    .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
+                    // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
+                    // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
+                    // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
+                    .fp_op_edit = ""
+                    if have_rev {
+                        .fp_rev = new_rev
+                    } else {
+                        .fp_rev = .fp_rev + 1
+                    }
+                    .FpCheckpointClear(s_key)
+                    .FpListLoad()
+                } else {
+                    // 提交后又有键入（F-01）：本次 ack 只确认了旧版——保持
+                    // dirty、不清检查点、换新意图、立即重存当前全文。
+                    .fp_edit_state = "dirty"
+                    .fp_op_edit = ""
+                    if have_rev {
+                        .fp_rev = new_rev
+                    } else {
+                        .fp_rev = .fp_rev + 1
+                    }
+                    .FpEditSubmit(.fp_edit_text)
+                }
             } else {
                 if !cp_ok {
                     .fp_edit_state = fp_state_next(.fp_edit_state, "error")
@@ -4150,7 +4269,7 @@ widget reading_page {
                             .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
                             var gr str = ""
                             try {
-                                gr = Http.post("/api/fp/note/get", json.from_value({ note_id: .fp_note_id }))
+                                gr = Http.post("/api/fp/note/get", json.from_value({ note_id: s_nid }))
                             } catch {
                                 gr = ""
                             }
@@ -4167,7 +4286,7 @@ widget reading_page {
                             }
                             // 冲突态落盘（重开恢复冲突臂——保输入不动）
                             try {
-                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
+                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: s_ver }))
                             } catch {
                                 // 落盘失败不影响冲突投影
                             }
@@ -4177,6 +4296,7 @@ widget reading_page {
                         }
                     }
                 }
+            }
             }
         }
 
@@ -5078,13 +5198,86 @@ widget reading_page {
                         } catch {
                             sresp = ""
                         }
-                        if sresp != "" {
-                            if sresp.find("\"ok\":true") >= 0 {
-                                .imp_note = .imp_note + " · 共享回导完成"
+                        // 共享回导结果如实汇总（READER-011 复审 F-07）：逐条回执
+                        // 计数；有 invalid/未授权时不得显示「完成」；Notes 不可达具名。
+                        var sfail str = ""
+                        if sresp == "" {
+                            sfail = " · 共享回导失败：后端未响应（未写入共享侧）"
+                        } else {
+                            var sw0 = null
+                            var sp_ok bool = false
+                            try {
+                                sw0 = json.parse(sresp)
+                                sp_ok = true
+                            } catch {
+                                sp_ok = false
+                            }
+                            if !sp_ok {
+                                sfail = " · 共享回导响应无法解析"
                             } else {
-                                .imp_note = .imp_note + " · 共享回导失败（未写入共享侧）"
+                                var tsw str = "" + sw0
+                                var sw = sw0
+                                if tsw.substr(0, 1) == "{" {
+                                    sw = json.parse(tsw)
+                                }
+                                var sok bool = false
+                                try {
+                                    sok = sw.ok == true
+                                } catch {
+                                    sok = false
+                                }
+                                var s_com int = 0
+                                var s_dup int = 0
+                                var s_conf int = 0
+                                var s_inv int = 0
+                                var s_den int = 0
+                                var have_counts bool = false
+                                try {
+                                    let pc = sw.committed
+                                    if pc != null {
+                                        s_com = ("" + sw.committed).to_int()
+                                        s_dup = ("" + sw.duplicate).to_int()
+                                        s_conf = ("" + sw.conflict).to_int()
+                                        s_inv = ("" + sw.invalid).to_int()
+                                        s_den = ("" + sw.denied).to_int()
+                                        have_counts = true
+                                    }
+                                } catch {
+                                    have_counts = false
+                                }
+                                if sok && have_counts {
+                                    sfail = " · 共享回导：写入 " + ("" + s_com)
+                                    sfail = sfail + " · 重复 " + ("" + s_dup)
+                                    sfail = sfail + " · 冲突 " + ("" + s_conf)
+                                    var sbad int = s_inv + s_den
+                                    if sbad > 0 {
+                                        sfail = sfail + " · 未完成（无效 " + ("" + s_inv)
+                                        sfail = sfail + " · 未授权 " + ("" + s_den) + "）"
+                                    }
+                                } else {
+                                    var sec str = ""
+                                    var sed str = ""
+                                    try {
+                                        sec = "" + sw.err_code
+                                        sed = "" + sw.err_detail
+                                    } catch {
+                                        sec = ""
+                                    }
+                                    sfail = " · 共享回导失败（未写入共享侧）"
+                                    if sec == "notes_unreachable" {
+                                        sfail = " · 共享回导失败：Notes 服务不可达（未写入共享侧）"
+                                    } else {
+                                        if sec != "" {
+                                            sfail = sfail + "：" + sec
+                                        }
+                                        if sed != "" {
+                                            sfail = sfail + " " + sed
+                                        }
+                                    }
+                                }
                             }
                         }
+                        .imp_note = .imp_note + sfail
                         if nimp > 0 {
                             .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
                             .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
@@ -5100,15 +5293,15 @@ widget reading_page {
         .DoExport -> {
             .ann_note = "导出中…"
             var resp str = ""
+            // READER-011 T-04：三格式导出（export-v2；md 形态同旧导出）。
+            var expf str = "md"
+            if .exp_fmt_sel == 1 {
+                expf = "txt"
+            }
+            if .exp_fmt_sel == 2 {
+                expf = "json"
+            }
             try {
-                // READER-011 T-04：三格式导出（export-v2；md 形态同旧导出）。
-                var expf str = "md"
-                if .exp_fmt_sel == 1 {
-                    expf = "txt"
-                }
-                if .exp_fmt_sel == 2 {
-                    expf = "json"
-                }
                 resp = Http.post("/api/library/export-v2", json.from_value({ book_id: .route_id, format: expf }))
             } catch {
                 resp = ""
@@ -5137,10 +5330,41 @@ widget reading_page {
                     if okp {
                         let pth str = "" + wrap.path
                         let cnt int = wrap.count
+                        // 共享笔记快照状态如实显示（READER-011 复审 F-07）：
+                        // Notes 不可达/未授权不得显示为完整的「已导出」。
+                        var sst str = ""
+                        try {
+                            let pst = wrap.shared_notes_status
+                            if pst != null {
+                                sst = "" + pst
+                            }
+                        } catch {
+                            sst = ""
+                        }
+                        var snote str = ""
+                        if sst == "unavailable" {
+                            snote = "（共享笔记未包含：Notes 服务不可达）"
+                        }
+                        if sst == "unauthorized" {
+                            snote = "（共享笔记未包含：当前凭据未获授权）"
+                        }
+                        if expf == "json" {
+                            if sst == "ok" {
+                                let scn int = wrap.shared_count
+                                snote = f"（含共享笔记 ${scn} 条）"
+                            }
+                            if sst == "none" {
+                                snote = "（本书无共享笔记）"
+                            }
+                        }
+                        // 路径保持为提示的末段（「 → <path>」）——回导入与既有门按此取路径。
                         if pth == "" {
                             .ann_note = "暂无注释可导出"
+                            if sst == "unavailable" || sst == "unauthorized" {
+                                .ann_note = .ann_note + snote
+                            }
                         } else {
-                            .ann_note = f"已导出 ${cnt} 条 → ${pth}"
+                            .ann_note = f"已导出 ${cnt} 条${snote} → ${pth}"
                         }
                     } else {
                         .ann_note = "导出响应解析失败"
