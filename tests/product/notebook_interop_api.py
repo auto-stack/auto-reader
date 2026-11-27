@@ -356,4 +356,21 @@ def run_anchor_legs(http_json, record, epub_path):
     older = proposal("不知心底事，水", 1, 4)
     got = latest_quote()
     rec("proposal-monotonic", newer.get("ok") is True and older.get("ok") is True and got == "山月", f"newer={newer} older={older} latest={got!r}")
+    # 创建路径存下的前后文须是正确窗口：选章内**第一次出现**的原文（该缺陷此前使
+    # 前文恒空、后文取自章首偏移）。独立 oracle 直接取自章文本：
+    # 「第一章 山月⏎山月 | 不知心底事，水 | 风空落眼前花…」
+    pr = proposal("不知心底事，水", 1, 9)
+    g = http_json("/api/reader/locator?session_id=" + sid) or {}
+    ctx = {}
+    try:
+        ctx = json.loads(g["locator_json"]).get("context", {})
+    except Exception:
+        ctx = {}
+    ch1 = http_json(f"/api/library/chapter?book_id={bid}&number=1") or {}
+    body_lines = str(ch1.get("body", "")).split(chr(10))
+    want_before = (body_lines[0] + chr(10) + "山月") if len(body_lines) > 1 else "?"
+    rec("creation-context-first-occurrence",
+        pr.get("ok") is True and ctx.get("before") == want_before and str(ctx.get("after", "")).startswith("风空落眼前花"),
+        f"proposal={str(pr)[:60]} context={json.dumps(ctx, ensure_ascii=False)[:160]} want_before={want_before!r}")
+    # 存量（旧算法形态）样本仍被核验接受——见上方 real-match（LOCATOR_SAMPLE 即旧形态）。
     return len(fails)

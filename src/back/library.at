@@ -2484,16 +2484,29 @@ fn nth_occurrence_window(body str, quote str, k int) str {
         return ""
     }
     let parts = body.split(quote)
+    // 第 k 次出现的起点 = 前 k-1 段与 k-1 个引文的字节长之和。parts 共
+    // (出现数+1) 段，最后一段之后没有出现——k 越界直接判未命中。
+    let nparts int = parts.len()
+    if k < 1 {
+        return ""
+    }
+    if k >= nparts {
+        return ""
+    }
     var i int = 0
     var pos int = 0
     var ok bool = false
     for p in parts {
-        i = i + 1
-        if i == k {
+        // READER-11 修正（主干既有缺陷，用户裁定在 011 内修）：原实现在累加当前段
+        // 之前就按计数命中并退出，k=1 时 pos 停在 0——章内第一次出现的窗口前文
+        // 恒空、后文取自章首偏移。命中时先累加本段长度再取窗口。
+        if i + 1 == k {
+            pos = pos + p.len()
             ok = true
             break
         }
         pos = pos + p.len() + nl
+        i = i + 1
     }
     if !ok {
         return ""
@@ -3498,9 +3511,30 @@ fn legacy_ctx_hit(body str, quote str, want_b str, want_a str, mode int) int {
             cap = 20
         }
     }
+    let nl int = quote.len()
+    let hl int = body.len()
     var k int = 1
     while k <= cap {
-        let w str = nth_occurrence_window(body, quote, k)
+        // 旧算法形态（修正前的 nth_occurrence_window）：k=1 时循环在累加首段前
+        // 退出、pos 停在 0——before 恒空，after = substr(nl, ≤64)；k≥2 与修正后
+        // 相同。创建路径已修正，这里必须显式还原 k=1 旧形态才能认出存量记录。
+        var w str = nth_occurrence_window(body, quote, k)
+        if k == 1 {
+            var lalen int = hl - nl
+            if lalen < 0 {
+                lalen = 0
+            }
+            if lalen > 64 {
+                lalen = 64
+            }
+            var lafter str = ""
+            if lalen > 0 {
+                lafter = body.substr(nl, lalen)
+            }
+            w = "{\"before\":\"\",\"after\":\""
+            w = w + json_escape(lafter)
+            w = w + "\"}"
+        }
         if w != "" {
             var okp bool = false
             var c = null
