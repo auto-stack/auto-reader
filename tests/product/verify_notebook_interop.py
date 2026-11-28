@@ -1623,13 +1623,13 @@ def n05_api(ui, bid, out_dir, policy_path, args=None, proc_ref=None):
         note_txt = txt[0] if txt else ""
         h3 = sha256_file(ann_file)
         ok_ui_down = shown and "Notes 服务不可达" in note_txt and "完成" not in note_txt and h3 == h0
-        record("N-05.vue-import-down-note", "PASS" if ok_ui_down else "FAIL",
+        record("N-04.vue-import-down-note", "PASS" if ok_ui_down else "FAIL",
                f"shown={shown} note={note_txt[:120]!r} hash_same={h3 == h0}", time.monotonic() - t0)
     elif PROFILE["name"] == "vm":
-        record("N-05.vm-import-down-note", "SKIP",
+        record("N-04.vm-import-down-note", "SKIP",
                "平台边界：-r vm 为 iced 原生窗口、无浏览器引擎（doc-surface 默认不编译，无 CDP 通道）——同 adapter/命令链由 vue profile 覆盖")
     else:
-        record("N-05.vue-import-down-note", "FAIL", "no shared backup / page unavailable")
+        record("N-04.vue-import-down-note", "FAIL", "no shared backup / page unavailable")
 
 
 def n03_vue(ui, page, bid, out_dir):
