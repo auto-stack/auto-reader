@@ -326,7 +326,7 @@ fn cc_find(root str, side str, ws bool) str {
         return "<none>"
     }
     let want_entry int = (a - 1) / 2 + 1
-    var pieces_list str = ""
+    var steps str = ""
     var k int = 3
     while k < ci2 {
         if k != ci1 {
@@ -334,25 +334,31 @@ fn cc_find(root str, side str, ws bool) str {
             if v == "" {
                 return "<undef>"
             }
-            pieces_list = pieces_list + v + "|"
+            steps = steps + v + "|"
         }
         k = k + 1
     }
-    let nsteps int = cc_ntok(pieces_list)
+    let nsteps int = cc_ntok(steps)
     let pieces List = root.split("<")
     var depth int = 0
     var level int = 0
     var nelem int = 0
+    // 引擎 DOM 里 <html> 恒为 [head, body]（foliate 装载章文档时补 <head>，原始 XHTML
+    // 可以没有）——原始章文档缺 <head> 时把根下的元素序号后移一位，使 /4 仍指 body。
+    if root.find("<head") < 0 {
+        nelem = 1
+    }
     var container int = 0
     var nentry int = 0
     var idx int = 0
-    for pc in pieces {
+    for pc0 in pieces {
+        // 先落成 str 形态的局部量再取长度/子串（split 结果的循环变量上直接取 `.len()`
+        // 实测与 str 不同口径——多字节文本会被截短）。
+        var pc str = pc0
         var seg str = ""
         var tag str = ""
         var is_tag bool = false
-        if idx == 0 {
-            seg = decode_entities(pc)
-        } else {
+        if idx > 0 {
             let gt int = pc.find(">")
             if gt < 0 {
                 return "<undef>"
@@ -369,14 +375,14 @@ fn cc_find(root str, side str, ws bool) str {
             } else {
                 seg = decode_entities(pc.substr(gt + 1, pc.len()))
             }
+        } else {
+            seg = decode_entities(pc)
         }
         if is_tag {
             if tag.starts_with("?") {
-                // 处理指令：不计深度、不计条目。
                 depth = depth + 0
             } else {
                 if tag.starts_with("!--") {
-                    // 注释：不计深度、不计条目。
                     depth = depth + 0
                 } else {
                     if tag.starts_with("/") {
@@ -392,7 +398,7 @@ fn cc_find(root str, side str, ws bool) str {
                         if depth == container {
                             if level < nsteps {
                                 nelem = nelem + 1
-                                if nelem == cc_tok(pieces_list, level).to_int() / 2 {
+                                if nelem == cc_tok(steps, level).to_int() / 2 {
                                     if selfclose {
                                         return "<none>"
                                     }
@@ -514,6 +520,13 @@ fn cc_upto(s str, k int) str {
     return s.substr(0, b)
 }
 
+/// 「取到串尾」用的长度上限（substr 越界自动截断）。不写 `x.len()`：split 结果的
+/// 循环变量上 `.len()` 实测按**字符**计（而 str 字面量/形参按字节计），多字节文本会被
+/// 截短（READER-011 第 2 轮修复实测）。
+fn CC_TAIL() int {
+    return 100000000
+}
+
 /// <html …> 的内容（根元素之后）；不可定位 → ""。
 fn cc_root_content(x str) str {
     let p int = x.find("<html")
@@ -525,7 +538,7 @@ fn cc_root_content(x str) str {
     if gt < 0 {
         return ""
     }
-    return rem.substr(gt + 1, rem.len())
+    return rem.substr(gt + 1, CC_TAIL())
 }
 
 /// 深度核验入口：返回 "" = 通过（或无法核验而跳过），否则具名原因。

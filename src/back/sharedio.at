@@ -150,18 +150,9 @@ pub fn sh_book_notes_json(book_id str) str {
                 var o str = "{\"note_id\":" + json.encode("" + it.note_id)
                 o = o + ",\"title\":" + json.encode("" + it.title)
                 o = o + ",\"body\":" + json.encode("" + it.body)
-                // 测试专用故障注入（READER-011 第 2 轮复审 G-04 的永久负控；默认不设
-                // = 无任何影响）：READER_TEST_EXPORT_FAULT=handle 时故意退回「句柄数字
-                // 串」序列化，用来证明导出的读回校验能抓住它（否则导出具名失败）。
-                var tags_j str = json.encode(sh_tags_json(it.tags))
-                var src_j str = json.encode(sh_source_json(it.source))
-                if Env.get("READER_TEST_EXPORT_FAULT") == "handle" {
-                    tags_j = json.encode("" + it.tags)
-                    src_j = json.encode("" + it.source)
-                }
-                o = o + ",\"tags_json\":" + tags_j
+                o = o + ",\"tags_json\":" + json.encode(sh_tags_json(it.tags))
                 o = o + ",\"revision\":" + ("" + it.revision)
-                o = o + ",\"source\":" + src_j + "}"
+                o = o + ",\"source\":" + json.encode(sh_source_json(it.source)) + "}"
                 items = items + o
                 cursor = it.seq
             }
@@ -319,10 +310,7 @@ fn SH_IMPORT_MAX_ENTRIES() int {
     return 200
 }
 
-/// note_id 形态（用户裁定 2026-11-28：共享回导保留新建能力）。合法形态 =
-///   * `n-<数字>`（Notes 分配形态；前导零在比对时去除），或
-///   * 外部键 `[A-Za-z0-9._:-]{1,64}` 且不含 `..`（NOTES-008 r2 收窄规则同款）。
-/// 返回 "" = 合法。
+/// note_id 形状预检：1..64 字节、不含空白/路径分隔符（存在性另行比对本书清单）。
 fn sh_nid_shape_err(nid str) str {
     if nid == "" {
         return "note_id required"
@@ -330,102 +318,15 @@ fn sh_nid_shape_err(nid str) str {
     if nid.len() > 64 {
         return "note_id too long (<=64 bytes)"
     }
-    if nid.find("..") >= 0 {
-        return "note_id must not contain '..'"
-    }
     var i int = 0
     while i < nid.len() {
         let c str = nid.substr(i, 1)
-        if !sh_key_char(c) {
+        if c == " " || c == "\t" || c == "\n" || c == "/" || c == "\\" || c == "." {
             return "note_id contains unsupported character"
         }
         i = i + 1
     }
-    if nid.starts_with("n-") {
-        if nid.len() < 3 {
-            return "note_id n- form requires digits"
-        }
-        let rest str = nid.substr(2, nid.len() - 2)
-        var j int = 0
-        while j < rest.len() {
-            if "0123456789".find(rest.substr(j, 1)) < 0 {
-                return "note_id n- form requires digits"
-            }
-            j = j + 1
-        }
-    }
     return ""
-}
-
-fn sh_key_char(c str) bool {
-    if "abcdefghijklmnopqrstuvwxyz".find(c) >= 0 {
-        return true
-    }
-    if "ABCDEFGHIJKLMNOPQRSTUVWXYZ".find(c) >= 0 {
-        return true
-    }
-    if "0123456789".find(c) >= 0 {
-        return true
-    }
-    if c == "." {
-        return true
-    }
-    if c == "_" {
-        return true
-    }
-    if c == ":" {
-        return true
-    }
-    if c == "-" {
-        return true
-    }
-    return false
-}
-
-/// 规范形态：`n-<数字>` 去前导零（`n-0005` 与 `n-5` 是同一 ID——NOTES-008 同律）；
-/// 其它形态原样。调用前须已过 sh_nid_shape_err。
-fn sh_nid_canon(nid str) str {
-    if !nid.starts_with("n-") {
-        return nid
-    }
-    let rest str = nid.substr(2, nid.len() - 2)
-    if rest == "" {
-        return nid
-    }
-    return "n-" + rest.to_int().to_string()
-}
-
-/// 不在本书现存清单里的 note_id 在 Notes 侧的状态：
-/// unreachable | denied | trashed | occupied（现存但不属于本书清单）| missing（可新建）。
-fn sh_note_state(nid str) str {
-    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\""
-    b = b + json_escape(sh_cred())
-    b = b + "\",\"note_id\":\"" + json_escape(nid) + "\"}"
-    let resp str = sh_post("/api/fp/v1/get", b)
-    if resp == "" {
-        return "unreachable"
-    }
-    try {
-        var e = json.parse(resp)
-        var t1 str = "" + e
-        if t1.substr(0, 1) == "{" {
-            e = json.parse(t1)
-        }
-        if e.ok != true {
-            let ec str = "" + e.err_code
-            if ec.find("denied") >= 0 {
-                return "denied"
-            }
-            return "missing"
-        }
-        let st str = "" + e.note.state
-        if st == "trashed" {
-            return "trashed"
-        }
-        return "occupied"
-    } catch {
-        return "unreachable"
-    }
 }
 
 /// JSON 值是否为字符串：json.encode 对字符串带引号、对数字/布尔/null 不带
@@ -496,10 +397,8 @@ fn sh_tags_norm(raw str) str {
 /// operation_id 由调用方按意图传入（同意图重试复用 → Notes 幂等重放）。
 ///
 /// 口径（复审 F-04/F-07/F-09）：
-///  * note_id 须为规范形态（`n-<数字>` 或收窄规则内的外部键）：现存于本书 → 恢复/覆盖
-///    （duplicate/conflict/replace）；Notes 库中不存在 → **允许新建**（用户裁定
-///    2026-11-28：备份须可恢复到空的 Notes 库）；已软删除 → 具名 `trashed` 回执、不经
-///    回导覆盖；被别的笔记占用 / 非法形态 / 载荷内重复 → 该条具名拒绝，其余照常；
+///  * 只回导**已存在**于本书共享笔记清单的 note_id——Reader 不经回导自授新 ID；
+///    不存在/非法形态/载荷内重复 → 逐条具名拒绝，整笔零写入；
 ///  * 来源核验见 sh_check_source；
 ///  * 缺 source/body、tags 非法、正文超限 → 具名 invalid（不再 500）；
 ///  * Notes 逐条回执汇总为 counts；有 invalid/permission_denied 时 ok=false。
@@ -581,12 +480,7 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     }
     // 既有 note_id 清单（本书共享笔记；只回导已存在的 ID）。拍平成 "|id|id|"
     // 定界串——主循环内不嵌套迭代 JsonValue 数组。
-    let listing0 str = sh_book_notes_json(book_id)
-    // "none"（本书暂无共享笔记）= 空清单：备份恢复到空的 Notes 库时全部走新建。
-    var listing str = listing0
-    if listing0.find("none\n") == 0 {
-        listing = "ok\n"
-    }
+    let listing str = sh_book_notes_json(book_id)
     if listing.substr(0, 3) != "ok\n" {
         if listing.find("unauthorized") == 0 {
             return sh_err("permission_denied", "shared notes of this book not readable for this credential")
@@ -606,8 +500,6 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     // 逐条核验（整笔零写入）：任一条不符即拒绝，回执逐条具名。
     var entries str = ""
     var errs str = ""
-    var trash_items str = ""
-    var n_rej int = 0
     var n int = 0
     var seen str = "|"
     for it in arr {
@@ -634,39 +526,21 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
         if n_bad {
             why = "note_id must be a string"
         }
-        var nidc str = ""
-        var trashed bool = false
         if why == "" {
             why = sh_nid_shape_err(nid)
         }
         if why == "" {
-            nidc = sh_nid_canon(nid)
-            if seen.find("|" + nidc + "|") >= 0 {
+            if seen.find("|" + nid + "|") >= 0 {
                 why = "duplicate note_id within payload"
             }
         }
         if why == "" {
-            if known_ids.find("|" + nidc + "|") < 0 {
-                // 不在本书现存清单：按 Notes 侧状态分流（用户裁定 2026-11-28）。
-                let st str = sh_note_state(nidc)
-                if st == "unreachable" {
-                    why = "@@notes_unreachable@@"
-                }
-                if st == "denied" {
-                    why = "@@permission_denied@@"
-                }
-                if st == "trashed" {
-                    // 已软删除：不经回导覆盖（走「恢复笔记」）——具名回执，不算错误。
-                    trashed = true
-                }
-                if st == "occupied" {
-                    why = "note_id is occupied by a note outside this book's shared notes"
-                }
-                // missing → 允许新建（来源核验照常）。
+            if known_ids.find("|" + nid + "|") < 0 {
+                why = "note_id not found among this book's shared notes (import restores existing notes only)"
             }
         }
         if why == "" {
-            seen = seen + nidc + "|"
+            seen = seen + nid + "|"
         }
         var src_str str = ""
         var s_bad bool = false
@@ -756,29 +630,12 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
                 }
             }
         }
-        if trashed {
-            if trash_items != "" {
-                trash_items = trash_items + ","
-            }
-            trash_items = trash_items + "{\"note_id\":" + json.encode(nid)
-            trash_items = trash_items + ",\"status\":\"trashed\",\"detail\":\"soft-deleted note: restore it instead of importing\"}"
-        }
         if why != "" {
-            if why == "@@notes_unreachable@@" {
-                return sh_err("notes_unreachable", "Notes service connection failed")
-            }
-            if why == "@@permission_denied@@" {
-                return sh_err("permission_denied", "note lookup not authorized for this credential")
-            }
-            n_rej = n_rej + 1
             if errs != "" {
                 errs = errs + ","
             }
             errs = errs + "{\"note_id\":" + json.encode(nid) + ",\"status\":\"invalid\",\"detail\":" + json.encode(why) + "}"
         } else {
-            if trashed {
-                // 已软删：不入 Notes 批。
-            } else {
             if n > 0 {
                 entries = entries + ","
             }
@@ -788,14 +645,11 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
             eo = eo + ",\"tags_json\":" + json.encode(tags) + "}"
             entries = entries + eo
             n = n + 1
-            }
         }
     }
-    // 汇总信封：Reader 侧拒绝（invalid）与软删（trashed）逐条具名；其余条目交 Notes。
-    // 没有可交 Notes 的条目 → 不出站，直接回执（零写）。
-    let n_trash int = sh_count_status(trash_items, "\"status\":\"trashed\"")
-    if n < 1 {
-        return sh_final_envelope(n_rej, n_trash, errs, trash_items, "", 0)
+    if errs != "" {
+        var rej str = "{\"ok\":false,\"err_code\":\"invalid_entries\",\"err_detail\":\"shared import rejected (zero write)\",\"imported\":0,\"errors\":[" + errs + "]}"
+        return rej
     }
     var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\""
     b = b + json_escape(sh_cred())
@@ -807,86 +661,7 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     if resp == "" {
         return sh_err("notes_unreachable", "Notes service connection failed")
     }
-    return sh_import_summary2(resp, n_rej, n_trash, errs, trash_items)
-}
-
-/// Notes 导入回执 → Reader 汇总信封（并入 Reader 侧拒绝/软删条目）。
-pub fn sh_import_summary2(resp str, n_rej int, n_trash int, errs str, trash_items str) str {
-    let base str = sh_import_summary(resp)
-    // 上游失败信封原样透传（ok:false，无 items）。
-    let k str = "\"items\":["
-    let p int = base.find(k)
-    if p < 0 {
-        return base
-    }
-    let rest str = base.substr(p + k.len(), base.len() - p - k.len())
-    let q int = rest.find("]}")
-    var inner str = ""
-    if q > 0 {
-        inner = rest.substr(0, q)
-    }
-    let n_inv int = sh_count_status(inner, "\"status\":\"invalid\"")
-    let n_den int = sh_count_status(inner, "\"status\":\"permission_denied\"")
-    return sh_final_envelope(n_rej + n_inv, n_trash, errs, trash_items, inner, n_den)
-}
-
-/// 汇总信封。items_src = Notes 回执条目（不含方括号，空串 = 无）。
-fn sh_final_envelope(n_inv int, n_trash int, errs str, trash_items str, items_src str, n_den int) str {
-    var n_com int = sh_count_status(items_src, "\"status\":\"committed\"")
-    var n_dup int = sh_count_status(items_src, "\"status\":\"duplicate\"")
-    var n_conf int = sh_count_status(items_src, "\"status\":\"conflict\"")
-    var all str = items_src
-    if trash_items != "" {
-        if all != "" {
-            all = all + ","
-        }
-        all = all + trash_items
-    }
-    if errs != "" {
-        if all != "" {
-            all = all + ","
-        }
-        all = all + errs
-    }
-    var bad int = n_inv + n_den
-    var out str = "{\"ok\":"
-    if bad > 0 {
-        out = out + "false"
-    } else {
-        out = out + "true"
-    }
-    out = out + ",\"err_code\":\""
-    if bad > 0 {
-        out = out + "shared_import_incomplete"
-    }
-    out = out + "\",\"imported\":" + n_com.to_string()
-    out = out + ",\"committed\":" + n_com.to_string()
-    out = out + ",\"duplicate\":" + n_dup.to_string()
-    out = out + ",\"conflict\":" + n_conf.to_string()
-    out = out + ",\"invalid\":" + n_inv.to_string()
-    out = out + ",\"denied\":" + n_den.to_string()
-    out = out + ",\"trashed\":" + n_trash.to_string()
-    out = out + ",\"items\":[" + all + "]}"
-    return out
-}
-
-fn sh_count_status(text str, needle str) int {
-    var n int = 0
-    var rest str = text
-    var guard int = 0
-    while true {
-        guard = guard + 1
-        if guard > 5000 {
-            break
-        }
-        let p int = rest.find(needle)
-        if p < 0 {
-            break
-        }
-        n = n + 1
-        rest = rest.substr(p + needle.len(), rest.len() - p - needle.len())
-    }
-    return n
+    return sh_import_summary(resp)
 }
 
 /// Notes 导入回执 → Reader 汇总信封（F-07：逐条 invalid/permission_denied 时

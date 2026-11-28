@@ -239,12 +239,10 @@ pub fn library_import_annotations_file(book_id str, path str, on_conflict str) s
 
 /// POST /api/library/import-shared — READER-011 T-04：共享笔记回导（保留
 /// note_id）。body: { book_id, payload(导出文件全文), on_conflict, operation_id,
-/// attempt_id }。来源核验在 Reader，冲突/授权/ID 归 Notes。语义 = 可恢复的备份
-/// （用户裁定 2026-11-28）：现存笔记恢复/覆盖；Notes 库中不存在且 note_id 为规范
-/// 形态（`n-<数字>` 或收窄规则内的外部键）→ 新建；已软删除 → 具名 `trashed` 回执、
-/// 不经回导覆盖；来源不符/非法 ID/载荷内重复 → 该条具名拒绝、其余照常。响应为
-/// 逐条回执汇总（committed/duplicate/conflict/invalid/denied/trashed——有
-/// invalid/denied 时 ok=false，READER-011 复审 F-07）。
+/// attempt_id }。来源核验在 Reader，冲突/授权/ID 归 Notes；任一条来源/ID 不符
+/// 整笔拒绝零写入（回执逐条具名）；只接受已存在的 note_id；响应为逐条回执
+/// 汇总（committed/duplicate/conflict/invalid/denied——有 invalid/denied 时
+/// ok=false，READER-011 复审 F-07）。
 #[api(method = "POST", path = "/api/library/import-shared")]
 pub fn library_import_shared(book_id str, payload str, on_conflict str, operation_id str, attempt_id str) str {
     return sh_import(book_id, payload, on_conflict, operation_id, attempt_id)
