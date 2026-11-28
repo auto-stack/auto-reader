@@ -959,15 +959,25 @@ def p04(args, out_dir, page, bid):
     if not hit:
         body = page.inner_text("body")
         raise RuntimeError(f"暗 not clicked after retries (本书覆盖={'本书覆盖' in body}, 暗={'暗' in body})")
-    time.sleep(1)
-    theme_cmd_seen = page.evaluate("""() => {
-        const r = window.__reader; if (!r) return false;
-        return (r.appliedSettings || {}).theme === 'dark';
-    }""")
+    # READER-011 第 2 轮复审 G-05（对 010 既有腿的**时序修正**，不是放宽断言）：
+    # adapter 每 1200ms 才轮询一次命令，原实现固定等 1s 即读引擎 appliedSettings，
+    # 取决于轮询落点而间歇红。改为有界等待（≤8s，250ms 步）轮询到预期值；仍以
+    # 「引擎已应用 dark」为唯一判据，超时照旧 FAIL。
+    theme_cmd_seen = False
+    t_poll = time.monotonic()
+    while time.monotonic() - t_poll < 8.0:
+        theme_cmd_seen = page.evaluate("""() => {
+            const r = window.__reader; if (!r) return false;
+            return (r.appliedSettings || {}).theme === 'dark';
+        }""")
+        if theme_cmd_seen:
+            break
+        time.sleep(0.25)
+    theme_wait = time.monotonic() - t_poll
     js_click_text(page, "亮")
     time.sleep(1)
     record("P-04.theme-layered", "PASS" if theme_cmd_seen else "FAIL",
-           f"engine theme dark seen={theme_cmd_seen}（壳与正文分层沿 007 合同）",
+           f"engine theme dark seen={theme_cmd_seen} waited={theme_wait:.2f}s（有界等待 ≤8s；壳与正文分层沿 007 合同）",
            time.monotonic() - t)
 
 

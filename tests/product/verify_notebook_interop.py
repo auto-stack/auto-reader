@@ -1364,16 +1364,15 @@ def n05_api(ui, bid, out_dir, policy_path, args=None, proc_ref=None):
         set_src(d, s)
         z = imp_raw(d, op="forgedquote")
         zj = json.dumps(z, ensure_ascii=False)
-        rej.append(("forged-source-quote", z.get("ok") is False and "quote" in zj and z.get("err_code") == "invalid_entries", z))
+        rej.append(("forged-source-quote", z.get("ok") is False and "quote" in zj and z.get("err_code") == "shared_import_incomplete", z))
         d = json.loads(payload)
-        d["shared_notes"][0]["note_id"] = "forged-new-1"
-        z = imp_raw(d, op="newid")
-        rej.append(("new-note-id", z.get("ok") is False and "note_id not found" in json.dumps(z, ensure_ascii=False), z))
-        for bad in ("abc", "0", "null", "-1", 12, None):
+        # 非法 note_id（用户裁定 2026-11-28 后的口径：合法外部键可新建；非法 = 非字符串、
+        # n- 非数字、含非法字符、含 ".."）→ 该条具名 invalid、零写。
+        for bad in ("n-1e3", "n-", "bad id", "a/b", "..x", 12, None):
             d = json.loads(payload)
             d["shared_notes"][0]["note_id"] = bad
             z = imp_raw(d, op="badid")
-            rej.append((f"bad-note-id-{bad!r}", z.get("ok") is False, z))
+            rej.append((f"bad-note-id-{bad!r}", z.get("ok") is False and z.get("invalid") == 1, z))
         d = json.loads(payload)
         d["shared_notes"][0].pop("source")
         z = imp_raw(d, op="nosrc")
@@ -1451,6 +1450,105 @@ def n05_api(ui, bid, out_dir, policy_path, args=None, proc_ref=None):
            f"{zinfo} | unauthorized_status={zu.get('shared_notes_status')} has_key={'shared_notes' in docu}",
            time.monotonic() - t0)
 
+    # ── 共享回导保留「新建」能力（用户裁定 2026-11-28；API 腿，两 profile 同跑）：
+    #    ① 已软删的 ID → 具名 trashed 回执、不经回导覆盖、不算错误；
+    #    ② 空 Notes 库 + 合法备份 → 逐条 committed 且 note_id/正文/来源保留；
+    #    ③ 备份里混入非法 ID → 该条具名拒绝、其余照常（ok=false + invalid 计数）。
+    def imp_doc(doc_in, oc="skip", tag="x"):
+        return http_json("/api/library/import-shared", {"book_id": bid, "payload": json.dumps(doc_in, ensure_ascii=False),
+                                                        "on_conflict": oc, "operation_id": "n05." + tag + "." + str(time.time_ns()),
+                                                        "attempt_id": "a1"}) or {}
+
+    bk = json.loads(payload) if ok_exp else {}
+    bk_items = bk.get("shared_notes") or []
+    if bk_items and proc_ref is not None and NOTES_PROC[0] is not None:
+        # ① 软删最旧一条
+        victim = bk_items[-1]
+        vnid = victim["note_id"]
+        cur = note_get(vnid)
+        http_json("/api/fp/note/delete", {"attempt_id": "n05td", "note_id": vnid, "expected_revision": cur.get("revision"),
+                                          "operation_id": "n05.trash." + str(time.time_ns())})
+        t0 = time.monotonic()
+        z = imp_doc(bk, "skip", "trash")
+        rec = next((x for x in (z.get("items") or []) if x.get("note_id") == vnid), {})
+        v_after = note_get(vnid)
+        others = [x for x in (z.get("items") or []) if x.get("note_id") != vnid]
+        ok_tr = (z.get("ok") is True and z.get("trashed") == 1 and rec.get("status") == "trashed"
+                 and v_after.get("state") == "trashed" and v_after.get("body") == cur.get("body")
+                 and all(x.get("status") in ("duplicate", "committed") for x in others))
+        record("N-05.api-import-shared-trashed-named", "PASS" if ok_tr else "FAIL",
+               f"receipt={rec.get('status')} state_after={v_after.get('state')} body_kept={v_after.get('body') == cur.get('body')} others={[x.get('status') for x in others]}",
+               time.monotonic() - t0)
+        # ② 空 Notes 库恢复（换新数据目录重启 Notes 服务 = 夹具 setup）
+        t_s = time.monotonic()
+        kill_tree(NOTES_PROC[0])
+        NOTES_PROC[0] = None
+        old_data = os.path.join(out_dir, "notes-data")
+        if os.path.isdir(old_data):
+            os.replace(old_data, os.path.join(out_dir, "notes-data-before-restore"))
+        NOTES_PROC[0], _lf2, _p2 = start_notes_service(args.auto_bin, out_dir)
+        write_notes_policy(policy_path, NOTES_CRED, ["book:" + bid])
+        setup("n05-notes-fresh-library", time.monotonic() - t_s)
+        t0 = time.monotonic()
+        z = imp_doc(bk, "skip", "restore")
+        ok_restore = z.get("ok") is True and z.get("committed") == len(bk_items) and bool(bk_items)
+        detail = []
+        for it in bk_items:
+            n = note_get(it["note_id"])
+            src_bk = json.loads(it["source"]) if isinstance(it["source"], str) else it["source"]
+            src_n = n.get("source") or {}
+            if isinstance(src_n, str):
+                src_n = json.loads(src_n)
+            same = (n.get("note_id") == it["note_id"] and n.get("body") == it["body"] and n.get("state") == "active"
+                    and all(src_n.get(k) == src_bk.get(k) for k in ("book_id", "quote", "title"))
+                    and json.loads(src_n["locator"]["value"]) == json.loads(src_bk["locator"]["value"]))
+            if not same:
+                detail.append(it["note_id"])
+            ok_restore = ok_restore and same
+        record("N-05.api-import-shared-creates-missing", "PASS" if ok_restore else "FAIL",
+               f"committed={z.get('committed')} of {len(bk_items)} ids_kept={not detail} mismatched={detail}", time.monotonic() - t0)
+        # ③ 混入非法 ID
+        t0 = time.monotonic()
+        good = json.loads(json.dumps(bk_items[0], ensure_ascii=False))
+        good["note_id"] = "ext-restore-0001"
+        good["body"] = "外部键：备份里合法的新笔记"
+        bad = json.loads(json.dumps(bk_items[0], ensure_ascii=False))
+        bad["note_id"] = "n-1e3"
+        bad["body"] = "非法形态"
+        mx = json.loads(json.dumps(bk, ensure_ascii=False))
+        mx["shared_notes"] = [good, bad]
+        z = imp_doc(mx, "skip", "mixed")
+        st = {x.get("note_id"): x.get("status") for x in (z.get("items") or [])}
+        ext = note_get("ext-restore-0001")
+        ok_mixed = (z.get("ok") is False and z.get("invalid") == 1 and st.get("n-1e3") == "invalid" and st.get("ext-restore-0001") == "committed"
+                    and ext.get("body") == "外部键：备份里合法的新笔记"
+                    and (note_get("n-1e3").get("note_id") in (None, "")))
+        record("N-05.api-import-shared-mixed-ids", "PASS" if ok_mixed else "FAIL",
+               f"receipts={st} invalid={z.get('invalid')} ext_body={ext.get('body')!r} bad_exists={bool(note_get('n-1e3').get('note_id'))}",
+               time.monotonic() - t0)
+    else:
+        record("N-05.api-import-shared-trashed-named", "FAIL", "no shared backup available")
+        record("N-05.api-import-shared-creates-missing", "FAIL", "no shared backup available")
+        record("N-05.api-import-shared-mixed-ids", "FAIL", "no shared backup available")
+
+    # ── 导出读回校验能抓住句柄数字串（复审 G-04）：故障注入 READER_TEST_EXPORT_FAULT=handle
+    #    （测试专用钩子，默认不设）→ 导出必须具名失败且不留坏文件。应用带故障环境重启
+    #    为夹具 setup。
+    t_setup = time.monotonic()
+    z_bad = {}
+    if proc_ref is not None:
+        kill_tree(proc_ref[0])
+        NOTES_EXTRA["READER_TEST_EXPORT_FAULT"] = "handle"
+        proc_ref[0] = spawn(args, out_dir, PROFILE["name"], "n05fault")
+        NOTES_EXTRA.pop("READER_TEST_EXPORT_FAULT", None)
+    setup("n05-fault-restart", time.monotonic() - t_setup)
+    t0 = time.monotonic()
+    z_bad = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
+    left = bool(z_bad.get("path")) and os.path.exists(z_bad["path"])
+    ok_rb = z_bad.get("ok") is False and "read-back mismatch" in str(z_bad.get("message", "")) and not left
+    record("N-05.api-export-readback-guard", "PASS" if ok_rb else "FAIL",
+           f"ok={z_bad.get('ok')} msg={str(z_bad.get('message'))[:80]!r} bad_file_left={left}", time.monotonic() - t0)
+
     # ── Notes 服务故障：具名失败 + 本地边车零写。故障形态 = 应用启动时 Notes 即
     # 不可达（Notes 进程已停 + 指向未监听端口）：以该配置重启应用属夹具 setup，
     # 用例只计一次调用的断言段（实测刚被杀的端口上连接要 ~30s 才失败、从未监听
@@ -1497,6 +1595,41 @@ def n05_api(ui, bid, out_dir, policy_path, args=None, proc_ref=None):
     record("N-05.api-export-import-down-named", "PASS" if ok_down2 else "FAIL",
            f"export_status={zd.get('shared_notes_status')} has_key={'shared_notes' in dd} import_code={idn.get('err_code')} hash_same={h2 == h0}",
            time.monotonic() - t0)
+
+
+    # ── 界面（vue 轨）：Notes 不可达时回导**含共享条目**的备份 → 抽屉如实写明
+    #    「Notes 服务不可达」，不显示「完成」（复审第 2 轮观察项；vm 轨具名 SKIP）。
+    if PROFILE["name"] == "vue" and ui is not None and proc_ref is not None and ok_exp:
+        page = ui.page
+        bpath = os.path.join(out_dir, "backup-with-shared.json")
+        with open(bpath, "w", encoding="utf-8") as f:
+            f.write(payload)
+        try:
+            if not page.get_by_role("button", name="导出", exact=True).first.is_visible():
+                page.get_by_text("✎ 注释", exact=True).first.click()
+                page.wait_for_timeout(800)
+        except Exception:
+            pass
+        t0 = time.monotonic()
+        shown = False
+        try:
+            page.get_by_placeholder("导出文件路径").fill(bpath)
+            page.get_by_role("button", name="导入（冲突跳过）", exact=True).click()
+            page.wait_for_function("() => [...document.querySelectorAll('span')].some(s => s.textContent.trim().indexOf('共享回导') >= 0)", timeout=20000)
+            shown = True
+        except Exception:
+            shown = False
+        txt = [t for t in page.evaluate("() => [...document.querySelectorAll('span')].map(s => s.textContent.trim())") if "共享回导" in t]
+        note_txt = txt[0] if txt else ""
+        h3 = sha256_file(ann_file)
+        ok_ui_down = shown and "Notes 服务不可达" in note_txt and "完成" not in note_txt and h3 == h0
+        record("N-05.vue-import-down-note", "PASS" if ok_ui_down else "FAIL",
+               f"shown={shown} note={note_txt[:120]!r} hash_same={h3 == h0}", time.monotonic() - t0)
+    elif PROFILE["name"] == "vm":
+        record("N-05.vm-import-down-note", "SKIP",
+               "平台边界：-r vm 为 iced 原生窗口、无浏览器引擎（doc-surface 默认不编译，无 CDP 通道）——同 adapter/命令链由 vue profile 覆盖")
+    else:
+        record("N-05.vue-import-down-note", "FAIL", "no shared backup / page unavailable")
 
 
 def n03_vue(ui, page, bid, out_dir):
@@ -1749,7 +1882,7 @@ def main():
                         "style-edit-overlay"):
                 record(f"N-01.vm-{leg}", "SKIP", reason)
             for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold",
-                        "rebase-submit", "inflight-typing", "late-ack-switch", "transport-fail", "conflict-reopen", "tags", "delete-restore"):
+                        "rebase-submit", "inflight-typing", "inflight-reopen", "inflight-switch-back", "late-ack-switch", "late-conflict-receipt", "transport-fail", "conflict-reopen", "tags", "delete-restore"):
                 record(f"N-02.vm-{leg}", "SKIP", reason)
             for leg in ("contains", "wholeword", "matchcase", "chapter-range", "jump", "paging-api", "crossbook-search"):
                 record(f"N-03.vm-{leg}", "SKIP", reason)

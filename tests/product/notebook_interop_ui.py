@@ -72,6 +72,29 @@ def note_get(nid):
     return V.note_get(nid)
 
 
+def http_json(path, data=None):
+    return V.http_json(path, data)
+
+
+def notes_direct(path, body):
+    """直连 Notes 服务（绕过 Reader 与传输垫片），用 Reader 同一凭据。"""
+    import urllib.request
+    b = dict(body)
+    b["interface_version"] = "notes.fpack/1"
+    b["cred"] = V.NOTES_CRED
+    req = urllib.request.Request(f"http://127.0.0.1:{V.NOTES_PORT}{path}", data=json.dumps(b).encode(), method="POST")
+    req.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(req, timeout=10) as r:
+            out = json.loads(r.read().decode())
+        for _ in range(2):
+            if isinstance(out, str):
+                out = json.loads(out)
+        return out
+    except Exception:
+        return {}
+
+
 def note_state(nid):
     return note_get(nid).get("state", "")
 
@@ -209,8 +232,100 @@ def n11_vue(ui, bid, out_dir, policy_path, nid_a, title_a):
              f"saving_seen={saw_saving_a} A_saved={a_ok} marked_early={marked_early} B_status_after_late_ack={st_after!r} B_text={b_text1!r} "
              f"B_saved={b_saved} conflict_seen={conflict_seen} status_end={st_b}", dt)
 
+    # ══ N-02.vue-inflight-reopen（第 2 轮复审 G-01）：自动保存在途时关抽屉再打开——
+    #    回执前键入的文本必须保留、状态不得是 Saved；随后全部落盘。
+    V.set_shim(delay={"/api/fp/v1/update": 4.0})
+    open_note(page, title_a)
+    page.wait_for_timeout(1700)   # 自动保存前沿节流以打开笔记为计时起点（setup）
+    t0 = time.monotonic()
+    ta(page).fill("g2-")
+    saw1 = wait_status(page, "Saving…", 3.0)
+    ta(page).press_sequentially("ABCDEF", delay=25)
+    want = "g2-ABCDEF"
+    close_open_drawer(page)
+    open_note(page, title_a)
+    # 打开笔记要经数次 HTTP（读正文/读标注/读检查点）；机器慢时检查点恢复晚于
+    # open_note 的固定等待——以「草稿全文出现」为到达条件（≤6s），再读状态。
+    reopened, _, _ = wait_until(lambda: edit_text(page) == want or None, 6.0)
+    at_reopen = edit_text(page)
+    st_reopen = edit_status(page)
+    truth_ok = reopened and at_reopen == want and st_reopen != "Saved ✓"
+    srv_ok, dt_srv, _ = wait_until(lambda: note_get(nid_a).get("body", "") == want or None, 10.0)
+    saved_ui = wait_status(page, "Saved ✓", 5.0)
+    st_end = edit_status(page)
+    dt = time.monotonic() - t0
+    V.set_shim()
+    V.record("N-02.vue-inflight-reopen", "PASS" if (saw1 and truth_ok and srv_ok and saved_ui and st_end == "Saved ✓") else "FAIL",
+             f"saving_seen={saw1} at_reopen={at_reopen!r} status_at_reopen={st_reopen!r} server={note_get(nid_a).get('body')!r} status_end={st_end}", dt)
+
+    # ══ N-02.vue-inflight-switch-back（G-01）：在途时切到另一条再切回——全文保留、
+    #    状态真实；随后全部落盘。
+    open_note(page, title_a)
+    page.wait_for_timeout(1700)   # 节流（setup）
+    V.set_shim(delay={"/api/fp/v1/update": 4.0})
+    t0 = time.monotonic()
+    ta(page).fill("g3-")
+    saw2 = wait_status(page, "Saving…", 3.0)
+    ta(page).press_sequentially("ABCDEF", delay=25)
+    want3 = "g3-ABCDEF"
+    open_note(page, title_b)          # 切到 B（回执未到）
+    b_txt = edit_text(page)
+    open_note(page, title_a)          # 切回 A
+    back_ok, _, _ = wait_until(lambda: edit_text(page) == want3 or None, 6.0)
+    at_back = edit_text(page)
+    st_back = edit_status(page)
+    truth3 = back_ok and at_back == want3 and st_back != "Saved ✓" and b_txt == "B-"
+    srv3, _, _ = wait_until(lambda: note_get(nid_a).get("body", "") == want3 or None, 10.0)
+    saved3 = wait_status(page, "Saved ✓", 6.0)
+    dt = time.monotonic() - t0
+    V.set_shim()
+    V.record("N-02.vue-inflight-switch-back", "PASS" if (saw2 and truth3 and srv3 and saved3) else "FAIL",
+             f"saving_seen={saw2} at_back={at_back!r} status_at_back={st_back!r} server={note_get(nid_a).get('body')!r} saved={saved3}", dt)
+
+    # ══ N-02.vue-late-conflict-receipt（第 2 轮复审 G-02）：A 的一次保存在途时，服务端
+    #    正文被外部改掉（回执尚未回来），随即切到 B；迟到的**成功**回执不得把草稿
+    #    无痕清掉——回到 A 应看到 Conflict + 全文，服务端保持外部正文。
+    #    （复审时间线 ui2b.log 的清槽支：成功回执按「检查点=已提交版」清槽，而服务端
+    #    正文其实已被外部覆盖 → 重开只剩服务端正文、状态 idle。）
+    open_note(page, title_a)
+    page.wait_for_timeout(1700)   # 节流（setup）
+    V.set_shim(delay={"/api/fp/v1/update": 3.0})
+    t0 = time.monotonic()
+    want4 = "g4-A"
+    ta(page).fill(want4)
+    saw4 = wait_status(page, "Saving…", 3.0)
+    time.sleep(0.3)               # 服务端已落盘（垫片只延迟回执）
+    rev_now = note_get(nid_a).get("revision", 0)
+    ext = "外部改动：迟到回执"
+    # 外部写入**直连 Notes**（不经垫片——垫片只延迟 Reader 自己的那次在途请求的回执）。
+    xr = notes_direct("/api/fp/v1/update", {"attempt_id": "n11ext2", "note_id": nid_a, "expected_revision": rev_now,
+                                            "text": ext, "operation_id": "n11.ext.2"}) or {}
+    ext_ok = xr.get("ok") is True
+    open_note(page, title_b)      # 回执到达前切到 B
+    b_txt2 = edit_text(page)
+    time.sleep(3.4)               # 在途回执到达（setup 性等待，计入本腿总时长）
+    open_note(page, title_a)      # 回到 A
+    conflict4, dt_c, _ = wait_until(lambda: edit_status(page) == "Conflict" or None, 6.0)
+    at_a = edit_text(page)
+    st_a = edit_status(page)
+    srv_a = note_get(nid_a).get("body", "")
+    dt = time.monotonic() - t0
+    V.set_shim()
+    V.record("N-02.vue-late-conflict-receipt", "PASS" if (saw4 and ext_ok and conflict4 and at_a == want4 and st_a == "Conflict"
+                                                        and srv_a == ext and b_txt2 == "B-") else "FAIL",
+             f"saving_seen={saw4} external_applied={ext_ok} conflict_ui={conflict4} after={at_a!r} status={st_a!r} server={srv_a!r} B_text={b_txt2!r}",
+             dt)
+    # 收尾：Rebase 后提交把 A 的稿落盘（后续腿以 A 的服务端正文为准）。
+    page.get_by_role("button", name="Rebase", exact=True).last.click()
+    page.wait_for_timeout(400)
+    page.locator("button", has_text=re.compile("^Submit$")).last.click()
+    wait_until(lambda: note_get(nid_a).get("body", "") == want4 or None, 8.0)
+    V.set_shim()
+
     # ══ N-02.vue-transport-fail（写失败保稿）：传输被断 → 不显示 Saved、稿留编辑器、
     #    关抽屉重开仍在；恢复传输后显式 Submit 重试成功。
+    open_note(page, title_b)      # 上一腿结束在 A 上；本腿在 B 上做
+    page.wait_for_timeout(1700)   # 节流（setup）
     V.set_shim(drop=["/api/fp/v1/update"])
     t0 = time.monotonic()
     ta(page).fill("B-K")

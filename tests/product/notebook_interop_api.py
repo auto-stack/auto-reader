@@ -293,17 +293,29 @@ def run_anchor_legs(http_json, record, epub_path):
         return 1
     bid = r.get("book_id") or r.get("existing_id")
     book = http_json(f"/api/library/books/{bid}") or {}
-    # 逐章读取两遍：第二遍全部 ≤2s（链接表缓存命中；改前含超大章的书每读 4s）
+    # 章缓存生效证明（READER-011 第 2 轮复审建议拆分后定稿）：
+    #   首遍冷读 = 夹具预热（章文本首次装载：解压/转换/落缓存）——它没有可区分的判据
+    #   （只是「冷」），且 1.5MiB 的第 3 章单章 9–13s，属于既有的产品首读成本；故记
+    #   **setup**（逐章耗时写在 setup 明细里），不计入用例。
+    #   暖读 = 用例：链接表缓存命中，全部 ≤2s（未命中时含超大章的书每读 ≈4s——这才是
+    #   「缓存生效」的区分性判据：改前每读重新解压重建）。
+    t_cold = time.monotonic()
+    cold_max = []
+    for n in range(1, int(book.get("chapter_count", 0)) + 1):
+        t = time.monotonic()
+        http_json(f"/api/library/chapter?book_id={bid}&number={n}")
+        dt = time.monotonic() - t
+        if dt > 2.0:
+            cold_max.append((n, round(dt, 2)))
+    _mark[0] = time.monotonic()
     slow2 = []
-    for rnd in (1, 2):
-        for n in range(1, int(book.get("chapter_count", 0)) + 1):
-            t = time.monotonic()
-            http_json(f"/api/library/chapter?book_id={bid}&number={n}")
-            dt = time.monotonic() - t
-            # 阈值 2s：区分缓存命中（大章 ≤~0.9s）与未命中（每读重新解压重建，≈4s）
-            if rnd == 2 and dt > 2.0:
-                slow2.append((n, round(dt, 2)))
-    rec("chapter-cache-effective", not slow2, f"slow on warm pass: {slow2[:6]}")
+    for n in range(1, int(book.get("chapter_count", 0)) + 1):
+        t = time.monotonic()
+        http_json(f"/api/library/chapter?book_id={bid}&number={n}")
+        dt = time.monotonic() - t
+        if dt > 2.0:
+            slow2.append((n, round(dt, 2)))
+    rec("chapter-cache-effective", not slow2, f"slow on warm pass: {slow2[:6]} (cold pass = setup: {round(time.monotonic() - t_cold, 1)}s, slow chapters {cold_max[:4]})")
     base = copy.deepcopy(LOCATOR_SAMPLE)
     base["book_id"] = bid
     base["source_hash"] = book.get("source_hash", "")
@@ -331,6 +343,72 @@ def run_anchor_legs(http_json, record, epub_path):
     mutate("href-mismatch", lambda m: m["resource"].__setitem__("href", "ch9.xhtml"), "needs_relocate: resource href mismatch")
     mutate("bad-cfi-shape", lambda m: m["range"]["start"].__setitem__("cfi", "not-a-cfi"), "rejected_bad_locator")
     mutate("missing-context", lambda m: m.pop("context"), "needs_relocate: context.before mismatch")
+    # ── CFI 深度核验（READER-011 第 2 轮复审 G-03）：形状合法但与书不符的 CFI 必须拒绝。
+    # 四种复审反例 + 偏移漂移；判据 = match:false 且 reason 以 rejected_bad_cfi 起头。
+    def cfi_mut(name, fn):
+        m = copy.deepcopy(base)
+        fn(m)
+        out, d = verify(m)
+        reason = str(out.get("reason", ""))
+        rec(name, out.get("ok") is True and out.get("match") is False and reason.startswith("rejected_bad_cfi") and d < 2.0,
+            f"{d:.2f}s {reason[:90]}")
+
+    cfi_mut("cfi-start-node-changed", lambda m: m["range"]["start"].__setitem__("cfi", "epubcfi(/6/2!/4/10,/1:0,/1:5)"))
+    cfi_mut("cfi-end-offset-changed", lambda m: m["range"]["start"].__setitem__("cfi", "epubcfi(/6/2!/4/4,/1:2,/1:12)"))
+    cfi_mut("cfi-start-offset-drifted", lambda m: m["range"]["start"].__setitem__("cfi", "epubcfi(/6/2!/4/4,/1:0,/1:7)"))
+    cfi_mut("cfi-other-spine-doc", lambda m: m["range"]["start"].__setitem__("cfi", "epubcfi(/6/4!/4/2,/1:0,/1:2)"))
+    cfi_mut("cfi-range-end-forged", lambda m: m["range"].__setitem__("end", {"cfi": "epubcfi(/6/2!/4/4,/1:5)"}))
+    # 跨节点范围的真样本必须仍通过：经提案环生成（h1 文本起点 → 第二个 p 第 5 个
+    # UTF-16 单元），不手写 locator。
+    csid = "cfi-cross-" + str(time.time_ns())
+    http_json("/api/reader/session", {"session_id": csid, "book_id": bid, "source_hash": base["source_hash"], "engine": "foliate-js@3d794195"})
+    http_json("/api/reader/locator", {"session_id": csid, "kind": "locator_select", "book_id": bid, "source_hash": base["source_hash"],
+                                      "engine": "foliate-js@3d794195", "resource_index": 0, "cfi": "epubcfi(/6/2!/4/2,/1:0)",
+                                      "range_cfi": "epubcfi(/6/2!/4/4,/1:5)", "text_quote": "第一章 山月\n山月不知心",
+                                      "occurrence": 1, "img_index": 0, "alt": "", "natural_width": 0, "natural_height": 0, "seq": 1})
+    g = http_json("/api/reader/locator?session_id=" + csid) or {}
+    cross = copy.deepcopy(base)
+    try:
+        lj = g.get("locator_json")
+        if isinstance(lj, str) and lj.startswith("{"):
+            cross = json.loads(lj)
+        else:
+            cross = json.loads(json.dumps(base, ensure_ascii=False))
+            cross["range"] = {"start": {"cfi": "epubcfi(/6/2!/4/2,/1:0)"}, "end": {"cfi": "epubcfi(/6/2!/4/4,/1:5)"}}
+    except Exception:
+        cross = copy.deepcopy(base)
+    out, d = verify(cross)
+    rec("cfi-cross-node-real-match", out.get("ok") is True and out.get("match") is True, f"{d:.2f}s {out}")
+    cfi_mut("cfi-cross-end-offset-changed", lambda m: (m.update(copy.deepcopy(cross)), m["range"]["end"].__setitem__("cfi", "epubcfi(/6/2!/4/4,/1:7)")))
+    # 引擎真实的跨元素形态（foliate：父路径到共同祖先 + 起点/终点各带相对步）：
+    # `epubcfi(/6/2!/4,/4/1:12,/6/1:6)` = body 内第 2 个 p 第 12 单元 → 第 3 个 p 第 6 单元。
+    http_json("/api/reader/locator", {"session_id": csid, "kind": "locator_select", "book_id": bid, "source_hash": base["source_hash"],
+                                      "engine": "foliate-js@3d794195", "resource_index": 0, "cfi": "epubcfi(/6/2!/4,/4/1:12,/6/1:6)",
+                                      "range_cfi": "", "text_quote": "眼前花。这是全书的第一段正文，用来承载书架导入后的首屏与目录跳转目标。\n产品重复句甲",
+                                      "occurrence": 1, "img_index": 0, "alt": "", "natural_width": 0, "natural_height": 0, "seq": 3})
+    g = http_json("/api/reader/locator?session_id=" + csid) or {}
+    eng = copy.deepcopy(base)
+    try:
+        lj = g.get("locator_json")
+        if isinstance(lj, str) and lj.startswith("{"):
+            eng = json.loads(lj)
+    except Exception:
+        eng = copy.deepcopy(base)
+    out, d = verify(eng)
+    rec("cfi-engine-cross-form-real-match", out.get("ok") is True and out.get("match") is True, f"{d:.2f}s {out}")
+
+    def eng_mut(name, cfi):
+        m = copy.deepcopy(eng)
+        m["range"]["start"]["cfi"] = cfi
+        out, d = verify(m)
+        reason = str(out.get("reason", ""))
+        rec(name, out.get("ok") is True and out.get("match") is False and reason.startswith("rejected_bad_cfi") and d < 2.0,
+            f"{d:.2f}s {reason[:90]}")
+
+    eng_mut("cfi-engine-cross-end-other-element", "epubcfi(/6/2!/4,/4/1:12,/8/1:6)")
+    eng_mut("cfi-engine-cross-end-offset-changed", "epubcfi(/6/2!/4,/4/1:12,/6/1:9)")
+    eng_mut("cfi-engine-cross-start-node-changed", "epubcfi(/6/2!/4,/6/1:12,/6/1:6)")
+    cfi_mut("cfi-cross-end-other-spine", lambda m: (m.update(copy.deepcopy(cross)), m["range"]["end"].__setitem__("cfi", "epubcfi(/6/4!/4/4,/1:5)")))
     # 带锚新建（写入 + 核验）整体 ≤2s
     t = time.monotonic()
     x = http_json("/api/library/annotations-styled", {
@@ -380,6 +458,47 @@ def run_anchor_legs(http_json, record, epub_path):
         rec("delete-last-anchored-falls-to-1", fver() == 1, fver())
     else:
         rec("file-version-styled-anchored", False, "anchored create gave no id")
+    # ── 本地回导走同一核验入口（G-03）：带真锚记录导出 → 改 CFI 回导 → 具名拒绝且
+    #    边车 hash 不变；原样回导恢复该记录。
+    y = http_json("/api/library/annotations-styled", {
+        "book_id": bid, "op": "create", "annotation_id": "", "kind": "highlight", "chapter_number": 1, "para_idx": -1,
+        "occurrence": 1, "comment": "cfi-local", "tags_json": "[]", "quote": base["quote"],
+        "locator_json": json.dumps(base, ensure_ascii=False), "style": "", "color": ""}) or {}
+    yid = y.get("annotation_id", "")
+    ex = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
+    doc = {}
+    if ex.get("path"):
+        try:
+            doc = json.load(open(ex["path"], encoding="utf-8"))
+        except Exception:
+            doc = {}
+    http_json("/api/library/annotations-styled", {"book_id": bid, "op": "delete", "annotation_id": yid, "kind": ""}) if yid else None
+    import hashlib as _h
+
+    def _sha():
+        return _h.sha256(open(ann_file, "rb").read()).hexdigest() if os.path.exists(ann_file) else ""
+
+    ok_cfi_local = bool(yid) and bool(doc.get("annotations")) and any(a.get("annotation_id") == yid for a in doc.get("annotations", []))
+    for nm, fn in (("start-node", lambda a: a["locator"]["range"]["start"].__setitem__("cfi", "epubcfi(/6/2!/4/10,/1:0,/1:5)")),
+                   ("end-offset", lambda a: a["locator"]["range"]["start"].__setitem__("cfi", "epubcfi(/6/2!/4/4,/1:2,/1:12)")),
+                   ("other-spine", lambda a: a["locator"]["range"]["start"].__setitem__("cfi", "epubcfi(/6/4!/4/2,/1:0,/1:2)")),
+                   ("range-end", lambda a: a["locator"]["range"].__setitem__("end", {"cfi": "epubcfi(/6/2!/4/4,/1:5)"}))):
+        d = json.loads(json.dumps(doc, ensure_ascii=False))
+        tgt = next((a for a in d.get("annotations", []) if a.get("annotation_id") == yid), None)
+        h0 = _sha()
+        z = {"ok": True}
+        if tgt is not None:
+            fn(tgt)
+            z = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(d, ensure_ascii=False), "on_conflict": "skip"}) or {}
+        ok_cfi_local = ok_cfi_local and tgt is not None and z.get("ok") is False and _sha() == h0
+    rec("local-import-forged-cfi-rejected-zero-write", ok_cfi_local, "four forged CFI variants must be rejected with hash unchanged")
+    z = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(doc, ensure_ascii=False), "on_conflict": "skip"}) or {}
+    back = [a for a in (http_json("/api/library/annotations?book_id=" + bid) or {}).get("annotations", []) if a["annotation_id"] == yid]
+    rec("local-import-real-cfi-restored", bool(yid) and z.get("ok") is True and len(back) == 1, f"{str(z)[:120]} restored={len(back)}")
+    if back:
+        styled("delete", annotation_id=yid, kind="")
+    left = [a for a in (http_json("/api/library/annotations?book_id=" + bid) or {}).get("annotations", [])]
+    rec("cfi-local-slate-clean", not left, f"records left={[(a.get('comment')) for a in left]}")
     # 提案按引擎序号单调更新：先发新序号、再补到旧序号（连续两次选区、先发后到），
     # 读回必须是新序号那一次的选区。
     sid = "r7-" + str(int(time.time() * 1000))
