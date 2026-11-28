@@ -1,12 +1,12 @@
 ---
 plan_id: READER-011
-status: executing
+status: execution_done
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-28
 plan_revision: 4
-current_step: 3
+current_step: 6
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -426,6 +426,8 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 2026-11-28 用户裁定（第 2 轮复审后）：
 1. **共享回导保留「新建」能力**（撤销修复轮对 §10-5 的收窄）：备份文件里合法的笔记在 Notes 库中不存在时允许创建——条件是 `note_id` 为规范形态（`n-<数字>` 或收窄规则内的外部键）、来源逐字核验通过；已软删除的笔记经「恢复」接口找回，不经回导覆盖。依据：计划 §1/§5.6/N-04 把共享导出描述为可恢复的备份。不修 revision。
 2. **`auto run` 启动口径**：门内用 `auto run` 启动应用（每次 27–29s）算**测试前置**，记为 setup、不计入用例——沿用 Reader 仓库既有口径（010 等门同此），不改为预置二进制。门内的 Notes 服务已改用预置 exe（缺失时具名准备失败），该部分保持。
+
+2026-11-28 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: **pass**（execution_done；第 2 轮复审 G-01～G-06 + 用户两项裁定的修复） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | base_commit: 973fd66 | code_commit: cc6405a→ed38fcd→dc1ce43→5d15173→65fb108→8f9a4f8→926548c→8948655→bc10e1c→d50a0fe→04757bb→0a7516c→**6cf9aa9（最终提交）** | dependency_revisions: auto-notes 侧车树 `8a6b623`（未变） | task_ids: T-00～T-05（6/8） | evidence: **过程说明**：修复由子代理执行，在写回执前因账号用量上限中断——代码与测试均已提交、工作树干净，但主检出计划未更新、最终门未在最终代码上跑过；收口由主会话接手完成。**处置**：G-01 在途离开不丢稿——saving/pending/error/conflict 各态离开均落检查点，重开以检查点全文为准；新增 `N-02.vue-inflight-reopen`（8.2s：重开即 `g2-ABCDEF`、状态 Pending…、随后落盘 Saved）与 `N-02.vue-inflight-switch-back`（8.3s）。G-02 迟到失败回执不吞草稿——`N-02.vue-late-conflict-receipt`（6.3s：Conflict、全文 `g4-A`、服务器未被覆盖）与 `N-02.vue-late-conflict-recovery`。G-03 CFI 深度核验——新模块 `src/back/cficheck.at`（引用 DOM 恢复含 `<head>`；节点存在性、href/spine 一致、range end），共享回导与本地回导共用；门的伪 CFI 腿补四种样本。G-04 导出读回校验改为来源须为含 7 个预期键的对象、标签可解析为数组——`N-05.api-export-readback-guard`（注入句柄串 → 导出具名失败）。G-05 旧门 `P-04.theme-layered` 改为有界等待（不放宽断言）。G-06 Spec 残留已更正。**用户裁定落实**：① 共享回导恢复「新建」——`N-05.api-import-shared-creates-missing`（空库 + 合法备份 → 3/3 committed、ID 保留）、`N-05.api-import-shared-mixed-ids`（合法外部键 committed、`n-1e3` invalid、其余照常）、`N-05.api-import-shared-trashed-named`（已软删 ID 给具名回执、正文不动）；§10-5 改写为此口径。② `auto run` 启动算测试前置（未改）。**最终门（最终提交上）**：`verify_notebook_interop.py --profile vue` **EXIT 0**——PASS 147 / FAIL 0 / SKIP 0；`--profile vm` **EXIT 0**——PASS 104 / SKIP 43（界面腿具名 SKIP = 平台边界；N-05 的 12 条 API 腿 PASS）。**记账更正（本会话）**：「Notes 不可达时的回导界面文案」原命名 `N-05.vm-*`，使 vm 轨 N-05 汇总显示 SKIP——它是界面腿，已改归 N-04（`N-04.vue-import-down-note` PASS / vm 具名 SKIP），N-05 只含 API 腿。**旧门（最终提交上）**：`verify_local.py --profile vue`（`V_PORT=17848`，17846 被他人遗留进程占用）PASS 55 / FAIL 0；`verify_reading_preferences.py --profile vue` 28 腿 exit 0（P-04 在内）。**计时**：vue 轨 147 条用例全部有逐例计时，最大 8.3s（`N-02.vue-inflight-switch-back`），次 8.2s、6.3s；无 >10s。冷腿 detail 同时记含 setup 的入口到结束耗时（停机腿 39.6–80.1s）。**红证据**（`plan-artifacts/plan-011/fix/`）：`red/`（复审者原始反例输出）、`gates-red-vue.log`（改造后的门跑在修复前源码：PASS 106 / FAIL 16，跑完按 sha256 还原）。**未做/遗留**：① `N-01.api-anchor-chapter-cache-effective` 未拆成冷/暖两例（最终 8.3s 以内，已不在最大值）；② range end 核验深度以 Spec 记录为准；③ 含逗号的标签一经编辑保存会被拆开（观察项）；④ 7 键闭集只数个数不核键名（观察项）。 | blockers: 无 | next_responsible_role: review（第 3 轮，独立上下文）
 
 ## 10. 待澄清事项
 
