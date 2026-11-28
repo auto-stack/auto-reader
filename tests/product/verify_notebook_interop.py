@@ -910,10 +910,12 @@ def n01_vue(args, out_dir, proc_ref, connect):
     try:
         import notebook_cfi_rich as cr
         try:
-            page.get_by_role("button", name="×", exact=True).first.click(timeout=3000)   # 关共享笔记抽屉（如仍开着）
+            # 关共享笔记抽屉（只在它开着时关；其它「×」是别的控件）
+            if page.get_by_text("共享笔记（Notes FeaturePack）", exact=True).first.is_visible():
+                page.get_by_role("button", name="×", exact=True).first.click(timeout=5000)
+                page.wait_for_timeout(600)
         except Exception:
             pass
-        page.wait_for_timeout(500)
         rb = http_json("/api/library/import", {"path": os.path.join(out_dir, "corpus", "cfi-rich.epub"), "author": "", "force": False}) or {}
         rbid = rb.get("book_id") or rb.get("existing_id") or ""
         V_policy = os.path.join(out_dir, "fp-policy.json")
