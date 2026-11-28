@@ -185,6 +185,127 @@ fn ex_json(book_id str, title str, author str, src_hash str, records str, now in
     return j_out
 }
 
+/// 读回校验（G-04）：单条 shared_notes 的 source 是 7 键闭集对象（chapter 可选）、
+/// tags_json 是数组文本。`"" + <JsonValue>` 对字符串得到原文、对数组/对象得到句柄
+/// 数字串——后者在这里必须判否。
+fn ex_shared_item_ok(sb JsonValue) bool {
+    var src_raw str = ""
+    var tags_raw str = ""
+    try {
+        src_raw = "" + sb.source
+        tags_raw = "" + sb.tags_json
+    } catch {
+        return false
+    }
+    if !ex_src_ok(src_raw) {
+        return false
+    }
+    return ex_tags_ok(tags_raw)
+}
+
+fn ex_src_ok(src_json str) bool {
+    var src = null
+    var parsed bool = false
+    try {
+        src = json.parse(src_json)
+        parsed = true
+    } catch {
+        parsed = false
+    }
+    if !parsed {
+        return false
+    }
+    var nkeys int = -1
+    try {
+        nkeys = json.len(src)
+    } catch {
+        return false
+    }
+    if nkeys < 6 {
+        return false
+    }
+    if nkeys > 7 {
+        return false
+    }
+    var seen int = 0
+    try {
+        let v1 = src.book_id
+        if v1 != null {
+            seen = seen + 1
+        }
+    } catch {
+        seen = seen
+    }
+    try {
+        let v2 = src.source_hash
+        if v2 != null {
+            seen = seen + 1
+        }
+    } catch {
+        seen = seen
+    }
+    try {
+        let v3 = src.title
+        if v3 != null {
+            seen = seen + 1
+        }
+    } catch {
+        seen = seen
+    }
+    try {
+        let v4 = src.author
+        if v4 != null {
+            seen = seen + 1
+        }
+    } catch {
+        seen = seen
+    }
+    try {
+        let v5 = src.quote
+        if v5 != null {
+            seen = seen + 1
+        }
+    } catch {
+        seen = seen
+    }
+    try {
+        let v6 = src.locator
+        if v6 != null {
+            seen = seen + 1
+        }
+    } catch {
+        seen = seen
+    }
+    if seen == 6 {
+        return true
+    }
+    return false
+}
+
+fn ex_tags_ok(tags_json str) bool {
+    let t str = tags_json.trim()
+    if t.substr(0, 1) != "[" {
+        return false
+    }
+    var arr = null
+    var parsed bool = false
+    try {
+        arr = json.parse(t)
+        var walked int = 0
+        for x in arr {
+            walked = walked + 1
+            let keepx = x
+        }
+        let n int = json.len(arr)
+        if walked == n {
+            parsed = true
+        }
+    } catch {
+        parsed = false
+    }
+    return parsed
+}
+
 /// 格式分派 + 落盘。sel ∈ md|txt|json（"" = md）。
 pub fn export_annotations_v2_json(book_id str, sel str) str {
     if book_id == "" {
@@ -321,12 +442,14 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
                 rb_ok = false
             }
             if bhas && shn_back > 0 {
+                // G-04：读回校验须能抓住「句柄数字串」——数字串本身可被 json.parse
+                // 解析，故不只看「可解析」：source 必须是含 6 个必需键（chapter 可选，
+                // 至多 7 键）的对象，tags_json 必须是数组文本。
                 let sharr = bdoc.shared_notes
                 for sb in sharr {
-                    let srcb = json.parse("" + sb.source)
-                    let tgb = json.parse("" + sb.tags_json)
-                    let keepb = srcb
-                    let keepc = tgb
+                    if !ex_shared_item_ok(sb) {
+                        rb_ok = false
+                    }
                 }
             }
         }
@@ -335,6 +458,12 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
     }
     }
     if !rb_ok {
+        // 读回不一致：不留坏文件（删除失败不改变「导出失败」的结论）。
+        try {
+            fs.delete(fpath)
+        } catch {
+            // 删除失败：文件名已在错误信息里给出
+        }
         return ex_err("export read-back mismatch — refusing to report success: " + fpath)
     }
     var out str = "{\"ok\":true,\"path\":\""
