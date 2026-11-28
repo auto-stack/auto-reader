@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import time
 
 BOOK = ("第一章 起\nSpring comes, the river warms.\n\n桥边的老树开花了，桥边的老树开花了，年年如此。\n"
