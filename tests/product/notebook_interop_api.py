@@ -10,6 +10,7 @@
 import hashlib
 import json
 import os
+import subprocess
 import time
 
 BOOK = ("第一章 起\nSpring comes, the river warms.\n\n桥边的老树开花了，桥边的老树开花了，年年如此。\n"
@@ -409,6 +410,32 @@ def run_anchor_legs(http_json, record, epub_path):
     eng_mut("cfi-engine-cross-end-offset-changed", "epubcfi(/6/2!/4,/4/1:12,/6/1:9)")
     eng_mut("cfi-engine-cross-start-node-changed", "epubcfi(/6/2!/4,/6/1:12,/6/1:6)")
     cfi_mut("cfi-cross-end-other-spine", lambda m: (m.update(copy.deepcopy(cross)), m["range"]["end"].__setitem__("cfi", "epubcfi(/6/4!/4/4,/1:5)")))
+    # 无 <head> 的章文档（引擎 DOM 里 foliate 会补 <head>，原始 XHTML 可以没有）：
+    # `/6/4!/4/6` 的 /4 仍须解析到 body。用 002 门的夹具书（plan897，ch2 无 head）经
+    # 提案环生成真样本（第三章引擎选区 = 本书第 3 次出现）。
+    import tempfile as _tf
+    subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "spec", "plan897_make_epub.py")],
+                   check=True, capture_output=True, timeout=120)
+    hl = http_json("/api/library/import", {"path": os.path.join(_tf.gettempdir(), "plan897", "book1.epub"), "author": "丙", "force": False}) or {}
+    hbid = hl.get("book_id") or hl.get("existing_id") or ""
+    hbook = http_json(f"/api/library/books/{hbid}") or {}
+    hsid = "cfi-headless-" + str(time.time_ns())
+    http_json("/api/reader/session", {"session_id": hsid, "book_id": hbid, "source_hash": hbook.get("source_hash", ""), "engine": "foliate-js@3d794195"})
+    http_json("/api/reader/locator", {"session_id": hsid, "kind": "locator_select", "book_id": hbid, "source_hash": hbook.get("source_hash", ""),
+                                      "engine": "foliate-js@3d794195", "resource_index": 1, "cfi": "epubcfi(/6/4!/4/6,/1:5,/1:13)",
+                                      "range_cfi": "", "text_quote": "山月不知心底事。", "occurrence": 3,
+                                      "img_index": 0, "alt": "", "natural_width": 0, "natural_height": 0, "seq": 1})
+    hg = http_json("/api/reader/locator?session_id=" + hsid) or {}
+    hloc = {}
+    try:
+        lj = hg.get("locator_json")
+        hloc = json.loads(lj) if isinstance(lj, str) and lj.startswith("{") else {}
+    except Exception:
+        hloc = {}
+    t_hl = time.monotonic()
+    hv = http_json("/api/library/locator/verify", {"book_id": hbid, "locator": json.dumps(hloc, ensure_ascii=False)}) or {}
+    rec("cfi-headless-chapter-real-match", hv.get("ok") is True and hv.get("match") is True and time.monotonic() - t_hl < 2.0,
+        f"{time.monotonic() - t_hl:.2f}s {hv}")
     # 带锚新建（写入 + 核验）整体 ≤2s
     t = time.monotonic()
     x = http_json("/api/library/annotations-styled", {

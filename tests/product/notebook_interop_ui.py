@@ -337,9 +337,11 @@ def n11_vue(ui, bid, out_dir, policy_path, nid_a, title_a):
     V.set_shim()
     page.locator("button", has_text=re.compile("^Submit$")).last.click()
     retried, dt_r, ok_r = wait_until(lambda: note_get(nid_b).get("body", "") == "B-K" or None, 6.0)
+    # 服务端先于回执落盘：再等界面按回执落到 Saved（有界 ≤4s）。
+    saved_r = wait_status(page, "Saved ✓", 4.0)
     st_r = edit_status(page)
     dt = time.monotonic() - t0
-    V.record("N-02.vue-transport-fail", "PASS" if (failed and srv_fail == "B-" and kept == "B-K" and ok_r and st_r == "Saved ✓") else "FAIL",
+    V.record("N-02.vue-transport-fail", "PASS" if (failed and srv_fail == "B-" and kept == "B-K" and ok_r and saved_r and st_r == "Saved ✓") else "FAIL",
              f"save_failed_ui={failed} server_on_fail={srv_fail!r} kept_after_reopen={kept!r} retry_saved={ok_r} status_end={st_r}", dt)
 
     # ══ N-02.vue-conflict-reopen（复审 F-13）：外部修订 → 本地保存撞 Conflict → 关抽屉
