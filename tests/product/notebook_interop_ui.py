@@ -315,12 +315,21 @@ def n11_vue(ui, bid, out_dir, policy_path, nid_a, title_a):
                                                         and srv_a == ext and b_txt2 == "B-") else "FAIL",
              f"saving_seen={saw4} external_applied={ext_ok} conflict_ui={conflict4} after={at_a!r} status={st_a!r} server={srv_a!r} B_text={b_txt2!r}",
              dt)
-    # 收尾：Rebase 后提交把 A 的稿落盘（后续腿以 A 的服务端正文为准）。
+    # 收尾并追加断言（复审探针 ui2 的后续步骤）：冲突态下**不 Rebase 直接 Submit**
+    # 仍是 Conflict（不得是 Save failed——此前检查点带着已提交过的旧 op，复用会让
+    # Notes 回 request_conflict）；随后 Rebase + Submit 一次写入。
+    page.locator("button", has_text=re.compile("^Submit$")).last.click()
+    page.wait_for_timeout(2500)
+    st_direct = edit_status(page)
     page.get_by_role("button", name="Rebase", exact=True).last.click()
     page.wait_for_timeout(400)
     page.locator("button", has_text=re.compile("^Submit$")).last.click()
-    wait_until(lambda: note_get(nid_a).get("body", "") == want4 or None, 8.0)
+    saved_rb, dt_rb, _ = wait_until(lambda: note_get(nid_a).get("body", "") == want4 or None, 6.0)
+    saved_rb_ui = wait_status(page, "Saved ✓", 4.0)
     V.set_shim()
+    V.record("N-02.vue-late-conflict-recovery", "PASS" if (st_direct == "Conflict" and saved_rb and saved_rb_ui) else "FAIL",
+             f"submit_without_rebase={st_direct!r} rebase_submit_saved={saved_rb} ui_saved={saved_rb_ui} server={note_get(nid_a).get('body')!r}",
+             time.monotonic() - t0 - dt)
 
     # ══ N-02.vue-transport-fail（写失败保稿）：传输被断 → 不显示 Saved、稿留编辑器、
     #    关抽屉重开仍在；恢复传输后显式 Submit 重试成功。

@@ -3868,6 +3868,10 @@ widget reading_page {
                                 if .fp_edit_state == "conflict" {
                                     .fp_conflict_rev = .fp_rev
                                     .fp_server_body = "" + e.note.body
+                                    // 重开即新意图：不复用检查点里的旧 op（对账落成的冲突
+                                    // 槽里是**已提交过**的 op，复用会让 Notes 回
+                                    // request_conflict、界面显示「Save failed」）。
+                                    .fp_op_edit = ""
                                 }
                                 // 重开即结算未落盘的稿（不等下一次键入）。该笔记若仍有
                                 // 在途提交，则不另起提交：投影 pending，由在途回执结算。
@@ -4296,7 +4300,7 @@ widget reading_page {
                                     if srv_ok {
                                         if srv_body != cp_text {
                                             try {
-                                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: cp_text, state: "conflict", op: "" + dw.op, base_rev: srv_rev.to_int(), input_ver: s_ver }))
+                                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: cp_text, state: "conflict", op: "", base_rev: srv_rev.to_int(), input_ver: s_ver }))
                                             } catch {
                                                 // 落盘失败：保留原 saving 槽（重开按 pending 恢复）
                                             }
@@ -5374,6 +5378,12 @@ widget reading_page {
                                     sfail = " · 共享回导：写入 " + ("" + s_com)
                                     sfail = sfail + " · 重复 " + ("" + s_dup)
                                     sfail = sfail + " · 冲突 " + ("" + s_conf)
+                                    // 回执全空 = 导出文件里没有共享条目（如 Notes 不可达时
+                                    // 导出的文件）：如实说明，不显示成「写入 0」了事。
+                                    var snone int = s_com + s_dup + s_conf + s_inv + s_den
+                                    if snone == 0 {
+                                        .imp_note = .imp_note + "（文件无共享条目）"
+                                    }
                                     var sbad int = s_inv + s_den
                                     if sbad > 0 {
                                         sfail = sfail + " · 未完成（无效 " + ("" + s_inv)

@@ -1882,7 +1882,7 @@ def main():
                         "style-edit-overlay"):
                 record(f"N-01.vm-{leg}", "SKIP", reason)
             for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold",
-                        "rebase-submit", "inflight-typing", "inflight-reopen", "inflight-switch-back", "late-ack-switch", "late-conflict-receipt", "transport-fail", "conflict-reopen", "tags", "delete-restore"):
+                        "rebase-submit", "inflight-typing", "inflight-reopen", "inflight-switch-back", "late-ack-switch", "late-conflict-receipt", "late-conflict-recovery", "transport-fail", "conflict-reopen", "tags", "delete-restore"):
                 record(f"N-02.vm-{leg}", "SKIP", reason)
             for leg in ("contains", "wholeword", "matchcase", "chapter-range", "jump", "paging-api", "crossbook-search"):
                 record(f"N-03.vm-{leg}", "SKIP", reason)
