@@ -527,6 +527,8 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 - **R3-03**：随行为修复一并校正 Spec。
 - **第 4 轮复审的通过标准**：两项新增判据在旧提交 `7a8418c` 上失败、在修复提交上通过，且原有反例继续通过。vm 轨成绩按既有裁定记录为 104 PASS、44 项具名跳过。
 
+2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: executing（第 4 轮进度：判据编写阶段因用量上限中断一次） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 7a8418c（未变） | evidence: 修复子代理于 02:44 被账号用量上限切断（05:18 重置）。核对工作树：无新提交；未提交改动仅为判据侧——`tests/product/gen_product_corpus.py`（扩展语料）、`notes_shim.py`、`verify_notebook_interop.py`，及未跟踪的 `notebook_cfi_rich.py`（真实引擎 CFI 正样本）、`notebook_checkpoint_matrix.py`（检查点状态矩阵）；产品代码未动，红证据尚未产出。子代理自报一处待修：补丁把 `truthful` 一行放在了定义之前。已让其从断点续做，并被要求先提交判据与红证据、每个里程碑即写进度回执。 | blockers: 无 | next_responsible_role: work
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
