@@ -1,12 +1,12 @@
 ---
 plan_id: READER-011
-status: execution_done
+status: executing
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-28
 plan_revision: 4
-current_step: 6
+current_step: 3
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -368,6 +368,60 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 计时口径：全部用例均有逐例 secs（vue 122/122、vm 84/84 有计时，38 条 SKIP 无）；最大 `N-01.api-anchor-chapter-cache-effective` 9.1s（vue）/9.7s（vm）。含 setup 的入口到结束耗时（写在 detail）：N-01.vue-cold 38.2s、N-01.vue-noresurrect 37.2s、N-02.vue-cold 41.0s、N-05.api-notes-down-named 65.3s（vm 39.6s）——与复审所指成本相同，只是现在可见。
 
 **AC 对照**：AC-01（Spec/设计已随交付态更正，回导限额与语义冻结）→ 文档；AC-02/03 → N-01（含改样式 overlay）+ 版本推导腿；AC-04 → N-02 14 腿；AC-05 → N-03（含跨书）+ N-04 + N-05 导出/回导；AC-06 → 两轨门 exit 0 + 旧门。开放的本计划内发现：无。
+
+2026-11-28 · stage: review | plan_id: READER-011 | plan_revision: r4 | review_scope: final（第 2 轮，针对 2fbf30f 的 needs_fix）| reviewer_identity/limitations: **独立子代理**（ZCode 子代理上下文，模型 GLM-5.4；与第 1 轮同一复审者；未参与实现与修复。限制：vm 轨界面腿未驱动（平台边界）；未做实现变异；`reader_para`（TXT/MD 书）共享回导路径未探针；「文件含共享条目 + Notes 不可达」的界面回导文案未取到，以 API 腿与代码读查为准）| outcome: **needs_fix** | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | reviewed_commit: cc6405a88162e21b5aca1067c5de5c004b463ad5（工作树干净；cddcf82→6f67b51→fe321de→cc6405a）| base_commit: 973fd66（上轮复审基线 8dfa294）| dependency_revisions: auto-notes 侧车树 8a6b623（未变）；auto 0.1.0+plan-890-verified-r7-t19-116-gc879b3e | spec_inputs（sha256 前 12）: notebook-and-interoperability e40026a3b8da · reading-annotations dc24af496f0e · epub-engine-reading 86888d6acfee · readest-interface-parity 69a69327bb2f | acceptance_results: 第 1 轮 13 条中 **11 条关闭、F-01 部分关闭、F-10 的计时记账已改但启动口径待裁定**；本轮新增 G-01～G-06 · AC-01 partial（Spec 残留 1 处；回导语义收窄未走修订）· AC-02 **pass** · AC-03 **pass** · AC-04 **fail**（G-01、G-02）· AC-05 **fail**（G-03、§10-5）· AC-06 **fail**（旧门间歇红 G-05；启动口径待裁定）· AC-07 本回执 · AC-08 未到 | pending_closeout_gates: 修复后复验 G-01～G-06 + 新基线两轨永久门与两组旧门；三项待用户裁定见下 | findings: 关闭裁定表 + G-01～G-06 | evidence: `D:/autostack/plan-artifacts/plan-011/review/round2/`（gate-vue/、gate-vm/、legacy-*.log、probe-summary*.txt、replay-*.log、api2.log、ui2.log、ui2b.log、probe_*.py）| next: **work**（重开 T-03、T-04、T-05；T-00/T-01/T-02 保留完成，current_step=3/8）+ **user**（三项裁定）
+
+**第 1 轮发现逐条关闭裁定（原三探针原样重放 + 我本轮亲跑的门）**
+
+| 发现 | 裁定 | 依据（均为 cc6405a 上亲跑）|
+|---|---|---|
+| F-01 在途键入被标已保存并丢失 | **部分关闭** → 余 G-01 | 原探针 U2 两行 PASS（编辑框=`xABCDEFG`、服务端=`xABCDEFG`、重开一致）；门 N-02.vue-inflight-typing PASS 5.56s。但「回执到达前离开笔记再回来」仍丢键入，见 G-01 |
+| F-02 标签不显示、原样保存清空 | **关闭** | U8 两行 PASS（输入框 `t1, t2`，原样保存提示「标签未改动」、修订不变）；门 N-02.vue-tags PASS |
+| F-03 导出来源快照/标签是句柄串，N-05 空过 | **关闭**（读回校验的效力另记 G-04）| 重放：`source` 为 7 键 JSON 对象、`tags_json` 为 `[]`；产品自身导出原样回导 = `duplicate`；门 N-05.api-export-shared 改为与服务端 get 逐字段相等，PASS |
+| F-04 来源核验可绕过/任意 ID/裸代理 | **关闭** | 伪造 `source.quote`、新 ID、`abc`/`0`/`null`/`-1`/12/None、缺 source/body 均具名 `invalid_entries` 零写；裸代理 `/api/fp/note/import` 回 404；本轮另打：locator.quote 伪造、quote 带尾空格、chapter≠spine、他书 hash/book_id、`n-999999` 全部拒绝零写。范围 CFI 见 G-03 |
+| F-05 改样式后 overlay 不更新 | **关闭** | U1 PASS（黄 1→0、红下划线 1→1，无重载，等 1.0s）；门 N-01.vue-style-edit-overlay PASS 2.63s |
+| F-06 迟到回执污染另一条笔记 | **关闭** | 原探针 U3 第二行 PASS（B 保存无假冲突，服务端 `B-Q`）；U3 首行的 `OBS-FAIL` 是探针取「页面最后一个徽标」所致（实现者所述属实）：本轮用限定到编辑器的徽标读法复测，切走后 B 的状态为 idle、正文 `B0`；门同腿 PASS |
+| F-07 导出/回导故障语义 | **关闭** | 零本地标注+有共享笔记仍产文件；未授权 → `unauthorized`（响应与文件同名、无 `shared_notes` 键），界面「共享笔记未包含：当前凭据未获授权」；Notes 不可达 → `unavailable`，界面「共享笔记未包含：Notes 服务不可达」；回导 `permission_denied`/`notes_unreachable` 具名；Notes 在线回导界面显示「共享回导：写入 0 · 重复 2 · 冲突 0」 |
+| F-08 删除后 version 回落 1 | **关闭** | 重放：删唯一带样式记录（带锚仍在）→ **2**；两条带锚删一条 → **2**；门两条新腿 PASS |
+| F-09 无限额、坏输入 500 | **关闭** | 300 条 → `too_many_entries` 0.09s；201 条 0.06–0.11s；>8MiB → `invalid_payload`；缺 source/body、`note_id:null` 均具名拒绝 |
+| F-10 计时与构建 | **记账已改，启动口径待裁定** | 后端断言逐例有 secs（vue 122/122、vm 84/84）；selbar 记 1.45–1.9s；冷腿 detail 写明含 setup 耗时；Notes 服务改预置 debug exe（setup 0.04s，门内不再构建）。含 setup 的入口到结束仍为 37–66s，是否可记 setup 属 §10-1 待裁定 |
+| F-11 声明腿缺覆盖 | **关闭** | 14 条新界面腿 + 跨书检索腿（越权书不出现、另一凭据可见）在两轨门里实跑 |
+| F-12 Spec/设计过时表述 | **基本关闭，余 1 处** → G-06 | 5 份文档按交付态改写；残留见 G-06 |
+| F-13 冲突态重开后首次 Rebase 再冲突 | **关闭** | 定向探针 K1/K2/K3 全 PASS（一次 Rebase+Submit 写入，修订 2→3）；门 N-02.vue-conflict-reopen PASS |
+
+实现者所说 4 条探针残留，核实为**探针自身局限**：U3 的徽标定位（见 F-06 行）；API 的「end cfi tampered (0)」是把 `0` 改成 `0` 的空操作（本轮读出真实形态：`start=epubcfi(/6/2!/4/4,/1:2,/1:9)`、`end={"cfi":"0"}`）；「note_id of nonexistent (+0/+1)」因 `nid="n-1"` 非纯数字而未改变 ID。重放结果与实现者自报一致：api 47/3、ui 13/1、conflict 3/3。
+
+**本轮亲跑（隔离目录；开跑前无 cargo/rustc；17846 仍被他人遗留 vite 占用，verify_local 用 `V_PORT=17848`）**
+
+| 命令 | 退出码 | 结果 | 耗时 |
+|---|---|---|---|
+| `verify_notebook_interop.py --profile vue --auto-bin auto --out-dir review/round2/gate-vue` | 0 | PASS 122 / FAIL 0 / SKIP 0（N-01 50、N-02 14、N-03 22、N-04 28、N-05 8）| 387s |
+| 同上 `--profile vm` | 0 | PASS 84 / SKIP 38（N-05 8 项与 76 条后端断言同跑）| 101s |
+| `verify_local.py --profile vue` | 0 | PASS 55 / FAIL 0 / SKIP 0 | 297s |
+| `verify_reading_preferences.py --profile vue`（机器空闲）| **1** | 28 腿中 `P-04.theme-layered seen=False` | 79s |
+| 同上，单独重跑 | 0 | 28 腿全 PASS | 77s |
+| 原探针重放 `probe_api.py` / `probe_ui.py` / `probe_ui_conflict.py` | 0/0/0 | 47/3、13/1、3/3 | 407s / 288s / 205s |
+| 新 API 反例 `round2/probe_api2.py` | 0 | PASS 30、反例成立 3、观测 13 | 192s |
+| 新界面反例 `round2/probe_ui2.py` + 时间线 `probe_ui2b.py` | 0 | PASS 9、反例成立 4、其余为探针自身问题 | 359s / 284s |
+
+**新增用例计时**：全部 PASS 用例有逐例 secs；最大 `N-01.api-anchor-chapter-cache-effective` 8.90s（vue）/ 9.34s（vm），次大 N-02.vue-inflight-typing 5.56s，均 ≤10s。含 setup：N-01.vue-cold 37.4s、noresurrect 40.2s、N-02.vue-cold 40.5s、N-05 停机腿 65.6s（vm 39.6s）。
+
+**本轮发现（发现 → 不变量 → 受影响路径 → 可复现输入 → 建议）**
+
+- **G-01（高，AC-04 / T-03）自动保存在途时离开笔记再回来，回执前键入的文本丢失，界面显示已保存。** 不变量：切书/关闭不丢草稿、不标已保存（§5.4、N-02「切书/迟到写」）。路径：`FpCheckpointEdit` 对 `saving` 态不落检查点，而 `FpEditStart` 重开时用检查点里的「已提交版」覆盖内存全文；随后回执因「同一条笔记且输入版等于提交版」被当作有效 ack。复现（垫片把 update 延迟 4s；键入 `g2-` 后 1.8s 连打 `ABCDEF`）：① 关抽屉再打开——重开时编辑框已是 `g2-A` 且显示 `Saved ✓`，最终服务端 `g2-A`；② 切到另一条再切回——切走时检查点文本 `g3-`（input_ver 1），回来后编辑框 `g3-`、`Saved ✓`，6 个键入全丢。两次运行一致。抽屉关着不重开则正确（G1 PASS，服务端 `g1-ABCDEF`）。触发条件是 Notes 响应慢（停摆/重试时可达数秒）。建议：离开笔记时若 `saving` 且当前输入版 ≠ 提交版，把当前全文按 dirty 落检查点（保留 op）；重开恢复时不要用旧版覆盖更新的内存稿；补「在途 + 关抽屉重开」「在途 + 切走切回」两腿。
+- **G-02（中，AC-04 / T-03）迟到的失败回执之后，草稿无痕消失。** 不变量：迟到写/冲突后草稿保留并明示。复现：A 的自动保存在途时外部改了 A（修订 4→5），随即切到 B；回执（Conflict）到达时 A 的 `saving` 检查点被清掉；回到 A，编辑框是服务端正文 `外部改动4`、状态 idle，键入的 `g4-A` 不见了，也没有 Conflict 提示（两次运行一致）。读码未定位清槽发生在哪一支（按代码该分支只在 `okv` 时清槽），需实现者用 `round2/ui2b.log` 的时间线追。建议：过期回执一律不动提交那条的检查点，让其重开后按 pending/冲突恢复；补腿。
+- **G-03（中，AC-05 / T-04）形状合法但与书不符的 CFI 被接受。** 不变量：伪造 CFI 拒绝且零写入（§5.6、N-04「伪CFI」）。路径：`locator_verify_str` 只验 CFI 前缀与章 href，不验节点/偏移，也不验 CFI 与 `resource.spine_index` 是否一致；门的「伪 CFI」腿用的是 href 不符的样本。复现（skip 模式下回执为 `conflict`，即已过 Reader 核验并送到 Notes；replace 模式即写入）：start CFI 改成 `/6/2!/4/10,/1:0,/1:5`、末偏移 `/1:9`→`/1:12`、改成指向另一 spine 文档的 `/6/4!/4/2,/1:0,/1:2`（而 `spine_index` 仍为 1）、range end 改成非 `0` 值——四种都通过。本地回导走同一核验环。Spec 写的是「CFI 形状」，与实现一致，但与计划「伪造 CFI 拒绝」的字面不一致。建议二选一：至少加「CFI 的 spine 位置须等于 `spine_index`」的交叉校验并补腿；或由用户裁定把「CFI 只验形状与章」明示为边界并修计划/Spec。
+- **G-04（低，F-03 的防线）导出读回校验抓不住句柄数字串。** `exportv2.at` 读回后只做 `json.parse(source)`/`json.parse(tags_json)`；`"4001049"` 这类数字串本身就能被解析成数字（第 1 轮里旧版 Reader 的 `json.parse` 就是这样放行了它）。即这条防线对它要防的故障无效。建议：读回后要求 source 是带 7 个键的对象、tags 是数组。
+- **G-05（中，AC-06 / T-05）旧门 `P-04.theme-layered` 间歇红。** 该腿点「暗」后固定等 1s 就读引擎 `appliedSettings`，而 adapter 每 1200ms 才轮询一次命令——取决于轮询落点。两轮我可核的 6 次运行（我 4 次、实现者 2 次）里 3 次红（本轮空闲机器 1 次），重跑即绿。它是 010 的既有腿，但 AC-06 要求旧门全 PASS。建议：改为等到 `appliedSettings.theme` 变化（上界 2.5s）。
+- **G-06（低，知识增量）Spec 残留 1 处过时表述。** `epub-engine-reading.md:120`「状态：proposed（vue 轨已验；vm 轨未接入）」应改为平台边界 SKIP 的说法。
+
+观察项（不立为发现，供修复时一并考虑）：共享回导的「7 键闭集」只数键个数不核键名，键名由 Notes 兜底（同笔另一条可能已提交，回执如实）；来源的 title/author 不与书目比对，伪造后 replace 可写入；回导 replace 可把既有笔记的来源改指向同书另一处合法范围；标签含逗号时，任何一次编辑保存都会把它拆成两个标签（原样保存不受影响）；含共享条目的文件在 Notes 不可达时界面回导文案我没取到，API 回 `notes_unreachable`、代码走「Notes 服务不可达」分支。
+
+**对 §10-5（回导收窄为「只恢复已存在的笔记」）的判断：需要用户裁定并修计划 revision，复审不能默认通过。** AC-05 的可观察条款（去重/冲突/错锚拒绝）在收窄后都有实证；但计划 §1「本应用 JSON 回导」、§5.6「保留 ID 并去重」、§5 r3「扩展需要保留服务 ID 时，由 Notes 验证来源与冲突」与 N-04「合法回导/冷读回正确」合起来描述的是**可恢复**的回导。收窄后：备份不能恢复到空的 Notes 库（换机/数据丢失后共享笔记无法找回），已软删的笔记也不能从旧备份恢复——共享域的导出因此不再是备份。这是实质性的合同收窄，按 §10 的规则须「另修 revision 并具体说明」。两条路：(a) 用户接受——修 r5，同步改写 §1/§5/§6 N-04/N-05 与 AC-05 措辞；(b) 不接受——恢复新建能力，但以现在已有的强核验（来源逐字核验）加 `n-<digits>` 形态约束为条件，并由 Notes 侧校验。
+
+**另两项待用户裁定（沿用 §10）**：§10-1 `auto run` 启动是否可记为测试前置（四条冷腿含启动 37–66s）；§10-2/G-03 CFI 核验深度。实现者自报的其余各项表态：① 收窄——见上；② range end CFI——属实，且不止 end，见 G-03；③ `chapter-cache-effective` 8.90s/9.34s 在限内，余量不足 1s，建议把冷读与暖读拆成两例；④ 在途键入后的重存不受 1.5s 节流——接受为已写明的设计取舍；⑤ 4 条探针残留——确认为探针局限；⑥ `P-04.theme-layered` 时序余量——属实，但「重跑即绿」不满足 AC-06，见 G-05。
+
+**没做的事**：未做实现变异（G-04 的结论来自读码 + 第 1 轮运行证据）；未探针 TXT/MD 书的共享回导；未实跑「同笔内一条 Reader 放行、Notes 判无效、另一条 replace 生效」的部分提交（读码推断）；本地回导对形状合法 CFI 的接受未单独实跑（与共享回导同一核验函数）。
 
 ## 10. 待澄清事项
 
