@@ -117,7 +117,8 @@ docs/design/02-epub-engine-reading.md。
 
 ## 库内标注 overlay：消费、清理与重排恢复（READER-011 SD-03，work 沉淀 2026-11-27）
 
-状态：proposed（vue 轨已验；vm 轨未接入）。范围：既有 `annotate`/`unannotate` 命令队列
+状态：proposed（vue 轨已验；vm 轨引擎面界面腿为平台边界具名 SKIP——原生窗口
+不含浏览器，见 [notebook-and-interoperability](notebook-and-interoperability.md)「双轨 UI」）。范围：既有 `annotate`/`unannotate` 命令队列
 从“仅共享笔记回访”扩展到库内标注的持久 overlay。
 
 - 命令面：`POST /api/reader/command/annotate` 追加可选 `style`（`""`|highlight|underline|
