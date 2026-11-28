@@ -222,6 +222,10 @@ def main():
     write_epub(b_path, beta_ch, imgs[:1], "bbbbbbbb-bbbb-cccc-dddd-000000000002",
                "变体书：暗礁", "产品语料生成器")
     write_malformed(m_path)
+    # READER-011 第 4 轮：CFI 核验正样本语料（真实引擎拖选用；见 CFI_RICH_CASES）。
+    c_path = os.path.join(args.out_dir, "cfi-rich.epub")
+    write_epub(c_path, build_cfi_rich(), [], "cccccccc-cccc-cccc-cccc-000000000411",
+               "结构丰富语料", "产品语料生成器")
 
     manifest = {
         "schema_version": 1,
@@ -240,12 +244,81 @@ def main():
                 "repeat_b_occurrences_book": 2, "images": 1,
             },
             "negative-malformed.epub": {"sha256": sha256(m_path)},
+            "cfi-rich.epub": {"sha256": sha256(c_path), "chapters": 2,
+                               "cases": [c[0] for c in CFI_RICH_CASES]},
         },
     }
     with open(os.path.join(args.out_dir, "corpus-manifest.json"), "w",
               encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))
+
+
+# ── READER-011 第 4 轮（R3-01）：CFI 深度核验的真实引擎正样本语料 ──────────────
+# 第 3 轮复审：门的既有语料里被拖选的段落全是「无 id、首文本节点、无实体」，CFI 核验
+# 的误拒对门是盲的。本语料覆盖真实书里常见的结构，供 vue 轨**真实拖选 → 提案 → 保存
+# → 回访 → 本地回导 → 共享回导**全链。短章会被引擎并排渲染、首屏只显示前两列（= 第 1、2
+# 章），且页面「Next/目录」不移动引擎视图（goTo 对已在视口边缘的章不滚动）——所以全部
+# 样本放在第 1、2 章。每例 (id, 章, 选择器, 段序, 节点序, 文本, 起始偏移, 说明, 父路径)；
+# 引擎形态 CFI 按 foliate epubcfi.js 的槽位编号手推（偏移 = UTF-16 单元），门的界面腿
+# 同时断言引擎真实产出与它逐字相同。
+CFI_RICH_SPINE = {1: "/6/2", 2: "/6/4"}
+CFI_RICH_EMOJI = "\U0001F600"
+
+
+def _cfi(case):
+    cid, chapter, sel, ei, ni, needle, start, desc, local = case
+    # 父元素内第 ni 个子节点（0 起）的步 = ni + 1：foliate indexChildNodes 对文本节点与
+    # 元素各占一槽（文本在前 → 'before' 之后直接入槽；元素在前 → 其后入槽）。
+    step = ni + 1
+    end = start + len(needle.encode("utf-16-le")) // 2
+    return f"epubcfi({CFI_RICH_SPINE[chapter]}!{local},/{step}:{start},/{step}:{end})"
+
+
+_RAW_CASES = [
+    # 第 1 章（有 <head>；body 子节点："\n"=1, p=2, "\n"=3, p=4, "\n"=5, p=6, "\n"=7, p=8,
+    # "\n"=9, table=10, "\n"=11, p=12, "\n"=13, aside=14, "\n"=15, ul=16）
+    ("plain", 1, "p", 0, 0, "对照段落甲乙", 0, "对照：有 <head>、首个文本节点、无实体", "/4/2"),
+    ("after-em", 1, "p", 1, 2, "这里是行内元素", 0, "行内 <em> 之后的文本节点", "/4/4"),
+    ("after-b", 1, "p", 1, 4, "第二处行内", 0, "第二个行内 <b> 之后的文本节点", "/4/4"),
+    ("after-numref", 1, "p", 2, 0, "丙丁戊己", 3, "数字字符引用（&#x4E2D;）之后的文本", "/4/6"),
+    ("after-emoji", 1, "p", 2, 0, "之后", 17, "增补平面字符（emoji，UTF-16 占 2 单元）之后", "/4/6"),
+    ("after-entity", 1, "p", 3, 0, "之后的文本", 4, "预定义实体（&amp;）之后的文本", "/4/8"),
+    ("table-cell", 1, "td", 1, 0, "单元格二", 0, "表格单元格内文本（相邻元素间的空槽）", "/4/10/2/4"),
+    ("after-sup", 1, "p", 4, 2, "脚注引用之后", 0, "脚注引用 <sup> 之后的文本", "/4/12"),
+    ("footnote", 1, "aside p", 0, 0, "脚注一", 0, "脚注容器内段落文本", "/4/14/2"),
+    ("list-item", 1, "li", 1, 0, "列表项二", 0, "列表项文本（相邻 <li> 间的空槽）", "/4/16/4"),
+    # 第 2 章（无 <head>、有 <header>；带 id 的元素 → 引擎写 [id] 断言）
+    ("with-id", 2, "p", 0, 0, "这一章没有head", 0, "章文档无 <head> 且含 <header>；元素带 id → [id] 断言", "/4/4[pa]"),
+    ("with-id-inline", 2, "p", 1, 2, "这里是行内元素", 0, "带 id 的段内、行内元素之后的文本", "/4/6[pb]"),
+    ("with-id-entity", 2, "div p", 0, 0, "之后的文本", 4, "带 id 的段、预定义实体之后", "/4/8/2[pd]"),
+    ("compact", 2, "div p", 1, 0, "紧凑标记第二段", 0, "div 内相邻段落之间没有空白文本节点（空槽）", "/4/8/4"),
+]
+CFI_RICH_CASES = [c + (_cfi(c),) for c in _RAW_CASES]
+
+
+def build_cfi_rich():
+    """两章（首屏两列并排可见）：对照/行内/字符引用/表格/脚注/列表；带 id + 无 head 有 header。"""
+    nl = "\n"
+    xmlh = '<?xml version="1.0" encoding="UTF-8"?>' + nl + '<html xmlns="http://www.w3.org/1999/xhtml">'
+    ch1 = (xmlh + "<head><title>t</title></head><body>" + nl
+           + "<p>对照段落甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉。</p>" + nl
+           + "<p>前文<em>强调词</em>这里是行内元素之后的文本，甲乙丙丁戊己。<b>粗体</b>第二处行内之后的文本甲乙丙丁。</p>" + nl
+           + "<p>甲&#x4E2D;乙丙丁戊己庚辛壬癸子丑寅卯。" + CFI_RICH_EMOJI + " emoji 之后的文本甲乙丙丁戊己庚辛壬癸。</p>" + nl
+           + "<p>A&amp;B 之后的文本甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳。</p>" + nl
+           + "<table><tr><td>单元格一的文本甲乙丙丁戊己庚辛壬癸。</td><td>单元格二的文本甲乙丙丁戊己庚辛壬癸。</td></tr></table>" + nl
+           + "<p>正文段落<sup><a id=\"fn1\" href=\"#fnr1\">[1]</a></sup>脚注引用之后的文本，甲乙丙丁戊己庚辛壬癸。</p>" + nl
+           + "<aside id=\"fnr1\"><p>脚注一：说明文字甲乙丙丁戊己庚辛壬癸子丑。</p></aside>" + nl
+           + "<ul><li>列表项一的文本甲乙丙丁戊己庚辛壬癸。</li><li>列表项二的文本甲乙丙丁戊己庚辛壬癸子丑。</li></ul>" + nl
+           + "</body></html>")
+    ch2 = (xmlh + "<body>" + nl + "<header><h1>章头</h1></header>" + nl
+           + "<p id=\"pa\">这一章没有head元素但是有header元素，甲乙丙丁戊己庚辛壬癸子丑寅卯。</p>" + nl
+           + "<p id=\"pb\">前文<em>强调词</em>这里是行内元素之后的文本，甲乙丙丁戊己。<b>粗体</b>第二处行内之后的文本甲乙丙丁。</p>" + nl
+           + "<div id=\"wrap\"><p id=\"pd\">A&amp;B 之后的文本甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳。</p>"
+           + "<p>紧凑标记第二段，甲乙丙丁戊己庚辛。</p></div>" + nl
+           + "<p>这一章第二段占位，甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未。</p>" + nl
+           + "</body></html>")
+    return [ch1, ch2]
 
 
 if __name__ == "__main__":

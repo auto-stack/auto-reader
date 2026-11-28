@@ -444,6 +444,89 @@ class UI:
         self.diag = f"want={rect['want']!r} got={got!r} drag=({x1:.0f},{y1:.0f})->({x2:.0f},{y2:.0f}) off={off}"
         return got or None
 
+    def frame_with(self, needle, timeout=60):
+        """含 needle 文本的可见正文 frame（结构丰富语料的章未必有 3 个长段落）。"""
+        t0 = time.monotonic()
+        while time.monotonic() - t0 < timeout:
+            for f in self.page.frames:
+                if f == self.page.main_frame or f.parent_frame is None:
+                    continue
+                try:
+                    if f.evaluate("(s) => !!(document.body && document.body.innerText && document.body.innerText.includes(s))", needle):
+                        off = self.frame_offset(f)
+                        vw = self.page.viewport_size["width"]
+                        vh = self.page.viewport_size["height"]
+                        if -400 <= off[0] < vw - 100 and -400 <= off[1] < vh - 60:
+                            return f
+                except Exception:
+                    continue
+            time.sleep(0.5)
+        return None
+
+    def goto_chapter(self, bid, chapter, needle):
+        """把引擎移到第 chapter 章（与页面目录点击同一条命令：/api/reader/command goto），
+        等到含 needle 的正文 frame 落在视口内（夹具 setup）。直载章路由只改地址、不移引擎。
+        注：短章并排渲染时 goto 不滚动已在视口边缘的章——语料须把样本放在首屏两列内。"""
+        page = self.page
+        t0 = time.monotonic()
+        if self.frame_with(needle, timeout=1) is None:
+            sid = ""
+            try:
+                with open(os.path.join(self.data_dir, "sessions.json"), encoding="utf-8") as f:
+                    sid = json.load(f)["sessions"][-1]["session_id"]
+            except Exception:
+                sid = ""
+            if sid:
+                http_json("/api/reader/command", {"session_id": sid, "op": "goto", "index": chapter - 1,
+                                                  "font_size": "", "layout": "", "theme": "", "flow_mode": ""})
+            page.wait_for_timeout(1500)
+            while self.frame_with(needle, timeout=1) is None and time.monotonic() - t0 < 60:
+                time.sleep(0.3)
+        setup("goto-chapter", time.monotonic() - t0)
+        self._last_frame = self.frame_with(needle, timeout=2)
+        return self._last_frame
+
+    def select_text(self, selector, elem_idx, node_idx, needle, variant=0):
+        """真实鼠标拖选：`selector` 第 elem_idx 个元素的第 node_idx 个子节点里 `needle`
+        这一段（UTF-16 偏移由节点文本现算）。返回选中文本。"""
+        page = self.page
+        t_ready = time.monotonic()
+        ef = getattr(self, "_last_frame", None)
+        while ef is None and time.monotonic() - t_ready < 60:
+            ef = self.frame_with(needle, timeout=2)
+            time.sleep(0.3)
+        if ef is None:
+            self.diag = "no engine frame"
+            return None
+        t0 = time.monotonic()
+        rect = ef.evaluate("""([sel, ei, ni, needle]) => {
+          const el = [...document.querySelectorAll(sel)][ei]
+          const tn = el.childNodes[ni]
+          const a = tn.data.indexOf(needle)
+          const b = a + needle.length
+          const r1 = document.createRange(), r2 = document.createRange()
+          r1.setStart(tn, a); r1.setEnd(tn, a + 1)
+          r2.setStart(tn, b - 1); r2.setEnd(tn, b)
+          const b1 = r1.getBoundingClientRect(), b2 = r2.getBoundingClientRect()
+          return {x1: b1.left, y1: b1.top + b1.height / 2, x2: b2.right, y2: b2.top + b2.height / 2,
+                  want: tn.data.slice(a, b), a, b, nodes: el.childNodes.length}
+        }""", [selector, elem_idx, node_idx, needle])
+        off = self.frame_offset(ef)
+        x1, y1 = rect["x1"] + off[0], rect["y1"] + off[1]
+        x2, y2 = rect["x2"] + off[0], rect["y2"] + off[1]
+        if variant == 1:       # 终点向右多探 3px（末字右缘取整到半像素时拖选可能少一字）
+            x2 = x2 + 3
+        if variant == 2:       # 反向拖选（终点 → 起点）
+            x1, y1, x2, y2 = x2, y2, x1, y1
+        page.mouse.move(x1, y1)
+        page.mouse.down()
+        page.mouse.move(x2, y2, steps=16)
+        page.mouse.up()
+        got = ef.evaluate("() => window.getSelection().toString()")
+        setup("mouse-select", time.monotonic() - t0)
+        self.diag = f"want={rect['want']!r} got={got!r} nodes={rect['nodes']}"
+        return got or None
+
     def wait_proposal(self, expect):
         """选区提案回传（引擎→/api/reader/locator；全书出现序计算，实测数秒）。"""
         t0 = time.monotonic()
@@ -822,6 +905,47 @@ def n01_vue(args, out_dir, proc_ref, connect):
         import traceback
         traceback.print_exc()
         record("N-02.vue-harness", "FAIL", "n11 harness exception: " + traceback.format_exc().strip().splitlines()[-1][:200])
+    # READER-011 第 4 轮 R3-01：CFI 核验真实引擎正样本全链（cfi-rich 语料：行内元素/字符引用/
+    # [id] 断言/无 head 有 header/表格/脚注）→ 真实拖选 → 提案 → 保存 → 回访 → 本地回导 → 共享回导。
+    try:
+        import notebook_cfi_rich as cr
+        try:
+            page.get_by_role("button", name="×", exact=True).first.click(timeout=3000)   # 关共享笔记抽屉（如仍开着）
+        except Exception:
+            pass
+        page.wait_for_timeout(500)
+        rb = http_json("/api/library/import", {"path": os.path.join(out_dir, "corpus", "cfi-rich.epub"), "author": "", "force": False}) or {}
+        rbid = rb.get("book_id") or rb.get("existing_id") or ""
+        V_policy = os.path.join(out_dir, "fp-policy.json")
+        write_notes_policy(V_policy, NOTES_CRED, ["book:" + bid, "book:" + rbid])
+        if rbid:
+            rui = UI(page, rbid, os.path.join(out_dir, "reader-data"))
+            if not rui.open_book():
+                record("N-01.vue-cfirich-open", "env_fail", "engine not mounted (cfi-rich)")
+            else:
+                page.wait_for_timeout(1500)
+                cr.run_vue(rui, rbid, out_dir, record, setup, http_json)
+        else:
+            record("N-01.vue-cfirich-import", "env_fail", f"cfi-rich import {rb}")
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        record("N-01.vue-harness", "FAIL", "cfirich harness exception: " + traceback.format_exc().strip().splitlines()[-1][:200])
+    # READER-011 第 4 轮 R3-02：编辑检查点状态矩阵（参数化 36 格）。
+    try:
+        import notebook_checkpoint_matrix as mx
+        mx.V = sys.modules[__name__]
+        import notebook_interop_ui as _n11m
+        _n11m.V = sys.modules[__name__]
+        mx.U = _n11m
+        page.goto(f"http://127.0.0.1:{FRONT}/#/book/{bid}/chapter/1", wait_until="domcontentloaded", timeout=60000)
+        page.wait_for_timeout(3000)
+        write_notes_policy(os.path.join(out_dir, "fp-policy.json"), NOTES_CRED, ["book:" + bid])
+        mx.run_matrix(page, bid, out_dir)
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        record("N-02.vue-harness", "FAIL", "ckpt-matrix harness exception: " + traceback.format_exc().strip().splitlines()[-1][:200])
     try:
         n05_api(ui, bid, out_dir, os.path.join(out_dir, "fp-policy.json"), args, proc_ref)
     except Exception:
@@ -995,13 +1119,16 @@ def start_shim(out_dir):
     return False
 
 
-def set_shim(delay=None, drop=None, down=False):
-    """垫片控制面：delay={路径前缀: 秒}、drop=[路径前缀]、down=True。无参 = 纯透传。"""
+def set_shim(delay=None, drop=None, down=False, delay_before=None):
+    """垫片控制面：delay={路径前缀: 秒}（回执迟到）、delay_before={路径前缀: 秒}（请求先被
+    扣住再转给 Notes——用于确定性的冲突回执）、drop=[路径前缀]、down=True。无参 = 纯透传。"""
     if SHIM_CTL[0] is None:
         return
     doc = {}
     if delay:
         doc["delay"] = {k: float(v) for k, v in delay.items()}
+    if delay_before:
+        doc["delay_before"] = {k: float(v) for k, v in delay_before.items()}
     if drop:
         doc["drop"] = list(drop)
     if down:
@@ -1867,6 +1994,10 @@ def main():
         from notebook_interop_api import run_anchor_legs
         t_anchor = time.monotonic()
         run_anchor_legs(http_json, record, os.path.join(corpus, "product-alpha.epub"))
+        # READER-011 第 4 轮 R3-01：引擎形态 CFI（[id] 断言/文本断言/行内/字符引用/无 head）
+        # 的正样本与「断言不符」反例——两 profile 同跑。
+        from notebook_cfi_rich import run_api_legs as run_cfirich_api
+        run_cfirich_api(http_json, record, os.path.join(corpus, "cfi-rich.epub"))
         setup("anchor-legs", time.monotonic() - t_anchor)
         PROFILE["name"] = args.profile
         if args.profile == "vm":
@@ -1879,11 +2010,16 @@ def main():
             reason = ("平台边界：-r vm 为 iced 原生窗口、无浏览器引擎（doc-surface 默认不编译，"
                       "无 CDP 通道）——同 adapter/命令链由 vue profile 覆盖")
             for leg in ("create", "intersect", "crosspara", "reflow", "cold", "delete", "noresurrect", "negcontrol", "selbar",
-                        "style-edit-overlay"):
+                        "style-edit-overlay", "cfirich"):
                 record(f"N-01.vm-{leg}", "SKIP", reason)
             for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold",
-                        "rebase-submit", "inflight-typing", "inflight-reopen", "inflight-reload", "inflight-switch-back", "late-ack-switch", "late-conflict-receipt", "late-conflict-recovery", "transport-fail", "conflict-reopen", "tags", "delete-restore"):
+                        "rebase-submit", "inflight-typing", "inflight-reopen", "inflight-reload", "inflight-switch-back", "late-ack-switch", "late-conflict-receipt", "late-conflict-recovery", "transport-fail", "conflict-reopen", "tags", "delete-restore", "ckpt-matrix"):
                 record(f"N-02.vm-{leg}", "SKIP", reason)
+            # R3-02 状态矩阵的具名边界：36 格 = 槽位{saving,saving_more,dirty} × 离开{close,switch,reload}
+            # × 迟到{success,conflict,transport} × 外部修改{yes,no} 的全部可达组合（vue 轨逐格成账）。
+            import notebook_checkpoint_matrix as _mx
+            for _slot, _leave, _late, _ext in _mx.all_cells():
+                record(f"N-02.vm-ckpt-{_slot}-{_leave}-{_late}" + ("-ext" if _ext else ""), "SKIP", reason + "；矩阵格")
             for leg in ("contains", "wholeword", "matchcase", "chapter-range", "jump", "paging-api", "crossbook-search"):
                 record(f"N-03.vm-{leg}", "SKIP", reason)
             for leg in ("export-txt", "export-json", "export-md", "import-restore", "import-conflict", "import-reject",

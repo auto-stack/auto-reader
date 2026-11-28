@@ -4,7 +4,11 @@
 usage: python notes_shim.py <listen_port> <target_port> <ctl_json_path> <trace_log_path>
 
 Reads <ctl_json_path> before every request:
-  {"delay": {"/api/fp/v1/update": 2.5}, "drop": ["/api/fp/v1/update"], "down": false}
+  {"delay": {"/api/fp/v1/update": 2.5}, "delay_before": {"/api/fp/v1/update": 2.5},
+   "drop": ["/api/fp/v1/update"], "down": false}
+`delay` holds the response AFTER the upstream has answered (late acknowledgement);
+`delay_before` holds the request BEFORE forwarding it upstream (deterministic conflict
+receipts: an external change can land on Notes while Reader's own update is held).
 Pure pass-through when the control file says nothing (or is missing/unreadable).
 Purpose: make the Notes side slow / failing **deterministically** so in-flight saves,
 late acknowledgements and transport failures can be observed through real UI input
@@ -90,6 +94,10 @@ def serve(conn, target_port, ctl_path, log_path):
             trace(log_path, "DROP %s %s" % (method, path))
             conn.close()
             return
+        for prefix, secs in (c.get("delay_before") or {}).items():
+            if path.startswith(prefix):
+                trace(log_path, "HOLD %s %s %.1fs" % (method, path, float(secs)))
+                time.sleep(float(secs))
         try:
             upstream = http.client.HTTPConnection("127.0.0.1", target_port, timeout=120)
             upstream.request(method, path, body=body if method == "POST" else None,
