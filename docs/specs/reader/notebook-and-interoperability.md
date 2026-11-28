@@ -209,6 +209,9 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
   `saving_more` / dirty / conflict 等任何一代草稿都不动；失败/冲突回执一律不清槽。
   冲突态检查点存**当前全文**（提交后又键入的内容也在内）。回到该笔记时看到 Conflict +
   全文，不会无痕变成服务端正文、状态 idle。
+  冲突态重开即**新意图**：不复用检查点里的旧 operation_id（对账落成的冲突槽里是已提交
+  过的 op，复用会被 Notes 判 request_conflict）——不 Rebase 直接 Submit 仍是 Conflict，
+  Rebase 后 Submit 一次写入。
 - 检查点：切换笔记/关闭抽屉时落 `data/fp_drafts/`（64KiB 槽，键
   `fpdraft|local|reader|note:<id>|edit`，含 text/state/op/base_rev/input_ver）；重开笔记
   恢复未提交稿；提交成功清槽。冲突态恢复时以**本次取到的服务器修订/正文**为冲突面
