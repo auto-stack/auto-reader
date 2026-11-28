@@ -1269,7 +1269,7 @@ fn is_block_tag(tag str) bool {
     return false
 }
 
-fn decode_entities(s str) str {
+pub fn decode_entities(s str) str {
     // N-r007-xlines1 同源（VM 步数预算）：无 "&" 文本占绝对多数——
     // 单次 find 短路，免 5 次 replace（每段 ~10 native 调用 → 1）。
     if s.find("&") < 0 {

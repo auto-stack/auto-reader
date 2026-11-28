@@ -33,7 +33,7 @@ use store: BooksStore
 use notesfp.fp_editor: FpNoteEditor
 // READER-013 T-02：Notes 公共宿主适配消费（状态机转移 + 草稿命名空间）——
 // 两宿主同律，不再各自实现保存协议（r3/r4 冻结；点路径 use 形态，r2 实测①）。
-use notesfp.fp_host: fp_state_next, fp_draft_key, fp_result_current
+use notesfp.fp_host: fp_state_next, fp_draft_key
 use fmt: pct1
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
@@ -689,6 +689,15 @@ widget reading_page {
         var fp_gen int = 0
         var fp_input_ver int = 0
         var fp_edit_input_ver int = 0
+        // 最近一次出站提交所对应的输入版（READER-011 第 2 轮复审 G-01）：离开笔记时
+        // saving 态也落检查点——输入版未变 = 检查点文本即已提交版（"saving"），变了 =
+        // 检查点含在途键入（"saving_more"）。
+        var fp_edit_sent_ver int = 0
+        // 在途提交的 (note_id, 输入版)：回执回落时清除。重开笔记时若该笔记仍有在途
+        // 提交，则不另起提交（投影 pending，由在途回执按输入版结算后重存），避免
+        // 同一稿双发导致一次假冲突。
+        var fp_inflight_nid str = ""
+        var fp_inflight_ver int = 0
         var fp_note str = ""
         // ── READER-011 T-03：笔记本（跨书检索 / 标签 / 自动保存 / 来源状态）──
         // 跨书检索走 NOTES-008 /api/fp/v1/search（授权范围由 Notes 裁剪）；
@@ -3520,6 +3529,20 @@ widget reading_page {
                     } catch {
                         // 检查点失败不改状态
                     }
+                } else {
+                    // G-01：保存在途时离开也必须落检查点（此前 saving 态不落盘 → 重开时
+                    // 用旧的已提交版覆盖内存全文，回执前键入的文本丢失且显示已保存）。
+                    if .fp_edit_state == "saving" {
+                        var cp_state str = "saving"
+                        if .fp_edit_input_ver != .fp_edit_sent_ver {
+                            cp_state = "saving_more"
+                        }
+                        try {
+                            Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: cp_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                        } catch {
+                            // 检查点失败不改状态
+                        }
+                    }
                 }
             }
         }
@@ -3813,10 +3836,29 @@ widget reading_page {
                                 .fp_edit_text = "" + w.text
                                 .fp_op_edit = "" + w.op
                                 .fp_edit_input_ver = w.input_ver
+                                // 恢复态（G-01）：以检查点的**全文**为准（它是离开时的最新稿）。
+                                //   saving       = 检查点文本即已提交版 → pending，重开即以
+                                //                  同 op 重试（Notes 幂等重放，不会双写）；
+                                //   saving_more  = 在途且其后有键入 → dirty，换新意图重存；
+                                //   dirty        = 未提交稿 → 原样恢复并自动重存。
+                                var resubmit str = ""
                                 if ("" + w.state) == "saving" {
                                     .fp_edit_state = "pending"
+                                    resubmit = "same_op"
                                 } else {
-                                    .fp_edit_state = "" + w.state
+                                    if ("" + w.state) == "saving_more" {
+                                        .fp_edit_state = "dirty"
+                                        .fp_op_edit = ""
+                                        resubmit = "new_op"
+                                    } else {
+                                        if ("" + w.state) == "dirty" {
+                                            .fp_edit_state = "dirty"
+                                            .fp_op_edit = ""
+                                            resubmit = "new_op"
+                                        } else {
+                                            .fp_edit_state = "" + w.state
+                                        }
+                                    }
                                 }
                                 // READER-011 复审 F-13：冲突态恢复须连同冲突修订。
                                 // 此前只还原 text/op/state、把 fp_conflict_rev 置 0 →
@@ -3826,6 +3868,17 @@ widget reading_page {
                                 if .fp_edit_state == "conflict" {
                                     .fp_conflict_rev = .fp_rev
                                     .fp_server_body = "" + e.note.body
+                                }
+                                // 重开即结算未落盘的稿（不等下一次键入）。该笔记若仍有
+                                // 在途提交，则不另起提交：投影 pending，由在途回执结算。
+                                if resubmit != "" {
+                                    if .fp_inflight_nid == nid {
+                                        .fp_edit_state = "pending"
+                                        resubmit = ""
+                                    } else {
+                                        .nb_last_save_ms = Time.now_ms()
+                                        .FpEditSubmit(.fp_edit_text)
+                                    }
                                 }
                             }
                         }
@@ -4134,6 +4187,9 @@ widget reading_page {
             var s_gen int = .fp_gen
             var s_ver int = .fp_edit_input_ver
             var s_key str = fp_draft_key("local", "reader", "note:" + s_nid, "edit")
+            .fp_edit_sent_ver = s_ver
+            .fp_inflight_nid = s_nid
+            .fp_inflight_ver = s_ver
             .fp_edit_state = fp_state_next(.fp_edit_state, "submit")
             .fp_op_seq = .fp_op_seq + 1
             var attempt str = "a" + ("" + .fp_op_seq)
@@ -4181,6 +4237,12 @@ widget reading_page {
             } catch {
                 okv = false
             }
+            // 在途登记随本回执清除（无论后续走哪一支）。
+            if .fp_inflight_nid == s_nid {
+                if .fp_inflight_ver == s_ver {
+                    .fp_inflight_nid = ""
+                }
+            }
             // 守卫：回执到达时编辑器是否仍是提交时的那条笔记，且 generation 未变
             // （fp_host.fp_result_current）或——同一条笔记被关抽屉/切走再打开、
             // 草稿正是从本次提交写的检查点恢复出来的——当前输入版 == 提交版。
@@ -4190,19 +4252,9 @@ widget reading_page {
                     same_note = true
                 }
             }
-            if same_note {
-                var gen_cur bool = false
-                try {
-                    gen_cur = fp_result_current(s_key, s_gen, fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), .fp_gen)
-                } catch {
-                    gen_cur = false
-                }
-                if !gen_cur {
-                    if s_ver != .fp_edit_input_ver {
-                        same_note = false
-                    }
-                }
-            }
+            // 第 2 轮复审 G-01/G-02：同一条笔记的回执一律属于该笔记——generation 在
+            // 重开时递增，不再据此丢弃（重开后输入版与提交版不同 = 有更新的稿，走
+            // 下面的重存分支）；只有「切到别的笔记」才丢弃。
             if !same_note {
                 // 过期回执（已切笔记）：状态/修订/检查点一概不动。
                 if okv && cp_ok {
@@ -4218,9 +4270,42 @@ widget reading_page {
                         if dw.found == true {
                             var dcps str = "" + dw.state
                             var dvs str = "" + dw.input_ver
+                            // G-02：只有「检查点文本即已提交版」的槽才随成功回执清除；
+                            // saving_more / dirty / conflict 等任何一代草稿都不动。
                             if dcps == "saving" {
                                 if dvs.to_int() == s_ver {
-                                    .FpCheckpointClear(s_key)
+                                    // 已提交版落盘后若服务端正文又被别人改掉（外部写入
+                                    // 抢在回执之前），清槽会让草稿无痕变成服务端正文——
+                                    // 此时改为把检查点落成 conflict（保全文），重开即见
+                                    // Conflict + 草稿；只有服务端正文仍等于已提交版才清槽。
+                                    var cp_text str = "" + dw.text
+                                    var srv_body str = ""
+                                    var srv_rev str = ""
+                                    var srv_ok bool = false
+                                    try {
+                                        let g2 = json.parse(Http.post("/api/fp/note/get", json.from_value({ note_id: s_nid })))
+                                        var t9 str = "" + g2
+                                        if t9.substr(0, 1) == "{" {
+                                            srv_body = "" + json.parse(t9).note.body
+                                            srv_rev = "" + json.parse(t9).note.revision
+                                            srv_ok = true
+                                        }
+                                    } catch {
+                                        srv_ok = false
+                                    }
+                                    if srv_ok {
+                                        if srv_body != cp_text {
+                                            try {
+                                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: cp_text, state: "conflict", op: "" + dw.op, base_rev: srv_rev.to_int(), input_ver: s_ver }))
+                                            } catch {
+                                                // 落盘失败：保留原 saving 槽（重开按 pending 恢复）
+                                            }
+                                        } else {
+                                            .FpCheckpointClear(s_key)
+                                        }
+                                    } else {
+                                        // 读不到服务端：不动检查点（重开按 pending 结算）。
+                                    }
                                 }
                             }
                         }
@@ -4231,29 +4316,68 @@ widget reading_page {
             } else {
             if okv {
                 if s_ver == .fp_edit_input_ver {
-                    .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
-                    // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
-                    // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
-                    // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
-                    .fp_op_edit = ""
-                    if have_rev {
-                        .fp_rev = new_rev
-                    } else {
-                        .fp_rev = .fp_rev + 1
+                    // 第 2 轮复审 G-02：ack 只说明「提交那一刻」写入成功。回执回来时
+                    // 服务端正文若已被别人改掉，不得显示 Saved 并清稿——按冲突投影
+                    // （Conflict + 服务器正文 + 草稿全文保留），由用户 Rebase 决定。
+                    var cbody str = ""
+                    var crev str = ""
+                    var cok bool = false
+                    try {
+                        let g3 = json.parse(Http.post("/api/fp/note/get", json.from_value({ note_id: s_nid })))
+                        var t5 str = "" + g3
+                        if t5.substr(0, 1) == "{" {
+                            cbody = "" + json.parse(t5).note.body
+                            crev = "" + json.parse(t5).note.revision
+                            cok = true
+                        }
+                    } catch {
+                        cok = false
                     }
-                    .FpCheckpointClear(s_key)
-                    .FpListLoad()
+                    if cok {
+                        if cbody != text {
+                            .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
+                            .fp_op_edit = ""
+                            .fp_conflict_rev = crev.to_int()
+                            .fp_server_body = cbody
+                            try {
+                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: .fp_edit_text, state: "conflict", op: "", base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
+                            } catch {
+                                // 落盘失败不影响冲突投影
+                            }
+                        }
+                    }
+                    if !cok {
+                        cbody = text
+                    }
+                    if cbody == text {
+                        .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
+                        // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
+                        // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
+                        // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
+                        .fp_op_edit = ""
+                        if have_rev {
+                            .fp_rev = new_rev
+                        } else {
+                            .fp_rev = .fp_rev + 1
+                        }
+                        .FpCheckpointClear(s_key)
+                        .FpListLoad()
+                    }
                 } else {
                     // 提交后又有键入（F-01）：本次 ack 只确认了旧版——保持
                     // dirty、不清检查点、换新意图、立即重存当前全文。
-                    .fp_edit_state = "dirty"
-                    .fp_op_edit = ""
-                    if have_rev {
-                        .fp_rev = new_rev
-                    } else {
-                        .fp_rev = .fp_rev + 1
+                    // 例外：其后已有更新的提交在途（sent_ver 更大）→ 本次回执只
+                    // 记账，不动 op/状态，由在途那次的回执结算。
+                    if .fp_edit_sent_ver <= s_ver {
+                        .fp_edit_state = "dirty"
+                        .fp_op_edit = ""
+                        if have_rev {
+                            .fp_rev = new_rev
+                        } else {
+                            .fp_rev = .fp_rev + 1
+                        }
+                        .FpEditSubmit(.fp_edit_text)
                     }
-                    .FpEditSubmit(.fp_edit_text)
                 }
             } else {
                 if !cp_ok {
@@ -4286,7 +4410,8 @@ widget reading_page {
                             }
                             // 冲突态落盘（重开恢复冲突臂——保输入不动）
                             try {
-                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: s_ver }))
+                                // G-02：冲突态检查点存**当前全文**（提交后又键入的内容也在内）。
+                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: .fp_edit_text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
                             } catch {
                                 // 落盘失败不影响冲突投影
                             }

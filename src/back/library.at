@@ -37,6 +37,7 @@ use hashx: ph1
 use jsonx: valid_index, valid_state, valid_removed_entry, valid_locator_document
 use importers: parse_book_json, format_of, scan_meta_json
 use epub: epub_import_json, epub_import_named_json, epub_toc_json, epub_chapter_json, epub_img_type_of, epub_href_at
+use cficheck: cfi_deep_err
 use locator: count_occurrences, count_occurrences_fast, locator_canonical, locator_emit, has_locator
 
 fn empty_str() str {
@@ -3319,7 +3320,89 @@ pub fn library_image_save(book_id str, res str) str {
 /// quote/作用域位次/上下文窗口重算比对。返回 "" = 通过；非空 = 具名原因
 /// （"rejected_*" = 结构/身份拒；"needs_relocate:…" = 位置失配——原摘录
 /// 保留语义由调用方承担，此处零写入）。
+/// 恢复环核验入口（READER-011 第 2 轮复审 G-03）：既有核验（原文/前后文/章 href/
+/// start CFI 形状）之后追加 CFI 深度核验（cficheck.at：spine 位置、节点存在、文本与
+/// quote 绑定）。本地回导、共享回导、创建落盘与本环同一入口。
+fn lv_field(locator_raw str, path int) str {
+    // path: 1 spine_index；2 start cfi；3 end cfi（缺 → "0"）；4 quote；5 kind
+    var out str = ""
+    try {
+        let lp = json.parse(locator_raw)
+        if path == 1 {
+            let rs str = "" + lp.resource.spine_index
+            out = rs
+        }
+        if path == 2 {
+            let st = lp.range.start
+            out = "" + st.cfi
+        }
+        if path == 3 {
+            out = "0"
+            let en = lp.range.end
+            let ec = en.cfi
+            if ec != null {
+                out = "" + ec
+            }
+        }
+        if path == 4 {
+            out = "" + lp.quote
+        }
+        if path == 5 {
+            out = "" + lp.kind
+        }
+    } catch {
+        out = ""
+    }
+    return out
+}
+
+fn lv_managed(book_id str) str {
+    let rj str = book_json(book_id)
+    if rj == "" {
+        return ""
+    }
+    let rec = json.parse(rj)
+    return "" + rec.managed_path
+}
+
+fn lv_opf_dir(book_id str) str {
+    let meta str = load_epub_meta(book_id)
+    if meta == "" {
+        return ""
+    }
+    let md = json.parse(meta)
+    return "" + md.opf_dir
+}
+
+fn lv_hrefs(book_id str) str {
+    let meta str = load_epub_meta(book_id)
+    if meta == "" {
+        return ""
+    }
+    let md = json.parse(meta)
+    return "" + md.spine
+}
+
+/// 恢复环核验入口（READER-011 第 2 轮复审 G-03）：既有核验（原文/前后文/章 href/
+/// start CFI 形状）之后追加 CFI 深度核验（cficheck.at：spine 位置、节点存在、文本与
+/// quote 绑定）。本地回导、共享回导、创建落盘与本环同一入口。
 pub fn locator_verify_str(book_id str, locator_raw str) str {
+    let base str = locator_verify_core(book_id, locator_raw)
+    if base != "" {
+        return base
+    }
+    if lv_field(locator_raw, 5) != "epub_range" {
+        return ""
+    }
+    let spn str = lv_field(locator_raw, 1)
+    if spn == "" {
+        return "rejected_bad_cfi: fields"
+    }
+    return cfi_deep_err(lv_managed(book_id), lv_opf_dir(book_id), lv_hrefs(book_id), spn.to_int(),
+                        lv_field(locator_raw, 2), lv_field(locator_raw, 3), lv_field(locator_raw, 4))
+}
+
+pub fn locator_verify_core(book_id str, locator_raw str) str {
     let verr str = valid_locator_document(locator_raw)
     if verr != "" {
         return "rejected_bad_locator: " + verr
