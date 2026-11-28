@@ -282,6 +282,40 @@ def n11_vue(ui, bid, out_dir, policy_path, nid_a, title_a):
     V.record("N-02.vue-inflight-switch-back", "PASS" if (saw2 and truth3 and srv3 and saved3) else "FAIL",
              f"saving_seen={saw2} at_back={at_back!r} status_at_back={st_back!r} server={note_get(nid_a).get('body')!r} saved={saved3}", dt)
 
+    # ══ N-02.vue-inflight-reload（第 3 轮复审 T4）：保存在途时**整页重载**——重载前
+    #    键入的文本必须保留（检查点随键入落盘，整页重载没有「离开」钩子）；重开后
+    #    如实结算：在途那次在服务端落定后，检查点里的新稿按新意图重存，不得反复
+    #    显示 Save failed。重载与等在途落定为夹具 setup，不计入断言段。
+    V.set_shim(delay={"/api/fp/v1/update": 4.0})
+    open_note(page, title_a)
+    page.wait_for_timeout(1700)   # 自动保存节流以打开笔记为计时起点（setup）
+    ta(page).fill("g5-")
+    saw5 = wait_status(page, "Saving…", 3.0)
+    ta(page).press_sequentially("ABCDEF", delay=25)
+    want5 = "g5-ABCDEF"
+    t_setup5 = time.monotonic()
+    page.reload()
+    page.wait_for_timeout(5500)   # 被重载打断的那次在途保存在服务端落定（setup）
+    page.get_by_role("button", name="共同笔记", exact=True).click()
+    page.wait_for_selector("text=共享笔记（Notes FeaturePack）", timeout=20000)
+    page.wait_for_timeout(800)
+    setup5 = time.monotonic() - t_setup5
+    t0 = time.monotonic()
+    open_note(page, title_a)
+    kept5, _, _ = wait_until(lambda: edit_text(page) == want5 or None, 8.0)
+    at5 = edit_text(page)
+    failed_seen5 = False
+    srv5, _, _ = wait_until(lambda: note_get(nid_a).get("body", "") == want5 or None, 10.0)
+    if edit_status(page) == "Save failed":
+        failed_seen5 = True
+    saved5 = wait_status(page, "Saved ✓", 6.0)
+    st5 = edit_status(page)
+    dt = time.monotonic() - t0
+    V.set_shim()
+    V.record("N-02.vue-inflight-reload", "PASS" if (saw5 and kept5 and srv5 and saved5 and not failed_seen5) else "FAIL",
+             f"saving_seen={saw5} at_reopen={at5!r} server={note_get(nid_a).get('body')!r} "
+             f"save_failed_seen={failed_seen5} status_end={st5} total_incl_setup={dt + setup5:.1f}s", dt)
+
     # ══ N-02.vue-late-conflict-receipt（第 2 轮复审 G-02）：A 的一次保存在途时，服务端
     #    正文被外部改掉（回执尚未回来），随即切到 B；迟到的**成功**回执不得把草稿
     #    无痕清掉——回到 A 应看到 Conflict + 全文，服务端保持外部正文。
@@ -368,6 +402,9 @@ def n11_vue(ui, bid, out_dir, policy_path, nid_a, title_a):
     server_kept = note_get(nid_b).get("body", "") == ext
     close_open_drawer(page)
     open_note(page, title_b)
+    # 打开笔记要经数次 HTTP（读正文/读标注/读检查点）：机器慢时检查点恢复晚于
+    # open_note 的固定等待——以「冲突稿全文出现」为到达条件（≤6s），再读状态。
+    arrived, _, _ = wait_until(lambda: edit_text(page) == mine or None, 6.0)
     draft = edit_text(page)
     st_open = edit_status(page)
     page.get_by_role("button", name="Rebase", exact=True).last.click()

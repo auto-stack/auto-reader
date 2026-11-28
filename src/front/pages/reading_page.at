@@ -3547,6 +3547,34 @@ widget reading_page {
             }
         }
 
+        // 第 3 轮复审 T4：整页重载没有「离开」钩子——检查点必须随键入落盘，
+        // 否则重载前最后一段输入丢失。编辑槽：在途时记 saving_more（重开按新意图
+        // 重存）、否则按当前状态；新建槽：未提交/待确认/出错时记当前状态（在途
+        // 与已保存不记——沿用「新建只经显式提交」）。只写本地小文件，失败不改状态。
+        .FpCheckpointLive -> {
+            if .fp_note_id != "" {
+                var ls_state str = .fp_edit_state
+                if .fp_edit_state == "saving" {
+                    ls_state = "saving"
+                    if .fp_edit_input_ver != .fp_edit_sent_ver {
+                        ls_state = "saving_more"
+                    }
+                }
+                try {
+                    Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: ls_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                } catch {
+                    // 检查点失败不改状态
+                }
+            } else {
+                if .fp_state == "dirty" || .fp_state == "error" || .fp_state == "pending" {
+                    try {
+                        Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: .fp_draft, state: .fp_state, op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
+                    } catch {
+                        // 检查点失败不改状态
+                    }
+                }
+            }
+        }
         .FpRestoreCheckpoint -> {
             var resp str = ""
             try {
@@ -3584,6 +3612,7 @@ widget reading_page {
             .fp_draft = v
             .fp_input_ver = .fp_input_ver + 1
             .fp_state = fp_state_next(.fp_state, "type")
+            .FpCheckpointLive()
         }
 
         .FpCreateSubmit(text) -> {
@@ -3875,6 +3904,64 @@ widget reading_page {
                                 }
                                 // 重开即结算未落盘的稿（不等下一次键入）。该笔记若仍有
                                 // 在途提交，则不另起提交：投影 pending，由在途回执结算。
+                                // 第 3 轮复审 T4：同 op 重试前先对账回执。检查点里的 op 多半
+                                // 已在服务器落盘（在途时整页重载/关页，回执未被观察到）；
+                                // 若直接以「当前服务器修订」重试同一 op，Notes 判同键异义
+                                // → request_conflict，界面反复显示 Save failed。
+                                if resubmit == "same_op" {
+                                    resubmit = ""
+                                    var rresp str = ""
+                                    try {
+                                        rresp = Http.post("/api/fp/note/receipt", json.from_value({ operation_id: .fp_op_edit }))
+                                    } catch {
+                                        rresp = ""
+                                    }
+                                    var r_ok bool = false
+                                    var r_committed bool = false
+                                    var r_rev int = 0
+                                    try {
+                                        var re0 = json.parse(rresp)
+                                        var trs str = "" + re0
+                                        if trs.substr(0, 1) == "{" {
+                                            re0 = json.parse(trs)
+                                        }
+                                        r_ok = re0.ok == true
+                                        let rst str = "" + re0.status
+                                        if rst == "committed" {
+                                            r_committed = true
+                                            let rr0 = re0.receipt
+                                            let rrev int = rr0.revision
+                                            r_rev = rrev
+                                        }
+                                    } catch {
+                                        r_ok = false
+                                    }
+                                    if r_ok {
+                                        if r_committed {
+                                            .fp_edit_state = "saved"
+                                            if r_rev > 0 {
+                                                .fp_rev = r_rev
+                                            }
+                                            .fp_op_edit = ""
+                                            .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + nid, "edit"))
+                                        } else {
+                                            // 未观察：以检查点落盘时的原始修订重试（同 op 幂等重放）
+                                            let bri int = w.base_rev
+                                            if bri > 0 {
+                                                .fp_rev = bri
+                                            }
+                                            if .fp_inflight_nid == nid {
+                                                .fp_edit_state = "pending"
+                                            } else {
+                                                .nb_last_save_ms = Time.now_ms()
+                                                .FpEditSubmit(.fp_edit_text)
+                                            }
+                                        }
+                                    } else {
+                                        // 回执不可得：保持待确认，不盲重试
+                                        .fp_edit_state = "pending"
+                                    }
+                                }
                                 if resubmit != "" {
                                     if .fp_inflight_nid == nid {
                                         .fp_edit_state = "pending"
@@ -3914,6 +4001,7 @@ widget reading_page {
                     }
                 }
             }
+            .FpCheckpointLive()
         }
 
         // ── READER-011 T-03 笔记本：跨书检索 / 标签 / 来源状态 ─────────

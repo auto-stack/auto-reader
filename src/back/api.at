@@ -743,6 +743,18 @@ pub fn fp_note_list(book_id str, cursor int, limit int) str {
     return fp_post("/api/fp/v1/list", b)
 }
 
+/// 回执查询（notes.fpack/1 冻结面）。READER-011 第 3 轮复审 T4：重开「待确认」
+/// 的编辑槽前先对账——已提交即按确认结算，未观察才以检查点里的原始修订重试。
+#[api(method = "POST", path = "/api/fp/note/receipt")]
+pub fn fp_note_receipt(operation_id str) str {
+    if operation_id.trim() == "" {
+        return fp_err("invalid_operation_id", "operation_id required")
+    }
+    var b str = "{\"interface_version\":\"notes.fpack/1\",\"cred\":\"" + fp_cred() + "\""
+    b = b + ",\"operation_id\":\"" + json_escape(operation_id) + "\"}"
+    return fp_post("/api/fp/v1/receipt", b)
+}
+
 /// 条件更新（仅正文）。operation_id 每更新意图新（同意图重试复用——服务端
 /// 意图重放幂等）；空值具名拒绝（不再由 front 拼接派生）。
 #[api(method = "POST", path = "/api/fp/note/update")]
