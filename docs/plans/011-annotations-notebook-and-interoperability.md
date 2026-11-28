@@ -1,12 +1,12 @@
 ---
 plan_id: READER-011
-status: execution_done
+status: executing
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-28
 plan_revision: 4
-current_step: 6
+current_step: 3
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -432,6 +432,73 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 2026-11-28 · stage: goal | plan_id: READER-011 | plan_revision: r4 | round: 6 | from: review | to: work | status: executing | outcome: needs_fix（第 3 轮复审**未结论即中断**：复审子代理因账号用量上限停止，回执未写；中断前的部分结果作为 work 输入——API 面反例全清；G-01 的关抽屉/切笔记两腿通过；确认一条新发现：保存在途时**整页重载**后键入丢失、重开后反复 Save failed（同一不变量的另一条离开路径）；另有几条复审者自判为夹具问题、一组探针未点到对话框待补跑） | worktree: D:/autostack/.wt/reader-011/auto-reader | commit: 6cf9aa9 | next: work
 
 2026-11-28 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: **pass**（execution_done；第 3 轮复审中断前发现的「在途时整页重载」修复） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | base_commit: 973fd66 | code_commit: 6cf9aa9→**7a8418c** | dependency_revisions: auto-notes 侧车树 `8a6b623`（未变） | task_ids: T-00～T-05（6/8） | evidence: **根因（两半）**：① 检查点只在「提交那一刻」与「关抽屉/切笔记」时落盘，整页重载没有离开钩子，其后的键入没落盘；② 重开「待确认」槽时用检查点里**已提交过**的 op 重试，而期望修订取的是服务器当前值（已被那次提交推进）——Notes 判同键异义 → `request_conflict`，界面显示「保存失败」。**修复（7a8418c）**：`reading_page.at` 新增 `.FpCheckpointLive`——编辑槽每次输入都落检查点（在途时记 `saving_more`），新建槽在未提交/待确认/出错时同样随键入落盘；重开同 op 槽前先经新增代理 `/api/fp/note/receipt`（`api.at`）对账——`committed` 即按确认结算（清槽、取回执修订），`not_observed` 才以检查点里的**原始修订**重试，回执不可得则保持待确认不盲重试。Spec「笔记本」节同步。**永久腿** `N-02.vue-inflight-reload`（在途时键入 → 整页重载 → 等在途那次在服务端落定 → 重开）：PASS 4.8s——重开即 `g5-ABCDEF`、未见 Save failed、最终 Saved ✓；含 setup 11.2s。**红证据**：复审者第 3 轮原始探针 `plan-artifacts/plan-011/review/round3/ui6.log`（T4：`at_open editor='h7-'`、`end status=Save failed`）与 `ui4.log`（H7/H8）。**最终门（7a8418c）**：vue **EXIT 0**——PASS 148 / FAIL 0 / SKIP 0；vm **EXIT 0**——PASS 104 / SKIP 44（N-05 PASS）；旧门 `verify_local` 55/0/0、`verify_reading_preferences` 28 腿 exit 0。**一次负载红的如实记录**：首轮（机器上有他会话 18 个 cargo/rustc）vue 出现两条 FAIL——`N-01.api-anchor-chapter-cache-effective`（暖读 2.26s、冷读 11–22s，正常约 5.7s；负载降为 7 个进程后复跑 1.0s）与 `N-02.vue-conflict-reopen`（重开后读数早于检查点恢复：读到服务器正文而状态已是 Conflict）。后者把腿改为与同文件其它腿一致「以冲突稿出现为到达条件（≤6s）」的有界等待——断言未放宽，复跑 PASS 4.1s。**计时**：vue 148 条全部有逐例计时，最大为 8.3s 一档；无 >10s。 | blockers: 无 | next_responsible_role: review（第 3 轮续做：在 7a8418c 上完成，含 ui5 补跑）
+
+2026-11-28 · stage: review | plan_id: READER-011 | plan_revision: r4 | review_scope: final（第 3 轮，针对 f29b104 的 needs_fix；中途因用量上限中断一次，续做后结论，不另计轮次）| reviewer_identity/limitations: **独立子代理**（ZCode 子代理上下文，模型 GLM-5.4；与第 1、2 轮同一复审者；未参与实现与修复。限制：vm 轨界面腿未驱动（平台边界）；未做实现变异；`reader_para`（TXT/MD 书）共享回导未探针；探针自造的 EPUB 只覆盖下文列出的结构）| outcome: **needs_fix** | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | reviewed_commit: **7a8418c61f0796b82171bdeda0b923c554bd9a99**（最终；中断前先审了 6cf9aa9，凡两者行为不同处已分别注明；工作树干净）| base_commit: 973fd66（上轮基线 cc6405a）| dependency_revisions: auto-notes 侧车树 8a6b623（未变）；auto 0.1.0+plan-890-verified-r7-t19-116-gc879b3e | spec_inputs（sha256 前 12，7a8418c）: notebook-and-interoperability cfe0031ffc67 · reading-annotations dc24af496f0e · epub-engine-reading 9d10f3bf0cfb · readest-interface-parity 69a69327bb2f | acceptance_results: 第 2 轮 G-01～G-06 **全部关闭**，但本轮新得 R3-01（高，回归）、R3-02（高，7a8418c 引入的回归）、R3-03（低）· AC-01 partial（Spec 两处与实现相反）· AC-02 **fail**（R3-01：合法锚被拒）· AC-03 **fail**（R3-01：常见书里无法新建标注）· AC-04 **fail**（R3-02）· AC-05 **fail**（R3-01：合法备份回导被拒）· AC-06 partial（两轨门与旧门数字复现，但门对 R3-01/R3-02 是盲的）· AC-07 本回执 · AC-08 未到 | pending_closeout_gates: 修复后复验 R-01～R3-03 + 新基线两轨永久门与两组旧门 | findings: 关闭裁定表 + R3-01～R3-03 | evidence: `D:/autostack/plan-artifacts/plan-011/review/round3/`（6cf9aa9 的证据在根下；7a8418c 的在 `r7/`：`chain1.txt`、`chain2.txt`、`chain3.txt`、`gate-*/`、`legacy-*.log`、`ui4.log`、`ui5.log`、`ui7.log`、`api3.log`、`probe_*.py`）| next: **work**（重开 T-03、T-04、T-05；T-00/T-01/T-02 保留完成，current_step=3/8）
+
+**第 5 项（最终树完整性）——成立。** `65fb108` 确实把六个产品源文件连带回退（相对 `ed38fcd` 少 623 行），`8948655` 已对齐。在 7a8418c 上：`exportv2.at`、`sharedio.at`、`epub.at`、`library.at` 与 `ed38fcd` 逐字节相同；`api.at` 只多出回执查询代理（+11 行）；`cficheck.at` 只多出 65fb108 的修正（+34 行）；`reading_page.at` 相对 `ed38fcd` 的差异 = `d50a0fe`（12 行）+ `7a8418c`。把「修复删掉的行」逐行对照最终树，只有一行通用的 `if errs != "" {` 重新出现（无关）。
+
+**亲跑（隔离目录；两次开跑前均无 cargo/rustc；17846 仍被他人遗留 vite 占用，verify_local 用 `V_PORT=17848`）**
+
+| 提交 | 命令 | 退出码 | 结果 | 耗时 |
+|---|---|---|---|---|
+| 6cf9aa9 | `verify_notebook_interop.py --profile vue` 首跑（机器偏慢，应用启动 43–46s）| **1** | PASS 146 / FAIL 1（`N-02.vue-conflict-reopen`：重开后固定等 1.5s 就读编辑器，读到的是草稿恢复前的服务端正文）| 631s |
+| 6cf9aa9 | 同上，空闲后重跑 | 0 | PASS 147 / FAIL 0 / SKIP 0 | 726s |
+| 6cf9aa9 | 同上 `--profile vm` | 0 | PASS 104 / SKIP 43 | 145s |
+| 6cf9aa9 | `verify_local.py --profile vue` / `verify_reading_preferences.py --profile vue` | 0 / 0 | 55/0/0；28 腿 | 400s / 146s |
+| **7a8418c** | `verify_notebook_interop.py --profile vue` | **0** | **PASS 148 / FAIL 0 / SKIP 0**（N-01 66、N-02 19、N-03 22、N-04 29、N-05 12）| 595s |
+| 7a8418c | 同上 `--profile vm` | **0** | **PASS 104 / SKIP 44**（N-05 12 条 API 腿 PASS）| 152s |
+| 7a8418c | `verify_local.py --profile vue` | **0** | **55 / 0 / 0** | 371s |
+| 7a8418c | `verify_reading_preferences.py --profile vue` | **0** | **28 腿 exit 0** | 86s |
+
+计时（7a8418c）：PASS 用例全部有逐例秒数（vue 148/148、vm 104/104）；最大 `N-02.vue-inflight-switch-back` 8.29s，次 8.15s、6.26s、5.57s、5.26s；`N-01.api-anchor-chapter-cache-effective` vue 1.36s / vm 1.36s。含 setup 的入口到结束仍写在 detail（冷腿 44.7–70.2s），启动按用户裁定记测试前置。
+
+探针（隔离端口 17981–17984；「垫片」= 只做延迟/断连的传输垫片）：
+
+| 探针 | 提交 | 结果 | 耗时 |
+|---|---|---|---|
+| 第 1 轮原探针重放 `probe_api.py` / `probe_ui.py` / `probe_ui_conflict.py` | 6cf9aa9 | 40/10、13/1、3/3（`OBS-FAIL` 均为探针旧断言：外部键可新建属新裁定；U3 取全页徽标）| 142s / 166s / 97s |
+| 第 2 轮 `probe_api2.py`（含我上轮四种伪造 CFI）/ `probe_ui2.py`（G1～G5）| 6cf9aa9 | 四种伪造 CFI 全部 `rejected_bad_cfi` 零写；G1～G5 全 PASS | 90s / 239s |
+| `probe_ui_conflict.py`（K1～K3）| 7a8418c | 3/3 | 97s |
+| `probe_api3.py`（回导新建边界、空库恢复、读回负控、自造 EPUB 的 CFI）| 7a8418c | PASS 10、观测 28 | 148s |
+| `probe_ui4.py`（每腿独立笔记的守卫叠加 H1～H8）| 6cf9aa9 → 7a8418c | 9/4 → 11/2 | 241s |
+| `probe_ui7.py`（T4 家族 R1～R5）| 7a8418c | PASS 5，另 2 条是我把期望写错（见下）| 222s |
+| `probe_ui5.py`（**真实引擎拖选** vs CFI 深度核验）| 7a8418c | 6 例里 4 例可存、2 例被拒 | 70s |
+| `probe_cfi_assert.py`（带引擎 `[id]` 断言的 CFI）| 7a8418c | 无断言可存；带 `[pa]` 或文本断言 → `rejected_bad_cfi: structure` | ~90s |
+
+**第 2 轮发现逐条关闭裁定（均在 7a8418c 上亲验，注明者除外）**
+
+| 发现 | 裁定 | 依据 |
+|---|---|---|
+| G-01 在途离开再回来丢稿 | **关闭** | ui4 H1/H2：重开即 `h1-ABCDEF`（Pending…/Saving…），最终服务端同文、Saved；6cf9aa9 上 G2/G3 同；门 `N-02.vue-inflight-reopen` / `-switch-back` PASS |
+| G-02 迟到失败回执吞草稿 | **关闭，但 7a8418c 引入回归** → R3-02 | 6cf9aa9：H3b/H4/H6 回来见 Conflict + 全稿；7a8418c：H4/H6 仍对，H3b 变为静默覆盖 |
+| G-03 形状合法的伪造 CFI 被接受 | **原缺陷关闭，引入回归** → R3-01 | 我上轮四种变异（改节点、改末偏移、指向另一 spine 文档、改 range end）现在全部具名拒绝零写；门 `N-01.api-anchor-cfi-*` PASS；但合法锚也被拒 |
+| G-04 读回校验抓不住句柄串 | **关闭** | 我自己的负控：给应用设 `READER_TEST_EXPORT_FAULT=handle` → 导出回 `export read-back mismatch`，exports 目录文件数不变；门 `N-05.api-export-readback-guard` PASS |
+| G-05 旧门 `P-04.theme-layered` 间歇红 | **关闭** | 两个提交上各跑一次均 28 腿 exit 0（6cf9aa9 那次是在他人构建的负载下）|
+| G-06 Spec 残留「vm 轨未接入」 | **关闭**（另见 R3-03 的两处新不一致）| `epub-engine-reading.md:120` 已改 |
+
+**用户两项裁定的落实**
+
+- **回导保留新建：与裁定一致。** 伪造来源 + 新 ID → 拒绝且零建；备份恢复到空的 Notes 库 → 2/2 committed、note_id 与正文保留、来源快照逐字相同；再次回导同一份 → 全 duplicate；已软删 ID → `trashed` 具名回执、正文不动；同 ID 不同内容 skip→conflict、replace→committed；同笔内非法 ID 被拒而合法新笔记照常（逐条拒绝，Spec 已写明）。需知悉：裁定原文允许「收窄规则内的外部键」，所以 `abc`、`0`、`null`、`-1`、`1e3`、40 位数字这类 ID 现在都可被新建（第 1 轮 F-04 所指的现象按裁定成为合法）；`n-0005` 规范化为 `n-5`。
+- **`auto run` 算测试前置：一致。** 门未改，Notes 服务用预置 exe（setup 0.5s）。
+
+**T4 修复的核实——成立。** ui7 R1（在途时整页重载，挂载后重开）：重开即 `r1-ABCDEF`，最终 Saved、服务端同文。R2（重载后立刻重开，不等在途落定）：首个状态 `Saving…`，从未出现 Save failed，最终 Saved。R4（在途请求确实没到服务器——垫片断连后再重载）：重开后 0.5s 起重试，`r4-A` 落盘、Saved，不再循环 Save failed。R5（50 个字符快速连打，与自动保存交错）：0.8s 打完，服务端 = 编辑框 = 所输入；期间 13 次 update（在途后重存不受 1.5s 节流，是已写明的设计）；关抽屉重开后编辑框 = 服务端。回执不可得：垫片断掉 `/api/fp/v1/receipt` 后重开 → 停在 `Pending…`，不盲重试、不显示 Save failed、草稿在；回执恢复后仍保持待确认，等用户动作——与 Spec「保持待确认、不盲重试」一致（我探针里那两条 `OBS-FAIL` 是我把期望写成「应自动落 Saved」，不是产品问题）。ui4 H7/H8 在 7a8418c 上 PASS（H8：冲突态重开后直接 Submit 即写入）。6cf9aa9 那条 `conflict-reopen` 腿的读早问题，7a8418c 改成有界等待后在我的运行里 PASS。
+
+**本轮发现（发现 → 不变量 → 受影响路径 → 可复现输入 → 建议）**
+
+- **R3-01（高，回归；AC-02/03/05 / T-04 及恢复环）CFI 深度核验把合法锚判为 `rejected_bad_cfi`。** 不变量：创建/回访/回导接受引擎真实产出的锚；只有能定论时才拒绝。路径：`cficheck.at` 经 `library.locator_verify_str` 接在创建落盘、`verify`/`verify-ann`、本地回导、共享回导上——误拒即「无法新建标注、回访报失配、合法备份回不去」。四类独立的误拒，各带对照：
+  1. **行内元素之后的文本节点。** `<p>前文<em>强调词</em>这里是…</p>` 里选「这里是行内元素之」，引擎给出 `epubcfi(/6/2!/4/4,/3:0,/3:8)`，真实拖选 →「批注所选」→ 保存：记录数不增（ui5 C2）。API 同形 `…/4/2,/3:0,/3:4` → `start CFI addresses an element, not a text node`（api3 B7）。原因：`cc_find` 用固定式 `(a-1)/2+1` 取条目，没有按引擎 `indexChildNodes` 的「元素/文本槽」规则编号，`/3` 落到了 `<em>` 上。对照：同段第一个文本节点可存（C1、api3 B0），图片后的文本可存（B12，元素在前的布局）。
+  2. **数字字符引用之后的文本。** `甲&#x4E2D;乙丙丁…` 选「丙丁戊己」，引擎 `…/4/6,/1:3,/1:7`，真实拖选后被拒（ui5 C3）；API → `text at CFI offsets does not equal quote`（B1）。`decode_entities` 只解五个预定义实体，数字引用原样留在文本里，偏移与 DOM 不一致。Spec 写的是「数字字符引用不在本核验内」，实际行为是拒绝而不是跳过。
+  3. **引擎自带的 `[id]` / 文本断言。** 元素带 `id` 时引擎在 CFI 里写 `[id]`（`foliate-epubcfi.js` `partToString`）。真实拖选 `p id="d"` 得到 `epubcfi(/6/4!/4/4[d],/1:0,/1:6)` → `structure`（中断前那次 ui5，5 例全拒，含普通段落）；API 直接给 `…/4/2[pa],/1:0,/1:6` 与 `…/1:6[第一段是普通]` → `structure`。`cc_parse` 只认纯数字步。
+  4. **无 `<head>` 且正文含 `<header>`。** `root.find("<head")` 命中 `<header`，根下序号不再后移 → `start node not found`（api3 B4）；同文档显式写 `<head>` 即可存（B5），无 `<head>` 的普通章可存（B3，ui5 C5）。
+  为什么门是盲的：product-alpha 被拖选的段落都是「无 id、首个文本节点、无实体」。建议：按引擎算法重做条目编号（含空白文本槽与 `null` 占位）；解析并跳过 `[…]` 断言（断言可用来交叉校验）；数字引用与命名实体按 DOM 解码后的文本取偏移，解不了就跳过而不是拒绝；`<head` 判定后跟空白或 `>`；补带行内元素、实体、id、无 head 的真样本腿（真实拖选），并确认修复前建好的这类标注在 `verify-ann` 下的表现。
+- **R3-02（高，7a8418c 引入的回归；AC-04 / T-03）迟到的冲突回执 + 离开：回来后外部修改被静默覆盖并显示已保存。** 不变量：自动保存按修订拒绝覆盖更新版本；切书/迟到写不丢别人也不丢自己的稿。复现（ui4 H3b，每腿独立笔记）：键入触发自动保存在途 → 150ms 后外部把该笔记改成「外部3b」→ 切到别的笔记 → 冲突回执在离开期间到达（检查点 `saving_more`，原样不动）→ 回来：`Saved ✓`，服务端已是 `h3b-A`，「外部3b」没了，全程没有 Conflict。6cf9aa9 上同一腿是通过的（那时检查点是 `saving`，走 G-02 的对账分支）；7a8418c 的逐键入检查点把 `input_ver != sent_ver` 记成 `saving_more`，而自动保存提交的是按键前的文本，所以几乎每次都是 `saving_more`，G-02 那条只在 `saving` 槽上跑的保护不再可达。有额外键入的变体（H3）在两个提交上都失败。对照：仍在同一条笔记上时正确（ui6 T2/T3 → Conflict + 全稿）；成功回执 + 之后外部修改（H4）仍正确。建议：离开期间到达的失败/冲突回执也要把槽落成 conflict（存全文）；重开时的自动重存只在「服务器修订仍等于提交时基底」时发，否则投影 Conflict；补「冲突回执落在离开期间，回来后」的腿（现有 `N-02.vue-late-conflict-receipt` 没有覆盖这个时序）。
+- **R3-03（低，知识增量）Spec 两处与实现相反，§10 旧文未划。** `notebook-and-interoperability.md:147`「CFI 偏移按码点换算，增补平面字符按 1 计…会被判不符而拒绝」——`cficheck.cc_cp_units` 实际按 2 计（文件头注释也这么说）。`:213`「不 Rebase 直接 Submit 仍是 Conflict」——门 `N-02.vue-late-conflict-recovery` 与 ui4 H8 实测直接 Submit 即写入。§10 里「共享回导的语义收窄为只恢复现存」那条已被裁定撤销但原文未划除。
+
+观察项（不立为发现）：回执不可得后保持待确认，直到用户动作；含逗号的标签一经编辑即被拆开；7 键闭集在 Reader 侧只数个数、键名由 Notes 兜底（同笔其余条目照常）；来源 title/author 不与书目比对。
+
+**对实现方自报遗留的表态**：① `chapter-cache-effective` 未拆冷/暖——本轮 vue/vm 各 1.36s，已不逼近上限，不拆可以；② 含逗号的标签——同第 2 轮，观察项，建议写进 Spec；③ 7 键闭集只数个数——观察项；④ range end 核验深度以 Spec 为准——同意，但 R3-01 说明深度核验本身先要修对。
+
+**没做的事**：未做实现变异；未探针 TXT/MD 书的共享回导；自造 EPUB 只覆盖上述结构，表格、脚注、SVG 内文本等未试（api3 B8/B11 因我自己的 CFI 写错而无效，已标注）；中断前 6cf9aa9 上 `conflict-reopen` 首跑那 1 条红没有单独复现其时序，只以空闲重跑与 7a8418c 的有界等待版本为准。
 
 ## 10. 待澄清事项
 
