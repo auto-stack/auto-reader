@@ -529,6 +529,10 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 
 2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: executing（第 4 轮进度：判据编写阶段因用量上限中断一次） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 7a8418c（未变） | evidence: 修复子代理于 02:44 被账号用量上限切断（05:18 重置）。核对工作树：无新提交；未提交改动仅为判据侧——`tests/product/gen_product_corpus.py`（扩展语料）、`notes_shim.py`、`verify_notebook_interop.py`，及未跟踪的 `notebook_cfi_rich.py`（真实引擎 CFI 正样本）、`notebook_checkpoint_matrix.py`（检查点状态矩阵）；产品代码未动，红证据尚未产出。子代理自报一处待修：补丁把 `truthful` 一行放在了定义之前。已让其从断点续做，并被要求先提交判据与红证据、每个里程碑即写进度回执。 | blockers: 无 | next_responsible_role: work
 
+2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度①：判据已提交、红证据产出中——先红后修） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 7a8418c（产品代码未动） | test_commits: ff33c1a、dfd6871、008d545、50ac38e（仅 tests/） | evidence: D:/autostack/plan-artifacts/plan-011/fix/r4-red/ | next: work
+
+进度①明细：永久判据 = cfi-rich 引擎正样本语料（gen_product_corpus.build_cfi_rich，14 例：行内元素之后 / 数字字符引用 / emoji / 预定义实体 / 表格 / 脚注 / 列表 / 带 id（[id] 断言）/ 无 head 有 header / 紧凑标记）+ vue 轨真实拖选→提案→保存→回访→本地回导→共享回导腿（notebook_cfi_rich.run_vue）+ 两 profile API 腿（引擎形态 CFI、无断言/文本断言、断言不符反例）+ 编辑检查点状态矩阵 36 格（notebook_checkpoint_matrix：槽位{saving,saving_more,dirty}×离开{关抽屉,切笔记,整页重载}×迟到{成功,冲突,传输失败}×外部修改{有,无} 的全部可达组合；逐格独立查草稿仍在/服务端外部修改仍在/界面状态如实）+ 垫片 delay_before。红（在 7a8418c 上）：vm 轨 109 PASS / 82 SKIP / 9 FAIL（全部是 N-01.api-cfirich-engine-cfi-* 合法引擎锚被拒）；vue 轨 cfi-rich 真实拖选 14 例中 11 例被产品拒绝保存（gate-vue-attempt4-drawer.log 第 152–165 行；矩阵钩子在该次因抽屉清单按上一本书加载而夹具失败，已修，正式 vue 红日志见同目录 gate-vue.log / summary.txt）；矩阵开发驱动全量跑出 14/36 格 FAIL（fix3/dev-ui-matrix.log，含 H3b 复现：saving_more×切笔记×冲突回执×外部修改 → 服务端外部修改被静默覆盖、界面 Saved ✓）。
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
