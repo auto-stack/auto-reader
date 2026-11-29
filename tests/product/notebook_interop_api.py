@@ -411,9 +411,9 @@ def run_anchor_legs(http_json, record, epub_path):
     eng_mut("cfi-engine-cross-end-offset-changed", "epubcfi(/6/2!/4,/4/1:12,/6/1:9)")
     eng_mut("cfi-engine-cross-start-node-changed", "epubcfi(/6/2!/4,/6/1:12,/6/1:6)")
     cfi_mut("cfi-cross-end-other-spine", lambda m: (m.update(copy.deepcopy(cross)), m["range"]["end"].__setitem__("cfi", "epubcfi(/6/4!/4/4,/1:5)")))
-    # 无 <head> 的章文档（引擎 DOM 里 foliate 会补 <head>，原始 XHTML 可以没有）：
-    # `/6/4!/4/6` 的 /4 仍须解析到 body。用 002 门的夹具书（plan897，ch2 无 head）经
-    # 提案环生成真样本（第三章引擎选区 = 本书第 3 次出现）。
+    # 无 <head> 的章文档：引擎渲染 DOM 经 HTML 解析会补 <head>（第 4 轮真实引擎 DOM 实测），
+    # `/6/4!/4/6` 的 /4 仍解析到 body。用 002 门的夹具书（plan897，ch2 无 head）经提案环
+    # 生成样本；真实引擎产出另由 vue 轨 cfi-rich「带 id + 无 head 有 header」腿逐字断言。
     import tempfile as _tf
     subprocess.run([sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "spec", "plan897_make_epub.py")],
                    check=True, capture_output=True, timeout=120)

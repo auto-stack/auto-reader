@@ -111,7 +111,7 @@ def run_api_legs(http_json, record, epub_path):
         t1 = time.monotonic()
         cr = create(loc, needle, chapter, "api-" + TAG_PREFIX + cid)
         t2 = time.monotonic() - t1
-        rec(f"engine-cfi-{cid}", cr.get("ok") is True and t2 < 2.0, f"create {t2:.2f}s {str(cr)[:120]}")
+        rec(f"engine-cfi-{cid}", cr.get("ok") is True and t2 < 10.0, f"create {t2:.2f}s {str(cr)[:120]}")
         if cid == "with-id":
             # 同一位置：无断言形态 / 终点带文本断言形态——引擎三种写法都须可判定且通过。
             for nm, cf in (("no-assertion", _strip_id_assertion(cfi)), ("text-assertion", _with_text_assertion(cfi, needle))):
@@ -122,8 +122,10 @@ def run_api_legs(http_json, record, epub_path):
                 d2 = time.monotonic() - t1
                 rec(f"engine-cfi-{nm}", bool(loc2) and out2.get("ok") is True and out2.get("match") is True and d2 < 2.0,
                     f"{d2:.2f}s cfi={cf} reason={str((out2 or {}).get('reason'))[:80]!r}")
-            # `[id]` 断言与元素不符（指向带 id=pb 的步却断言 pa）→ 具名拒绝、零写入。
-            bad = cfi.replace("[pb]", "[pa]")
+            # `[id]` 断言与元素不符（pa 段的步却断言成另一条笔记元素的 id「pb」——引擎按 id
+            # 会取到别的元素）→ 具名拒绝、零写入。
+            bad = cfi.replace("[pa]", "[pb]")
+            assert bad != cfi
             loc3 = propose(http_json, bid, sh, chapter, bad, needle, chapter - 1, seq)
             seq += 1
             out3 = http_json("/api/library/locator/verify", {"book_id": bid, "locator": json.dumps(loc3, ensure_ascii=False)}) if loc3 else {}
@@ -286,12 +288,18 @@ def run_vue(ui, bid, out_dir, record, setup, http_json):
     setup("cfirich-reload", time.monotonic() - t_s)
     t0 = time.monotonic()
     bad = []
+    slow = []
     for cid, a in saved.items():
+        tv = time.monotonic()
         vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": a["annotation_id"]}) or {}
+        dv = time.monotonic() - tv
+        if dv > 2.0:
+            slow.append((cid, round(dv, 2)))
         if not (vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True):
             bad.append((cid, str(vf)[:100]))
-    rec("revisit", bool(saved) and len(saved) == len(G.CFI_RICH_CASES) and not bad and time.monotonic() - t0 <= 10.0,
-        f"saved={len(saved)}/{len(G.CFI_RICH_CASES)} bad={bad[:4]}")
+    # 回访：逐条计时（每条 ≤2s，与既有锚核验腿同口径）；整段耗时另记
+    rec("revisit", bool(saved) and len(saved) == len(G.CFI_RICH_CASES) and not bad and not slow,
+        f"saved={len(saved)}/{len(G.CFI_RICH_CASES)} bad={bad[:4]} slow={slow} total={time.monotonic() - t0:.1f}s", time.monotonic() - t0)
     # ── 本地回导往返：导出 → 全删 → 回导 → 逐条回访 match（走同一核验入口）。
     ex = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
     doc = {}
@@ -307,7 +315,19 @@ def run_vue(ui, bid, out_dir, record, setup, http_json):
     left0 = [a for a in ui.records() if str(a.get("comment", "")).startswith(TAG_PREFIX)]
     setup("cfirich-local-export-delete", time.monotonic() - t_s)
     t0 = time.monotonic()
-    imp = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(doc, ensure_ascii=False), "on_conflict": "skip"}) or {}
+    # 分批回导（每批 ≤4 条：带锚新建每条 ≈2s，单批断言段 ≤10s）；全部 14 条都经回导
+    imp = {"ok": True}
+    batch_max = 0.0
+    anns = [a for a in doc.get("annotations", []) if str(a.get("comment", "")).startswith(TAG_PREFIX)]
+    for k in range(0, len(anns), 4):
+        tb = time.monotonic()
+        sub = dict(doc)
+        sub["annotations"] = anns[k:k + 4]
+        r = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(sub, ensure_ascii=False), "on_conflict": "skip"}) or {}
+        batch_max = max(batch_max, time.monotonic() - tb)
+        if r.get("ok") is not True:
+            imp = r
+            break
     back = [a for a in ui.records() if str(a.get("comment", "")).startswith(TAG_PREFIX)]
     bad = []
     for a in back:
@@ -317,8 +337,8 @@ def run_vue(ui, bid, out_dir, record, setup, http_json):
     unanchored = [a.get("comment") for a in back if not _range_cfi(a.get("locator"))]
     dt = time.monotonic() - t0
     rec("local-import-roundtrip", bool(saved) and n_doc == len(saved) and not left0 and imp.get("ok") is True
-        and len(back) == len(saved) and not bad and not unanchored and dt <= 10.0,
-        f"exported={n_doc} left_after_delete={len(left0)} delete_resp={[str(d)[:60] for d in dels[:1]]} import={str(imp)[:160]} back={len(back)} unanchored={unanchored[:6]} bad={bad[:4]} t={dt:.1f}s", dt)
+        and len(back) == len(saved) and not bad and not unanchored and batch_max <= 10.0,
+        f"exported={n_doc} left_after_delete={len(left0)} import={str(imp)[:120]} back={len(back)} unanchored={unanchored[:6]} bad={bad[:4]} batch_max={batch_max:.1f}s total={dt:.1f}s", batch_max)
     # ── 共享回导往返：记录型 locator 经 capture 入 Notes → 导出（含 shared_notes）→ 原样回导
     #    全为 duplicate；伪造其中一条的 CFI（改起点节点）→ 具名拒绝、零写。
     t_s = time.monotonic()

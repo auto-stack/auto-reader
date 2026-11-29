@@ -1,205 +1,275 @@
-// cficheck.at — READER-011（第 2 轮复审 G-03）：canonical range CFI 的深度核验。
+// cficheck.at — READER-011（第 2 轮复审 G-03；第 4 轮复审 R3-01 重写）：canonical
+// range CFI 的深度核验，**与真实阅读引擎（foliate epubcfi.js）同一语义**。
 //
 // 既有核验（library.locator_verify_core）只验 CFI 前缀与章 href：形状合法但与书不符的
 // CFI（改 start 节点、改末偏移、指向另一 spine 文档、改 range end）都会通过。本模块把
 // 核验加深到**节点与文本**层，供恢复环/本地回导/共享回导/创建落盘/回访共用（同一入口
 // library.locator_verify_str）：
-//   1. 结构：按本产品引擎（foliate epubcfi.js）的 range 形态逐段合法——
-//      `epubcfi(/6/<偶>!/<偶>…,/<偶>…/<奇>:<偏移>[,/<偶>…/<奇>:<偏移>])`，
-//      即「父路径 ! 起点[, 终点]」；父路径可含 `!`（跨元素范围时父路径到共同祖先，
-//      起点/终点各自带相对父路径的元素步）；
-//   2. spine 位置：第一个 `!` 前的偶数步 /2 必须等于 resource.spine_index（起点、终点
-//      各自校验）；
-//   3. 节点：从章 XHTML 根元素起按偶数步逐层取第 n/2 个子元素（`/4` = body），再取
-//      第 (a-1)/2 个**条目**（条目 = 直接子级中的元素与非纯空白文本段，按序计数——
-//      与引擎 indexChildNodes 同构）——节点必须存在且是文本；
-//   4. 文本绑定：起点偏移处起的文本必须与 quote 一致（同节点范围 `b..b'` 逐字等于
-//      quote；跨节点时起点节点自 b 起的文本是 quote 的前缀、终点节点至 b' 的文本是
-//      quote 的后缀），偏移不得越出节点文本。
-// 拒绝理由统一 `rejected_bad_cfi: …`。
-// 深度边界（如实）：取不到章 XHTML 原文、根元素不可定位、端点不是文本节点（如指向
-// 图片/元素边界）、或扫描因结构异常无法定论时**跳过**深度核验（回 ""），只保留既有
-// 核验；能定论时才拒绝。实体按 XML 预定义实体解码；数字字符引用不在本核验内（原文/
-// 前后文核验仍覆盖 quote 在场）。
-// 字节口径：str.len/find/substr 同为字节；CFI 偏移是 UTF-16 单元口径，经码点累加换算
-// 成字节偏移（增补平面字符计 2 单元——语料选区段含 emoji，实测必须按此口径）。
+//   1. **记法**：按 foliate 的 tokenizer 逐字符解析——`/N` 步进、步进后的 `[id]` 元素断言
+//      （引擎对路径上每个带 id 的元素都写）、`:offset` 字符偏移、位置后的 `[text]` 文本
+//      断言、`^` 转义；range 形态 `epubcfi(父路径!父路径内文档部分,起点[,终点])`（包步须
+//      为 6）。`~时间` `@空间` `;参数`、多段文本断言等本引擎不产出的记法 → **不可判定**。
+//   2. **spine 位置**：第一个 `!` 前的偶数步 /2 必须等于 spine（起点、终点各自校验）。
+//   3. **节点**：从章文档根元素起按偶数步逐层取第 n/2 个子元素。引擎渲染 DOM = 章文档经
+//      **HTML 解析**（iframe 装载；真实引擎 DOM 实测）：原始 XHTML 没有 `<head>` 时补一个
+//      （根下元素序号后移一位；`<header` 不是 `<head>`）；`<tr>` 直接出现在 `<table>` 里时
+//      补 `<tbody>`；本核验按同款规则补记。带 `[id]` 断言的步，元素的实际 id 必须与之相同
+//      （引擎对带 id 的步按 id 取元素——断言不符即与书不符）。
+//   4. **末步（奇数 a）** = 目标元素的子节点**槽位**，按 foliate indexChildNodes 编号：
+//        [before(0)][first(1，仅当首子为元素)]，其后每个子节点各占一槽——**纯空白文本
+//        节点同样占槽**；相邻元素之间有一个空槽（元素 2、空 3、元素 4）；相邻文本节点
+//        （被注释隔开）并入同一槽。偏移按 UTF-16 单元计（增补平面 2 单元）。槽内须是
+//        文本；指向元素/空槽 → 拒绝。偶数末步（元素边界）= 该元素起点，取其首个文本
+//        槽、偏移 0；首子为元素 → 不可判定。
+//   5. **文本绑定**：起点偏移处起的文本必须与 quote 一致（同节点 `b..b'` 逐字等于 quote；
+//      跨节点时起点节点自 b 起的文本是 quote 的前缀、终点节点至 b' 的文本是其后缀），
+//      偏移不得越出节点文本。文本按引擎 DOM 口径解码：5 个预定义实体 + 数字字符引用。
+//      `[text]` 断言：起点侧须是 quote 的前缀、终点侧须是 quote 的后缀。
+// 结论三态：
+//   * ""                                   = 核验通过；
+//   * "rejected_bad_cfi: …"                = 与书不符（具名）；
+//   * "needs_relocate: cfi undecidable(…)" = **不可判定**（具名原因；不写成通过）：
+//     本引擎不产出的记法、章文档标签不配平（HTML 解析会改写结构）、内部 DTD 实体、未知
+//     命名实体、CDATA、表格里直出 `<col>`、元素边界无首文本、取不到章文档等。调用方对非空
+//     结论一律按既有口径处理（写入路径具名拒绝、回访 match:false 并给出原因）。
+// 字节口径：str.len/find/substr 同为字节；`for c in s` 逐码点。码点序列用「每码点 7 位
+// 十进制」的定宽串承载（比较 = 串比较；不做字节偏移算术）。
 // 记号用 "|" 定界串承载（split 结果的元素不经 `"" +` 取值——那会得到句柄数字串）。
 
-use epub: epub_zip_path, epub_href_at, decode_entities
+use epub: epub_zip_path, epub_href_at
 
-/// CFI → "起点记号@终点记号"（终点缺省 → "起点记号#"）；结构不合法 → ""。
-/// 单侧记号："6|N|!|" + 父路径元素步… + ",|" + 相对元素步… + ",|" + a|b|
-pub fn cc_parse(cfi str) str {
-    var out str = ""
-    if !cfi.starts_with("epubcfi(") {
-        return ""
-    }
-    if cfi.len() < 12 {
-        return ""
-    }
-    if cfi.substr(cfi.len() - 1, 1) != ")" {
-        return ""
-    }
-    let body str = cfi.substr(8, cfi.len() - 9)
-    let bang List = body.split("!")
-    if bang.len() != 2 {
-        return ""
-    }
-    var pre_part str = ""
-    var rest_part str = ""
-    var bi int = 0
-    for bp in bang {
-        if bi == 0 {
-            pre_part = bp
-        } else {
-            rest_part = bp
-        }
-        bi = bi + 1
-    }
-    // 包步 /6 与 spine 步 /N
-    let pl List = pre_part.split("/")
-    if pl.len() != 3 {
-        return ""
-    }
-    var tk0 str = ""
-    var tk1 str = ""
-    var pi int = 0
-    for pp in pl {
-        if pi == 1 {
-            tk0 = pp
-        }
-        if pi == 2 {
-            tk1 = pp
-        }
-        pi = pi + 1
-    }
-    if tk0 != "6" {
-        return ""
-    }
-    if !cc_digits(tk1) {
-        return ""
-    }
-    let head_tok str = "6|" + tk1 + "|!|"
-    // rest_part = 父路径,起点[,终点]
-    let pc List = rest_part.split(",")
-    if pc.len() < 2 {
-        return ""
-    }
-    if pc.len() > 3 {
-        return ""
-    }
-    var parent str = ""
-    var startp str = ""
-    var endp str = ""
-    var ci int = 0
-    for cp in pc {
-        if ci == 0 {
-            parent = cp
-        }
-        if ci == 1 {
-            startp = cp
-        }
-        if ci == 2 {
-            endp = cp
-        }
-        ci = ci + 1
-    }
-    let parent_steps str = cc_steps(parent)
-    if parent_steps == "" {
-        return ""
-    }
-    let st str = cc_side(head_tok, parent_steps, startp)
-    if st == "" {
-        return ""
-    }
-    var en str = ""
-    if endp != "" {
-        en = cc_side(head_tok, parent_steps, endp)
-        if en == "" {
-            return ""
-        }
-    }
-    out = st + "@" + en
-    return out
+fn CC_TAIL() int {
+    return 100000000
 }
 
-/// 纯元素路径 "/4/6" → "4|6|"；非纯元素（含 ":"）或不合法 → ""。
-fn cc_steps(path str) str {
-    if path == "" {
+/// 取到串尾的子串。
+fn cc_rest(s str, from int) str {
+    if from >= s.len() {
         return ""
     }
-    let parts List = path.split("/")
+    return s.substr(from, CC_TAIL())
+}
+
+/// 码点 → 7 位十进制定宽串（最大 1114111 恰 7 位）。
+fn cc_pad(c int) str {
+    var d str = c.to_string()
+    while d.len() < 7 {
+        d = "0" + d
+    }
+    return d
+}
+
+/// 字符串 → 码点定宽串。
+fn cc_pack(s str) str {
     var out str = ""
-    for p in parts {
-        if p != "" {
-            if !cc_digits(p) {
-                return ""
-            }
-            let n int = p.to_int()
-            if !cc_even(n) {
-                return ""
-            }
-            if n < 2 {
-                return ""
-            }
-            out = out + p + "|"
-        }
+    for c in s {
+        out = out + cc_pad(c)
     }
     return out
 }
 
-/// 单侧：父路径 + 相对路径（元素步… + 末段 "a:b"）→ 记号串；不合法 → ""。
-fn cc_side(head_tok str, parent_steps str, side str) str {
-    let parts List = side.split("/")
-    var elems str = ""
-    var loc str = ""
-    var n int = parts.len()
+/// 码点定宽串的码点数。
+fn cc_n(p str) int {
+    return p.len() / 7
+}
+
+/// 第 i 个码点。
+fn cc_cp(p str, i int) int {
+    if i < 0 {
+        return -1
+    }
+    if i * 7 + 7 > p.len() {
+        return -1
+    }
+    return p.substr(i * 7, 7).to_int()
+}
+
+/// UTF-16 单元偏移 k → 码点下标；越界或落在代理对中间 → -1。
+fn cc_units_at(p str, k int) int {
+    var u int = 0
     var i int = 0
-    for p in parts {
-        if p != "" {
-            if i == n - 1 {
-                loc = p
-            } else {
-                if !cc_digits(p) {
-                    return ""
-                }
-                let v int = p.to_int()
-                if !cc_even(v) {
-                    return ""
-                }
-                if v < 2 {
-                    return ""
-                }
-                elems = elems + p + "|"
-            }
+    let n int = cc_n(p)
+    while i < n {
+        if u == k {
+            return i
         }
+        u = u + cc_cp_units(cc_cp(p, i))
         i = i + 1
     }
-    let ab List = loc.split(":")
-    if ab.len() != 2 {
-        return ""
+    if u == k {
+        return n
     }
-    var av str = ""
-    var bv str = ""
-    var k int = 0
-    for x in ab {
-        if k == 0 {
-            av = x
-        } else {
-            bv = x
+    return -1
+}
+
+/// 码点的 UTF-8 字节数。
+fn cc_cp_bytes(c int) int {
+    if c < 128 {
+        return 1
+    }
+    if c < 2048 {
+        return 2
+    }
+    if c < 65536 {
+        return 3
+    }
+    return 4
+}
+
+/// 码点的 UTF-16 单元数（CFI 偏移口径）：增补平面字符计 2。
+fn cc_cp_units(c int) int {
+    if c < 65536 {
+        return 1
+    }
+    return 2
+}
+
+/// 引擎 trim 口径的空白码点。
+fn cc_ws(c int) bool {
+    if c == 32 || c == 9 || c == 10 || c == 13 {
+        return true
+    }
+    if c == 160 || c == 65279 || c == 12288 {
+        return true
+    }
+    return false
+}
+
+/// 十六进制串 → 整数；非法 → -1。
+fn cc_hex_int(h str) int {
+    if h == "" {
+        return -1
+    }
+    if h.len() > 6 {
+        return -1
+    }
+    var v int = 0
+    var i int = 0
+    var dl str = "0123456789abcdef"
+    var du str = "0123456789ABCDEF"
+    while i < h.len() {
+        var hc str = h.substr(i, 1)
+        var d int = dl.find(hc)
+        if d < 0 {
+            d = du.find(hc)
         }
-        k = k + 1
+        if d < 0 {
+            return -1
+        }
+        v = v * 16 + d
+        i = i + 1
     }
-    if !cc_digits(av) {
+    return v
+}
+
+/// s 自字节偏移 b 起（此处是 '&'）的字符引用/预定义实体 → "长度|码点"；不是实体 → ""。
+fn cc_entity(s str, b int) str {
+    let p2 str = s.substr(b, 3)
+    if p2 == "&#x" || p2 == "&#X" {
+        var i int = b + 3
+        let st int = i
+        while i < s.len() {
+            var ch str = s.substr(i, 1)
+            if ch == ";" {
+                let cp int = cc_hex_int(s.substr(st, i - st))
+                if cp < 1 {
+                    return ""
+                }
+                var e1 str = (i - b + 1).to_string()
+                return e1 + ("|" + cp.to_string())
+            }
+            if "0123456789abcdefABCDEF".find(ch) < 0 {
+                return ""
+            }
+            i = i + 1
+        }
         return ""
     }
-    if !cc_digits(bv) {
+    if p2 == "&#" {
+        var j int = b + 2
+        let st2 int = j
+        while j < s.len() {
+            var ch2 str = s.substr(j, 1)
+            if ch2 == ";" {
+                let ds str = s.substr(st2, j - st2)
+                if ds == "" || ds.len() > 7 {
+                    return ""
+                }
+                let cp2 int = ds.to_int()
+                if cp2 < 1 {
+                    return ""
+                }
+                var e2 str = (j - b + 1).to_string()
+                return e2 + ("|" + cp2.to_string())
+            }
+            if "0123456789".find(ch2) < 0 {
+                return ""
+            }
+            j = j + 1
+        }
         return ""
     }
-    if av == "0" {
+    let a1 str = cc_rest(s, b + 1)
+    if a1.starts_with("amp;") {
+        return "5|38"
+    }
+    if a1.starts_with("lt;") {
+        return "4|60"
+    }
+    if a1.starts_with("gt;") {
+        return "4|62"
+    }
+    if a1.starts_with("quot;") {
+        return "6|34"
+    }
+    if a1.starts_with("apos;") {
+        return "6|39"
+    }
+    return ""
+}
+
+/// 原文文本段 → 码点定宽串（按引擎 DOM 口径解码：5 个预定义实体 + 数字字符引用；
+/// 其它 `&` 原样——是否可判定由 cc_doc_state 另行判定）。
+fn cc_pack_text(raw str) str {
+    var out str = ""
+    var b int = 0
+    var skipu int = 0
+    for c in raw {
+        if b >= skipu {
+            if c == 38 {
+                let e str = cc_entity(raw, b)
+                if e == "" {
+                    out = out + cc_pad(c)
+                } else {
+                    let bar int = e.find("|")
+                    let ln int = e.substr(0, bar).to_int()
+                    out = out + cc_pad(e.substr(bar + 1, e.len() - bar - 1).to_int())
+                    skipu = b + ln
+                }
+            } else {
+                out = out + cc_pad(c)
+            }
+        }
+        b = b + cc_cp_bytes(c)
+    }
+    return out
+}
+
+/// 码点定宽串去掉首尾空白。
+fn cc_pack_trim(p str) str {
+    var i0 int = 0
+    let n int = cc_n(p)
+    while i0 < n && cc_ws(cc_cp(p, i0)) {
+        i0 = i0 + 1
+    }
+    var i1 int = n
+    while i1 > i0 && cc_ws(cc_cp(p, i1 - 1)) {
+        i1 = i1 - 1
+    }
+    if i1 <= i0 {
         return ""
     }
-    return head_tok + parent_steps + ",|" + elems + ",|" + av + "|" + bv + "|"
+    return p.substr(i0 * 7, (i1 - i0) * 7)
 }
 
 fn cc_digits(s str) bool {
@@ -217,6 +287,365 @@ fn cc_digits(s str) bool {
         i = i + 1
     }
     return true
+}
+
+fn cc_even(n int) bool {
+    var h int = n / 2
+    if h * 2 == n {
+        return true
+    }
+    return false
+}
+
+/// tokenizer（foliate epubcfi.js tokenizer 的逐字符等价实现）：CFI 正文（去掉
+/// `epubcfi(` 与 `)`）→ 记号串，每记号以 "|" 结尾：`S<n>|` 步进、`I<定宽码点串>|`
+/// 元素断言、`O<n>|` 偏移、`T<定宽码点串>|` 文本断言、`!|`、`,|`。
+/// 结构不合法 → ""；出现本引擎不产出的记法 → "U:<原因>"。
+pub fn cc_tokenize(body str) str {
+    var out str = ""
+    var val str = ""
+    var tval str = ""
+    var state int = 0        // 0 无 / 3 步进 / 4 偏移 / 5 方括号内
+    var is_id bool = false
+    var escape bool = false
+    var nt int = 0
+    for c in body {
+        nt = nt + 1
+        if nt > 4096 {
+            return "U:cfi too long"
+        }
+        if escape {
+            if state != 5 {
+                return ""
+            }
+            tval = tval + cc_pad(c)
+            escape = false
+        } else {
+            if c == 94 {
+                escape = true
+            } else {
+                if state == 5 {
+                    if c == 93 {
+                        if is_id {
+                            out = out + (("I" + tval) + "|")
+                        } else {
+                            out = out + (("T" + tval) + "|")
+                        }
+                        tval = ""
+                        state = 0
+                    } else {
+                        if c == 59 || c == 44 {
+                            return "U:cfi parameters or multiple text assertions"
+                        }
+                        tval = tval + cc_pad(c)
+                    }
+                } else {
+                    if c >= 48 && c <= 57 {
+                        if state == 0 {
+                            return ""
+                        }
+                        val = val + "0123456789".substr(c - 48, 1)
+                    } else {
+                        var prev int = state
+                        if state == 3 {
+                            if !cc_digits(val) {
+                                return ""
+                            }
+                            out = out + (("S" + val) + "|")
+                        }
+                        if state == 4 {
+                            if !cc_digits(val) {
+                                return ""
+                            }
+                            out = out + (("O" + val) + "|")
+                        }
+                        val = ""
+                        state = 0
+                        if c == 47 {
+                            state = 3
+                        } else {
+                            if c == 58 {
+                                state = 4
+                            } else {
+                                if c == 33 {
+                                    out = out + "!|"
+                                } else {
+                                    if c == 44 {
+                                        out = out + ",|"
+                                    } else {
+                                        if c == 91 {
+                                            is_id = prev == 3
+                                            state = 5
+                                        } else {
+                                            if c == 126 || c == 64 || c == 59 {
+                                                return "U:temporal/spatial/side parameters"
+                                            }
+                                            return ""
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if state == 3 {
+        if !cc_digits(val) {
+            return ""
+        }
+        out = out + (("S" + val) + "|")
+    } else {
+        if state == 4 {
+            if !cc_digits(val) {
+                return ""
+            }
+            out = out + (("O" + val) + "|")
+        } else {
+            if state == 5 {
+                return ""
+            }
+        }
+    }
+    return out
+}
+
+/// 一侧（`,` 之后的起点/终点）的记号 → "E|<n>|<id>|…F|<a>|<b 或空>|<T 或空>|"。
+/// 末步奇数 = 文本槽；末步偶数 = 元素边界（入该元素、取首个文本槽：E|a|id| + F|-1|||）。
+/// 结构不合法 → ""；不可判定 → "U:<原因>"。
+fn cc_side(L List, i0 int, i1 int) str {
+    if i1 <= i0 {
+        return ""
+    }
+    var last_s int = -1
+    var i int = i0
+    while i < i1 {
+        var t str = cc_lt(L, i)
+        if t.substr(0, 1) == "S" {
+            last_s = i
+        }
+        i = i + 1
+    }
+    if last_s < 0 {
+        return ""
+    }
+    var pre str = ""
+    if last_s > i0 {
+        pre = cc_steps_desc(L, i0, last_s)
+        if pre == "" {
+            return ""
+        }
+        if pre.starts_with("U:") {
+            return pre
+        }
+    }
+    var t4 str = cc_lt(L, last_s)
+    var a str = cc_rest(t4, 1)
+    if !cc_digits(a) || a == "0" {
+        return ""
+    }
+    var idv str = ""
+    var off str = ""
+    var txt str = ""
+    var j int = last_s + 1
+    if j < i1 {
+        var t5 str = cc_lt(L, j)
+        if t5.substr(0, 1) == "I" {
+            idv = cc_rest(t5, 1)
+            j = j + 1
+        }
+    }
+    if j < i1 {
+        var t6 str = cc_lt(L, j)
+        if t6.substr(0, 1) == "O" {
+            off = cc_rest(t6, 1)
+            if !cc_digits(off) {
+                return ""
+            }
+            j = j + 1
+        }
+    }
+    if j < i1 {
+        var t7 str = cc_lt(L, j)
+        if t7.substr(0, 1) == "T" {
+            txt = cc_rest(t7, 1)
+            j = j + 1
+        }
+    }
+    if j != i1 {
+        return ""
+    }
+    if cc_even(a.to_int()) {
+        if off != "" {
+            return "U:character offset on an element step"
+        }
+        if txt != "" {
+            return "U:text assertion on an element step"
+        }
+        var b1 str = pre + (("E|" + a) + "|")
+        b1 = b1 + (idv + "|")
+        b1 = b1 + "F|-1|||"
+        return b1
+    }
+    if idv != "" {
+        return "U:id assertion on a text step"
+    }
+    var out str = pre + "F|"
+    out = out + (a + "|")
+    out = out + (off + "|")
+    out = out + (txt + "|")
+    return out
+}
+
+/// 纯元素步序列：偶数步、可带 id 断言、不得带偏移/文本断言 → "E|<n>|<id>|…"。
+fn cc_steps_desc(L List, i0 int, i1 int) str {
+    var out str = ""
+    var i int = i0
+    while i < i1 {
+        var t str = cc_lt(L, i)
+        if t.substr(0, 1) != "S" {
+            if t.substr(0, 1) == "O" {
+                return "U:character offset on a non-final step"
+            }
+            if t.substr(0, 1) == "T" {
+                return "U:text assertion on an element step"
+            }
+            return ""
+        }
+        var n str = cc_rest(t, 1)
+        if !cc_digits(n) || n == "0" {
+            return ""
+        }
+        if !cc_even(n.to_int()) {
+            return ""
+        }
+        var idv str = ""
+        i = i + 1
+        if i < i1 {
+            var t2 str = cc_lt(L, i)
+            if t2.substr(0, 1) == "I" {
+                idv = cc_rest(t2, 1)
+                i = i + 1
+            }
+        }
+        out = out + (("E|" + n) + "|")
+        out = out + (idv + "|")
+    }
+    return out
+}
+
+/// CFI → "6|<spine>|!|<父路径步>,|<起点>@<终点或空>"；
+/// 结构不合法 → ""；记法不可判定 → "U:<原因>"。
+pub fn cc_parse(cfi str) str {
+    if !cfi.starts_with("epubcfi(") {
+        return ""
+    }
+    if cfi.len() < 12 {
+        return ""
+    }
+    if cfi.substr(cfi.len() - 1, 1) != ")" {
+        return ""
+    }
+    let toks str = cc_tokenize(cfi.substr(8, cfi.len() - 9))
+    if toks == "" {
+        return ""
+    }
+    if toks.starts_with("U:") {
+        return toks
+    }
+    // 记号串以 "|" 结尾：先去掉尾分隔符再切（否则末尾多出一个空记号）
+    let L List = toks.substr(0, toks.len() - 1).split("|")
+    var n int = L.len()
+    if n < 6 {
+        return ""
+    }
+    var t0 str = cc_lt(L, 0)
+    var t1 str = cc_lt(L, 1)
+    var t2 str = cc_lt(L, 2)
+    if t0 != "S6" {
+        return ""
+    }
+    if t1.substr(0, 1) != "S" {
+        return ""
+    }
+    var sp str = cc_rest(t1, 1)
+    if !cc_digits(sp) || !cc_even(sp.to_int()) || sp == "0" {
+        return ""
+    }
+    if t2 != "!" {
+        return ""
+    }
+    var c1 int = -1
+    var c2 int = -1
+    var i int = 3
+    while i < n {
+        var t str = cc_lt(L, i)
+        if t == "," {
+            if c1 < 0 {
+                c1 = i
+            } else {
+                if c2 < 0 {
+                    c2 = i
+                } else {
+                    return ""
+                }
+            }
+        }
+        i = i + 1
+    }
+    if c1 < 0 {
+        return ""
+    }
+    var parent str = ""
+    if c1 > 3 {
+        parent = cc_steps_desc(L, 3, c1)
+        if parent == "" {
+            return ""
+        }
+    }
+    var st str = ""
+    var en str = ""
+    if c2 >= 0 {
+        st = cc_side(L, c1 + 1, c2)
+        en = cc_side(L, c2 + 1, n)
+        if en == "" {
+            return ""
+        }
+        if en.starts_with("U:") {
+            return en
+        }
+    } else {
+        st = cc_side(L, c1 + 1, n)
+    }
+    if st == "" {
+        return ""
+    }
+    if st.starts_with("U:") {
+        return st
+    }
+    var out str = "6|" + sp
+    out = out + "|!|"
+    out = out + parent
+    out = out + ",|"
+    out = out + st
+    out = out + "@"
+    out = out + en
+    return out
+}
+
+/// 列表第 i 个元素（经类型化局部量拷出——直接对 split 结果取下标/`"" +` 口径不稳）。
+fn cc_lt(L List, i int) str {
+    var out str = ""
+    var k int = 0
+    for x in L {
+        var v str = x
+        if k == i {
+            out = v
+        }
+        k = k + 1
+    }
+    return out
 }
 
 /// 记号串的第 k 个记号（0 基）；越界 → ""。
@@ -250,215 +679,7 @@ fn cc_ntok(packed str) int {
     return n
 }
 
-fn cc_even(n int) bool {
-    var h int = n / 2
-    if h * 2 == n {
-        return true
-    }
-    return false
-}
-
-/// 码点的 UTF-8 字节数。
-fn cc_cp_bytes(c int) int {
-    if c < 128 {
-        return 1
-    }
-    if c < 2048 {
-        return 2
-    }
-    if c < 65536 {
-        return 3
-    }
-    return 4
-}
-
-/// 码点的 UTF-16 单元数（CFI 偏移口径）：增补平面字符计 2。
-fn cc_cp_units(c int) int {
-    if c < 65536 {
-        return 1
-    }
-    return 2
-}
-
-/// 文本 s 的第 k 个 UTF-16 单元（0 基，CFI 偏移口径）处的**字节**偏移；k 落在代理对
-/// 中间或越界 → -1。
-fn cc_byte_at(s str, k int) int {
-    var n int = 0
-    var b int = 0
-    for c in s {
-        if n == k {
-            return b
-        }
-        n = n + cc_cp_units(c)
-        b = b + cc_cp_bytes(c)
-    }
-    if n == k {
-        return b
-    }
-    return -1
-}
-
-/// 单遍扫描（第 2 轮复审 G-03）：在根内容串 root（根元素 `<html …>` 之后的内容，按
-/// "<" 切分）上，按单侧记号的元素步逐层进入第 n/2 个子元素，最后取目标元素的第
-/// want 个**条目**（条目 = 直接子级中的元素与非纯空白文本段，按序计数；ws=true 时
-/// 纯空白文本段也计——与引擎 indexChildNodes 同构）。全程只用相对深度与计数，不做
-/// 绝对偏移算术，也不物化中间元素的内容（大章上万标签仍只做一次切分）。
-/// 返回：条目是文本 → 其文本；是元素 → "<elem>"；定论不存在 → "<none>"；
-/// 结构异常无法定论 → "<undef>"。
-fn cc_find(root str, side str, ws bool) str {
-    let ci1 int = cc_comma_index(side, 1)
-    let ci2 int = cc_comma_index(side, 2)
-    if ci1 < 0 {
-        return "<undef>"
-    }
-    if ci2 < 0 {
-        return "<none>"
-    }
-    if ci2 + 3 > cc_ntok(side) {
-        return "<none>"
-    }
-    let a int = cc_tok(side, ci2 + 1).to_int()
-    if cc_even(a) {
-        // 端点是元素边界（非文本）：无法做文本绑定 → 跳过。
-        return "<undef>"
-    }
-    if a < 1 {
-        return "<none>"
-    }
-    let want_entry int = (a - 1) / 2 + 1
-    var steps str = ""
-    var k int = 3
-    while k < ci2 {
-        if k != ci1 {
-            let v str = cc_tok(side, k)
-            if v == "" {
-                return "<undef>"
-            }
-            steps = steps + v + "|"
-        }
-        k = k + 1
-    }
-    let nsteps int = cc_ntok(steps)
-    let pieces List = root.split("<")
-    var depth int = 0
-    var level int = 0
-    var nelem int = 0
-    // 引擎 DOM 里 <html> 恒为 [head, body]（foliate 装载章文档时补 <head>，原始 XHTML
-    // 可以没有）——原始章文档缺 <head> 时把根下的元素序号后移一位，使 /4 仍指 body。
-    if root.find("<head") < 0 {
-        nelem = 1
-    }
-    var container int = 0
-    var nentry int = 0
-    var idx int = 0
-    for pc0 in pieces {
-        // 先落成 str 形态的局部量再取长度/子串（split 结果的循环变量上直接取 `.len()`
-        // 实测与 str 不同口径——多字节文本会被截短）。
-        var pc str = pc0
-        var seg str = ""
-        var tag str = ""
-        var is_tag bool = false
-        if idx > 0 {
-            let gt int = pc.find(">")
-            if gt < 0 {
-                return "<undef>"
-            }
-            tag = pc.substr(0, gt)
-            is_tag = true
-            if tag.starts_with("!--") {
-                let e int = pc.find("-->")
-                if e < 0 {
-                    return "<undef>"
-                }
-                tag = "!--"
-                seg = decode_entities(pc.substr(e + 3, pc.len()))
-            } else {
-                seg = decode_entities(pc.substr(gt + 1, pc.len()))
-            }
-        } else {
-            seg = decode_entities(pc)
-        }
-        if is_tag {
-            if tag.starts_with("?") {
-                depth = depth + 0
-            } else {
-                if tag.starts_with("!--") {
-                    depth = depth + 0
-                } else {
-                    if tag.starts_with("/") {
-                        depth = depth - 1
-                        if depth < container {
-                            return "<none>"
-                        }
-                    } else {
-                        var selfclose bool = false
-                        if tag.substr(tag.len() - 1, 1) == "/" {
-                            selfclose = true
-                        }
-                        if depth == container {
-                            if level < nsteps {
-                                nelem = nelem + 1
-                                if nelem == cc_tok(steps, level).to_int() / 2 {
-                                    if selfclose {
-                                        return "<none>"
-                                    }
-                                    level = level + 1
-                                    nelem = 0
-                                    container = depth + 1
-                                    nentry = 0
-                                }
-                            } else {
-                                nentry = nentry + 1
-                                if nentry == want_entry {
-                                    return "<elem>"
-                                }
-                            }
-                        }
-                        if !selfclose {
-                            depth = depth + 1
-                        }
-                    }
-                }
-            }
-        }
-        if level == nsteps {
-            if depth == container {
-                if seg != "" {
-                    if ws {
-                        nentry = nentry + 1
-                        if nentry == want_entry {
-                            return seg
-                        }
-                    } else {
-                        if seg.trim() != "" {
-                            nentry = nentry + 1
-                            if nentry == want_entry {
-                                return seg
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        idx = idx + 1
-    }
-    return "<none>"
-}
-
-/// 单侧记号 → 该端点的文本节点。先按「非纯空白」条目计数，再按「含纯空白」计数。
-fn cc_node_text(root str, side str) str {
-    let t1 str = cc_find(root, side, false)
-    if t1 == "<undef>" {
-        return "<undef>"
-    }
-    if t1 == "<none>" {
-        let t2 str = cc_find(root, side, true)
-        return t2
-    }
-    return t1
-}
-
-/// 第 k 个 "," 记号（1 基）的下标；无 → -1。
+/// 记号串第 k 个 "," 记号（1 基）的下标；无 → -1。
 fn cc_comma_index(packed str, k int) int {
     var i int = 0
     var n int = cc_ntok(packed)
@@ -473,237 +694,6 @@ fn cc_comma_index(packed str, k int) int {
         i = i + 1
     }
     return -1
-}
-
-/// 单侧的 spine 步。
-fn cc_spine(side str) int {
-    return cc_tok(side, 1).to_int()
-}
-
-fn cc_off(side str) int {
-    let ci2 int = cc_comma_index(side, 2)
-    if ci2 < 0 {
-        return -1
-    }
-    if ci2 + 3 > cc_ntok(side) {
-        return -1
-    }
-    return cc_tok(side, ci2 + 2).to_int()
-}
-
-fn cc_spine_err(side str, spine int) str {
-    let sp int = cc_spine(side)
-    if !cc_even(sp) {
-        return "rejected_bad_cfi: spine step"
-    }
-    if sp / 2 != spine {
-        return "rejected_bad_cfi: spine position differs from resource.spine_index"
-    }
-    return ""
-}
-
-/// 文本 s 自 UTF-16 单元偏移 k 起到末尾；k 越界 → "@@oob@@"。
-fn cc_from(s str, k int) str {
-    let b int = cc_byte_at(s, k)
-    if b < 0 {
-        return "@@oob@@"
-    }
-    return s.substr(b, s.len() - b)
-}
-
-/// 文本 s 自开头到 UTF-16 单元偏移 k；k 越界 → "@@oob@@"。
-fn cc_upto(s str, k int) str {
-    let b int = cc_byte_at(s, k)
-    if b < 0 {
-        return "@@oob@@"
-    }
-    return s.substr(0, b)
-}
-
-/// 「取到串尾」用的长度上限（substr 越界自动截断）。不写 `x.len()`：split 结果的
-/// 循环变量上 `.len()` 实测按**字符**计（而 str 字面量/形参按字节计），多字节文本会被
-/// 截短（READER-011 第 2 轮修复实测）。
-fn CC_TAIL() int {
-    return 100000000
-}
-
-/// <html …> 的内容（根元素之后）；不可定位 → ""。
-fn cc_root_content(x str) str {
-    let p int = x.find("<html")
-    if p < 0 {
-        return ""
-    }
-    let rem str = x.substr(p, x.len() - p)
-    let gt int = rem.find(">")
-    if gt < 0 {
-        return ""
-    }
-    return rem.substr(gt + 1, CC_TAIL())
-}
-
-/// 深度核验入口：返回 "" = 通过（或无法核验而跳过），否则具名原因。
-/// managed/opf_dir/hrefs 取自书目记录与 epubmeta（调用方提供，避免与 library 互相 use）。
-/// start_cfi = range.start.cfi；end_cfi = range.end.cfi（"0" = 无独立终点）。
-pub fn cfi_deep_err(managed str, opf_dir str, hrefs str, spine int, start_cfi str, end_cfi str, quote str) str {
-    let parsed str = cc_parse(start_cfi)
-    if parsed == "" {
-        return "rejected_bad_cfi: structure"
-    }
-    let hp int = parsed.find("@")
-    if hp < 0 {
-        return "rejected_bad_cfi: structure"
-    }
-    let st str = parsed.substr(0, hp)
-    let embedded str = parsed.substr(hp + 1, parsed.len() - hp - 1)
-    let serr str = cc_spine_err(st, spine)
-    if serr != "" {
-        return serr
-    }
-    var en str = ""
-    if embedded != "" {
-        if end_cfi != "0" {
-            return "rejected_bad_cfi: both an embedded range end and a separate end cfi"
-        }
-        en = embedded
-    } else {
-        if end_cfi == "0" {
-            return "rejected_bad_cfi: range end missing"
-        }
-        let pe str = cc_parse(end_cfi)
-        if pe == "" {
-            return "rejected_bad_cfi: end structure"
-        }
-        let eh int = pe.find("@")
-        if eh < 0 {
-            return "rejected_bad_cfi: end structure"
-        }
-        let inner str = pe.substr(eh + 1, pe.len() - eh - 1)
-        if inner != "" {
-            return "rejected_bad_cfi: end structure (nested range)"
-        }
-        en = pe.substr(0, eh)
-    }
-    let eerr str = cc_spine_err(en, spine)
-    if eerr != "" {
-        if eerr.find("spine position") >= 0 {
-            return "rejected_bad_cfi: end spine position differs from resource.spine_index"
-        }
-        return eerr
-    }
-    let b int = cc_off(st)
-    let bp int = cc_off(en)
-    if b < 0 {
-        return "rejected_bad_cfi: start offset missing"
-    }
-    if bp < 0 {
-        return "rejected_bad_cfi: end offset missing"
-    }
-    // 章 XHTML 原文（受管副本）。
-    if managed == "" {
-        return ""
-    }
-    let href str = epub_href_at(hrefs, spine)
-    if href == "" {
-        return ""
-    }
-    let zpath str = epub_zip_path(opf_dir, href)
-    if zpath == "" {
-        return ""
-    }
-    let x str = zip.read_text(managed, zpath, 12582912)
-    if x == "" {
-        return ""
-    }
-    let root str = cc_root_content(x)
-    if root == "" {
-        return ""
-    }
-    let ts str = cc_node_text(root, st)
-    if ts == "" {
-        return ""
-    }
-    if ts == "<undef>" {
-        return ""
-    }
-    if ts == "<none>" {
-        return "rejected_bad_cfi: start node not found in chapter document"
-    }
-    if ts == "<elem>" {
-        return "rejected_bad_cfi: start CFI addresses an element, not a text node"
-    }
-    let te str = cc_node_text(root, en)
-    if te == "" {
-        return ""
-    }
-    if te == "<undef>" {
-        return ""
-    }
-    if te == "<none>" {
-        return "rejected_bad_cfi: end node not found in chapter document"
-    }
-    if te == "<elem>" {
-        return "rejected_bad_cfi: end CFI addresses an element, not a text node"
-    }
-    let same_node bool = cc_same_path(st, en)
-    let bs int = cc_byte_at(ts, b)
-    if bs < 0 {
-        return "rejected_bad_cfi: start offset beyond text node"
-    }
-    if same_node {
-        if bp <= b {
-            return "rejected_bad_cfi: non-positive range"
-        }
-        let be int = cc_byte_at(te, bp)
-        if be < 0 {
-            return "rejected_bad_cfi: end offset beyond text node"
-        }
-        let got str = te.substr(bs, be - bs)
-        if got != quote {
-            return "rejected_bad_cfi: text at CFI offsets does not equal quote (content changed or wrong node)"
-        }
-        return ""
-    }
-    if ts.trim() == "" {
-        return "rejected_bad_cfi: start node has no text"
-    }
-    let head str = cc_from(ts, b)
-    if head == "@@oob@@" {
-        return "rejected_bad_cfi: start offset beyond text node"
-    }
-    let tail str = cc_upto(te, bp)
-    if tail == "@@oob@@" {
-        return "rejected_bad_cfi: end offset beyond text node"
-    }
-    let head_t str = head.trim()
-    let tail_t str = tail.trim()
-    if head_t == "" {
-        return "rejected_bad_cfi: empty range head"
-    }
-    if tail_t == "" {
-        return "rejected_bad_cfi: empty range tail"
-    }
-    if !quote.starts_with(head_t) {
-        return "rejected_bad_cfi: text at start CFI is not a prefix of quote"
-    }
-    if !quote.ends_with(tail_t) {
-        return "rejected_bad_cfi: text at end CFI is not a suffix of quote"
-    }
-    return ""
-}
-
-/// 两侧的元素路径（父元素步 + 相对元素步）是否相同 → 同一元素。
-fn cc_same_path(st str, en str) bool {
-    let a1 int = cc_comma_index(st, 1)
-    let a2 int = cc_comma_index(st, 2)
-    let b1 int = cc_comma_index(en, 1)
-    let b2 int = cc_comma_index(en, 2)
-    if a1 < 0 || a2 < 0 || b1 < 0 || b2 < 0 {
-        return false
-    }
-    // 父元素步与相对元素步的拼接必须逐项相同（忽略拆分位置）。
-    let pa str = cc_range(st, 3, a1) + cc_range(st, a1 + 1, a2)
-    let pb str = cc_range(en, 3, b1) + cc_range(en, b1 + 1, b2)
-    return pa == pb
 }
 
 /// 记号串 [i0, i1) 的子串（含分隔符）；越界 → ""。
@@ -740,4 +730,753 @@ fn cc_range_len(packed str, n int) str {
         i = i + 1
     }
     return out
+}
+
+/// 单侧的 spine 步（parsed 头部第 1 个记号）。
+fn cc_spine(parsed str) int {
+    return cc_tok(parsed, 1).to_int()
+}
+
+fn cc_spine_err(sp int, spine int) str {
+    if sp / 2 != spine {
+        return "rejected_bad_cfi: spine position differs from resource.spine_index"
+    }
+    return ""
+}
+
+/// 单侧完整描述 = 父路径步 + 该侧描述（去掉头部 3 个记号）。
+fn cc_full(parsed str, is_end bool) str {
+    let at int = parsed.find("@")
+    var body str = parsed
+    var en str = ""
+    if at >= 0 {
+        body = parsed.substr(0, at)
+        en = cc_rest(parsed, at + 1)
+    }
+    let c1 int = cc_comma_index(body, 1)
+    if c1 < 0 {
+        return ""
+    }
+    var parent str = cc_range(body, 3, c1)
+    var side str = cc_range(body, c1 + 1, cc_ntok(body))
+    if is_end {
+        if en == "" {
+            return ""
+        }
+        side = en
+    }
+    return parent + side
+}
+
+/// full 的记号里 "F" 段的下标（步进段之后）；结构异常 → -1。
+fn cc_f_index(full str) int {
+    var i int = 0
+    let n int = cc_ntok(full)
+    while i < n {
+        var t str = cc_tok(full, i)
+        if t == "F" {
+            return i
+        }
+        if t != "E" {
+            return -1
+        }
+        i = i + 3
+    }
+    return -1
+}
+
+/// 单侧末步的槽位（F 段第 1 个记号；-1 = 元素边界取首文本槽）。
+fn cc_slot(full str) int {
+    let fi int = cc_f_index(full)
+    if fi < 0 {
+        return -2
+    }
+    return cc_tok(full, fi + 1).to_int()
+}
+
+/// 单侧末步的偏移串（"" = 无）。
+fn cc_off(full str) str {
+    let fi int = cc_f_index(full)
+    if fi < 0 {
+        return ""
+    }
+    return cc_tok(full, fi + 2)
+}
+
+/// 单侧末步的文本断言（码点定宽串；"" = 无）。
+fn cc_text_assert(full str) str {
+    let fi int = cc_f_index(full)
+    if fi < 0 {
+        return ""
+    }
+    return cc_tok(full, fi + 3)
+}
+
+/// 单侧的步进段（不含末步 F 段）。
+fn cc_steps_of(full str) str {
+    let fi int = cc_f_index(full)
+    if fi < 0 {
+        return ""
+    }
+    return cc_range(full, 0, fi)
+}
+
+/// 开标签的元素名（到首个空白或 "/" 为止）。
+fn cc_tag_name(tag str) str {
+    var b int = 0
+    for c in tag {
+        if c == 32 || c == 9 || c == 10 || c == 13 || c == 47 {
+            return tag.substr(0, b)
+        }
+        b = b + cc_cp_bytes(c)
+    }
+    return tag
+}
+
+/// 引擎的 closeVoidElements 同款名单（未自闭合时按自闭合处理）。
+fn cc_void(name str) bool {
+    if name == "br" || name == "img" || name == "hr" || name == "meta" || name == "link" {
+        return true
+    }
+    if name == "input" || name == "col" || name == "area" || name == "base" || name == "embed" {
+        return true
+    }
+    if name == "param" || name == "source" || name == "track" || name == "wbr" {
+        return true
+    }
+    return false
+}
+
+/// 开标签的 id 属性值（码点定宽串；无 id 属性 → ""）。
+fn cc_attr_id(tag str) str {
+    let p int = tag.find(" id=")
+    if p < 0 {
+        return ""
+    }
+    var q str = tag.substr(p + 4, 1)
+    if q != "\"" && q != "'" {
+        return ""
+    }
+    let tail str = cc_rest(tag, p + 5)
+    let e int = tail.find(q)
+    if e < 0 {
+        return ""
+    }
+    return cc_pack_text(tail.substr(0, e))
+}
+
+/// 章文档是否与引擎 DOM 同构可判定：返回 "" = 可判定；否则具名原因。
+fn cc_doc_state(x str) str {
+    let hp int = x.find("<html")
+    if hp < 0 {
+        return "no root element"
+    }
+    let ht str = cc_rest(x, hp)
+    let hg int = ht.find(">")
+    if hg < 0 {
+        return "unterminated root element"
+    }
+    if x.find("<![CDATA[") >= 0 {
+        return "CDATA section"
+    }
+    if x.find("<!ENTITY") >= 0 {
+        return "internal DTD entity declaration"
+    }
+    if x.find("&") >= 0 {
+        // 未声明的命名实体：XML 解析失败 → 引擎走 HTML 路径
+        let parts List = x.split("&")
+        var k int = 0
+        for p0 in parts {
+            var p str = p0
+            if k > 0 {
+                if p.substr(0, 1) != "#" {
+                    if !p.starts_with("amp;") && !p.starts_with("lt;") && !p.starts_with("gt;") && !p.starts_with("quot;") && !p.starts_with("apos;") {
+                        let sc int = p.find(";")
+                        if sc >= 0 && sc <= 16 {
+                            let nm str = p.substr(0, sc)
+                            if nm.find("<") < 0 && cc_is_name(nm) {
+                                return "named entity not predefined in XML"
+                            }
+                        }
+                    }
+                }
+            }
+            k = k + 1
+        }
+    }
+    return ""
+}
+
+/// 是否形如实体名（字母开头，字母/数字/少量符号）。
+fn cc_is_name(s str) bool {
+    if s == "" {
+        return false
+    }
+    var i int = 0
+    while i < s.len() {
+        var ch str = s.substr(i, 1)
+        if "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-:".find(ch) < 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+/// 根下元素序号的虚拟位移：原始章文档没有 `<head>` 元素时，引擎渲染 DOM（HTML 解析）
+/// 会补一个 `<head>`——html 的第 1 个子元素是它，其余元素序号后移一位。
+/// `<header` 不是 `<head>`：`<head` 之后必须是空白、`>` 或 `/`。
+fn cc_has_head(x str) bool {
+    var rest str = x
+    while rest != "" {
+        let p int = rest.find("<head")
+        if p < 0 {
+            return false
+        }
+        let nx str = cc_rest(rest, p + 5)
+        if nx == "" {
+            return false
+        }
+        // 只看 `<head` 之后的第一个字符（`<header` 的下一个字符是 'e'）
+        var first int = -1
+        var n0 int = 0
+        for c in nx {
+            if n0 == 0 {
+                first = c
+            }
+            n0 = n0 + 1
+        }
+        if first == 32 || first == 9 || first == 10 || first == 13 || first == 62 || first == 47 {
+            return true
+        }
+        if nx.len() < 5 {
+            return false
+        }
+        rest = cc_rest(rest, p + 5)
+    }
+    return false
+}
+
+/// 在根内容串 root（根元素 `<html …>` 之后的内容，按 "<" 切分）上解析单侧：
+/// 按步进逐层进入第 n/2 个子元素（校验 `[id]` 断言），再按引擎槽位编号取末步的
+/// 文本槽。引擎渲染 DOM = 章文档经 HTML 解析：缺 `<head>` 时补 head（shift=1）、
+/// `<tr>` 直接出现在 `<table>` 里时补 `<tbody>`（本扫描按同款规则补记）。
+/// 全程扫到串尾以核对标签配平（不配平 = HTML 解析会改写结构 → 不可判定）。
+/// 返回：
+///   "K<槽位>@<码点定宽文本>"  = 取到文本节点；
+///   "R:<原因>"               = 与书不符（具名）；
+///   "U:<原因>"               = 不可判定。
+fn cc_scan(root str, full str, shift int) str {
+    let fi int = cc_f_index(full)
+    if fi < 0 {
+        return "U:malformed step list"
+    }
+    let nsteps int = fi / 3
+    let want_a int = cc_slot(full)
+    var boundary bool = false
+    if want_a < 0 {
+        boundary = true
+    }
+    let pieces List = root.split("<")
+    var depth int = 1          // 已在 <html> 内
+    var level int = 0
+    var container int = 1      // 根元素的子节点所在深度
+    var nelem int = shift
+    var cname str = ""         // 当前容器元素名（根为 ""）
+    var sect_seen bool = false // 当前 table 容器里是否已出现 thead/tbody/tfoot（含补记的 tbody）
+    var vt int = 0             // 已补记、尚未随 </table> 收束的 tbody 数
+    var first_seen bool = false
+    var last_kind int = 0        // 1 文本 / 2 元素
+    var slot int = 0
+    var acc str = ""
+    var on_target bool = false
+    var res str = ""
+    var done bool = false
+    var idx int = 0
+    for pc0 in pieces {
+        // 先落成 str 形态的局部量再取长度/子串（split 结果的循环变量上直接取 `.len()`
+        // 实测与 str 不同口径——多字节文本会被截短）。
+        var pc str = pc0
+        var raw str = ""
+        if idx == 0 {
+            raw = pc
+        } else {
+            let gt int = pc.find(">")
+            if gt < 0 {
+                return "U:unterminated markup"
+            }
+            var tag str = pc.substr(0, gt)
+            raw = cc_rest(pc, gt + 1)
+            if tag.starts_with("!--") {
+                let e int = pc.find("-->")
+                if e < 0 {
+                    return "U:unterminated comment"
+                }
+                raw = cc_rest(pc, e + 3)
+            } else {
+                if tag.starts_with("!") || tag.starts_with("?") {
+                    if tag.starts_with("![") {
+                        return "U:CDATA/declaration section"
+                    }
+                } else {
+                    if tag.starts_with("/") {
+                        var close_name str = cc_tag_name(cc_rest(tag, 1))
+                        if close_name == "table" {
+                            if vt > 0 {
+                                depth = depth - 1
+                                vt = vt - 1
+                            }
+                        }
+                        depth = depth - 1
+                        if depth < 0 {
+                            return "U:unbalanced markup"
+                        }
+                        if !done {
+                            if depth < container {
+                                if on_target {
+                                    res = cc_k(slot, acc)
+                                } else {
+                                    if boundary {
+                                        res = "U:element boundary without leading text"
+                                    } else {
+                                        res = "R:node not found in chapter document"
+                                    }
+                                }
+                                done = true
+                            }
+                        }
+                    } else {
+                        var selfclose bool = false
+                        if tag.substr(tag.len() - 1, 1) == "/" {
+                            selfclose = true
+                        }
+                        let name str = cc_tag_name(tag)
+                        if !selfclose && cc_void(name) {
+                            selfclose = true
+                        }
+                        if depth == container {
+                            if cname == "table" {
+                                if name == "col" {
+                                    return "U:implied colgroup in table"
+                                }
+                                if name == "tbody" || name == "thead" || name == "tfoot" {
+                                    sect_seen = true
+                                    if vt > 0 {
+                                        depth = depth - 1
+                                        vt = vt - 1
+                                    }
+                                } else {
+                                    if name == "tr" {
+                                        if !sect_seen {
+                                            // HTML 解析在这里补一个 <tbody>：按一个已打开的元素子节点计
+                                            if !done {
+                                                if level < nsteps {
+                                                    nelem = nelem + 1
+                                                    if nelem == cc_tok(full, level * 3 + 1).to_int() / 2 {
+                                                        let wid0 str = cc_tok(full, level * 3 + 2)
+                                                        if wid0 != "" {
+                                                            res = "R:id assertion does not match the element at this step"
+                                                            done = true
+                                                        } else {
+                                                            level = level + 1
+                                                            container = depth + 1
+                                                            nelem = 0
+                                                            first_seen = false
+                                                            last_kind = 0
+                                                            slot = 0
+                                                            acc = ""
+                                                            on_target = false
+                                                            cname = "tbody"
+                                                        }
+                                                    }
+                                                } else {
+                                                    if on_target {
+                                                        res = cc_k(slot, acc)
+                                                        done = true
+                                                    } else {
+                                                        if !first_seen {
+                                                            first_seen = true
+                                                            slot = 2
+                                                        } else {
+                                                            if last_kind == 2 {
+                                                                if slot + 1 == want_a {
+                                                                    res = "R:CFI addresses the empty slot between two elements, not a text node"
+                                                                    done = true
+                                                                }
+                                                                slot = slot + 2
+                                                            } else {
+                                                                slot = slot + 1
+                                                            }
+                                                        }
+                                                        last_kind = 2
+                                                        if !done {
+                                                            if slot == want_a {
+                                                                res = "R:CFI addresses an element, not a text node"
+                                                                done = true
+                                                            } else {
+                                                                if slot > want_a && !boundary {
+                                                                    res = "R:node not found in chapter document"
+                                                                    done = true
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            depth = depth + 1
+                                            vt = vt + 1
+                                            sect_seen = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if depth == container {
+                            if !done {
+                                if level < nsteps {
+                                    nelem = nelem + 1
+                                    if nelem == cc_tok(full, level * 3 + 1).to_int() / 2 {
+                                        if selfclose {
+                                            res = "R:node not found in chapter document"
+                                            done = true
+                                        } else {
+                                            let want_id str = cc_tok(full, level * 3 + 2)
+                                            if want_id != "" {
+                                                let got_id str = cc_attr_id(tag)
+                                                if got_id != want_id {
+                                                    res = "R:id assertion does not match the element at this step"
+                                                    done = true
+                                                }
+                                            }
+                                            if !done {
+                                                level = level + 1
+                                                container = depth + 1
+                                                nelem = 0
+                                                first_seen = false
+                                                last_kind = 0
+                                                slot = 0
+                                                acc = ""
+                                                on_target = false
+                                                cname = name
+                                                sect_seen = false
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    if on_target {
+                                        res = cc_k(slot, acc)
+                                        done = true
+                                    } else {
+                                        if boundary && !first_seen {
+                                            res = "U:element boundary whose first child is an element"
+                                            done = true
+                                        } else {
+                                            if !first_seen {
+                                                first_seen = true
+                                                slot = 2
+                                            } else {
+                                                if last_kind == 2 {
+                                                    if slot + 1 == want_a {
+                                                        res = "R:CFI addresses the empty slot between two elements, not a text node"
+                                                        done = true
+                                                    }
+                                                    slot = slot + 2
+                                                } else {
+                                                    slot = slot + 1
+                                                }
+                                            }
+                                            last_kind = 2
+                                            if !done {
+                                                if slot == want_a {
+                                                    res = "R:CFI addresses an element, not a text node"
+                                                    done = true
+                                                } else {
+                                                    if slot > want_a && !boundary {
+                                                        res = "R:node not found in chapter document"
+                                                        done = true
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        if !selfclose {
+                            depth = depth + 1
+                        }
+                    }
+                }
+            }
+        }
+        // 文本子节点：只在目标容器内计数；空串不算节点，纯空白算；文本接文本并入同槽。
+        if raw != "" && level == nsteps && depth == container {
+            if !done {
+                // 新文本槽开始前，目标槽已收齐（文本接文本并入同槽时不换槽）
+                var new_slot int = slot
+                if !first_seen {
+                    new_slot = 1
+                } else {
+                    if last_kind != 1 {
+                        new_slot = slot + 1
+                    }
+                }
+                if on_target && new_slot != slot {
+                    res = cc_k(slot, acc)
+                    done = true
+                } else {
+                    first_seen = true
+                    slot = new_slot
+                    last_kind = 1
+                    if slot == want_a || boundary {
+                        on_target = true
+                        // 只在目标槽（或并入目标槽的后续文本）上物化解码文本
+                        acc = acc + cc_pack_text(raw)
+                    } else {
+                        if slot > want_a && !boundary {
+                            res = "R:node not found in chapter document"
+                            done = true
+                        }
+                    }
+                }
+            }
+        }
+        idx = idx + 1
+    }
+    if depth != 0 {
+        return "U:unbalanced markup"
+    }
+    if on_target {
+        return cc_k(slot, acc)
+    }
+    if res != "" {
+        return res
+    }
+    if boundary {
+        return "U:element boundary without leading text"
+    }
+    return "R:node not found in chapter document"
+}
+
+/// <html …> 的内容（根元素之后）；不可定位 → ""。
+fn cc_root_content(x str) str {
+    let p int = x.find("<html")
+    if p < 0 {
+        return ""
+    }
+    let rem str = cc_rest(x, p)
+    let gt int = rem.find(">")
+    if gt < 0 {
+        return ""
+    }
+    return cc_rest(rem, gt + 1)
+}
+
+/// 取到文本节点的结论串。
+fn cc_k(slot int, acc str) str {
+    var k str = "K" + slot.to_string()
+    return k + ("@" + acc)
+}
+
+/// "U:<原因>" → "<原因>"。
+fn cc_und(u str) str {
+    return u.substr(2, u.len() - 2)
+}
+
+/// 扫描结论 → 错误串（"" = 取到文本节点）。
+fn cc_k_err(k str, side str) str {
+    if k.starts_with("K") {
+        return ""
+    }
+    if k.starts_with("U:") {
+        var u1 str = "needs_relocate: cfi undecidable(" + side
+        u1 = u1 + (": " + cc_und(k))
+        return u1 + ")"
+    }
+    var r1 str = "rejected_bad_cfi: " + side
+    return r1 + (" " + cc_und(k))
+}
+
+/// 不可判定结论（统一前缀）。
+fn cc_undecidable(reason str) str {
+    var r str = reason
+    if r.starts_with("U:") {
+        r = cc_und(r)
+    }
+    var o str = "needs_relocate: cfi undecidable(" + r
+    return o + ")"
+}
+
+/// 深度核验入口：返回 "" = 通过；否则具名结论（rejected_bad_cfi: … 或
+/// needs_relocate: cfi undecidable(…)）。
+/// managed/opf_dir/hrefs 取自书目记录与 epubmeta（调用方提供，避免与 library 互相 use）。
+/// start_cfi = range.start.cfi；end_cfi = range.end.cfi（"0" = 无独立终点）。
+pub fn cfi_deep_err(managed str, opf_dir str, hrefs str, spine int, start_cfi str, end_cfi str, quote str) str {
+    let parsed str = cc_parse(start_cfi)
+    if parsed == "" {
+        return "rejected_bad_cfi: structure"
+    }
+    if parsed.starts_with("U:") {
+        return cc_undecidable(parsed)
+    }
+    let serr0 str = cc_spine_err(cc_spine(parsed), spine)
+    if serr0 != "" {
+        return serr0
+    }
+    let st_full str = cc_full(parsed, false)
+    if st_full == "" {
+        return "rejected_bad_cfi: structure"
+    }
+    let en_emb str = cc_rest(parsed, parsed.find("@") + 1)
+    var en_full str = ""
+    if en_emb != "" {
+        if end_cfi != "0" && end_cfi != "" {
+            return "rejected_bad_cfi: both an embedded range end and a separate end cfi"
+        }
+        en_full = cc_full(parsed, true)
+        if en_full == "" {
+            return "rejected_bad_cfi: end structure"
+        }
+    } else {
+        if end_cfi == "0" || end_cfi == "" {
+            return "rejected_bad_cfi: range end missing"
+        }
+        let pe str = cc_parse(end_cfi)
+        if pe == "" {
+            return "rejected_bad_cfi: end structure"
+        }
+        if pe.starts_with("U:") {
+            return cc_undecidable(pe)
+        }
+        if cc_rest(pe, pe.find("@") + 1) != "" {
+            return "rejected_bad_cfi: end structure (nested range)"
+        }
+        let serr1 str = cc_spine_err(cc_spine(pe), spine)
+        if serr1 != "" {
+            return "rejected_bad_cfi: end spine position differs from resource.spine_index"
+        }
+        en_full = cc_full(pe, false)
+        if en_full == "" {
+            return "rejected_bad_cfi: end structure"
+        }
+    }
+    // 章 XHTML 原文（受管副本）。取不到 = 无法按引擎语义判定 → 具名不可判定（不写成功）。
+    if managed == "" {
+        return cc_undecidable("chapter document unavailable")
+    }
+    let href str = epub_href_at(hrefs, spine)
+    if href == "" {
+        return cc_undecidable("chapter document unavailable")
+    }
+    let zpath str = epub_zip_path(opf_dir, href)
+    if zpath == "" {
+        return cc_undecidable("chapter document unavailable")
+    }
+    let x str = zip.read_text(managed, zpath, 12582912)
+    if x == "" {
+        return cc_undecidable("chapter document unavailable")
+    }
+    let ds str = cc_doc_state(x)
+    if ds != "" {
+        return cc_undecidable(ds)
+    }
+    let root str = cc_root_content(x)
+    if root == "" {
+        return cc_undecidable("root element not located")
+    }
+    var shift int = 0
+    if !cc_has_head(x) {
+        shift = 1
+    }
+    let ks str = cc_scan(root, st_full, shift)
+    var kerr str = cc_k_err(ks, "start")
+    if kerr == "" {
+        let ke str = cc_scan(root, en_full, shift)
+        kerr = cc_k_err(ke, "end")
+        if kerr == "" {
+            return cc_bind_err(st_full, en_full, ks, ke, quote)
+        }
+    }
+    return kerr
+}
+
+/// 文本绑定：两侧都已取到文本节点。
+fn cc_bind_err(st_full str, en_full str, ks str, ke str, quote str) str {
+    let ps str = cc_rest(ks, ks.find("@") + 1)
+    let pe str = cc_rest(ke, ke.find("@") + 1)
+    let slot_s str = ks.substr(1, ks.find("@") - 1)
+    let slot_e str = ke.substr(1, ke.find("@") - 1)
+    var b int = 0
+    var bp int = 0
+    if cc_off(st_full) != "" {
+        b = cc_off(st_full).to_int()
+    }
+    if cc_off(en_full) != "" {
+        bp = cc_off(en_full).to_int()
+    }
+    let ib int = cc_units_at(ps, b)
+    if ib < 0 {
+        return "rejected_bad_cfi: start offset beyond text node"
+    }
+    let ie int = cc_units_at(pe, bp)
+    if ie < 0 {
+        return "rejected_bad_cfi: end offset beyond text node"
+    }
+    let q str = cc_pack(quote)
+    let nq int = cc_n(q)
+    // 文本断言：起点侧 = quote 前缀；终点侧 = quote 后缀。
+    let ta str = cc_text_assert(st_full)
+    if ta != "" {
+        if !q.starts_with(ta) {
+            return "rejected_bad_cfi: text assertion at start does not match quote"
+        }
+    }
+    let tb str = cc_text_assert(en_full)
+    if tb != "" {
+        if !q.ends_with(tb) {
+            return "rejected_bad_cfi: text assertion at end does not match quote"
+        }
+    }
+    if cc_steps_of(st_full) == cc_steps_of(en_full) && slot_s == slot_e {
+        if bp <= b {
+            return "rejected_bad_cfi: non-positive range"
+        }
+        if ie - ib != nq {
+            return "rejected_bad_cfi: text at CFI offsets does not equal quote (content changed or wrong node)"
+        }
+        if ps.substr(ib * 7, nq * 7) != q {
+            return "rejected_bad_cfi: text at CFI offsets does not equal quote (content changed or wrong node)"
+        }
+        return ""
+    }
+    // 跨节点：起点节点自 b 起的文本 = quote 前缀；终点节点至 b' = quote 后缀（首尾空白不计）
+    let head str = cc_pack_trim(ps.substr(ib * 7, (cc_n(ps) - ib) * 7))
+    let tail str = cc_pack_trim(pe.substr(0, ie * 7))
+    if head == "" {
+        return "rejected_bad_cfi: empty range head"
+    }
+    if tail == "" {
+        return "rejected_bad_cfi: empty range tail"
+    }
+    let nh int = cc_n(head)
+    let nt int = cc_n(tail)
+    // 引擎选区文本在块元素之间带换行（来自元素间的空白文本节点，不在两端节点里）：
+    // 前缀与后缀之间只允许缺这样的空白，缺了别的内容即与 quote 不符。
+    if nh + nt > nq {
+        return "rejected_bad_cfi: text at CFI offsets does not equal quote (content changed or wrong node)"
+    }
+    var mi int = nh
+    while mi < nq - nt {
+        if !cc_ws(cc_cp(q, mi)) {
+            return "rejected_bad_cfi: text at CFI offsets does not equal quote (content changed or wrong node)"
+        }
+        mi = mi + 1
+    }
+    if q.substr(0, nh * 7) != head {
+        return "rejected_bad_cfi: text at start CFI is not a prefix of quote"
+    }
+    if q.substr((nq - nt) * 7, nt * 7) != tail {
+        return "rejected_bad_cfi: text at end CFI is not a suffix of quote"
+    }
+    return ""
 }
