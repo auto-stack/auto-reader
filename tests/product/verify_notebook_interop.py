@@ -939,6 +939,13 @@ def n01_vue(args, out_dir, proc_ref, connect):
     try:
         import notebook_checkpoint_matrix as mx
         page = ui.page
+        try:
+            # 上一腿停在另一本书上；抽屉若开着，其清单仍是那本书的——先关掉再切书
+            if page.get_by_text("共享笔记（Notes FeaturePack）", exact=True).first.is_visible():
+                page.get_by_role("button", name="×", exact=True).first.click(timeout=5000)
+                page.wait_for_timeout(600)
+        except Exception:
+            pass
         mx.V = sys.modules[__name__]
         import notebook_interop_ui as _n11m
         _n11m.V = sys.modules[__name__]

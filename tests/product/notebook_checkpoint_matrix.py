@@ -102,6 +102,12 @@ def run_matrix(page, bid, out_dir, only=None):
         except Exception as ex:
             import traceback
             ok, detail, dt = False, "harness: " + traceback.format_exc().strip().splitlines()[-1][:200], 0.0
+            try:
+                page.screenshot(path=os.path.join(out_dir, f"mx-fail-{slot}-{leave}-{late}.png"))
+                drawer = page.evaluate("() => [...document.querySelectorAll('button')].map(b => b.textContent.trim()).filter(t => t.length > 3 && t.length < 40).slice(0, 30)")
+                detail += f" buttons={drawer}"
+            except Exception:
+                pass
             ensure_drawer(page)
         V.set_shim()
         V.record(name, "PASS" if ok else "FAIL", detail, dt)
