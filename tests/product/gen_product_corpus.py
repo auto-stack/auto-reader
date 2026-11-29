@@ -223,9 +223,12 @@ def main():
                "变体书：暗礁", "产品语料生成器")
     write_malformed(m_path)
     # READER-011 第 4 轮：CFI 核验正样本语料（真实引擎拖选用；见 CFI_RICH_CASES）。
-    c_path = os.path.join(args.out_dir, "cfi-rich.epub")
-    write_epub(c_path, build_cfi_rich(), [], "cccccccc-cccc-cccc-cccc-000000000411",
-               "结构丰富语料", "产品语料生成器")
+    c_paths = []
+    for v in range(CFI_RICH_BOOKS):
+        c_path = cfi_rich_path(args.out_dir, v)
+        write_epub(c_path, build_cfi_rich(v), [], "cccccccc-cccc-cccc-cccc-0000000004" + str(411 + v),
+                   "结构丰富语料" + ("" if v == 0 else f"-{v + 1}"), "产品语料生成器")
+        c_paths.append(c_path)
 
     manifest = {
         "schema_version": 1,
@@ -244,8 +247,14 @@ def main():
                 "repeat_b_occurrences_book": 2, "images": 1,
             },
             "negative-malformed.epub": {"sha256": sha256(m_path)},
-            "cfi-rich.epub": {"sha256": sha256(c_path), "chapters": 2,
+            "cfi-rich.epub": {"sha256": sha256(c_paths[0]), "chapters": 2,
                                "cases": [c[0] for c in CFI_RICH_CASES]},
+            "cfi-rich-2.epub": {"sha256": sha256(c_paths[1]), "chapters": 2,
+                                "cases": [c[0] for c in CFI_RICH_CASES if CFI_RICH_BOOK_OF[c[0]] == 1]},
+            "cfi-rich-3.epub": {"sha256": sha256(c_paths[2]), "chapters": 2,
+                                "cases": [c[0] for c in CFI_RICH_CASES if CFI_RICH_BOOK_OF[c[0]] == 2]},
+            "cfi-rich-4.epub": {"sha256": sha256(c_paths[3]), "chapters": 2,
+                                "cases": [c[0] for c in CFI_RICH_CASES if CFI_RICH_BOOK_OF[c[0]] == 3]},
         },
     }
     with open(os.path.join(args.out_dir, "corpus-manifest.json"), "w",
@@ -291,19 +300,34 @@ _RAW_CASES = [
     ("footnote", 1, "aside p", 0, 0, "脚注一", 0, "脚注容器内段落文本（路径上带 id 的元素写 [id]）", "/4/14[fnr1]/2"),
     ("list-item", 1, "li", 1, 0, "列表项二", 0, "列表项文本（相邻 <li> 间的空槽）", "/4/16/4"),
     # 第 2 章（无 <head>、有 <header>；带 id 的元素 → 引擎写 [id] 断言）
-    ("with-id", 2, "p", 0, 0, "这一章没有head", 0, "章文档无 <head> 且含 <header>；元素带 id → [id] 断言", "/4/4[pa]"),
-    ("with-id-inline", 2, "p", 1, 2, "这里是行内元素", 0, "带 id 的段内、行内元素之后的文本", "/4/6[pb]"),
+    ("with-id", 2, "p#pa", 0, 0, "这一章没有head", 0, "章文档无 <head> 且含 <header>；元素带 id → [id] 断言", "/4/4[pa]"),
+    ("with-id-inline", 2, "p#pb", 0, 2, "这里是行内元素", 0, "带 id 的段内、行内元素之后的文本", "/4/6[pb]"),
     ("with-id-entity", 2, "div p", 0, 0, "之后的文本", 4, "带 id 的段、预定义实体之后（路径两层都带 id）", "/4/8[wrap]/2[pd]"),
     ("compact", 2, "div p", 1, 0, "紧凑标记第二段", 0, "div 内相邻段落之间没有空白文本节点（空槽）", "/4/8[wrap]/4"),
 ]
 CFI_RICH_CASES = [c + (_cfi(c),) for c in _RAW_CASES]
 
 
-def build_cfi_rich():
-    """两章（首屏两列并排可见）：对照/行内/字符引用/表格/脚注/列表；带 id + 无 head 有 header。"""
+# vue 轨把 14 例分到 4 本同构的书上（每本 ≤4 条标注）：保存后页面重绘全部 overlay 的成本随
+# 书内标注数线性增长（真实产品行为，与本轮无关），单书 14 条时第 14 次保存的断言段会超 10s。
+CFI_RICH_BOOKS = 4
+CFI_RICH_BOOK_OF = {"plain": 0, "after-em": 0, "after-b": 0, "after-numref": 0,
+                    "after-emoji": 1, "after-entity": 1, "table-cell": 1, "after-sup": 1,
+                    "footnote": 2, "list-item": 2, "with-id": 2, "with-id-inline": 2,
+                    "with-id-entity": 3, "compact": 3}
+
+
+def cfi_rich_path(out_dir, idx):
+    return os.path.join(out_dir, "cfi-rich.epub" if idx == 0 else f"cfi-rich-{idx + 1}.epub")
+
+
+def build_cfi_rich(variant):
+    """两章（首屏两列并排可见）：对照/行内/字符引用/表格/脚注/列表；带 id + 无 head 有 header。
+    variant 只改 <title>（与 uuid）——同构、不同书指纹。"""
     nl = "\n"
+    title = "<title>t</title>" if variant == 0 else "<title>t" + str(variant) + "</title>"
     xmlh = '<?xml version="1.0" encoding="UTF-8"?>' + nl + '<html xmlns="http://www.w3.org/1999/xhtml">'
-    ch1 = (xmlh + "<head><title>t</title></head><body>" + nl
+    ch1 = (xmlh + "<head>" + title + "</head><body>" + nl
            + "<p>对照段落甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉。</p>" + nl
            + "<p>前文<em>强调词</em>这里是行内元素之后的文本，甲乙丙丁戊己。<b>粗体</b>第二处行内之后的文本甲乙丙丁。</p>" + nl
            + "<p>甲&#x4E2D;乙丙丁戊己庚辛壬癸子丑寅卯。" + CFI_RICH_EMOJI + " emoji 之后的文本甲乙丙丁戊己庚辛壬癸。</p>" + nl

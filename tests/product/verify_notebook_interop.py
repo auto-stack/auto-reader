@@ -488,30 +488,51 @@ class UI:
 
     def select_text(self, selector, elem_idx, node_idx, needle, variant=0):
         """真实鼠标拖选：`selector` 第 elem_idx 个元素的第 node_idx 个子节点里 `needle`
-        这一段（UTF-16 偏移由节点文本现算）。返回选中文本。"""
+        这一段（UTF-16 偏移由节点文本现算）。返回选中文本。目标元素在哪个可见正文 frame
+        里就在哪里选（同一文本可能出现在并排的多章里——按元素定位，不按文本猜 frame）。"""
         page = self.page
         t_ready = time.monotonic()
-        ef = getattr(self, "_last_frame", None)
+        rect = None
+        ef = None
         while ef is None and time.monotonic() - t_ready < 60:
-            ef = self.frame_with(needle, timeout=2)
-            time.sleep(0.3)
+            vw = page.viewport_size["width"]
+            vh = page.viewport_size["height"]
+            for f in page.frames:
+                if f == page.main_frame or f.parent_frame is None:
+                    continue
+                try:
+                    off = self.frame_offset(f)
+                    if not (-400 <= off[0] < vw - 100 and -400 <= off[1] < vh - 60):
+                        continue
+                    r = f.evaluate("""([sel, ei, ni, needle]) => {
+                      const el = [...document.querySelectorAll(sel)][ei]
+                      if (!el) return null
+                      const tn = el.childNodes[ni]
+                      if (!tn || typeof tn.data !== 'string') return null
+                      const a = tn.data.indexOf(needle)
+                      if (a < 0) return null
+                      const b = a + needle.length
+                      const r1 = document.createRange(), r2 = document.createRange()
+                      r1.setStart(tn, a); r1.setEnd(tn, a + 1)
+                      r2.setStart(tn, b - 1); r2.setEnd(tn, b)
+                      const b1 = r1.getBoundingClientRect(), b2 = r2.getBoundingClientRect()
+                      return {x1: b1.left, y1: b1.top + b1.height / 2, x2: b2.right, y2: b2.top + b2.height / 2,
+                              want: tn.data.slice(a, b), a, b, nodes: el.childNodes.length}
+                    }""", [selector, elem_idx, node_idx, needle])
+                    if r:
+                        rect = r
+                        ef = f
+                        off_used = off
+                        break
+                except Exception:
+                    continue
+            if ef is None:
+                time.sleep(0.3)
         if ef is None:
-            self.diag = "no engine frame"
+            self.diag = "target element not found in any visible engine frame"
             return None
         t0 = time.monotonic()
-        rect = ef.evaluate("""([sel, ei, ni, needle]) => {
-          const el = [...document.querySelectorAll(sel)][ei]
-          const tn = el.childNodes[ni]
-          const a = tn.data.indexOf(needle)
-          const b = a + needle.length
-          const r1 = document.createRange(), r2 = document.createRange()
-          r1.setStart(tn, a); r1.setEnd(tn, a + 1)
-          r2.setStart(tn, b - 1); r2.setEnd(tn, b)
-          const b1 = r1.getBoundingClientRect(), b2 = r2.getBoundingClientRect()
-          return {x1: b1.left, y1: b1.top + b1.height / 2, x2: b2.right, y2: b2.top + b2.height / 2,
-                  want: tn.data.slice(a, b), a, b, nodes: el.childNodes.length}
-        }""", [selector, elem_idx, node_idx, needle])
-        off = self.frame_offset(ef)
+        off = off_used
         x1, y1 = rect["x1"] + off[0], rect["y1"] + off[1]
         x2, y2 = rect["x2"] + off[0], rect["y2"] + off[1]
         if variant == 1:       # 终点向右多探 3px（末字右缘取整到半像素时拖选可能少一字）
@@ -918,19 +939,15 @@ def n01_vue(args, out_dir, proc_ref, connect):
                 page.wait_for_timeout(600)
         except Exception:
             pass
-        rb = http_json("/api/library/import", {"path": os.path.join(out_dir, "corpus", "cfi-rich.epub"), "author": "", "force": False}) or {}
-        rbid = rb.get("book_id") or rb.get("existing_id") or ""
-        V_policy = os.path.join(out_dir, "fp-policy.json")
-        write_notes_policy(V_policy, NOTES_CRED, ["book:" + bid, "book:" + rbid])
-        if rbid:
-            rui = UI(page, rbid, os.path.join(out_dir, "reader-data"))
-            if not rui.open_book():
-                record("N-01.vue-cfirich-open", "env_fail", "engine not mounted (cfi-rich)")
-            else:
-                page.wait_for_timeout(1500)
-                cr.run_vue(rui, rbid, out_dir, record, setup, http_json)
-        else:
-            record("N-01.vue-cfirich-import", "env_fail", f"cfi-rich import {rb}")
+        import gen_product_corpus as _gg
+        scopes = ["book:" + bid]
+        for _v in range(_gg.CFI_RICH_BOOKS):
+            _rb = http_json("/api/library/import", {"path": _gg.cfi_rich_path(os.path.join(out_dir, "corpus"), _v), "author": "", "force": False}) or {}
+            _b = _rb.get("book_id") or _rb.get("existing_id") or ""
+            if _b:
+                scopes.append("book:" + _b)
+        write_notes_policy(os.path.join(out_dir, "fp-policy.json"), NOTES_CRED, scopes)
+        cr.run_vue(page, out_dir, record, setup, http_json, sys.modules[__name__])
     except Exception:
         import traceback
         traceback.print_exc()
@@ -2025,8 +2042,14 @@ def main():
             reason = ("平台边界：-r vm 为 iced 原生窗口、无浏览器引擎（doc-surface 默认不编译，"
                       "无 CDP 通道）——同 adapter/命令链由 vue profile 覆盖")
             for leg in ("create", "intersect", "crosspara", "reflow", "cold", "delete", "noresurrect", "negcontrol", "selbar",
-                        "style-edit-overlay", "cfirich"):
+                        "style-edit-overlay"):
                 record(f"N-01.vm-{leg}", "SKIP", reason)
+            # 第 4 轮 R3-01 的 cfi-rich 界面腿逐条具名 SKIP（14 例真实拖选 + 每本书的回访/本地回导/
+            # 共享回导 + 全书汇总；后端断言 N-01.api-cfirich-* 在 vm 轨同跑）
+            import gen_product_corpus as _gv
+            import notebook_cfi_rich as _cv
+            for _leg in _cv.vue_leg_names(_gv):
+                record(f"N-01.vm-cfirich-{_leg}", "SKIP", reason + "；cfi-rich 界面腿")
             for leg in ("save", "autosave", "conflict", "preview", "draft-on-close", "source-deleted", "cold",
                         "rebase-submit", "inflight-typing", "inflight-reopen", "inflight-reload", "inflight-switch-back", "late-ack-switch", "late-conflict-receipt", "late-conflict-recovery", "transport-fail", "conflict-reopen", "tags", "delete-restore", "ckpt-matrix"):
                 record(f"N-02.vm-{leg}", "SKIP", reason)

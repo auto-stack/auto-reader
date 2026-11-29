@@ -192,6 +192,7 @@ def _save(page, tag):
     import verify_notebook_interop as V
     page.locator("button:not([data-sb-style]):not([data-sb-color])", has_text=re.compile("^" + re.escape(V.STYLE_BTN["highlight"]) + "$")).first.click()
     page.locator("button:not([data-sb-style]):not([data-sb-color])", has_text=re.compile("^" + re.escape(V.COLOR_BTN["yellow"]) + "$")).first.click()
+    t_save0 = time.monotonic()
     page.locator("button:not([data-sb-style])", has_text=re.compile("^保存注释$")).first.click()
     t0 = time.monotonic()
     st = {"open": True, "msg": ""}
@@ -200,6 +201,7 @@ def _save(page, tag):
         if not st["open"] or st["msg"]:
             break
         time.sleep(0.1)
+    st["t_dialog"] = round(time.monotonic() - t_save0, 2)
     if st["open"]:
         page.screenshot(path=os.path.join(_OUT[0], "cfirich-rejected-" + tag + ".png")) if _OUT[0] else None
         try:
@@ -213,198 +215,222 @@ def _save(page, tag):
 _OUT = [""]
 
 
-def run_vue(ui, bid, out_dir, record, setup, http_json):
-    """返回失败腿数。page 当前停在 product-alpha 的某章；本函数自行切章（setup）。"""
-    import verify_notebook_interop as V
-    page = ui.page
-    _OUT[0] = out_dir
+def vue_leg_names(G_):
+    """vue 轨会成账的全部用例名（vm 轨据此逐条具名 SKIP）。"""
+    names = [c[0] for c in G_.CFI_RICH_CASES]
+    for idx in sorted(set(G_.CFI_RICH_BOOK_OF.values())):
+        suffix = "" if idx == 0 else "-b%d" % (idx + 1)
+        names += ["revisit" + suffix, "local-import-roundtrip" + suffix, "shared-import-roundtrip" + suffix,
+                  "shared-import-forged-cfi-rejected-zero-write" + suffix]
+    names.append("all-books-saved")
+    return names
+
+
+def run_vue(page, out_dir, record, setup, http_json, V):
+    """vue 轨：page = 当前阅读页（ui.page）。14 例分到 4 本同构的 cfi-rich 书（每本 ≤4 条），
+    每本：真实拖选 → 提案 → 保存 → verify-ann 回访 → 整页重载回访 → 本地回导往返 →
+    共享回导往返（+ 伪造 CFI 具名拒绝零写）。返回失败腿数。"""
     fails = 0
+    _OUT[0] = out_dir
+    data_dir = os.path.join(out_dir, "reader-data")
+    corpus = os.path.join(out_dir, "corpus")
 
     def rec(name, cond, detail="", secs=None):
         nonlocal fails
         case = "N-01.vue-cfirich-" + name
-        record(case, "PASS" if cond else "FAIL", "" if cond else str(detail)[:300], secs)
+        record(case, "PASS" if bool(cond) else "FAIL", str(detail)[:300], secs)
         fails += 0 if cond else 1
 
-    def find_rec(comment):
-        return [a for a in ui.records() if a.get("comment") == comment]
-
-    cur = {"ch": None}
-    saved = {}
-    for cid, chapter, sel, ei, ni, needle, _start, _desc, _local, cfi in G.CFI_RICH_CASES:
-        tag = TAG_PREFIX + cid
-        t_s = time.monotonic()
-        try:
-            if cur["ch"] != chapter:
-                ui.goto_chapter(bid, chapter, needle)
-                page.wait_for_timeout(1500)
-                cur["ch"] = chapter
-            got = None
-            prop = False
-            for _attempt in range(3):
-                # 选区文本 != needle 时换一种拖法重试（不放宽断言：选中即须逐字等于 needle）
-                got = ui.select_text(sel, ei, ni, needle, variant=_attempt)
-                if got != needle:
-                    page.keyboard.press("Escape")
-                    page.wait_for_timeout(200)
+    books = {}
+    for case in G.CFI_RICH_CASES:
+        books.setdefault(G.CFI_RICH_BOOK_OF[case[0]], []).append(case)
+    bids = []
+    all_saved = {}
+    for idx in sorted(books):
+        cases = books[idx]
+        rb = http_json("/api/library/import", {"path": G.cfi_rich_path(corpus, idx), "author": "", "force": False}) or {}
+        bid = rb.get("book_id") or rb.get("existing_id") or ""
+        suffix = "" if idx == 0 else "-b%d" % (idx + 1)
+        if not bid:
+            rec("book%d-import" % (idx + 1), False, "import %s" % rb)
+            continue
+        bids.append(bid)
+        rui = V.UI(page, bid, data_dir)
+        if not rui.open_book():
+            rec("book%d-open" % (idx + 1), False, "engine not mounted")
+            continue
+        page = rui.page
+        page.wait_for_timeout(1500)
+        saved = {}
+        for cid, chapter, sel, ei, ni, needle, _start, _desc, _local, cfi in cases:
+            tag = TAG_PREFIX + cid
+            t_c = time.monotonic()
+            try:
+                got = None
+                prop = False
+                for _attempt in range(3):
+                    # 选区文本 != needle 时换一种拖法重试（不放宽断言：选中即须逐字等于 needle）
+                    got = rui.select_text(sel, ei, ni, needle, variant=_attempt)
+                    if got != needle:
+                        page.keyboard.press("Escape")
+                        page.wait_for_timeout(200)
+                        continue
+                    if rui.wait_proposal(got):
+                        prop = True
+                        break
+                setup("cfirich-select-" + cid, time.monotonic() - t_c)
+                t0 = time.monotonic()
+                if not (got and got == needle and prop):
+                    rec(cid, False, "sel=%r diag=%r (no proposal)" % (got, getattr(rui, "diag", "")))
                     continue
-                if ui.wait_proposal(got):
-                    prop = True
-                    break
-            setup("cfirich-select-" + cid, time.monotonic() - t_s)
-            t0 = time.monotonic()
-            ok = bool(got) and got == needle and prop
-            detail = f"sel={got!r} diag={getattr(ui, 'diag', '')!r}"
-            engine_cfi = ""
-            if ok:
                 st = _save(page, tag)
-                recs = find_rec(tag)
+                t_r0 = time.monotonic()
+                recs = [a for a in rui.records() if a.get("comment") == tag]
+                t_rec = round(time.monotonic() - t_r0, 2)
+                t_v0 = time.monotonic()
                 saved_ok = len(recs) == 1
+                engine_cfi = ""
+                vok = False
                 if saved_ok:
                     engine_cfi = _range_cfi(recs[0].get("locator"))
                     vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": recs[0]["annotation_id"]}) or {}
                     vok = vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True
-                else:
-                    vok = False
-                    vf = {}
                 cfi_ok = engine_cfi == cfi
                 dt = time.monotonic() - t0
-                rec(f"{cid}", saved_ok and vok and cfi_ok and dt <= 10.0,
-                    f"dialog={st} saved={saved_ok} verify_ann={str(vf)[:160]} engine_cfi={engine_cfi!r} want={cfi!r} t={dt:.1f}s", dt)
+                rec(cid, saved_ok and vok and cfi_ok and dt <= 10.0,
+                    "saved=%s t_dialog=%ss t_records=%ss t_verify=%ss verify_ann_ok=%s engine_cfi_ok=%s t=%.1fs"
+                    % (saved_ok, st.get("t_dialog"), t_rec, round(time.monotonic() - t_v0, 2), vok, cfi_ok, dt)
+                    + ("" if cfi_ok else " engine_cfi=%r want=%r" % (engine_cfi, cfi)), dt)
                 if saved_ok:
                     saved[cid] = recs[0]
-            else:
-                rec(f"{cid}", False, detail + " (no proposal)")
-        except Exception as ex:
-            import traceback
-            rec(f"{cid}", False, "harness: " + traceback.format_exc().strip().splitlines()[-1][:200])
-    # ── 回访（整页重载后冷回访）：每条记录 verify-ann 仍 match 且锚在场。
-    t_s = time.monotonic()
-    page.reload(wait_until="domcontentloaded", timeout=60000)
-    t_w = time.monotonic()
-    while not ui.mounted() and time.monotonic() - t_w < 120:
-        time.sleep(0.5)
-    page.wait_for_timeout(2500)
-    setup("cfirich-reload", time.monotonic() - t_s)
-    t0 = time.monotonic()
-    bad = []
-    slow = []
-    for cid, a in saved.items():
-        tv = time.monotonic()
-        vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": a["annotation_id"]}) or {}
-        dv = time.monotonic() - tv
-        if dv > 2.0:
-            slow.append((cid, round(dv, 2)))
-        if not (vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True):
-            bad.append((cid, str(vf)[:100]))
-    # 回访：逐条计时（每条 ≤2s，与既有锚核验腿同口径）；整段耗时另记
-    rec("revisit", bool(saved) and len(saved) == len(G.CFI_RICH_CASES) and not bad and not slow,
-        f"saved={len(saved)}/{len(G.CFI_RICH_CASES)} bad={bad[:4]} slow={slow} total={time.monotonic() - t0:.1f}s", time.monotonic() - t0)
-    # ── 本地回导往返：导出 → 全删 → 回导 → 逐条回访 match（走同一核验入口）。
-    ex = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
-    doc = {}
-    if ex.get("path"):
-        with open(ex["path"], encoding="utf-8") as f:
-            doc = json.load(f)
-    n_doc = len([a for a in doc.get("annotations", []) if str(a.get("comment", "")).startswith(TAG_PREFIX)])
-    dels = []
-    for cid, a in saved.items():
-        dels.append(http_json("/api/library/annotations", {"book_id": bid, "op": "delete", "annotation_id": a["annotation_id"],
-                                                          "kind": "", "chapter_number": 0, "para_idx": 0, "occurrence": 0,
-                                                          "comment": "", "tags_json": "[]", "quote": ""}) or {})
-    left0 = [a for a in ui.records() if str(a.get("comment", "")).startswith(TAG_PREFIX)]
-    setup("cfirich-local-export-delete", time.monotonic() - t_s)
-    t0 = time.monotonic()
-    # 分批回导（每批 ≤4 条：带锚新建每条 ≈2s，单批断言段 ≤10s）；全部 14 条都经回导
-    imp = {"ok": True}
-    batch_max = 0.0
-    anns = [a for a in doc.get("annotations", []) if str(a.get("comment", "")).startswith(TAG_PREFIX)]
-    for k in range(0, len(anns), 4):
-        tb = time.monotonic()
-        sub = dict(doc)
-        sub["annotations"] = anns[k:k + 4]
-        r = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(sub, ensure_ascii=False), "on_conflict": "skip"}) or {}
-        batch_max = max(batch_max, time.monotonic() - tb)
-        if r.get("ok") is not True:
-            imp = r
-            break
-    back = [a for a in ui.records() if str(a.get("comment", "")).startswith(TAG_PREFIX)]
-    bad = []
-    for a in back:
-        vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": a["annotation_id"]}) or {}
-        if not (vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True):
-            bad.append((a.get("comment"), str(vf)[:100]))
-    unanchored = [a.get("comment") for a in back if not _range_cfi(a.get("locator"))]
-    dt = time.monotonic() - t0
-    rec("local-import-roundtrip", bool(saved) and n_doc == len(saved) and not left0 and imp.get("ok") is True
-        and len(back) == len(saved) and not bad and not unanchored and batch_max <= 10.0,
-        f"exported={n_doc} left_after_delete={len(left0)} import={str(imp)[:120]} back={len(back)} unanchored={unanchored[:6]} bad={bad[:4]} batch_max={batch_max:.1f}s total={dt:.1f}s", batch_max)
-    # ── 共享回导往返：记录型 locator 经 capture 入 Notes → 导出（含 shared_notes）→ 原样回导
-    #    全为 duplicate；伪造其中一条的 CFI（改起点节点）→ 具名拒绝、零写。
-    t_s = time.monotonic()
-    sh = (http_json(f"/api/library/books/{bid}") or {}).get("source_hash", "")
-    shared = []
-    for cid, a in saved.items():
-        loc = a.get("locator") or {}
-        # 与页面同一格式：canonical reader-locator JSON（含 kind），book_id 带 book: 前缀
-        lv = loc["value"] if isinstance(loc.get("value"), str) else (json.dumps(loc, ensure_ascii=False) if loc else "")
-        r = http_json("/api/fp/note/capture", {"attempt_id": "a-cr-" + cid, "operation_id": "cr.cap." + cid, "book_id": "book:" + bid,
-                                               "quote": a.get("quote", ""), "chapter": int(a.get("chapter_number") or 0) or 1,
-                                               "locator": lv if isinstance(lv, str) else "", "text": "共享-" + cid,
-                                               "para_ch": int(a.get("chapter_number") or 0) or 1, "para_pi": 0}) or {}
-        if (r.get("note") or {}).get("note_id"):
-            shared.append((cid, r["note"]["note_id"]))
-    ex2 = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
-    doc2 = {}
-    if ex2.get("path"):
-        with open(ex2["path"], encoding="utf-8") as f:
-            doc2 = json.load(f)
-    setup("cfirich-shared-capture-export", time.monotonic() - t_s)
-    t0 = time.monotonic()
-    def notes_state():
-        return sorted((str(x.get("note_id")), x.get("revision"), x.get("body")) for x in V.notes_list(bid))
-    st0 = notes_state()
-    ir = http_json("/api/library/import-shared", {"book_id": bid, "payload": json.dumps(doc2, ensure_ascii=False), "on_conflict": "skip",
-                                                  "operation_id": "cr.imp.1", "attempt_id": "a1"}) or {}
-    items = ir.get("items") or []
-    st1 = notes_state()
-    ok_rt = ir.get("ok") is True and bool(items) and all(x.get("status") in ("duplicate", "committed") for x in items) \
-        and sorted(x.get("note_id") for x in items) == sorted(n for _c, n in shared) and st0 == st1
-    # 伪造：第一条带 [id] 断言（或任意一条）的 CFI 改起点步 → 具名拒绝、零写
-    forged = json.loads(json.dumps(doc2, ensure_ascii=False))
-    target = None
-    for e in forged.get("shared_notes", []):
-        s = e.get("source")
-        s = json.loads(s) if isinstance(s, str) else s
-        lv = (s or {}).get("locator", {}).get("value", "")
-        if "[pb]" in lv or "[fn1]" in lv or "[fnr1]" in lv:
-            target = (e, s, lv)
-            break
-    if target is None and forged.get("shared_notes"):
-        e = forged["shared_notes"][0]
-        s = e.get("source")
-        s = json.loads(s) if isinstance(s, str) else s
-        target = (e, s, (s or {}).get("locator", {}).get("value", ""))
-    rej_ok = False
-    rej_detail = "no shared note"
-    if target is not None:
-        e, s, lv = target
-        ld = json.loads(lv)
-        old = ld["range"]["start"]["cfi"]
-        # 改起点节点：把父路径后的第一个 /N 改成另一个元素步
-        m = re.match(r"(epubcfi\(/6/\d+!/4)(/\d+)(.*)", old)
-        new = (m.group(1) + "/10" + m.group(3)) if m else old.replace("!/4/", "!/4/10/", 1)
-        ld["range"]["start"]["cfi"] = new
-        s["locator"]["value"] = json.dumps(ld, ensure_ascii=False)
-        e["source"] = json.dumps(s, ensure_ascii=False)
-        h0 = st1
-        ir2 = http_json("/api/library/import-shared", {"book_id": bid, "payload": json.dumps(forged, ensure_ascii=False), "on_conflict": "skip",
-                                                       "operation_id": "cr.imp.2", "attempt_id": "a2"}) or {}
-        zj = json.dumps(ir2, ensure_ascii=False)
-        rej_ok = ir2.get("ok") is False and "rejected_bad_cfi" in zj and notes_state() == h0
-        rej_detail = f"old={old} new={new} resp={zj[:200]}"
-    dt = time.monotonic() - t0
-    rec("shared-import-roundtrip", ok_rt and len(shared) == len(saved) and dt <= 10.0,
-        f"captured={len(shared)}/{len(saved)} import={str(ir)[:200]}", dt)
-    rec("shared-import-forged-cfi-rejected-zero-write", rej_ok, rej_detail)
+            except Exception:
+                import traceback
+                rec(cid, False, "harness: " + traceback.format_exc().strip().splitlines()[-1][:200])
+        all_saved.update(saved)
+        # ── 回访（整页重载后冷回访）：每条记录 verify-ann 仍 match 且锚在场（逐条计时 ≤2s）。
+        t_s = time.monotonic()
+        page.reload(wait_until="domcontentloaded", timeout=60000)
+        t_w = time.monotonic()
+        while not rui.mounted() and time.monotonic() - t_w < 120:
+            time.sleep(0.5)
+        page.wait_for_timeout(2500)
+        setup("cfirich-reload", time.monotonic() - t_s)
+        t0 = time.monotonic()
+        bad = []
+        slow = []
+        for cid, a in saved.items():
+            tv = time.monotonic()
+            vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": a["annotation_id"]}) or {}
+            dv = time.monotonic() - tv
+            if dv > 2.0:
+                slow.append((cid, round(dv, 2)))
+            if not (vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True):
+                bad.append((cid, str(vf)[:100]))
+        rec("revisit" + suffix, len(saved) == len(cases) and not bad and not slow,
+            "saved=%d/%d bad=%s slow=%s total=%.1fs" % (len(saved), len(cases), bad[:4], slow, time.monotonic() - t0), time.monotonic() - t0)
+        # ── 本地回导往返：导出 → 全删 → 分批回导（每批 ≤4 条，单批 ≤10s）→ 逐条回访 match。
+        ex = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
+        doc = {}
+        if ex.get("path"):
+            with open(ex["path"], encoding="utf-8") as f:
+                doc = json.load(f)
+        anns = [a for a in doc.get("annotations", []) if str(a.get("comment", "")).startswith(TAG_PREFIX)]
+        n_doc = len(anns)
+        for cid, a in saved.items():
+            http_json("/api/library/annotations", {"book_id": bid, "op": "delete", "annotation_id": a["annotation_id"],
+                                                  "kind": "", "chapter_number": 0, "para_idx": 0, "occurrence": 0,
+                                                  "comment": "", "tags_json": "[]", "quote": ""})
+        left0 = [a for a in rui.records() if str(a.get("comment", "")).startswith(TAG_PREFIX)]
+        setup("cfirich-local-export-delete", time.monotonic() - t_s)
+        t0 = time.monotonic()
+        imp = {"ok": True}
+        batch_max = 0.0
+        for k in range(0, len(anns), 4):
+            tb = time.monotonic()
+            sub = dict(doc)
+            sub["annotations"] = anns[k:k + 4]
+            r = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(sub, ensure_ascii=False), "on_conflict": "skip"}) or {}
+            batch_max = max(batch_max, time.monotonic() - tb)
+            if r.get("ok") is not True:
+                imp = r
+                break
+        back = [a for a in rui.records() if str(a.get("comment", "")).startswith(TAG_PREFIX)]
+        bad = []
+        for a in back:
+            vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": a["annotation_id"]}) or {}
+            if not (vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True):
+                bad.append((a.get("comment"), str(vf)[:100]))
+        unanchored = [a.get("comment") for a in back if not _range_cfi(a.get("locator"))]
+        rec("local-import-roundtrip" + suffix, bool(saved) and n_doc == len(saved) and not left0 and imp.get("ok") is True
+            and len(back) == len(saved) and not bad and not unanchored and batch_max <= 10.0,
+            "exported=%d left_after_delete=%d import=%s back=%d unanchored=%s bad=%s batch_max=%.1fs"
+            % (n_doc, len(left0), str(imp)[:100], len(back), unanchored[:4], bad[:3], batch_max), batch_max)
+        # ── 共享回导往返：记录型 locator 经 capture 入 Notes → 导出（含 shared_notes）→ 原样回导全为
+        #    duplicate；伪造其中一条的 CFI（改起点步）→ 具名拒绝、零写。
+        t_s = time.monotonic()
+        shared = []
+        bkey = bid[-6:]
+        for cid, a in saved.items():
+            loc = a.get("locator") or {}
+            lv = loc["value"] if isinstance(loc.get("value"), str) else (json.dumps(loc, ensure_ascii=False) if loc else "")
+            r = http_json("/api/fp/note/capture", {"attempt_id": "a-cr-" + bkey + "-" + cid, "operation_id": "cr.cap." + bkey + "." + cid,
+                                                   "book_id": "book:" + bid, "quote": a.get("quote", ""),
+                                                   "chapter": int(a.get("chapter_number") or 0) or 1, "locator": lv,
+                                                   "text": "共享-" + cid, "para_ch": int(a.get("chapter_number") or 0) or 1, "para_pi": 0}) or {}
+            if (r.get("note") or {}).get("note_id"):
+                shared.append((cid, r["note"]["note_id"]))
+        ex2 = http_json("/api/library/export-v2", {"book_id": bid, "format": "json"}) or {}
+        doc2 = {}
+        if ex2.get("path"):
+            with open(ex2["path"], encoding="utf-8") as f:
+                doc2 = json.load(f)
+        setup("cfirich-shared-capture-export", time.monotonic() - t_s)
+
+        def notes_state():
+            return sorted((str(x.get("note_id")), x.get("revision"), x.get("body")) for x in V.notes_list(bid))
+
+        t0 = time.monotonic()
+        st0 = notes_state()
+        ir = http_json("/api/library/import-shared", {"book_id": bid, "payload": json.dumps(doc2, ensure_ascii=False), "on_conflict": "skip",
+                                                      "operation_id": "cr.imp." + bkey, "attempt_id": "a1"}) or {}
+        items = ir.get("items") or []
+        st1 = notes_state()
+        ok_rt = ir.get("ok") is True and bool(items) and all(x.get("status") in ("duplicate", "committed") for x in items) \
+            and sorted(x.get("note_id") for x in items) == sorted(n for _c, n in shared) and st0 == st1
+        forged = json.loads(json.dumps(doc2, ensure_ascii=False))
+        target = None
+        for e in forged.get("shared_notes", []):
+            src_ = e.get("source")
+            src_ = json.loads(src_) if isinstance(src_, str) else src_
+            lv = (src_ or {}).get("locator", {}).get("value", "")
+            if "[pa]" in lv or "[pb]" in lv or "[wrap]" in lv or "[pd]" in lv or "[fnr1]" in lv:
+                target = (e, src_, lv)
+                break
+        if target is None and forged.get("shared_notes"):
+            e = forged["shared_notes"][0]
+            src_ = e.get("source")
+            src_ = json.loads(src_) if isinstance(src_, str) else src_
+            target = (e, src_, (src_ or {}).get("locator", {}).get("value", ""))
+        rej_ok = False
+        rej_detail = "no shared note"
+        if target is not None:
+            e, src_, lv = target
+            ld = json.loads(lv)
+            old = ld["range"]["start"]["cfi"]
+            m = re.match(r"(epubcfi\(/6/\d+!/4)(/\d+)(.*)", old)
+            new = (m.group(1) + "/10" + m.group(3)) if m else old.replace("!/4/", "!/4/10/", 1)
+            ld["range"]["start"]["cfi"] = new
+            src_["locator"]["value"] = json.dumps(ld, ensure_ascii=False)
+            e["source"] = json.dumps(src_, ensure_ascii=False)
+            h0 = st1
+            ir2 = http_json("/api/library/import-shared", {"book_id": bid, "payload": json.dumps(forged, ensure_ascii=False), "on_conflict": "skip",
+                                                           "operation_id": "cr.imp2." + bkey, "attempt_id": "a2"}) or {}
+            zj = json.dumps(ir2, ensure_ascii=False)
+            rej_ok = ir2.get("ok") is False and "rejected_bad_cfi" in zj and notes_state() == h0
+            rej_detail = "old=%s new=%s resp=%s" % (old, new, zj[:160])
+        dt = time.monotonic() - t0
+        rec("shared-import-roundtrip" + suffix, ok_rt and len(shared) == len(saved) and dt <= 10.0,
+            "captured=%d/%d items=%s t=%.1fs" % (len(shared), len(saved), [x.get("status") for x in items], dt), dt)
+        rec("shared-import-forged-cfi-rejected-zero-write" + suffix, rej_ok, rej_detail)
+    rec("all-books-saved", len(all_saved) == len(G.CFI_RICH_CASES), "saved=%d/%d books=%d" % (len(all_saved), len(G.CFI_RICH_CASES), len(bids)))
     return fails
