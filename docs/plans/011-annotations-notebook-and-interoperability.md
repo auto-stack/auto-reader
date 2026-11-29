@@ -533,6 +533,10 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 
 进度①明细：永久判据 = cfi-rich 引擎正样本语料（gen_product_corpus.build_cfi_rich，14 例：行内元素之后 / 数字字符引用 / emoji / 预定义实体 / 表格 / 脚注 / 列表 / 带 id（[id] 断言）/ 无 head 有 header / 紧凑标记）+ vue 轨真实拖选→提案→保存→回访→本地回导→共享回导腿（notebook_cfi_rich.run_vue）+ 两 profile API 腿（引擎形态 CFI、无断言/文本断言、断言不符反例）+ 编辑检查点状态矩阵 36 格（notebook_checkpoint_matrix：槽位{saving,saving_more,dirty}×离开{关抽屉,切笔记,整页重载}×迟到{成功,冲突,传输失败}×外部修改{有,无} 的全部可达组合；逐格独立查草稿仍在/服务端外部修改仍在/界面状态如实）+ 垫片 delay_before。红（在 7a8418c 上）：vm 轨 109 PASS / 82 SKIP / 9 FAIL（全部是 N-01.api-cfirich-engine-cfi-* 合法引擎锚被拒）；vue 轨 cfi-rich 真实拖选 14 例中 11 例被产品拒绝保存（gate-vue-attempt4-drawer.log 第 152–165 行；矩阵钩子在该次因抽屉清单按上一本书加载而夹具失败，已修，正式 vue 红日志见同目录 gate-vue.log / summary.txt）；矩阵开发驱动全量跑出 14/36 格 FAIL（fix3/dev-ui-matrix.log，含 H3b 复现：saving_more×切笔记×冲突回执×外部修改 → 服务端外部修改被静默覆盖、界面 Saved ✓）。
 
+2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度②：红证据齐——里程碑 1 完成，产品代码仍未动） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 7a8418c（产品代码未动） | test_commits: ff33c1a、dfd6871、008d545、50ac38e、a9ddb24、4383191（仅 tests/） | evidence: D:/autostack/plan-artifacts/plan-011/fix/r4-red/（summary.txt 有逐文件说明） | next: work
+
+进度②明细（在 7a8418c 上）：vue 轨 gate-vue.log = 176 PASS / 37 FAIL——其中新增判据 FAIL：N-01.api-cfirich-engine-cfi-* 9 条（合法引擎锚被 rejected_bad_cfi）、N-01.vue-cfirich-* 11/14（真实拖选→保存被产品拒绝：行内元素之后、字符引用、emoji、表格、脚注、[id] 断言、紧凑标记）+ revisit、N-02.vue-ckpt-* 矩阵（含 H3b：saving_more×切笔记×冲突回执×外部修改 → 服务端外部修改被静默覆盖且界面 Saved ✓）；另 2 条非本轮判据的负载抖动（N-01.api-anchor-cfi-headless-chapter-real-match 是本轮随之更正的测试数据，见 R3-01 提交说明；N-03.vue-harness 超时为机器被他人构建占满时的既有腿抖动）。vm 轨 gate-vm.log = 109 PASS / 82 SKIP（既有 44 + 新矩阵 36 + cfi-rich 界面 2）/ 9 FAIL（全部 N-01.api-cfirich-engine-cfi-*）。矩阵全量红：matrix-dev-red-7a8418c.log = 22 PASS / 14 FAIL——传输失败×外部修改 6 格界面只显示 Save failed 不显示冲突；saving/saving_more×成功/冲突回执×外部修改 5 格服务端外部修改被静默覆盖（其中 saving×整页重载×成功回执 显示 Saved ✓ 而草稿已被服务端外部正文取代）；dirty 对照×外部修改 3 格重开后以刚读到的修订自动重存覆盖他人修改。下一步：R3-01 cficheck.at 引擎语义重写 → R3-02 reading_page.at 重开对账 → R3-03 Spec。
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
