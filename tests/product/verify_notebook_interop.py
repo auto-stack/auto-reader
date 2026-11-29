@@ -950,8 +950,11 @@ def n01_vue(args, out_dir, proc_ref, connect):
         import notebook_interop_ui as _n11m
         _n11m.V = sys.modules[__name__]
         mx.U = _n11m
-        page.goto(f"http://127.0.0.1:{FRONT}/#/book/{bid}/chapter/1", wait_until="domcontentloaded", timeout=60000)
-        page.wait_for_timeout(3000)
+        # 同路由形态的 hash 跳转不会换书（页面仍是上一本书）——按 open_book 同式 about:blank 中转直载
+        if not ui.open_book():
+            raise RuntimeError("engine not mounted (product-alpha, before ckpt matrix)")
+        page = ui.page
+        page.wait_for_timeout(2500)
         write_notes_policy(os.path.join(out_dir, "fp-policy.json"), NOTES_CRED, ["book:" + bid])
         mx.run_matrix(page, bid, out_dir)
     except Exception:
