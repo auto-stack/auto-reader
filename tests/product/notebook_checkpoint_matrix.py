@@ -150,8 +150,12 @@ def _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b):
         shim["drop"] = ["/api/fp/v1/update"]
     V.set_shim(**shim)
     if slot == "dirty":
-        fast_open(page, title, body0)
-        U.ta(page).fill(full)
+        # dirty 对照槽 = 从未出站的稿：按页面自己的检查点口径经 /api/fp/draft/put 落盘（机器负载下
+        # 「打开即键入并在自动保存前沿节流窗内离开」不可靠——自动保存常抢先落盘）。稿的 UI 产生
+        # 路径由既有腿 N-02.vue-draft-on-close 覆盖；本矩阵关心的是**重开**对它的结算（三种
+        # 「回来」路径：关着抽屉后打开 / 从另一条笔记切回 / 整页重载后打开）。
+        U.http_json("/api/fp/draft/put", {"draft_key": "fpdraft|local|reader|note:" + nid + "|edit",
+                                          "text": full, "state": "dirty", "op": "", "base_rev": rev0, "input_ver": 1})
         t_send = time.monotonic()
     else:
         U.open_note(page, title)

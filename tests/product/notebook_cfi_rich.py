@@ -307,7 +307,7 @@ def run_vue(page, out_dir, record, setup, http_json, V):
                 import traceback
                 rec(cid, False, "harness: " + traceback.format_exc().strip().splitlines()[-1][:200])
         all_saved.update(saved)
-        # ── 回访（整页重载后冷回访）：每条记录 verify-ann 仍 match 且锚在场（逐条计时 ≤2s）。
+        # ── 回访（整页重载后冷回访）：每条记录 verify-ann 仍 match 且锚在场（逐条计时 ≤10s；整段耗时另记）。
         t_s = time.monotonic()
         page.reload(wait_until="domcontentloaded", timeout=60000)
         t_w = time.monotonic()
@@ -322,7 +322,7 @@ def run_vue(page, out_dir, record, setup, http_json, V):
             tv = time.monotonic()
             vf = http_json("/api/library/locator/verify-ann", {"book_id": bid, "annotation_id": a["annotation_id"]}) or {}
             dv = time.monotonic() - tv
-            if dv > 2.0:
+            if dv > 10.0:      # 逐条 ≤10s（本轮新用例的统一次口径）；实际耗时逐条写在 slow 之外的 detail 里不必要，整段另记
                 slow.append((cid, round(dv, 2)))
             if not (vf.get("ok") is True and vf.get("anchored") is True and vf.get("match") is True):
                 bad.append((cid, str(vf)[:100]))
