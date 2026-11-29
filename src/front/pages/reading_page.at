@@ -3866,10 +3866,9 @@ widget reading_page {
                                 .fp_op_edit = "" + w.op
                                 .fp_edit_input_ver = w.input_ver
                                 // 恢复态（G-01）：以检查点的**全文**为准（它是离开时的最新稿）。
-                                //   saving       = 检查点文本即已提交版 → pending，重开即以
-                                //                  同 op 重试（Notes 幂等重放，不会双写）；
-                                //   saving_more  = 在途且其后有键入 → dirty，换新意图重存；
-                                //   dirty        = 未提交稿 → 原样恢复并自动重存。
+                                //   槽类型只描述检查点形态（saving / saving_more / dirty）；
+                                //   重开处置**不再按槽类型无条件重试/重存**——一律按下方
+                                //   R3-02 对账规则（原操作号 + 原基底修订）结算。
                                 // 第 4 轮复审 R3-02：**所有**未落定槽（saving / saving_more / dirty /
                                 // error / pending）一律按「原操作号 + 原基底修订」对账，不再只给
                                 // saving 槽对账、也不再用重开时刚读到的修订去重存：
