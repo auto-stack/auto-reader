@@ -544,6 +544,8 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度④：R3-02 与 R3-03 已提交；收口两轨门 + 两组旧门开跑） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 8ec889c（R3-01 da2e847 → R3-02 4fed4b9 → R3-03 8ec889c；判据 ff33c1a…4383191） | evidence: D:/autostack/plan-artifacts/plan-011/fix3/（dev-ui-matrix-r302.log）；收口证据 D:/autostack/plan-artifacts/plan-011/fix/r4-green/ | next: work
   进度④明细：R3-02（4fed4b9，src/front/pages/reading_page.at）——重开笔记时所有未落定检查点槽一律按原操作号 + 原基底修订对账（查回执 + 检查点 base_rev；不再用重开时刚读到的修订重存）：服务端自基底未变 → 在途 pending / saving 同 op 幂等重试 / 其它槽换新意图；服务端现状是自己那次提交 → saving 结算已保存、有后续键入则以它为基底重存；否则保留完整草稿显示 Conflict、不自动重存。auto ui inspect 通过（仅既有 textarea height INFO）。矩阵 36 格 36/36 PASS（dev-ui-matrix-r302.log；断言段 1.2–3.4s，≤10s），红→绿对照：fix/r4-red/matrix-dev-red-7a8418c.log 的 14 格 FAIL 全部转绿（传输失败×外部修改 6 格现在显示 Conflict 而非 Save failed；saving/saving_more×成功/冲突回执×外部修改 5 格不再覆盖且草稿完整；dirty×外部修改 3 格显示 Conflict 不重存）。R3-03（8ec889c，docs/specs/reader/notebook-and-interoperability.md）——CFI 深度核验一节按实现重写；增补平面字符计 2；冲突态直接 Submit 即写入；补重开对账规则与不变量；计划 §10 收窄条已划除（cea7feb）。
 
+2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度⑤：三项修复与 Spec 均已提交到 8ec889c，工作树干净；收口两轨门 + 两组旧门因机器被他人持续构建占满而等待空闲后重跑——final1 在负载下 cfirich 功能断言全真但耗时 10–30s 超 10s 口径，作废不采） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 8ec889c | evidence: D:/autostack/plan-artifacts/plan-011/fix/r4-green/（final1-* 作废；正式收口见 final2-*） | next: work
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
