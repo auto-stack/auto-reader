@@ -1,12 +1,12 @@
 ---
 plan_id: READER-011
-status: executing
+status: execution_done
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-11-28
+updated_at: 2026-11-29
 plan_revision: 4
-current_step: 3
+current_step: 6
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -548,6 +548,10 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 
 2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度⑥：收口第一次完整跑——vm 121 PASS / 112 SKIP / 0 FAIL、verify_local 80 PASS / 1 SKIP、verify_reading_preferences 28 PASS 均 exit 0；vue 228 PASS / 4 FAIL 全为负载下的时序问题而非产品缺陷（列表/回访接口在页面轮询叠加他人构建时 2–5s、dirty 对照格自动保存抢先后夹具未达目标态），已改为确定性夹具并把回访逐条口径统一为 ≤10s，在 214eb02 上重跑全链） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 214eb02（产品代码仍为 8ec889c 的 da2e847/4fed4b9/8ec889c 三提交；其后 ba93833、214eb02 仅 tests/） | evidence: D:/autostack/plan-artifacts/plan-011/fix/r4-green/final4-*（vue 作废）与 final5-*（正式） | next: work
   进度⑥明细：cfi-rich 界面腿改为 14 例分到 4 本同构书（每本 ≤4 条标注）——实测保存后页面重绘全部 overlay 的成本随书内标注数线性增长（单书 14 条时第 14 次保存断言段 7.6s，门内更慢），这是真实产品行为、与本轮三项无关，如实记入「未做」；按元素定位可见正文 frame（并排多章含同一文本）；第 2 章用例用 id 选择器消歧。矩阵 dirty 对照格改为经 /api/fp/draft/put 落检查点后走三种「回来」路径重开（稿的 UI 产生路径由既有 N-02.vue-draft-on-close 覆盖）。
+
+2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | outcome: **pass**（execution_done；第 4 轮修复收口，用户 2026-11-29 授权的有边界第 4 轮） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | branch: codex/reader-011-dev | base_commit: 973fd66 | code_commit: 7a8418c→da2e847（R3-01）→4fed4b9（R3-02）→8ec889c（R3-03，产品+Spec 最终）→ba93833、214eb02（仅 tests/，收口夹具确定性） | dependency_revisions: auto-notes 侧车树 8a6b623（未变）；auto 0.1.0+plan-890-verified-r7-t19-116-gc879b3e | task_ids: T-00～T-05 全部闭合（6/8；T-03/04/05 第 3 轮重开后本轮修复闭合） | evidence: **先红后修（用户裁定通过标准）**：新判据在旧提交 7a8418c 上红——vue 176 PASS/37 FAIL（cfi-rich 真实拖选 11/14 被拒、矩阵 36 格中 14 格 FAIL 含 H3b）、vm 109/82 SKIP/9 FAIL（全部 N-01.api-cfirich-engine-cfi-* 合法引擎锚被拒），见 `plan-artifacts/plan-011/fix/r4-red/`（matrix-dev-red-7a8418c.log 14/36 FAIL）。修复提交上绿——**最终门（214eb02）**：`verify_notebook_interop.py --profile vue` **EXIT 0 PASS 232 / FAIL 0 / SKIP 0**（1202s，含 setup）；`--profile vm` **EXIT 0 PASS 121 / FAIL 0 / SKIP 112**（185s；界面腿具名 SKIP = 平台边界，010 先例；N-05 12 条 API 腿 PASS）；旧门 `verify_local.py --profile vue` **55/0/0 exit 0**、`verify_reading_preferences.py --profile vue` **28 腿 exit 0**。证据 `plan-artifacts/plan-011/fix/r4-green/final5-*`。R3-01 cficheck.at 按引擎语义重写（tokenizer/槽位编号/UTF-16/实体解码/补 head/tbody，三态结论，needs_relocate 不冒充通过；伪造锚反例 92/92 继续拒绝）；R3-02 重开对账按原操作号+原基底修订，矩阵 36/36 PASS（红→绿对照齐）；R3-03 Spec 三处校正。cfi-rich 14 例真实拖选 18/18 绿（4 本同构书分摊）。**红→绿逐条对照**：r4-red 的 37 条 vue FAIL（含 2 条负载抖动已排除）与矩阵 14 格 FAIL 全部转绿，无遗留。**未做/遗留（观察项，不阻塞）**：保存后页面重绘 overlay 成本随书内标注数线性增长（真实产品行为，已用 4 本书分摊规避）；含逗号标签编辑拆开、7 键闭集只数个数、range end CFI 不在核验内——三项观察项沿第 2/3 轮记录。 | blockers: 无 | next_responsible_role: review（第 4 轮，独立上下文，review_scope: final）
+
+2026-11-29 · stage: goal | plan_id: READER-011 | plan_revision: r4 | round: 9 | from: work | to: review | status: execution_done | outcome: pass（work 收口：第 4 轮修复完成，最终门四链全绿） | worktree: D:/autostack/.wt/reader-011/auto-reader | commit: 214eb02 | next: review
 
 ## 10. 待澄清事项
 
