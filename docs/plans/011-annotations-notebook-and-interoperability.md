@@ -546,6 +546,9 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 
 2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度⑤：三项修复与 Spec 均已提交到 8ec889c，工作树干净；收口两轨门 + 两组旧门因机器被他人持续构建占满而等待空闲后重跑——final1 在负载下 cfirich 功能断言全真但耗时 10–30s 超 10s 口径，作废不采） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 8ec889c | evidence: D:/autostack/plan-artifacts/plan-011/fix/r4-green/（final1-* 作废；正式收口见 final2-*） | next: work
 
+2026-11-29 · stage: work | plan_id: READER-011 | plan_revision: r4 | round: 8 | outcome: executing（第 4 轮进度⑥：收口第一次完整跑——vm 121 PASS / 112 SKIP / 0 FAIL、verify_local 80 PASS / 1 SKIP、verify_reading_preferences 28 PASS 均 exit 0；vue 228 PASS / 4 FAIL 全为负载下的时序问题而非产品缺陷（列表/回访接口在页面轮询叠加他人构建时 2–5s、dirty 对照格自动保存抢先后夹具未达目标态），已改为确定性夹具并把回访逐条口径统一为 ≤10s，在 214eb02 上重跑全链） | worktree_path: D:/autostack/.wt/reader-011/auto-reader | code_commit: 214eb02（产品代码仍为 8ec889c 的 da2e847/4fed4b9/8ec889c 三提交；其后 ba93833、214eb02 仅 tests/） | evidence: D:/autostack/plan-artifacts/plan-011/fix/r4-green/final4-*（vue 作废）与 final5-*（正式） | next: work
+  进度⑥明细：cfi-rich 界面腿改为 14 例分到 4 本同构书（每本 ≤4 条标注）——实测保存后页面重绘全部 overlay 的成本随书内标注数线性增长（单书 14 条时第 14 次保存断言段 7.6s，门内更慢），这是真实产品行为、与本轮三项无关，如实记入「未做」；按元素定位可见正文 frame（并排多章含同一文本）；第 2 章用例用 id 选择器消歧。矩阵 dirty 对照格改为经 /api/fp/draft/put 落检查点后走三种「回来」路径重开（稿的 UI 产生路径由既有 N-02.vue-draft-on-close 覆盖）。
+
 ## 10. 待澄清事项
 
 overlay真实控制、Markdown预览/Unicode检索原语由T-00/01核实，不通过就实际owner最小前置。笔记本仅本地；跨书原文索引、任意模板/第三方导入、云同步不据本期记完成。
