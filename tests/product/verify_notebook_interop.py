@@ -909,6 +909,8 @@ def n01_vue(args, out_dir, proc_ref, connect):
     # [id] 断言/无 head 有 header/表格/脚注）→ 真实拖选 → 提案 → 保存 → 回访 → 本地回导 → 共享回导。
     try:
         import notebook_cfi_rich as cr
+        # N-02.vue-cold 之后 ui.page 已是重启后的新页面（外层 page 是已关闭的旧页）
+        page = ui.page
         try:
             # 关共享笔记抽屉（只在它开着时关；其它「×」是别的控件）
             if page.get_by_text("共享笔记（Notes FeaturePack）", exact=True).first.is_visible():
@@ -936,6 +938,7 @@ def n01_vue(args, out_dir, proc_ref, connect):
     # READER-011 第 4 轮 R3-02：编辑检查点状态矩阵（参数化 36 格）。
     try:
         import notebook_checkpoint_matrix as mx
+        page = ui.page
         mx.V = sys.modules[__name__]
         import notebook_interop_ui as _n11m
         _n11m.V = sys.modules[__name__]
