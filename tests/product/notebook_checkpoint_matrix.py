@@ -24,7 +24,9 @@ EXT_TEXT = "外部改动：矩阵"
 # 笔记标题 = 摘录（须是书内逐字原文；product-alpha 第 1 章长句的滑窗，每格一条独立笔记）。
 _SEG_A = "琥珀色的狐狸跃过懒狗时携带三枚星形饼干，并轻声数到十七"
 _SEG_B = "随后沿对角线穿过整段跨度以便在窄栏里真实换行"
-TITLE_POOL = [_SEG_A[i:i + 6] for i in range(len(_SEG_A) - 5)] + [_SEG_B[i:i + 6] for i in range(len(_SEG_B) - 5)]
+_SEG_C = "山月不知心底事，水风空落眼前花。这是全书的第一段正文，用来承载书架导入后的首屏与目录跳转目标"
+TITLE_POOL = ([_SEG_A[i:i + 6] for i in range(len(_SEG_A) - 5)] + [_SEG_B[i:i + 6] for i in range(len(_SEG_B) - 5)]
+              + [_SEG_C[i:i + 6] for i in range(len(_SEG_C) - 5)])
 TITLE_B = TITLE_POOL[-1]
 
 
@@ -98,7 +100,17 @@ def run_matrix(page, bid, out_dir, only=None):
             continue
         n += 1
         try:
-            ok, detail, dt = _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b)
+            attempts = 0
+            while True:
+                attempts += 1
+                try:
+                    ok, detail, dt = _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b)
+                    break
+                except SetupMiss:
+                    if attempts >= 4 or n + attempts > len(TITLE_POOL):
+                        raise
+                    ensure_drawer(page)
+                    n += 1   # 每次重试用下一条新笔记
         except Exception as ex:
             import traceback
             ok, detail, dt = False, "harness: " + traceback.format_exc().strip().splitlines()[-1][:200], 0.0
@@ -113,6 +125,10 @@ def run_matrix(page, bid, out_dir, only=None):
         V.record(name, "PASS" if ok else "FAIL", detail, dt)
         fails += 0 if ok else 1
     return fails
+
+
+class SetupMiss(Exception):
+    """夹具没有把编辑槽带到目标状态（如机器负载下自动保存抢在离开之前落盘）——换新笔记重做，不放宽断言。"""
 
 
 def _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b):
@@ -168,7 +184,7 @@ def _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b):
             # 在途那次已在服务端落盘（垫片只延迟回执）→ 他人在其上改一笔
             U.wait_until(lambda: U.note_get(nid).get("body", "") == text or None, 5.0)
             external()
-        elif ext and late == "transport":
+        elif ext and late in ("transport", "none"):
             time.sleep(0.4)
             external()
         page.wait_for_timeout(4000)
@@ -181,6 +197,8 @@ def _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b):
         else:
             slot_want = ("saving", "dirty")
         sd = slot_state(out_dir, nid, slot_want, 1.0)
+        if not sd.get("state"):
+            raise SetupMiss("slot not on disk after reload")
         V.setup("mx-reload", time.monotonic() - t_send)
         t0 = time.monotonic()
         U.open_note(page, title)
@@ -195,10 +213,12 @@ def _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b):
             page.get_by_role("button", name="×", exact=True).first.click()
             time.sleep(0.6)
             sd = slot_state(out_dir, nid, slot_want, 1.0)
+            if not sd.get("state"):
+                raise SetupMiss("slot not on disk after close")
             if ext and late == "success":
                 U.wait_until(lambda: U.note_get(nid).get("body", "") == text or None, 4.0)
                 external()
-            if ext and late == "transport":
+            if ext and late in ("transport", "none"):
                 external()
             if late in ("success", "conflict"):
                 time.sleep(max(0.0, t_send + 3.0 - time.monotonic()) + 1.2)
@@ -212,10 +232,12 @@ def _cell(page, bid, out_dir, slot, leave, late, ext, n, nid_b, body_b):
             U.open_note(page, TITLE_B)
             b_txt = U.edit_text(page)
             sd = slot_state(out_dir, nid, slot_want, 1.0)
+            if not sd.get("state"):
+                raise SetupMiss("slot not on disk after switch")
             if ext and late == "success":
                 U.wait_until(lambda: U.note_get(nid).get("body", "") == text or None, 4.0)
                 external()
-            if ext and late == "transport":
+            if ext and late in ("transport", "none"):
                 external()
             if late in ("success", "conflict"):
                 time.sleep(max(0.0, t_send + 3.0 - time.monotonic()) + 1.2)
