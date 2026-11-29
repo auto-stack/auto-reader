@@ -33,7 +33,7 @@
 |---|---|---|
 | [009 交付与导入接缝收口](plans/009-workspace-delivery-and-import-seams-closure.md) | 两端真多选/EPUB与封面字节保真、1000 metadata、W-01～12完整视觉/任务和独立复审；Spec与交付事实一致 | 继续原执行合同/真实剩余验收；不追加FeaturePack范围或Notes前置 |
 | [010 排版、图片与阅读控制](plans/010-reading-typography-and-controls-parity.md) | 字体/数值排版/1-2-4栏/出版方样式、全局与书级偏好、图片查看保存及常用控制；重排保持原文 | 009真实交付后T-00；增已交付共享入口的P-05重排/草稿/焦点验证，不硬等013 |
-| [011 标注、笔记本与互操作](plans/011-annotations-notebook-and-interoperability.md) | range样式、本书笔记视图与旧本地兼容；共享编辑/正文/revision/查询/回导走Notes，保原功能目标 | 010后可核查；共享T-03需013/NOTES006固定交付、OS067联合验收；缺Notes扩展先交付 |
+| [011 标注、笔记本与互操作](plans/archived/011-annotations-notebook-and-interoperability.md) | range样式、本书笔记视图与旧本地兼容；共享编辑/正文/revision/查询/回导走Notes，保原功能目标 | 010后可核查；共享T-03需013/NOTES006固定交付、OS067联合验收；缺Notes扩展先交付 |
 | [012 PDF正式阅读与页定位](plans/012-pdf-product-reading-and-page-locators.md) | PDF离线依赖、缩略图/目录/缩放/单双页、文本选择搜索标注、页书签/typed locator与冷恢复 | 011后核PDF提取/worker及Notes typed来源；缺来源版本支持先交Notes/必要OS前置，D-05不得省略 |
 | [013 EPUB共享笔记首包](plans/013-notes-featurepack-host.md) | 新共享笔记捕获、同组件编辑、按书分页、基础高亮/精确回访、草稿/回执 | 已执行r2；OS067 M1→NOTES006接口/服务/适配→013本仓→OS067联合，不等待010/011 |
 

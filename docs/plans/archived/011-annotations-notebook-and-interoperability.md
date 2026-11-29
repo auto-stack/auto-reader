@@ -1,12 +1,12 @@
 ---
 plan_id: READER-011
-status: reviewed
+status: archived
 feature_name: 精确标注、笔记本与本地互操作
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-11-29
 plan_revision: 4
-current_step: 6
+current_step: 8
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-把已有批注抽屉升级为Readest式精确标注工具与本地笔记本，补行内样式、筛选检索、可恢复的笔记编辑及结构化导入导出。只交付本地能力，不用同步入口代替同步实现。 当前drafting/r4、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+把已有批注抽屉升级为Readest式精确标注工具与本地笔记本，补行内样式、筛选检索、可恢复的笔记编辑及结构化导入导出。只交付本地能力，不用同步入口代替同步实现。 当前drafting/r4、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -32,7 +32,7 @@ touched_goals: []
 
 主导仓auto-reader；预定唯一实施/内检/顺序复审树为 D:/autostack/.wt/reader-011/auto-reader，分支 codex/reader-011-dev，尚未建立。work先按届时有效规则核准实际工作位/提交，计划簿记留主检出，不接管009或013当前写入。实施与独立上下文复审顺序使用同一权威树；本轮不创建工作树或改动产品。
 
-阅读面复用 [READER-013](archived/013-notes-featurepack-host.md) 的 EPUB 捕获、共享编辑器与来源回访。旧本地标注沿用 v1/v2；共享笔记的正文、修订与保存回执归 Notes，Reader 持有定位、展示样式和书目。跨书检索由 Reader 组合已授权的笔记查询与本地书目/旧标注；若 v0 的按书分页不足以覆盖验收，T-01 给出 Notes 查询扩展前置。
+阅读面复用 [READER-013](013-notes-featurepack-host.md) 的 EPUB 捕获、共享编辑器与来源回访。旧本地标注沿用 v1/v2；共享笔记的正文、修订与保存回执归 Notes，Reader 持有定位、展示样式和书目。跨书检索由 Reader 组合已授权的笔记查询与本地书目/旧标注；若 v0 的按书分页不足以覆盖验收，T-01 给出 Notes 查询扩展前置。
 
 UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按实际复现定责；本计划只修改Reader，若缺必要接口，T-00/01明确最小owner前置及交付提交，不能在本合同中默许改他仓源码。框架候选计划先核现有匹配避免重复取号。跨仓环境覆盖→兄弟clone→主检出，不建junction/symlink。OS装配另做精确pin交付。
 
@@ -44,13 +44,13 @@ UI拥有宿主/原生输入/布局/生命周期，语言/HTTP/字节等能力按
 
 2026-11-05用户授权：008几乎做完，规划后续几个计划；延续复刻Readest大多数能力和界面目标。本轮可写计划/目标设计/路线/导航及本地文档提交，不启动应用/实现/新代理/chat，不虚构预算、模型角色或实施授权。
 
-起草base=3bd4b420317194975b81837a4740bab77abe0345，当前main；代码/Specs为起草观察，实施时重新冻结交付cohort。008位于[归档](archived/008-readest-workspace-and-library-parity.md)，但同会话review、未完整双端门、原生多选/二进制通道等仍有缺口。后续是否就绪看实际验收及精确交付，不按archive/计数判定。当前[书库Spec](../specs/reader/library-workspace.md)和[界面Spec](../specs/reader/readest-interface-parity.md)含delivered+pending口径，009负责据实校正；本轮不改canonical Spec。
+起草base=3bd4b420317194975b81837a4740bab77abe0345，当前main；代码/Specs为起草观察，实施时重新冻结交付cohort。008位于[归档](008-readest-workspace-and-library-parity.md)，但同会话review、未完整双端门、原生多选/二进制通道等仍有缺口。后续是否就绪看实际验收及精确交付，不按archive/计数判定。当前[书库Spec](../../specs/reader/library-workspace.md)和[界面Spec](../../specs/reader/readest-interface-parity.md)含delivered+pending口径，009负责据实校正；本轮不改canonical Spec。
 
 现有annotations update只允许kind/comment/tags，换锚语义=删除+新建；v2保旧字段并带canonical locator。现有search是精确子串≤2000章/≤50结果、诚实truncated；导出主要为MD。标注工具栏/笔记本/多色range覆盖没有独立现行合同，adapter没有显式addAnnotation/draw-annotation消费，须T-00核实际引擎接缝，不从foliate库存在推断产品已实现。
 
 2026-11-10补充授权与核查：用户要求评估Notes FeaturePack讨论对既定未实施计划的影响。已读取引用聊天及OS-067、NOTES-006 r2、READER-013 r2、READER-011 r3的当前合同/代码；本轮只修订计划与目标设计/导航，不实施或宣称产品验证。原起草源hash保留为历史，work须重核最新交付。此前用户提供的AGENTS指令已撤回，不沿用旧“必须main实现”的限制。
 
-Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/code-map.md)、[矩阵](../research/readest/capability-matrix.md)与[UI研究](../research/readest/ui-study.md)；是固定版本证据，不宣称最新。研究检出D:/autostack/readest只读；原始006工件已清理。执行参考先证独立未登录、真实profile/cookies零接触，沿008 v4隔离与断网，不运行用户云会话。
+Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../../research/readest/code-map.md)、[矩阵](../../research/readest/capability-matrix.md)与[UI研究](../../research/readest/ui-study.md)；是固定版本证据，不宣称最新。研究检出D:/autostack/readest只读；原始006工件已清理。执行参考先证独立未登录、真实profile/cookies零接触，沿008 v4隔离与断网，不运行用户云会话。
 
 | 真实起草源 | SHA256 |
 |---|---|
@@ -72,7 +72,7 @@ Readest参考固定v0.12.16@3cc39ad7，见[代码地图](../research/readest/cod
 
 ### 2026-11-10 r3 FeaturePack 边界审核
 
-本计划消费 READER-013 r2 和 NOTES-006 r2 的固定交付。首包产品验收由 [OS-067](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md) 承接。013 的基础 EPUB 高亮与来源回访先交付，本计划继续扩展三式五色、复杂筛选和互操作，既有 AC/N 用例全部保留。
+本计划消费 READER-013 r2 和 NOTES-006 r2 的固定交付。首包产品验收由 [OS-067../../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md) 承接。013 的基础 EPUB 高亮与来源回访先交付，本计划继续扩展三式五色、复杂筛选和互操作，既有 AC/N 用例全部保留。
 
 T-01 必须产出字段/操作/owner 对照，明确 annotation_id 与 note_id 的关联、样式与正文分别落哪边、来源删除和笔记软删各自行为。共享正文/revision/receipt 一律走 Notes；本地样式字段可由 Reader 管理，但以 note_id/来源版本稳定关联。跨书检索先使用授权范围内分页读取组合，不默默截断到首50条；若该方式无法满足既定验收，列精确 Notes 查询扩展前置。
 
@@ -140,7 +140,7 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 | SD-03 | modify | docs/specs/reader/epub-engine-reading.md | 选区回传 → canonical range overlay消费/清理/重排恢复 | 使功能/数据与证据一致 | AC-02/03 |
 | SD-04 | modify | docs/specs/reader/readest-interface-parity.md | 注释抽屉 → 选区工具/笔记本/检索/导出状态及真实交互 | 使功能/数据与证据一致 | AC-01/03～06 |
 
-所有新增Spec/模块/测试路径为提案，T-01冻结并在work沉淀；本轮不写canonical Spec/旧ledger/生成index。设计导航见[后继批次设计](../design/04-readest-follow-on-program.md)，新增功能仅按本期RDT子范围更新矩阵，不把部分包装成整行完整。
+所有新增Spec/模块/测试路径为提案，T-01冻结并在work沉淀；本轮不写canonical Spec/旧ledger/生成index。设计导航见[后继批次设计](../../design/04-readest-follow-on-program.md)，新增功能仅按本期RDT子范围更新矩阵，不把部分包装成整行完整。
 
 ## 6. 测试设计
 
@@ -173,7 +173,7 @@ N-05直接区分新旧域并核服务记录/逐书边车：同一共享笔记在
 | AC-07 | review | 独立上下文按第6节复演，绑定精确revision/commit/cohort，AC-01～06全部通过才reviewed；否则needs_fix/needs_replan/具体阻塞 |
 | AC-08 | merge | 独立review pass后精确主干交付/canonical/导航/归档/计数、耐久回执与自有清理闭合，不碰其他WIP或OS pin |
 
-本期RDT子范围见[批次设计映射表](../design/04-readest-follow-on-program.md)；T-00逐行补参考状态、已到/未到与可查证据。服务/平台/未实现高级项不得悄自排除分母；不预报覆盖率。
+本期RDT子范围见[批次设计映射表](../../design/04-readest-follow-on-program.md)；T-00逐行补参考状态、已到/未到与可查证据。服务/平台/未实现高级项不得悄自排除分母；不预报覆盖率。
 
 ## 8. 执行步骤
 

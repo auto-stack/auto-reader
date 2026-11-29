@@ -10,7 +10,7 @@
 |---|---|---|
 | [009](../plans/009-workspace-delivery-and-import-seams-closure.md)，executing/r3、头部3/8 | 不改合同、不接管在途实现。继续导入/书库/双端交付收口；其阅读旧门不证明新FeaturePack成功 | 原前置/验收不变，不新增Notes依赖 |
 | [010](../plans/010-reading-typography-and-controls-parity.md)，drafting/r2、0/8 | 小范围修订：排版/图片/焦点保持已交付共享入口的范围高亮、回访与草稿；P-05补接缝；不为共享正文另建存储 | 仍依009；不硬等013，未交付的共享能力仍归013验收 |
-| [011](../plans/011-annotations-notebook-and-interoperability.md)，drafting/r4、0/8 | 主要受影响。保留另一讨论的r3，再明确旧本地/新共享/书签分域与N-05、T-03联合前置；扩展查询/导入由Notes提供，不重造本地笔记库/通用编辑器 | T-00可在010后核查；共享实现须013、NOTES-006精确交付及OS067首包联合验收；后续缺接口由实际owner前置 |
+| [011](../plans/archived/011-annotations-notebook-and-interoperability.md)，已归档交付 | 主要受影响。保留另一讨论的r3，再明确旧本地/新共享/书签分域与N-05、T-03联合前置；扩展查询/导入由Notes提供，不重造本地笔记库/通用编辑器 | T-00可在010后核查；共享实现须013、NOTES-006精确交付及OS067首包联合验收；后续缺接口由实际owner前置 |
 | [012](../plans/012-pdf-product-reading-and-page-locators.md)，drafting/r2、0/8 | 主要受影响。PDF渲染/提取仍Reader；PDF笔记正文走Notes、页锚由Reader核验；D-05补跨应用修改/重开/回访、格式兼容/拒写 | 仍依011；T-01先证Notes来源协议支持typed PDF，否则先交付来源扩展，不伪造EPUB CFI |
 | [013](../plans/013-notes-featurepack-host.md)，executing/r2、0/8 | 已有API/组件初步实现，r2正在收口。复用其操作身份、持久草稿、基础EPUB高亮/回访与分页；本轮原样保留，不替代执行者修改 | 消费OS067 M1/M3和NOTES006服务/适配/组件里程碑；不依010或011 |
 

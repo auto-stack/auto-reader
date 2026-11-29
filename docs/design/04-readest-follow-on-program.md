@@ -10,7 +10,7 @@
 |---|---|---|
 | 009 | [交付与导入接缝收口](../plans/009-workspace-delivery-and-import-seams-closure.md)：真多选/二进制保真、1000 metadata、W-01～12完整双端、独立复审 | 先交接008最新实际证据，只修仍缺项；必要UI/语言前置实际交付 |
 | 010 r2 | [排版/图片/控制](../plans/010-reading-typography-and-controls-parity.md)：原排版范围不变，补已交付共享笔记的重排/焦点/草稿接缝 | 仍依009，不新增013硬前置；已交付范围按P-05验证 |
-| 011 r4 | [标注/笔记本/互操作](../plans/011-annotations-notebook-and-interoperability.md)：Reader范围样式/本书视图，Notes共享正文/编辑/查询/回导，旧本地兼容 | 010后可核查；共享T-03须013/NOTES006精确交付和OS067首包联合验收，缺扩展由Notes前置 |
+| 011 r4 | [标注/笔记本/互操作](../plans/archived/011-annotations-notebook-and-interoperability.md)：Reader范围样式/本书视图，Notes共享正文/编辑/查询/回导，旧本地兼容 | 已交付归档（2026-11-29）；共享T-03依013/NOTES006/OS067链与NOTES-008扩展交付 |
 | 012 r2 | [PDF正式阅读](../plans/012-pdf-product-reading-and-page-locators.md)：原渲染/页定位范围，PDF共享笔记仍走Notes，D-05跨应用回访 | 011后先核提取与typed PDF来源协议；缺服务支持须Notes/必要OS前置 |
 | 013 r2 | [EPUB共享笔记首包](../plans/013-notes-featurepack-host.md)：真实来源/每意图ID/公共草稿/分页、基础高亮与回访 | OS067 M1/M3与NOTES006服务/组件；不等待010/011 |
 

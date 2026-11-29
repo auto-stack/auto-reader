@@ -14,9 +14,9 @@ follow 宿主；阅读配色经 READER-007 引擎命令端口按"显式书级选
 
 **当前规划（2026-11-05）**：006调研、UI029接缝收口及[READER-007正式EPUB产品化](docs/plans/archive/007-epub-product-reader-and-locator-compatibility.md)已有独立复审/交付记录。007头部12/13与归档回执的计数差异，以及原生工具/部分直接UI证据限制，见[路线](docs/roadmap-v0.6.md)，不只凭归档判断全部交互通过。
 
-[READER-008](docs/plans/archived/008-readest-workspace-and-library-parity.md)已落地书库/详情/批操作并归档，完整双端验收、独立复审及原生多选/字节导入仍有在册缺口。本轮新建[009交付收口](docs/plans/009-workspace-delivery-and-import-seams-closure.md)→[010排版与图片控制](docs/plans/010-reading-typography-and-controls-parity.md)→[011标注笔记本](docs/plans/011-annotations-notebook-and-interoperability.md)→[012 PDF](docs/plans/012-pdf-product-reading-and-page-locators.md)，其中009已进入执行，010～012本次修订；参见[批次设计](docs/design/04-readest-follow-on-program.md)。旧测试成绩不替代新界面/格式验收。
+[READER-008](docs/plans/archived/008-readest-workspace-and-library-parity.md)已落地书库/详情/批操作并归档，完整双端验收、独立复审及原生多选/字节导入仍有在册缺口。本轮新建[009交付收口](docs/plans/009-workspace-delivery-and-import-seams-closure.md)→[010排版与图片控制](docs/plans/010-reading-typography-and-controls-parity.md)→[011标注笔记本](docs/plans/archived/011-annotations-notebook-and-interoperability.md)→[012 PDF](docs/plans/012-pdf-product-reading-and-page-locators.md)，其中009已进入执行，010～012本次修订；参见[批次设计](docs/design/04-readest-follow-on-program.md)。旧测试成绩不替代新界面/格式验收。
 
-2026-11-10 FeaturePack影响复核：[010 r2](docs/plans/010-reading-typography-and-controls-parity.md)补排版与共享草稿/来源接缝；[011 r4](docs/plans/011-annotations-notebook-and-interoperability.md)复用Notes共享编辑/查询/正文；[012 r2](docs/plans/012-pdf-product-reading-and-page-locators.md)补PDF来源与跨应用回访。[013 r2](docs/plans/013-notes-featurepack-host.md)首包在途，009原收口不增加依赖。详见[计划影响核对](docs/design/05-notes-featurepack-plan-impact.md)；当前是规划修订，不代表首包/新功能已通过验收。
+2026-11-10 FeaturePack影响复核：[010 r2](docs/plans/010-reading-typography-and-controls-parity.md)补排版与共享草稿/来源接缝；[011 r4](docs/plans/archived/011-annotations-notebook-and-interoperability.md)复用Notes共享编辑/查询/正文；[012 r2](docs/plans/012-pdf-product-reading-and-page-locators.md)补PDF来源与跨应用回访。[013 r2](docs/plans/013-notes-featurepack-host.md)首包在途，009原收口不增加依赖。详见[计划影响核对](docs/design/05-notes-featurepack-plan-impact.md)；当前是规划修订，不代表首包/新功能已通过验收。
 
 本次011的r3→r4增量以[独立补丁](docs/plans/evidence/011/README.md)提交，未把另一会话r3或013草稿一并提交；三仓后续顺序/状态见[执行汇总](docs/design/06-reader-notes-execution-sequence.md)。
 
@@ -101,7 +101,7 @@ AutoOS 通过 [`apps/auto-reader`](https://github.com/auto-stack/auto-os/tree/ma
 - [008：Readest主界面与书库日用对齐](docs/plans/archived/008-readest-workspace-and-library-parity.md)：实现/归档在案，完整原合同验收仍待收口，不能只凭archived认定全PASS。
 - [009 交付与导入收口](docs/plans/009-workspace-delivery-and-import-seams-closure.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
 - [010 排版与阅读控制](docs/plans/010-reading-typography-and-controls-parity.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
-- [011 标注笔记本](docs/plans/011-annotations-notebook-and-interoperability.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
+- [011 标注笔记本](docs/plans/archived/011-annotations-notebook-and-interoperability.md)：已交付归档（2026-11-29，main ebd62c8）；历史状态与FeaturePack修订见[规划入口](docs/README.md)。
 - [012 PDF正式阅读](docs/plans/012-pdf-product-reading-and-page-locators.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
 
 当前总设计/路线为coverage v8：009收口→010排版控制→011标注笔记本→012 PDF→CBZ与更多格式/辅助阅读→书源备份/同步→覆盖审计。另有013共享首包与Notes/OS协同，所有计划不等于“大多数”目标完成；功能与主要页面分别验收。

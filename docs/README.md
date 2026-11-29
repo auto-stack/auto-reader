@@ -25,7 +25,7 @@
 | [008 主界面与书库](plans/archived/008-readest-workspace-and-library-parity.md) | 已有实现/归档，头部9/12；同会话review、exit3/not_run/GAP和22/1000压测仍需真实闭合，不视为全门通过 |
 | [009 交付与导入收口](plans/009-workspace-delivery-and-import-seams-closure.md) | executing/r3、头部3/8；原收口与验收继续，不新增FeaturePack依赖 |
 | [010 排版与阅读控制](plans/010-reading-typography-and-controls-parity.md) | drafting/r2、0/8；仍依009，补已交付共享入口的重排/草稿/焦点兼容 |
-| [011 标注笔记本](plans/011-annotations-notebook-and-interoperability.md) | 本地drafting/r4、0/8（本轮差量见[独立补丁回执](plans/evidence/011/README.md)，正文暂不提交）；010后核查，共享实现依013/NOTES006和OS067首包验收；查询/导入扩展不另造 |
+| [011 标注笔记本](plans/archived/011-annotations-notebook-and-interoperability.md) | 已交付归档（2026-11-29，main ebd62c8）：范围样式/笔记本/检索/三格式导出与本应用JSON回导，共享域走Notes；draft 期差量见[独立补丁回执](plans/evidence/011/README.md) |
 | [012 PDF正式阅读](plans/012-pdf-product-reading-and-page-locators.md) | drafting/r2、0/8；仍依011，先证PDF typed来源在Notes合同内支持，否则owner前置 |
 | [013 Notes FeaturePack宿主](plans/013-notes-featurepack-host.md) | executing/r2、头部0/8；EPUB首包经Notes/OS里程碑接力；原r2修订保留，尚未完成联合验收 |
 

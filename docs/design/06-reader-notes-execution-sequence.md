@@ -30,7 +30,7 @@
 | 计划 | 当前本地状态 | 路线位置与前置 |
 |---|---|---|
 | [READER-010 排版/图片/控制](../plans/010-reading-typography-and-controls-parity.md) | drafting/r2，0/8；本次提交 | 009后，增加已交付共享入口的重排/焦点/草稿兼容，不扩大到共享附件保存 |
-| [READER-011 标注/笔记本/互操作](../plans/011-annotations-notebook-and-interoperability.md) | 本地drafting/r4，0/8；主干正文未纳入本次提交 | 在另一会话r3上续补，**本次只提交[r3→r4隔离增量](../plans/evidence/011/README.md)**；共享正文/编辑/查询/回导走Notes，原功能目标保留 |
+| [READER-011 标注/笔记本/互操作](../plans/archived/011-annotations-notebook-and-interoperability.md) | 已交付归档（2026-11-29，main ebd62c8） | 在另一会话r3上续补，**本次只提交[r3→r4隔离增量](../plans/evidence/011/README.md)**；共享正文/编辑/查询/回导走Notes，原功能目标保留 |
 | [READER-012 PDF正式阅读](../plans/012-pdf-product-reading-and-page-locators.md) | drafting/r2，0/8；本次提交 | 011后，PDF来源/页锚由Reader核验，笔记通过Notes；D-05验证主应用修改后回访 |
 | [NOTES-002 快速卡片/附件/剪贴板](../../../auto-notes/docs/plans/002-quick-card-assets.md) | drafting/r2，0/5 | 正式依赖仍为已交付001；建议首包后对齐FeaturePack附件/来源契约，再做图/公式捕获接入；本轮未擅改其依赖/范围 |
 | [NOTES-003 入口与知识交接](../../../auto-notes/docs/plans/003-entry-and-knowledge-adapters.md) | drafting/r2，0/5 | 正式依赖002；建议再做Launcher/小组件/Jade稳定引用，不把共享笔记复制为另一套权威库 |

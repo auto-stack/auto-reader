@@ -28,7 +28,7 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 
 当前[008](../plans/archived/008-readest-workspace-and-library-parity.md)已在代码/归档落地，但头部archived/9-of-12、同会话T-10与exit3/pending不证明全门完成。W-04仅22条查询/部分导入，W-12仅API变异补录，不能替代原合同完整千条/双端门。canonical Spec的delivered与pending冲突由009实施按实证修正，本轮不改Spec，也不重写旧验收标准。
 
-当前待实施合同按FeaturePack修订：[010 r2](../plans/010-reading-typography-and-controls-parity.md)补重排/草稿/来源接缝；[011 r4](../plans/011-annotations-notebook-and-interoperability.md)将共享正文/编辑/查询/互操作统一复用Notes；[012 r2](../plans/012-pdf-product-reading-and-page-locators.md)补PDF typed来源扩展与跨应用回访。009仍走原收口，不新增Notes依赖。已执行的[013 r2](../plans/013-notes-featurepack-host.md)由[OS067](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md)/[NOTES006](../../../auto-notes/docs/plans/006-featurepack-service-and-editor.md)首包链承接，不等010/011，也不能用OS065归档代替联合实证。
+当前待实施合同按FeaturePack修订：[010 r2](../plans/010-reading-typography-and-controls-parity.md)补重排/草稿/来源接缝；[011 r4](../plans/archived/011-annotations-notebook-and-interoperability.md)已将共享正文/编辑/查询/互操作统一复用Notes并归档交付（2026-11-29）；[012 r2](../plans/012-pdf-product-reading-and-page-locators.md)补PDF typed来源扩展与跨应用回访。009仍走原收口，不新增Notes依赖。已执行的[013 r2](../plans/013-notes-featurepack-host.md)由[OS067](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md)/[NOTES006](../../../auto-notes/docs/plans/006-featurepack-service-and-editor.md)首包链承接，不等010/011，也不能用OS065归档代替联合实证。
 
 分工/参考状态与有条件依赖见[04批次设计](04-readest-follow-on-program.md)和[05影响核对](05-notes-featurepack-plan-impact.md)。Readest大多数能力与界面目标、旧数据兼容及双端真实验收不变。CBZ与更多格式、公共查询/翻译/TTS/双书、书源备份和同步仍在里程碑内。
 
