@@ -3870,22 +3870,121 @@ widget reading_page {
                                 //                  同 op 重试（Notes 幂等重放，不会双写）；
                                 //   saving_more  = 在途且其后有键入 → dirty，换新意图重存；
                                 //   dirty        = 未提交稿 → 原样恢复并自动重存。
+                                // 第 4 轮复审 R3-02：**所有**未落定槽（saving / saving_more / dirty /
+                                // error / pending）一律按「原操作号 + 原基底修订」对账，不再只给
+                                // saving 槽对账、也不再用重开时刚读到的修订去重存：
+                                //   B = 检查点落盘时的 base_rev；R = 本次刚读到的服务端修订。
+                                //   R == B            → 服务端自基底未变：稿（或其余下部分）未落定——
+                                //                        在途则投影 pending；否则 saving 槽同 op 幂等重试、
+                                //                        其它槽换新意图重存（expected_revision = B）。
+                                //   R != B 且 R == 自己那次提交的回执修订 → 服务端现状就是自己的版本、其后
+                                //                        无他人修改：saving 槽结算为已保存；有后续键入则
+                                //                        以 R 为基底重存余下部分。
+                                //   否则（R != B：他人新修订，或回执不可得且无法证明服务端现状是自己的）
+                                //                        → **保留完整草稿并显示 Conflict，不自动重存**。
                                 var resubmit str = ""
-                                if ("" + w.state) == "saving" {
-                                    .fp_edit_state = "pending"
-                                    resubmit = "same_op"
+                                let bri0 int = w.base_rev
+                                var bri int = bri0
+                                if bri <= 0 {
+                                    bri = .fp_rev
+                                }
+                                var wstate str = "" + w.state
+                                if wstate == "conflict" {
+                                    .fp_edit_state = "conflict"
                                 } else {
-                                    if ("" + w.state) == "saving_more" {
-                                        .fp_edit_state = "dirty"
-                                        .fp_op_edit = ""
-                                        resubmit = "new_op"
+                                    if wstate == "saving" {
+                                        .fp_edit_state = "pending"
                                     } else {
-                                        if ("" + w.state) == "dirty" {
-                                            .fp_edit_state = "dirty"
-                                            .fp_op_edit = ""
-                                            resubmit = "new_op"
+                                        .fp_edit_state = "dirty"
+                                    }
+                                    var r_ok bool = false
+                                    var r_committed bool = false
+                                    var r_rev int = 0
+                                    if .fp_op_edit != "" {
+                                        var rresp str = ""
+                                        try {
+                                            rresp = Http.post("/api/fp/note/receipt", json.from_value({ operation_id: .fp_op_edit }))
+                                        } catch {
+                                            rresp = ""
+                                        }
+                                        try {
+                                            var re0 = json.parse(rresp)
+                                            var trs str = "" + re0
+                                            if trs.substr(0, 1) == "{" {
+                                                re0 = json.parse(trs)
+                                            }
+                                            r_ok = re0.ok == true
+                                            let rst str = "" + re0.status
+                                            if rst == "committed" {
+                                                r_committed = true
+                                                let rr0 = re0.receipt
+                                                let rrev int = rr0.revision
+                                                r_rev = rrev
+                                            }
+                                        } catch {
+                                            r_ok = false
+                                        }
+                                    } else {
+                                        // 从未出站（dirty 槽）：无需回执
+                                        r_ok = true
+                                    }
+                                    var own_latest bool = false
+                                    if r_committed {
+                                        if r_rev == .fp_rev {
+                                            own_latest = true
+                                        }
+                                    }
+                                    if .fp_rev == bri {
+                                        // 服务端自基底未变
+                                        if .fp_inflight_nid == nid {
+                                            .fp_edit_state = "pending"
                                         } else {
-                                            .fp_edit_state = "" + w.state
+                                            if r_ok {
+                                                if wstate == "saving" {
+                                                    resubmit = "same_op"
+                                                } else {
+                                                    resubmit = "new_op"
+                                                }
+                                            } else {
+                                                if wstate == "saving" {
+                                                    // 回执不可得：保持待确认，不盲重试
+                                                    .fp_edit_state = "pending"
+                                                } else {
+                                                    resubmit = "new_op"
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        if own_latest {
+                                            if wstate == "saving" {
+                                                .fp_edit_state = "saved"
+                                                .fp_op_edit = ""
+                                                .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + nid, "edit"))
+                                            } else {
+                                                resubmit = "new_op"
+                                            }
+                                        } else {
+                                            // 回执不可得时的唯一兜底：saving 槽、服务端正文逐字等于已提交版、
+                                            // 修订恰为基底 +1 → 即自己的提交落盘
+                                            var provable bool = false
+                                            if !r_ok {
+                                                if wstate == "saving" {
+                                                    if .fp_rev == bri + 1 {
+                                                        if ("" + e.note.body) == .fp_edit_text {
+                                                            provable = true
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if provable {
+                                                .fp_edit_state = "saved"
+                                                .fp_op_edit = ""
+                                                .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + nid, "edit"))
+                                            } else {
+                                                // 他人新修订（或无法证明服务端现状是自己的）：完整草稿 + 冲突，
+                                                // 不以刚读到的修订自动重存
+                                                .fp_edit_state = "conflict"
+                                            }
                                         }
                                     }
                                 }
@@ -3904,69 +4003,13 @@ widget reading_page {
                                 }
                                 // 重开即结算未落盘的稿（不等下一次键入）。该笔记若仍有
                                 // 在途提交，则不另起提交：投影 pending，由在途回执结算。
-                                // 第 3 轮复审 T4：同 op 重试前先对账回执。检查点里的 op 多半
-                                // 已在服务器落盘（在途时整页重载/关页，回执未被观察到）；
-                                // 若直接以「当前服务器修订」重试同一 op，Notes 判同键异义
-                                // → request_conflict，界面反复显示 Save failed。
-                                if resubmit == "same_op" {
-                                    resubmit = ""
-                                    var rresp str = ""
-                                    try {
-                                        rresp = Http.post("/api/fp/note/receipt", json.from_value({ operation_id: .fp_op_edit }))
-                                    } catch {
-                                        rresp = ""
-                                    }
-                                    var r_ok bool = false
-                                    var r_committed bool = false
-                                    var r_rev int = 0
-                                    try {
-                                        var re0 = json.parse(rresp)
-                                        var trs str = "" + re0
-                                        if trs.substr(0, 1) == "{" {
-                                            re0 = json.parse(trs)
-                                        }
-                                        r_ok = re0.ok == true
-                                        let rst str = "" + re0.status
-                                        if rst == "committed" {
-                                            r_committed = true
-                                            let rr0 = re0.receipt
-                                            let rrev int = rr0.revision
-                                            r_rev = rrev
-                                        }
-                                    } catch {
-                                        r_ok = false
-                                    }
-                                    if r_ok {
-                                        if r_committed {
-                                            .fp_edit_state = "saved"
-                                            if r_rev > 0 {
-                                                .fp_rev = r_rev
-                                            }
-                                            .fp_op_edit = ""
-                                            .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + nid, "edit"))
-                                        } else {
-                                            // 未观察：以检查点落盘时的原始修订重试（同 op 幂等重放）
-                                            let bri int = w.base_rev
-                                            if bri > 0 {
-                                                .fp_rev = bri
-                                            }
-                                            if .fp_inflight_nid == nid {
-                                                .fp_edit_state = "pending"
-                                            } else {
-                                                .nb_last_save_ms = Time.now_ms()
-                                                .FpEditSubmit(.fp_edit_text)
-                                            }
-                                        }
-                                    } else {
-                                        // 回执不可得：保持待确认，不盲重试
-                                        .fp_edit_state = "pending"
-                                    }
-                                }
-                                if resubmit != "" {
+                                if resubmit == "same_op" || resubmit == "new_op" {
                                     if .fp_inflight_nid == nid {
                                         .fp_edit_state = "pending"
-                                        resubmit = ""
                                     } else {
+                                        if resubmit == "new_op" {
+                                            .fp_op_edit = ""
+                                        }
                                         .nb_last_save_ms = Time.now_ms()
                                         .FpEditSubmit(.fp_edit_text)
                                     }
