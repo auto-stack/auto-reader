@@ -76,6 +76,7 @@ Rust 路径执行转译后的真实业务；没有通过解释器桥接或空 AP
 | UI（Playwright） | `cd tests && npx playwright test real-book.spec.ts`（11，含 T-R10 V-20 几何门）/ `smoke.spec.ts`（10）/ `basic/standalone_ui.spec.ts`（3，005 R-02/R-03 图像+链接 UI oracle） | 需同一隔离 `AUTO_READER_DATA`、`PW_CHROMIUM`（指向 ms-playwright 已装全量 chrome——1.62.1 对应 headless_shell-1234 本机缺失且 CDN 不可达，T-09 修订门）；每套件前确认实例为全新启动（长跑实例有在册 N-2 劣化） |
 | **005 聚合门（永久入口）** | `python tests/basic/verify_standalone.py --profile vue`（28 checks）/ `--profile vm`（27 checks） | 自管生命周期；R-01..06 全覆盖（启动+失败控制、图像字节+UI 解码、链接解析+UI V-20、verify_local 全量、负例+verify_epub、毁损反例→oracle 真实失败→还原对照）；端口预检（17824/17825 必须空闲）；`--auto-bin`/`AUTO_BIN` 绑定 CLI |
 | 原生 005 验收（vm 全轨） | `python tests/native/test_native_standalone_ui.py --auto-bin <auto.exe>`（37 records，3 具名 GAP=在册框架缺口） | split vm+vm 真实窗口：图像截图像素 oracle（红/蓝真解码互异）、chips 渲染、TOC/抽屉真实按压、type_text model 回写、冷重启恢复；scroll-pane 按压失配与 VM Http.post 记录体缺参为**在册框架缺口**（具名 GAP，不计 FAIL）——修复后重跑即转正 |
+| ACE 桌面验收 | `python tests/ace_acceptance.py -v` | `auto-ui-tool --internal-vm-exec-ace src/front/app.at` 隔离 `AUTO_READER_DATA` 种子库/目录冷启动、`build_view_cache` + `page_view`、prefs 加载及 `AUTO_UI_ENGINE=vm` 拒绝 |
 
 测试纪律：夹具只进隔离目录；失败检查「输出与退出码」同时成立（`auto test`
 对单文件编译失败曾退出 0——CLI 缺陷已登记，脚本规格以日志 `fails=0` 与

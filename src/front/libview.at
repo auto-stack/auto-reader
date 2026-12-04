@@ -518,19 +518,19 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
     var src_author str = ""
     var cc int = 0
     var fmt str = ""
-    var has int = 0
+    var has_entry int = 0
     if books_resp != "" {
         try {
             let b1 = json.parse(books_resp)
             if b1.book_id != null {
-                has = 1
+                has_entry = 1
                 src_title = "" + b1.title
                 src_author = "" + b1.author
                 cc = b1.chapter_count
                 fmt = "" + b1.format
             }
         } catch {
-            has = 0
+            has_entry = 0
         }
     }
     var cov str = ""
@@ -613,7 +613,7 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
         cover_uri = cover_uri + rid + "?v=" + cov
     }
     var h str = "false"
-    if has == 1 {
+    if has_entry == 1 {
         h = "true"
     }
     var out str = "{\"has\":"
