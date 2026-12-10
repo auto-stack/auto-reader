@@ -251,12 +251,12 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 |---|---|---|
 | AV | **通过书架点击至正文**，90.714 s | 实际 `auto run -r av`，渲染 49 帧。脚本只点击书架的公开 `CardClick` 动作，路由从 `/` 切到样本 UUID 的章节。原生 WebView2 正文显示 `The library door opens to the blue observatory.`，文档 URL 中书 ID 与原件 SHA 一致。见 `step10-av-no-dyn-cast/av/{summary,doc,evidence}.json`。 |
 | ACE/Native | 初始化回滚已修复，书架产品验收仍失败，106.743 s | `step8-native-fetch/ac/evidence.json` 显示机器模块完成一次书架 `Init`，`st_initialized=true`、`st_visible_n=1`、`st_lib_total=1`、无路由错误。静态桌面投影仍未将 Native 的结构化列表和条件树渲染成卡片。 |
-| A2R | 宿主导航已修复，EPUB 正文复验待结束 | 独立控件在真实 guest 按钮后进入 `/book/test-epub`，载入目标无路由错误。已有 Reader 运行经真实书卡进入同一 UUID 的章节，冷编译生成约 47.3 MB Rust，420 s 运行时限前未出 DLL。见 `step3-navigation-control/a2r`、`step7-surface/a2r/ui.log`。当前候选 `step10-a2r-current` 已到章节并生成 46,563,536 字节 Rust，模块仍在编译。 |
+| A2R | **通过书架点击至正文**，源绑定模块复用后 67.008 s | 真实 Reader 书卡经 guest 处理后切到样本章节，43 帧，路由无错误，桌面 WebView2 显示同一句 EPUB 正文且 URL 中原件 SHA 一致。见 `step11-a2r-body/a2r/{summary,doc,evidence}.json`。首次候选 `step7-surface/a2r` 在 420 s 到达时限。最终源冷启动 `step10-a2r-current` 总计 257.460 s，生成 46,563,536 字节 Rust、31,062,528 字节 DLL，宿主页及 EPUB 原件均返回 200。冷启动正文观察器提前结束，正式正文判据取随后同源模块复用的桌面重放。 |
 
 - AV 逐步修复 AGE 可空类型、动态样式、章节状态、UUID 参数、列表使用和消息重试。段落定位复用 PLAN-781 的原生锚并用请求版本允许重复定位。生成的服务要求 JSON Content-Type，真实会话 415 由调用端改走 `Http.post_json` 解决。阅读偏好统一在文本信封解码后解析，去掉将对象拼接成文本的路径。AutoUI 补齐两种桌面视图的 `doc-surface` 投影。Vue 原有两项滚动锚点黄金检查（`plan781_vue_scroll_anchor_attrs_plain`、`plan781_vue_scroll_anchor_attrs_shadcn`）2/2 通过，debug 编译 172 s，测试 0.14 s，独立发现与清理未计时。
-- Native 诊断定位 `-1032` 为零长度 JSON 输入，之后 `-1029` 为默认空对象的字段访问。书架使用直接返回文本的受检读取函数并保护缺失偏好。AutoUI 在路由子页接收挂起的 `Init` 并继续轮询回执。下一项由 AutoUI/AutoLang Native 负责把机器模块的结构化列表及条件视图接入受检视图投影，保持 Native 状态与点击事件为执行来源。
+- Native 诊断定位 `-1032` 为零长度 JSON 输入，之后 `-1029` 为默认空对象的字段访问。书架使用直接返回文本的受检读取函数并保护缺失偏好。AutoUI 在路由子页接收挂起的 `Init` 并继续轮询回执。下一项由 AutoUI/AutoLang Native 负责把机器模块的结构化列表及条件视图接入受检视图投影，保持 Native 状态与点击事件为执行来源。现有受检视图的 `set_root_scalars` / `set_record_field` 写入面只接受标量，缺少书目列表的投影通道。需要用 Native 的书目列表验证按字段类型投影、真实点击载荷和阅读页挂载。
 - A2R 通过源绑定的模块收据暴露一次性导航出队。宿主在 guest handler 成功提交且投影完成后读取队列并执行 push/back。复验使用真实书卡点选。
-- 验收仍须完成 ACE/Native 书目显示、点击和 EPUB 正文，以及 A2R EPUB 正文。PDF 产品实现继续等待这两轨完成。证据与脚本保存在 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
+- 验收仍须完成 ACE/Native 书目显示、点击和 EPUB 正文。PDF 产品实现继续等待该轨完成。证据与脚本保存在 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
 
 ## 10. 待澄清事项
 
