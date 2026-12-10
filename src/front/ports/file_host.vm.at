@@ -1,22 +1,22 @@
 // Native selected paths; both profiles expose the same selection envelope.
-fn pickLocalFiles() str {
+fn pickLocalFiles() ~str {
     // Native pages consume FileDialog events. Keep the web-port binding for
     // compilation compatibility, without a system-dialog fallback.
     return "[]"
 }
 
-fn pickCoverFile() str {
+fn pickCoverFile() ~str {
     return "[]"
 }
 
-fn pickFontFile() str {
+fn pickFontFile() ~str {
     return "[]"
 }
 
-fn transferLocalFile(local_id str, kind str) str {
+fn transferLocalFile(local_id str, kind str) ~str {
     return "{\"ok\":false,\"code\":\"selection_lost\",\"message\":\"原生选择应使用授权路径\"}"
 }
 
-fn cancelActiveTransfer() str {
+fn cancelActiveTransfer() ~str {
     return "{\"ok\":true,\"code\":\"cancelled\"}"
 }

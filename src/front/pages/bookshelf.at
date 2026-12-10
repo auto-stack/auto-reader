@@ -75,7 +75,7 @@ fn selected_ids_json(values str) str {
 }
 
 fn bulk_summary(payload str, requested str, expected_count int) str {
-    if !payload.trim().starts_with("{") { return "无法确认逐书结果，请重新加载书库" }
+    if !(payload.trim().starts_with("{")) { return "无法确认逐书结果，请重新加载书库" }
     try {
         let result = json.parse(payload)
         if result.ok != true { return "批量操作失败：" + ("" + result.error) }

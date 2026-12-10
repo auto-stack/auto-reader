@@ -34,7 +34,7 @@ fn nat_pad(s str) str {
             var j int = i
             while j < n {
                 let digit str = low.substr(j, 1)
-                if !digit.is_digit() { break }
+                if !(digit.is_digit()) { break }
                 run_len = run_len + 1
                 j = j + 1
             }
@@ -143,7 +143,7 @@ pub fn unwrap_resp(raw str) str {
     // Decode only actual JSON string envelopes. Converting an already
     // parsed object to str in the VM exposes its internal heap ID.
     while layer < 2 {
-        if !out.starts_with("\"") { return out }
+        if !(out.starts_with("\"")) { return out }
         try {
             let inner = json.parse(out)
             out = "" + inner
@@ -662,7 +662,7 @@ pub fn build_view_cache(books_resp str, catalog_resp str) str {
     let defaults str = "\"\"\t\"\"\t\"\"\t[]\t[]\t\"unread\"\t" + zero_key + "\t" + zero_key
     try {
         let book_text str = unwrap_resp(books_resp)
-        if !book_text.starts_with("{\"version\":1,\"books\":[") {
+        if !(book_text.starts_with("{\"version\":1,\"books\":[")) {
             error_text = "书库读取失败，请重试"
         } else {
             let root = json.parse(book_text)
