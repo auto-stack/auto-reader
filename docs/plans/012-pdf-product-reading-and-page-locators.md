@@ -217,6 +217,17 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 
 **剩余归属。** 优先验证 Reader 的正式 Rust API 生成与独立服务就绪。AutoWeb / AutoLang 查明共享模块与端点私有帮助函数的装配问题，并在 PLAN-1329 候选上复跑实际 Reader。AutoUI / AutoMan 核对 ACE 桌面产品入口如何接入 `pac.at` 已声明的 Rust 服务，验证进程就绪、底层 API 和文档表面的同源资源 URL。若选择受检 AV 后端，Reader / AutoLang 需先验证完整后端闭包的受检语法与标准库，再决定迁移范围。两条候选均以实际工具和同一夹具经过 AV、ACE/Native、A2R 的书架、点击和 EPUB 正文为门，之后再执行 PDF。上传及文件修复尚在 AutoUI 专用分支。
 
+### 2026-12-10 · Rust API 生成候选复验
+
+**work · READER-012 r2 · outcome: 双重阻塞已定位 · T-00/AC-01 未关闭 · 0/8。** 在独立树以 AutoLang PLAN-1329 提交 `2e7d57f858174a4202592b03a2e1223416d4e605`、AutoWeb `60ff12fbaa`、AutoDown `6cdc26304a` 重建 dev `auto-web`（7m 04s），用实际 `auto_web::generate_api(..., "rust")` 生成 Reader。探针链接 9.277 s，SHA-256 `1a9d0b455b1a7251b957aa3e1239afecaf6f298b31be83495594f53ec33a2247`。与上轮正式启动一致，生成在 0.530 s 以 `library_import_shared: undefined function: sh_import` 退出 1。
+
+- **作用域缺失。** `generated_api_assembly` 将每个端点体交给共享生成器。共享处理把形参、类型和函数体拼成独立的 `__handler`，其 `source_dir` 为空，未读取 `api.at` 的命名导入和私有函数。真实 Reader 端点审计 78 个，64 个成功发射、14 个拒绝（2 个共享回导和 12 个 FeaturePack 代理/草稿端点）。最小对照复现私有函数和命名导入两种失败，同一源采用现有完整模块发射则生成 Rust 并编译运行，两个返回值均正确。
+- **完整后端模块的兼容性。** 在隔离副本限定调用并提取私有帮助函数，78 个端点均能单独发射。实际 AutoWeb 入口随后在 17.392 s 拒绝 `catalog.at`（`type str is not part of this source profile`）。逐模块执行还发现 `cficheck` 的 `tag` 参数、`uploads` 的 `ext` 局部绑定，以及 `hashx`、`pathx`、`jsonx` 的测试辅助函数 `assert_eq`。这些是生成诊断，模块发射成功也仍需生成 crate 编译和真实 HTTP。隔离副本未进入 Reader 代码。
+- **Reader 本地修复。** 专用分支提交 `7e70487e9d31698256178a237a698581eefb1437` 把目录、字体和上传的私有 `ext` 绑定改为普通标识符，逐变更行核对其余表达式及持久 JSON 键 `ext`。同一 AutoUI 工具的 AV split 复跑 0.931 s 越过该关键字，停在 `back::catalog: expected {, found in`；零帧。Rust 逐模块探针亦越过 `uploads.at` 的局部名拒绝，继续到该文件的另一处语法问题。
+- **独立 AV 服务对照。** `auto service --server av-direct` 能绑定回环端口，但书架和宿主页请求都返回 HTTP 500、`ace.service/handler-diagnostic: source.lex`。150.575 s 就绪探针超时，已收掉本次测试进程。原始证据位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/` 和 `ace-age-reader-replay/reader-rename-frozen/`、`av-direct-scope-repro/`。
+
+**恢复门。** AutoWeb/AutoLang 需给 HTTP 装配和实际 Rust 发射使用同一 `api.at` 模块作用域，保留导入解析、私有调用、严格证明及 File/Upload 的真实 wrapper。先用上述完整模块对照核验，再编译实际 Reader 生成 crate，处理其语法与测试辅助函数边界。服务须从隔离数据目录读出真 EPUB 书目，并返回受管 EPUB 与宿主页文件响应。AutoUI/AutoMan 此后接入受管服务就绪与同源 URL，三轨再验证点击书目与 EPUB 正文。PDF 产品实现继续由 T-00 前置约束。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
