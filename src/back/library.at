@@ -2924,7 +2924,7 @@ pub fn fonts_import_commit(fid str, path str, orig_name str) str {
     }
     let dest str = path
     let extension str = dest.substr(dest.len() - 4, 4)
-    let head List = fs.read_bytes(dest)
+    let head List<int> = fs.read_bytes(dest)
     if head.len() < 4 {
         fs.delete(dest)
         return "{\"ok\":false,\"message\":\"rejected_bad_font: too small\"}"
@@ -3091,7 +3091,7 @@ pub fn fonts_import_path(path str) str {
     if fs.exists(dest) {
         return "{\"ok\":false,\"message\":\"font target occupied, retry\"}"
     }
-    let data List = fs.read_bytes(pt)
+    let data List<int> = fs.read_bytes(pt)
     if data.len() != size {
         return "{\"ok\":false,\"message\":\"font read failed (size mismatch)\"}"
     }
@@ -3296,7 +3296,7 @@ pub fn library_image_save(book_id str, res str) str {
         return "{\"ok\":false,\"message\":\"exports dir create failed\"}"
     }
     let dest str = join(edir, book_id + "-" + res)
-    let data List = fs.read_bytes(src)
+    let data List<int> = fs.read_bytes(src)
     if data.len() != size {
         return "{\"ok\":false,\"message\":\"image read failed (size mismatch)\"}"
     }
@@ -3304,7 +3304,7 @@ pub fn library_image_save(book_id str, res str) str {
     if wrc != 0 {
         return "{\"ok\":false,\"message\":\"image save failed rc=\" + wrc.to_string()}"
     }
-    let back List = fs.read_bytes(dest)
+    let back List<int> = fs.read_bytes(dest)
     if back.len() != size {
         return "{\"ok\":false,\"message\":\"image save verify failed (size)\"}"
     }

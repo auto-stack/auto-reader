@@ -456,7 +456,7 @@ pub fn finish_font(handle str, dest_dir str, font_id str) str {
     if mrc != 0 { return failure("io_error", "字体目录创建失败") }
     let dest str = join(dest_dir, font_id + extension)
     if fs.exists(dest) { return failure("io_error", "字体目标已占用，请重试") }
-    let data List = fs.read_bytes(path)
+    let data List<int> = fs.read_bytes(path)
     let got int = data.len()
     let expected int = ticket.size
     if got != expected {
@@ -464,7 +464,7 @@ pub fn finish_font(handle str, dest_dir str, font_id str) str {
     }
     let wrc int = fs.write_bytes(dest, data)
     if wrc != 0 { return failure("io_error", "字体落盘失败 rc=" + wrc.to_string()) }
-    let back List = fs.read_bytes(dest)
+    let back List<int> = fs.read_bytes(dest)
     if back.len() != got {
         return failure("io_error", "字体读回校验失败（长度）")
     }

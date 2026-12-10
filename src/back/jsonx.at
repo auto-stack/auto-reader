@@ -2102,7 +2102,7 @@ pub fn valid_annotations(raw str) str {
 }
 
 // ---- 同模块单测（自包含零 use——测试装置兼容面） ----
-fn expect(cond bool) {
+fn expect(cond bool) void {
     if cond {
         assert_eq(1, 1)
     } else {

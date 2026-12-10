@@ -170,8 +170,7 @@ pub fn format_of(path str) str {
 /// 逐字校验兜底）。
 /// 返回 {"chapters":[{"number":n,"title":t,"body":b,"word_count":w},...]}
 pub fn parse_book_json(text str, format str, fallback_title str) str {
-    let lines = text.split("
-")
+    let lines = text.split("\n")
     let is_md bool = format == "md" || format == "markdown"
     var out str = "{\"chapters\":["
     var n_out int = 0
@@ -207,8 +206,7 @@ pub fn parse_book_json(text str, format str, fallback_title str) str {
             if cur_body == "" {
                 cur_body = raw
             } else {
-                cur_body = cur_body + "
-" + raw
+                cur_body = cur_body + "\n" + raw
             }
         }
         i = i + 1
@@ -294,8 +292,7 @@ pub fn scan_meta_json(text str, format str, fallback_title str, source_hash str)
             if cur_body == "" {
                 cur_body = raw
             } else {
-                cur_body = cur_body + "
-" + raw
+                cur_body = cur_body + "\n" + raw
             }
         }
         i = i + 1

@@ -35,11 +35,11 @@ fn sh_cred() str {
 }
 
 fn sh_post(path str, body_json str) str {
-    try {
-        return http.post_json(sh_base() + path, body_json)
-    } catch {
-        return ""
+    let response_body str = http.post_bearer(sh_base() + path, body_json, "")
+    if http.last_status() != 0 {
+        return response_body
     }
+    return ""
 }
 
 fn sh_err(code str, detail str) str {

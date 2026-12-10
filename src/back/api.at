@@ -3,6 +3,15 @@
 // db.rs (Plan 399 route B: full coverage, no State<Db> fallback, no mixed
 // state). Frontend consumes Book/Chapter via `use back.api`.
 
+use db
+use library: book_json, chapter_json, data_dir, verified_write
+use epub: epub_img_type_of
+use annotations
+use uploads
+use pathx: json_escape
+use sharedio: sh_import
+use hashx: ph1
+
 /// A book in the library.
 pub type Book = {
     id: int
@@ -23,16 +32,6 @@ pub type Chapter = {
     body: str
     word_count: int
 }
-
-use db
-use library: BookRecord, ImportOutcome, TocEntry, RemoveResult, book_json, chapter_json, data_dir, verified_write
-use epub: epub_img_type_of
-use importers: ChapterRec
-use annotations
-use uploads
-use pathx: json_escape
-use sharedio: sh_import
-use hashx: ph1
 
 /// GET /api/books — list every book in the library.
 #[api(method = "GET", path = "/api/books")]
@@ -596,11 +595,11 @@ fn fp_post(path str, body_json str) str {
     // T-08 实测：连接级失败必须在此收口为具名信封——裸 throw 沿框架变
     // 500（UI 侧难分类），且未捕获异常在单 VM 线程服务上偶发解释器停摆
     // （本计划多轮 R02-U4 后连环挂死；notes_unreachable 走传输臂语义）。
-    try {
-        return http.post_json(fp_base() + path, body_json)
-    } catch {
-        return "{\"ok\":false,\"err_code\":\"notes_unreachable\",\"err_detail\":\"Notes 服务连接失败（传输层）\"}"
+    let response_body str = http.post_bearer(fp_base() + path, body_json, "")
+    if http.last_status() != 0 {
+        return response_body
     }
+    return "{\"ok\":false,\"err_code\":\"notes_unreachable\",\"err_detail\":\"Notes 服务连接失败（传输层）\"}"
 }
 
 /// Reader 侧具名拒绝信封（与上游 err_code/err_detail 同形——front 单一
