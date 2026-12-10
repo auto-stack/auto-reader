@@ -155,6 +155,14 @@ pub fn unwrap_resp(raw str) str {
     return out
 }
 
+pub fn fetch_library_text(url str) str {
+    try {
+        return Http.get(url)
+    } catch {
+        return ""
+    }
+}
+
 /// 千条冷装载（009 T-03）：从 catalog 响应文本直接取 prefs 段文本，
 /// 免 250KB 全量 parse（prefs apply 只需 7 个标量字段）。
 /// 正确性：合法 JSON 里字符串内的引号必转义，故 `,"prefs":` 只能作为
@@ -679,6 +687,9 @@ pub fn build_view_cache(books_resp str, catalog_resp str) str {
     }
     try {
         let cat_text str = unwrap_resp(catalog_resp)
+        if cat_text == "" || cat_text == "{}" {
+            return "{\"error\":\"书库目录读取失败，请重试\",\"rows\":\"\",\"total\":" + total.to_string() + ",\"groups\":[]}"
+        }
         let cat = json.parse(cat_text)
         if cat.ok == false {
             error_text = "" + cat.error

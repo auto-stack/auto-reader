@@ -2,7 +2,7 @@
 // query/sort/filter/selection/page actions use the full cache and render 48 cards.
 // Preference writes are serialized and coalesced independently of read errors.
 use back.api: Book, list_books
-use libview: build_view_cache, page_view, unwrap_resp, esc_json, catalog_prefs_text_of
+use libview: build_view_cache, page_view, unwrap_resp, esc_json, catalog_prefs_text_of, fetch_library_text
 
 store BooksStore {
     model {
@@ -70,10 +70,8 @@ store BooksStore {
             .visible_n = 0
             .filtered_ids = ""
             try { .books = list_books().wait } catch { }
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get("/api/library/books") } catch { }
-            try { catalog_text = Http.get("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
@@ -137,10 +135,8 @@ store BooksStore {
             .visible_n = 0
             .filtered_ids = ""
             try { .books = list_books().wait } catch { }
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get("/api/library/books") } catch { }
-            try { catalog_text = Http.get("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
@@ -242,7 +238,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -307,7 +303,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -359,7 +355,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -424,7 +420,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -489,7 +485,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -556,7 +552,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -577,7 +573,7 @@ store BooksStore {
             }
         }
         .AddBook(title str, author str) -> {
-            try { Http.post("/api/books", json.from_value({ title: title, author: author })) } catch { }
+            try { Http.post_json("/api/books", json.from_value({ title: title, author: author })) } catch { }
             .books = list_books().wait
         }
         .RemoveBook(id int) -> {
@@ -585,13 +581,13 @@ store BooksStore {
             .books = list_books().wait
         }
         .SetProgress(id int, progress int) -> {
-            try { Http.put("/api/books/" + id.to_string() + "/progress", json.from_value({ progress: progress })) } catch { }
+            try { Http.put_json("/api/books/" + id.to_string() + "/progress", json.from_value({ progress: progress })) } catch { }
             .books = list_books().wait
         }
         .ImportBook(path str, author str, force bool) -> {
             var response str = "null"
             try {
-                let resp = Http.post("/api/library/import", json.from_value({ path: path, author: author, force: force }))
+                let resp = Http.post_json("/api/library/import", json.from_value({ path: path, author: author, force: force }))
                 response = resp
             } catch {
                 response = "null"
@@ -605,10 +601,8 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get("/api/library/books") } catch { }
-            try { catalog_text = Http.get("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
@@ -665,7 +659,7 @@ store BooksStore {
         .ImportBytes(name str, content_text str) -> {
             var response str = "null"
             try {
-                let resp = Http.post("/api/library/import-bytes", json.from_value({ name: name, content_text: content_text, author: "", force: false }))
+                let resp = Http.post_json("/api/library/import-bytes", json.from_value({ name: name, content_text: content_text, author: "", force: false }))
                 response = resp
             } catch {
                 response = "null"
@@ -679,10 +673,8 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get("/api/library/books") } catch { }
-            try { catalog_text = Http.get("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
@@ -739,7 +731,7 @@ store BooksStore {
         .TouchOpened(bid str) -> {
             if bid != "" {
                 try {
-                    Http.post("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" }))
+                    Http.post_json("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" }))
                 } catch {
                     let ig = 0
                 }
@@ -842,10 +834,8 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get("/api/library/books") } catch { }
-            try { catalog_text = Http.get("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
