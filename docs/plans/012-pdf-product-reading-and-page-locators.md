@@ -195,6 +195,18 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 
 三条路径均未到书架或 EPUB 正文。保留 Reader 修复在专用分支，等上述运行能力交付后复演，通过再接续 012 的 PDF 产品实现。
 
+
+### 2026-12-10 · AutoUI 受检文件响应修复
+
+**work · READER-012 r2 · outcome: FileResponse 修复已实测，产品前置仍阻塞 · 0/8。** AutoUI `998539fdf000ae0a91f57438a5a93ee1f51f7675`，工作树 `C:/Users/zhaop/.codex/worktrees/reader-012-file-response/auto-ui`，分支 `codex/reader-012-file-response`，基线 `4a6de667`，依赖 AutoLang `0c08a624cc`、AutoWeb `60ff12fbaa`、AutoDown `6cdc26304a`。AutoUI 仍由原 .at handler 选择文件，把每次调用生成的描述符交给 AutoWeb 共用文件服务，保留受管打开、MIME、Range、HEAD、条件请求和流式传输。修复提交在独立工作树，待正式集成。
+
+- `cargo build --offline -j 8 -p auto-ui-tools --bin auto-ui-tool --features auto-ui-runtime/mpv-widget,ace-vue`，dev 构建 186.409 s，退出 0。工具 SHA-256 `67325b5ff76f863e24c91e5b44ca4abdfbed69eba8a057aa534adb2452ecf245`。
+- `cargo test --locked --offline --no-run -j 4 -p auto-ui-runtime --features ace-bridge,mpv-widget --test checked_backend_file`，准备 92.838 s。直跑测试可执行文件 1/1 通过（墙钟 1.154 s，测试过程 0.96 s），真实 TCP 覆盖二进制回读、MIME、HEAD、Range 206、ETag 304、缺失 404、兼容 JSON 调用。
+- 同一补丁工具的实际 split 桌面 socket 探针 0.549 s，契约通过。上一轮回放中 JSON+File 在首帧前被拒，本轮相同合并桌面对照 JSON-only 2.068 s、JSON+File 2.217 s，均退出 0、实绘 4 帧。
+- Reader `53d14ee` 原 EPUB 夹具与正式入口复跑。AV 7.920 s，ACE/Native 17.089 s，A2R 13.527 s。三个入口均越过 `FileResponse` 注册门，继而因 `ACE/AV backend does not support Upload for /api/library/uploads/:handle` 退出 1，均未达到书架首帧。原始日志在 `D:/autostack/plan-artifacts/plan-012/checked-file-response/` 和 `D:/autostack/plan-artifacts/plan-012/ace-age-reader-replay/file-response-fix/`。
+
+**下一前置归 AutoUI 的受检上传传输。** Reader 端点需真实消费 `UploadRequest` 并返回 `UploadReceipt`，仍沿 AutoWeb 已有上传执行器及 Reader 的票据、取消、大小和摘要逻辑。当前代理将请求体整块缓冲且限 16 MiB，Reader 书包预算为 30 MiB，上传接入需使用有界 body 流保留现有预算。AutoLang PLAN-1329 覆盖 Rust 生成态资源 wrapper，后续需要消费它的路线按实际发布产物复验。上传接通后仍须实测真实 book shelf、点击和 EPUB 文档表面，才能继续 012。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
