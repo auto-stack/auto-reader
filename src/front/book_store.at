@@ -1,12 +1,12 @@
 // Shared library state. HTTP refresh installs one immutable normalized cache;
 // query/sort/filter/selection/page actions use the full cache and render 48 cards.
 // Preference writes are serialized and coalesced independently of read errors.
+use back.api: Book, list_books
 use libview: build_view_cache, page_view, unwrap_resp, esc_json, catalog_prefs_text_of
 
 store BooksStore {
     model {
-        var books = []
-        var real_books = []
+        var books []Book = []
         var loading bool = false
         var initialized bool = false
         var preferences_loaded bool = false
@@ -19,7 +19,7 @@ store BooksStore {
         var prefs_busy bool = false
         var prefs_pending bool = false
         var prefs_err str = ""
-        var last_import = null
+        var last_import str = "null"
         // READER-008 T-03：catalog 视图面
         var visible = []
         var visible_n int = 0
@@ -69,7 +69,7 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            try { .books = Http.get_json("/api/books") } catch { }
+            try { .books = list_books().wait } catch { }
             var library_text str = ""
             var catalog_text str = "{}"
             try { library_text = Http.get_json("/api/library/books") } catch { }
@@ -133,7 +133,7 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            try { .books = Http.get_json("/api/books") } catch { }
+            try { .books = list_books().wait } catch { }
             var library_text str = ""
             var catalog_text str = "{}"
             try { library_text = Http.get_json("/api/library/books") } catch { }
@@ -572,25 +572,25 @@ store BooksStore {
         }
         .AddBook(title str, author str) -> {
             try { Http.post("/api/books", json.from_value({ title: title, author: author })) } catch { }
-            .books = Http.get_json("/api/books")
+            .books = list_books().wait
         }
         .RemoveBook(id int) -> {
             try { Http.delete("/api/books/" + id.to_string()) } catch { }
-            .books = Http.get_json("/api/books")
+            .books = list_books().wait
         }
         .SetProgress(id int, progress int) -> {
             try { Http.put("/api/books/" + id.to_string() + "/progress", json.from_value({ progress: progress })) } catch { }
-            .books = Http.get_json("/api/books")
+            .books = list_books().wait
         }
         .ImportBook(path str, author str, force bool) -> {
-            var parsed = null
+            var response str = "null"
             try {
                 let resp = Http.post("/api/library/import", json.from_value({ path: path, author: author, force: force }))
-                parsed = json.parse(resp)
+                response = resp
             } catch {
-                parsed = null
+                response = "null"
             }
-            .last_import = parsed
+            .last_import = response
             .load_epoch = .load_epoch + 1
             let request_epoch int = .load_epoch
             .loading = true
@@ -654,14 +654,14 @@ store BooksStore {
             if .catalog_err != "" { .cache_ready = false }
         }
         .ImportBytes(name str, content_text str) -> {
-            var parsed = null
+            var response str = "null"
             try {
                 let resp = Http.post("/api/library/import-bytes", json.from_value({ name: name, content_text: content_text, author: "", force: false }))
-                parsed = json.parse(resp)
+                response = resp
             } catch {
-                parsed = null
+                response = "null"
             }
-            .last_import = parsed
+            .last_import = response
             .load_epoch = .load_epoch + 1
             let request_epoch int = .load_epoch
             .loading = true

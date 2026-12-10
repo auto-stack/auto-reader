@@ -599,11 +599,11 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
             }
         }
     }
-    var et str = src_title
+    var et str = src_title.clone()
     if tovr != "" {
         et = tovr
     }
-    var ea str = src_author
+    var ea str = src_author.clone()
     if aovr != "" {
         ea = aovr
     }

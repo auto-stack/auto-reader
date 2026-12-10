@@ -1044,7 +1044,8 @@ widget bookshelf {
         .SubmitImport -> {
             if .import_path != "" {
                 store.ImportBook(.import_path, .import_author, .import_force)
-                let r = store.last_import
+                var r = null
+                try { r = json.parse(store.last_import) } catch { }
                 if r == null {
                     .import_result = "导入失败：后端不可达"
                 } else {
@@ -1065,7 +1066,8 @@ widget bookshelf {
             if .import_group == "" {
                 return
             }
-            let r = store.last_import
+            var r = null
+            try { r = json.parse(store.last_import) } catch { }
             if r == null {
                 return
             }
