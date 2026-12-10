@@ -243,6 +243,21 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 - 恢复顺序：Reader 与 AutoUI/AutoLang 可并行收口阅读页兼容、Native 初始化和 A2R 导航。AutoMan/AutoOS 固定通过三轨验证的工具和运行库后，重放已启动 Rust 服务、冷启动书架、点击同一本 EPUB、文档表面读取正文的完整链。确认后续行 T-00 的 PDF 产品验证。本轮 T-00/AC-01 前置仍未关闭，READER-012 为 0/8。
 - 对照记录：`reader-service-engine/summary.json`、`reader-service-desktop-unary/av/evidence.json`、`reader-service-desktop-native-init-runtime/ac/summary.json`、`reader-service-desktop-styles/a2r/evidence.json`。两份实验 patch 保存在证据区，未并入各候选分支。
 
+### 2026-12-11 · 桌面路径修复与产品复验
+
+**work · READER-012 r2 · T-00/AC-01 前置 · 0/8。** Reader 候选 `f3a4b48`，AutoUI 候选 `4024cb71`（路由和初始化 `aeb9a3e6`），AutoLang A2R 队列 `665a292045`，AutoUI 同源集成检出 `af927fc3a1`（基线 `0c08a624cc`）。测试原件 SHA-256 `3e48125b5f4986a5612a98025dfcb2e77663ad212332259c1cc0d742fbf65bfb`，桌面工具 SHA-256 为 `4afbce78e24645648fec15727329c03d5a1a03b0aaab860c144b6c30f94d9f88`。所有重放从隔离目录的实际 Reader Rust HTTP 服务读取同一本书。
+
+| 路径 | 实测 | 判据与证据 |
+|---|---|---|
+| AV | **通过书架点击至正文**，90.714 s | 实际 `auto run -r av`，渲染 49 帧。脚本只点击书架的公开 `CardClick` 动作，路由从 `/` 切到样本 UUID 的章节。原生 WebView2 正文显示 `The library door opens to the blue observatory.`，文档 URL 中书 ID 与原件 SHA 一致。见 `step10-av-no-dyn-cast/av/{summary,doc,evidence}.json`。 |
+| ACE/Native | 初始化回滚已修复，书架产品验收仍失败，106.743 s | `step8-native-fetch/ac/evidence.json` 显示机器模块完成一次书架 `Init`，`st_initialized=true`、`st_visible_n=1`、`st_lib_total=1`、无路由错误。静态桌面投影仍未将 Native 的结构化列表和条件树渲染成卡片。 |
+| A2R | 宿主导航已修复，EPUB 正文复验待结束 | 独立控件在真实 guest 按钮后进入 `/book/test-epub`，载入目标无路由错误。已有 Reader 运行经真实书卡进入同一 UUID 的章节，冷编译生成约 47.3 MB Rust，420 s 运行时限前未出 DLL。见 `step3-navigation-control/a2r`、`step7-surface/a2r/ui.log`。当前候选 `step10-a2r-current` 已到章节并生成 46,563,536 字节 Rust，模块仍在编译。 |
+
+- AV 逐步修复 AGE 可空类型、动态样式、章节状态、UUID 参数、列表使用和消息重试。段落定位复用 PLAN-781 的原生锚并用请求版本允许重复定位。生成的服务要求 JSON Content-Type，真实会话 415 由调用端改走 `Http.post_json` 解决。阅读偏好统一在文本信封解码后解析，去掉将对象拼接成文本的路径。AutoUI 补齐两种桌面视图的 `doc-surface` 投影。Vue 原有两项滚动锚点黄金检查（`plan781_vue_scroll_anchor_attrs_plain`、`plan781_vue_scroll_anchor_attrs_shadcn`）2/2 通过，debug 编译 172 s，测试 0.14 s，独立发现与清理未计时。
+- Native 诊断定位 `-1032` 为零长度 JSON 输入，之后 `-1029` 为默认空对象的字段访问。书架使用直接返回文本的受检读取函数并保护缺失偏好。AutoUI 在路由子页接收挂起的 `Init` 并继续轮询回执。下一项由 AutoUI/AutoLang Native 负责把机器模块的结构化列表及条件视图接入受检视图投影，保持 Native 状态与点击事件为执行来源。
+- A2R 通过源绑定的模块收据暴露一次性导航出队。宿主在 guest handler 成功提交且投影完成后读取队列并执行 push/back。复验使用真实书卡点选。
+- 验收仍须完成 ACE/Native 书目显示、点击和 EPUB 正文，以及 A2R EPUB 正文。PDF 产品实现继续等待这两轨完成。证据与脚本保存在 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
