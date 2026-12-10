@@ -171,6 +171,30 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 
 **解除条件与归属。** Reader 和 AutoUI/AutoMan 先在现行支持的 Web 与 Windows 原生宿主恢复既有书架→EPUB 正文，验证同源文件响应、上传/装载与真实文档表面；现有完成记录 OS-064 B-A18 可作历史对照，D-1153-04 已记录部分路由缺口。AV 若作为原生候选，先落实文件响应支持或正式的受管资产服务接缝，并保留 EPUB 及上传能力。原生候选路线待现行入口实证后冻结。Reader 另需选择可随产品分发的权威提取实现，证明由 .at 核对受管原件、页/文本及重复句坐标后可保存和冷读回；Notes 需在已运行且授权的服务上实测捕获、回执与精确回传，再决定是否扩展来源合同。保留 D-01～05 和两端实际产品验收，前置通过后续 T-00/01。当前无 PDF 产品代码、无最终复审或交付。
 
+
+### 2026-12-10 · ACE/AGE 三轨 Reader 基线复验
+
+**work · READER-012 r2 · outcome: blocked · T-00/AC-01 未关闭 · 0/8。** 用户要求在实施 PDF 前分别通过 AV、ACE/Native、A2R 的现有书架和 EPUB 正文。唯一工作树 `D:/autostack/.wt/reader-012/auto-reader`，分支 `codex/reader-012-dev`，基线 `a2d9b60`，现 `53d14eec7dafa1c71641ea250ba7945052b171f6`。Reader 本地修复删除无消费者的 `real_books`，把导入回执保存在文本状态并由原交互读取，保留原始题名与作者，示例书列表用原 `GET /api/books` 的有类型调用 `list_books().wait`。与 AutoOS PLAN-096 T-01 已登记的 `real_books` 同项，后续组合只需接收已验证提交。
+
+正式入口使用 AutoMan `43dacdec` 的候选 `auto.exe`（SHA-256 `2258bc8415bd674d42f13bbadafdbc913dfc797f066c840997cfac261c652e55`），及从 AutoUI `d50a3ac3`、AutoLang `e1f7c2c0ea`（包含 PLAN-1322 和待交付的 PLAN-1326 修复）重建的 dev `auto-ui-tool.exe`（SHA-256 `ddc74e829373fef106b1271886b5635102baf6a79dac03fb28ef8151587ca12d`）。独立工具构建 288.245 s。ACE/Native 的 `ac_text_runtime.lib` 和 collections in-process 库同源 runtime-dev 准备 3.800 s。输出来自 `D:/autostack/plan-artifacts/plan-012/ace-age-reader-replay/`。用独立数据目录、冷缓存和实际 EPUB（SHA-256 `3e48125b5f4986a5612a98025dfcb2e77663ad212332259c1cc0d742fbf65bfb`），书架标题为 `ACE EPUB Reader verification title`，正文判据为 `The library door opens to the blue observatory.`。通过需见实际书架、点开测试书后正文在产品文档表面显示。
+
+| 路径 | 正式入口及全程 | 实测结果 |
+|---|---|---|
+| AV merged | `auto run -r av`，8.375 s | AutoMan 已把请求交给 AV 会话。后端注册 `GET /api/reader/media/:bid/:res` 时返回 `ACE/AV backend does not support File`。退出 1，零帧。 |
+| ACE/Native | `AUTO_UI_ENGINE=ac auto-ui-tool --internal-vm-exec-ace src/front/app.at`，18.847 s | 配齐运行库后生成 `app.acmod.dll`，到同一 checked backend 的文件路由报错。退出 1，零帧。 |
+| A2R | `AUTO_UI_ENGINE=a2r auto-ui-tool --internal-vm-exec-ace src/front/app.at`，16.961 s | 源码投影及 Rust 编译成功生成 `app_app_pkg2cfe621da50630ed.a2rmod.dll`，随后后端报同一个 File 错误。退出 1，零帧。 |
+| AV split 对照 | 同正式桌面工具入口、`AUTO_UI_BACK_TOPOLOGY=split`，0.243 s | 回环 back proxy 在拓扑准备阶段拒绝相同 File 路由。退出 1，零帧。 |
+
+初测与逐项复验已保存各自 stdout/stderr、引擎入口轨迹和计时。AutoLang PLAN-1322 候选上依次越过 `st_real_books`、`st_last_import`、原始题名 move 和 `List<api.Book>` 动态恢复。该候选及 AutoUI PLAN-179 候选的生成 Rust 仍各报 135 个 `E0308`，首错为 `A2xDyn` 被传入 `a2x_str_display_i32`（11.761 s / 12.417 s）。合并候选实测已越过。最小宿主对照见 `file-response-repro-v3/`：仅 JSON 路由，4.542 s、5 帧、预期文本可见；同应用加入单个 `FileResponse` 路由，0.916 s、首帧前拒绝。该对照与产品工作树隔离，无永久新测试。
+
+**归属和恢复条件。**
+
+- **AutoUI 首要阻塞**：`auto-ui-runtime/src/native_proxy/av_backend.rs::write_handler` 不接受 File 返回种类，merged 和 split 共享。恢复 Reader 需要在经支持的真实服务通道交付文件响应，保留受管文档和资源路由语义、MIME、HTTP Range 与原有权限边界；同次复验上传路由和 `doc-surface` 的真实正文像素。上传/文档表面处于首错之后，尚无本轮产品行为结果。
+- **AutoMan / AutoOS 装配**：本次候选 `auto run -r av` 已消费 AutoUI 工具；早期 `pac.at api: "rust"` 准入诊断在本候选上未复现。正式入口需随修复固定工具版本，ACE/Native 启动需定位并传入同源 AC 运行库。若采用独立文件服务拓扑，由该装配侧交付可复跑的真实启动入口。
+- **AutoLang**：A2R 依赖已在合并候选实测的 PLAN-1326 修复正式交付；包含该修复后本次 A2R 已越过代码生成，当前共用首错转 AutoUI。复跑用同一 Reader 提交、同一 EPUB、逐条真实书架及正文证据，不把产出 DLL 当成产品通过。
+
+三条路径均未到书架或 EPUB 正文。保留 Reader 修复在专用分支，等上述运行能力交付后复演，通过再接续 012 的 PDF 产品实现。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
