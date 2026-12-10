@@ -207,6 +207,16 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 
 **下一前置归 AutoUI 的受检上传传输。** Reader 端点需真实消费 `UploadRequest` 并返回 `UploadReceipt`，仍沿 AutoWeb 已有上传执行器及 Reader 的票据、取消、大小和摘要逻辑。当前代理将请求体整块缓冲且限 16 MiB，Reader 书包预算为 30 MiB，上传接入需使用有界 body 流保留现有预算。AutoLang PLAN-1329 覆盖 Rust 生成态资源 wrapper，后续需要消费它的路线按实际发布产物复验。上传接通后仍须实测真实 book shelf、点击和 EPUB 文档表面，才能继续 012。
 
+### 2026-12-10 · AutoUI 受检上传修复与后端装配复验
+
+**work · READER-012 r2 · outcome: 上传传输通过，T-00/AC-01 仍阻塞 · 0/8。** AutoUI `96c029314c5491a692956f346b6a5923c1497c9a` 接续 `998539fd`，在同一专用工作树和依赖版本上实现。受检代理按应用、方法和路由识别上传，在真实 HTTP 上将固定长度请求体分块交给 AutoWeb，沿用其选项、容量、接收、提交与清理。应用可在读 body 前拒绝。此接线覆盖已有真实 HTTP 请求通道，merged 的进程内 JSON 调用仍无法携带上传体。工具 dev 构建 57.77 s，SHA-256 `b5be55031e5ad049f45150e24ab12fe3e10caa152c685cd4c983e3b9db619f76`。
+
+- 开发实测 30 MiB 完整上传，返回 201，落盘长度与内容逐字节校验；超额 1 字节先拒绝。早期实测触发短请求的执行时限，上传改用 AutoWeb 总时限后两次完整检查通过（15.11 s、11.09 s）。永久回归以 1 MiB 检查真实流式写入及回执，另固定 30 MiB 声明的早拒、30 MiB + 1 超额、截断、未提交清理。永久上传用例 0.94 s（直跑墙钟 1.410 s），原文件响应回归 1.02 s（直跑墙钟 1.218 s），测试准备 20.60 s。日志位于 `D:/autostack/plan-artifacts/plan-012/checked-file-response/`。
+- 同一工具、原 EPUB 夹具与 Reader `53d14ee`，逐轨通过文件、上传路由注册后进入 checked backend 编译。AV 正式入口 15.904 s，ACE/Native 40.225 s，A2R 39.615 s，全部退出 1、零帧，首错均为 `back::catalog: expected local name, found ext`。AV split 对照 1.260 s，同错。仅用于诊断的本地改名越过该处后，编译器继续报 `back::catalog: expected {, found in`。已撤销临时改名，Reader 源码工作树仍为 `53d14ee`。未获得真实书架及正文证据。
+- 核对 Reader 已声明的 `api: "rust"`。正式 `auto service --server rust` 首次遇到候选内置的 Web producer 路径失效，明确指定同源工作树后进入生成，于 2.281 s 拒绝 `library_import_shared: undefined function: sh_import`。试用限定调用后推进到 `fp_note_capture: undefined function: fp_err`（2.315 s），探针改动已撤销。原始输出位于 `D:/autostack/plan-artifacts/plan-012/ace-age-reader-replay/` 的 `checked-upload-final`、`checked-upload-split`、`after-local-keyword`、`rust-service-pinned` 与 `rust-service-qualified`。
+
+**剩余归属。** 优先验证 Reader 的正式 Rust API 生成与独立服务就绪。AutoWeb / AutoLang 查明共享模块与端点私有帮助函数的装配问题，并在 PLAN-1329 候选上复跑实际 Reader。AutoUI / AutoMan 核对 ACE 桌面产品入口如何接入 `pac.at` 已声明的 Rust 服务，验证进程就绪、底层 API 和文档表面的同源资源 URL。若选择受检 AV 后端，Reader / AutoLang 需先验证完整后端闭包的受检语法与标准库，再决定迁移范围。两条候选均以实际工具和同一夹具经过 AV、ACE/Native、A2R 的书架、点击和 EPUB 正文为门，之后再执行 PDF。上传及文件修复尚在 AutoUI 专用分支。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
