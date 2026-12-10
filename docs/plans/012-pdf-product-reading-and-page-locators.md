@@ -1,10 +1,10 @@
 ---
 plan_id: READER-012
-status: drafting
+status: executing
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-11-10
+updated_at: 2026-12-10
 plan_revision: 2
 current_step: 0
 total_steps: 8
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前drafting/r2、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8，T-00 已完成有界核查并返回 needs_replan。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -30,7 +30,7 @@ touched_goals: []
 
 ## 2. 架构方案
 
-主导仓auto-reader；预定唯一实施/内检/顺序复审树为 D:/autostack/.wt/reader-012/auto-reader，分支 codex/reader-012-dev，尚未建立。work先按届时有效规则核准实际工作位/提交，计划簿记留主检出，不接管009或013当前写入。实施与独立上下文复审顺序使用同一权威树；本轮不创建工作树或改动产品。
+主导仓 auto-reader。唯一实施、内检和顺序复审工作树为 D:/autostack/.wt/reader-012/auto-reader，分支 codex/reader-012-dev。实施基线 e471329，包含 READER-011 交付 ebd62c8。计划簿记留主检出。
 
 真实文件选择/导入 → .at受管PDF原件/书目身份 → 固定许可与hash的pdfjs/worker/decoder资源 → doc-surface内PDF专属adapter/文本层 → .at权威页/文本核验 → typed locator/Notes共享笔记与Reader页书签 → 缩放/重启后回同页同原文。
 
@@ -126,7 +126,7 @@ T-04消费011的共享编辑/查询/导入导出适配，按一次意图分配op
 
 ## 8. 执行步骤
 
-所有步骤未执行；依赖交付后的下一入口为T-00。预定clone/main在第2节，work重新核WIP/HEAD，不改动008他人持续写入。T-00/01是有界核查，未决机制必须产出可行/owner前置/needs_replan决定，不无期限试错。
+READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍需在现行产品双端完成整链验证。实施基线和工作树见第 2 节，恢复条件见第 9 节。T-00/01是有界核查，未决机制必须产出可行/owner前置/needs_replan决定，不无期限试错。
 
 | ID | owner_stage | 依赖 | 真实改面/动作 | 关闭验证与预期 | AC |
 |---|---|---|---|---|---|
@@ -148,6 +148,28 @@ T-04消费011的共享编辑/查询/导入导出适配，按一次意图分配op
 起草自检：本批12份Reader文档166个本地链接有效；四份计划0～10节、各8任务/8AC/4组用例完整，009～012唯一、下一号013；引用源hash与既有Spec路径已核，本轮改动范围的两仓diff --check通过。只说明合同结构/引用可交接，不是产品门已通过。
 
 2026-11-10 · stage: new · READER-012 r2 · outcome: blocked（仅实施前置；计划修订可审查，依赖仍按第8节） · source: main@c2a78b56649512e79ef792d57654e49679b27eb8及013 r2/011 r3本地修订 · change: 增补D-05、AC-03/05/06和T-01/04/05：PDF来源版本/页锚由Reader核验、共享正文/revision/回执走Notes。缺服务来源扩展先交实际owner前置，旧EPUB/本地数据守旧；原PDF任务与验收不降低。 本轮无产品实现/测试，原起草hash是历史而非当前cohort。未修改013 r2、Notes/OS计划或canonical Spec；next: work按有效前置/唯一工作树续行。
+
+2026-12-10 · stage: work · READER-012 r2 · status: executing · outcome: start · 授权「实施计划012」；唯一工作树 D:/autostack/.wt/reader-012/auto-reader，codex/reader-012-dev，干净基线从 d89d047 快进至 e471329，确认包含交付 ebd62c8。接续 T-00，0/8。旧的两份 T-00 进程探针无当时运行回执；本轮证据另存，不能沿用为通过证明。
+
+
+### 2026-12-10 · T-00 可行性与产品基线
+
+**work · READER-012 r2 · outcome: needs_replan · T-00/AC-01 未关闭 · 0/8。** Reader worktree 基线 `e471329`，当前 `a2d9b605a0a39e50663f794d6ef31ae41091e040`。AutoMan `43dacdec`、AutoUI `ac035356` 检出记录与实际二进制分别登记。运行的 Auto CLI SHA-256 `ce22a3463e6c1548b47bcd7d37b8c03cfc232857c66f4e3c330478d1f35dcb37`，UI 工具 SHA-256 `e157d7a4e576a7602e2584f2f5dfda38f31a80210ee19b477337ee9591591cbd`。本轮隔离数据、脚本、日志与样本归 READER-012，存 `D:/autostack/plan-artifacts/plan-012/auto-reader-20261210/`。同号旧探针保留原路径。
+
+| 核查范围 | 命令与时间 | 结果与证据边界 |
+|---|---|---|
+| 参考与本期界面状态 | 固定 Readest v0.12.16 `3cc39ad7`，Reader 006 的 U04 与矩阵 | RDT-C04-006/C02-028 已记录左栏缩略图、单/双页、页码、翻页、Ctrl+滚轮、搜索。RDT-C02-038 已观察 PDF 放大。RDT-C04-015 记录 PDF 固定版式。权威文本标注回访、扫描件能力、宽窄与明暗仍由 012 自身验收。 |
+| 固定资产准备 | `npm pack pdfjs-dist@6.2.108` 7.209 s；另准备 Readest 固定 CSS 与 `construct-style-sheets-polyfill@3.1.0` 5.028 s（工具调用墙钟） | PDF.js npm tarball SRI 与参考锁文件完全一致，Apache-2.0，解码器随各自许可证。polyfill SRI 与锁文件一致，MIT。在探针中将 `@pdfjs` 解析到本地，补全 polyfill import map、.mjs 和 .wasm 媒体类型。已有 Reader 静态资产缺这两组解析和运行包，材料仍在隔离区。 |
+| 文本 PDF 引擎 | `python -u browser-probe.py text` 45.753 s（含 Chromium 启停与探针退出） | 环回 HTTP 和真实 PDF.js worker，外部请求 0。两页，目录 `First page` / `Rotated page`，页标签 `Sample-5/6`，缩略图 1360 字节。真实鼠标拖选第 2 处 `Repeated PDF source sentence.`，文本层索引 2、宽约 294 CSS 像素。初次拦截式导航超时和随后 .mjs MIME、polyfill 模块缺失均有复现；闭合的是隔离浏览器引擎，整条 Reader 链仍待验。 |
+| 图片扫描 PDF 引擎 | `python -u browser-probe.py scan` 8.301 s（含启停） | 1 页，缩略图 1482 字节，截图记录 74592 个蓝色像素，文本层无 span。QCMS WASM 从环回加载，外部请求 0。其它扫描解码变体仍待冻结。 |
+| 权威提取对照 | `python -u extract-oracle.py` 0.035 s（程序内） | 独立 PyMuPDF 从原件提取，两页各两处同句，quad 可区分；第 2 页标签 Sample-6、旋转 90°；扫描件无文本。PyMuPDF 仅为独立对照，产品 .at 到受管原件的公开提取通道、反例拒写、缩放和冷恢复均待实证。 |
+| 原 Windows VM / Vue | `python baseline.py reader vm` 1.257 s；`python baseline.py reader vue` 35.739 s | VM 返回 `ace.ui/vm-retired`，与 AutoLang PLAN-1275/1317 一致。Vue 已生成四个错误页：书架、详情和阅读页拒 `use.web`，设置页缺 BooksStore 消费者。依赖安装阶段停止自管进程，真实书架未呈现。 |
+| Reader ACE/AV | `auto run -r av --no-merge -B 17927 -F 17926` 1.235 s；`python tests/ace_acceptance.py AutoReaderAceAcceptanceTests.test_01_seeded_library_boot_and_catalog_cache -v` 9.845 s → 9.611 s | CLI 因现有 `pac.at api: "rust"` 拒绝 AV。产品 ACE 验收先报 `use future.wait to wait for a Future`。Reader 迁移 9 处 Future 等待（`a2d9b60`）后越过该诊断，下一首错是 `ACE/AV backend does not support File for /api/reader/media/:bid/:res`。AV 的路由生成当前只接受 JSON/Void，PDF 必需的现有原件和静态文件路由同属文件响应边界。 |
+| Notes 服务合同 | `auto service --server av -B 17947`：发布侧车 `c6a5694` 1.252 s；主检出 `565cb09` 1.244 s | Notes 的冻结来源合同支持不透明 `locator{kind,value}`。两次真实服务启动均在普通 AV 服务编译拒绝 `type`，未获得授权捕获、读回、冷恢复收据。暂不能判定 PDF 需要扩展 Notes 协议。Rust 服务未在本轮构建。 |
+
+浏览器探针的全部时间保留原值，文本探针超过 10 秒，作为一次性可行性证据。新增正式用例数为 0。渲染探针期间 Chromium 报 Foliate 固定版式 iframe 同时含 `allow-scripts` 与 `allow-same-origin`。产品 D-01 仍须验证活动内容、外链处理、资源隔离及缺包具名报错。两个样本 SHA-256：文本 `524bad59a3efc2ccb842067a1406bf73ba2031a38674841605f4b77ae75db4bd`；扫描 `025a3bf766b4aca17f66bb73080536f0f7fa2925019d8ec18eff5266429d65b9`。
+
+**解除条件与归属。** Reader 和 AutoUI/AutoMan 先在现行支持的 Web 与 Windows 原生宿主恢复既有书架→EPUB 正文，验证同源文件响应、上传/装载与真实文档表面；现有完成记录 OS-064 B-A18 可作历史对照，D-1153-04 已记录部分路由缺口。AV 若作为原生候选，先落实文件响应支持或正式的受管资产服务接缝，并保留 EPUB 及上传能力。原生候选路线待现行入口实证后冻结。Reader 另需选择可随产品分发的权威提取实现，证明由 .at 核对受管原件、页/文本及重复句坐标后可保存和冷读回；Notes 需在已运行且授权的服务上实测捕获、回执与精确回传，再决定是否扩展来源合同。保留 D-01～05 和两端实际产品验收，前置通过后续 T-00/01。当前无 PDF 产品代码、无最终复审或交付。
 
 ## 10. 待澄清事项
 
