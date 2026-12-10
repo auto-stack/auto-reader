@@ -2409,7 +2409,7 @@ widget reading_page {
                     if surl != "" {
                         .surface_url = surl
                         .engine_note = "引擎表面已装载"
-                        let mres str = mountProductEngine(sid, .route_id, shash).await
+                        let mres str = mountProductEngine(sid, .route_id, shash).wait
                         if mres != "ok" {
                             .surface_failed = true
                             .engine_note = "引擎装载失败：" + mres
@@ -5073,7 +5073,7 @@ widget reading_page {
             var files_json str = "[]"
             var failed bool = false
             try {
-                files_json = pickFontFile().await
+                files_json = pickFontFile().wait
             } catch {
                 failed = true
                 .pref_note = "字体选择器不可用，请重试"
@@ -5102,7 +5102,7 @@ widget reading_page {
                         resp = Http.post("/api/library/fonts/import-path", json.from_value({ path: path }))
                     } else {
                         let local_id str = "" + f.local_id
-                        let transferred str = transferLocalFile(local_id, "font").await
+                        let transferred str = transferLocalFile(local_id, "font").wait
                         let transfer = json.parse(transferred)
                         if transfer.ok == true {
                             resp = Http.post("/api/library/fonts/import", json.from_value({ handle: "" + transfer.handle }))

@@ -897,7 +897,7 @@ widget bookshelf {
         }
         .CancelImport -> {
             .cancel_import = true
-            let ignored str = cancelActiveTransfer().await
+            let ignored str = cancelActiveTransfer().wait
         }
         .PickFiles -> {
             if .is_importing || .picker_open { return }
@@ -911,7 +911,7 @@ widget bookshelf {
             var files_json str = "[]"
             var picker_failed bool = false
             try {
-                files_json = pickLocalFiles().await
+                files_json = pickLocalFiles().wait
             } catch {
                 picker_failed = true
                 .import_results = "文件选择器不可用，请重试"
@@ -958,7 +958,7 @@ widget bookshelf {
                                 response = Http.post("/api/library/import", json.from_value({ path: path, author: "", force: false }))
                             } else {
                                 if local_id != "" {
-                                    let transferred str = transferLocalFile(local_id, "book").await
+                                    let transferred str = transferLocalFile(local_id, "book").wait
                                     let transfer = json.parse(transferred)
                                     if transfer.ok == true {
                                         let handle str = "" + transfer.handle

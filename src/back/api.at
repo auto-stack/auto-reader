@@ -551,7 +551,7 @@ pub fn library_upload_receive(req UploadRequest, handle str) ~UploadReceipt {
         let message str = "" + prepared.message
         return http.upload_error(status, message)
     }
-    return uploads.receive(req, handle).await
+    return uploads.receive(req, handle).wait
 }
 
 #[api(method = "POST", path = "/api/library/import-upload")]
