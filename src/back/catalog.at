@@ -780,8 +780,8 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         if size > 8388608 {
             return err_json("封面超过 8MiB 上限")
         }
-        let ext str = sniff_by_bytes(p)
-        if ext == "" {
+        let extension str = sniff_by_bytes(p)
+        if extension == "" {
             return err_json("不支持的封面类型（仅 png/jpeg/webp）")
         }
         let mrc int = mkdirs(cd)
@@ -790,7 +790,7 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         }
         let nonce str = str.uuid()
         let fname str = bid + "-" + nonce
-        let fname2 str = fname + "." + ext
+        let fname2 str = fname + "." + extension
         let dst str = join(cd, fname2)
         let cerr str = cover_copy_bytes(p, dst)
         if cerr != "" {

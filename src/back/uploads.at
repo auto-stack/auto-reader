@@ -48,15 +48,15 @@ fn valid_name(name str, kind str) bool {
     if name == "" || name.len() > 1024 || name != name.trim() { return false }
     if name.contains("/") || name.contains("\\") || name.contains(":") || name.contains("..") { return false }
     if name.contains("\n") || name.contains("\r") || name.contains("\t") { return false }
-    let ext str = ext_of(name).lower()
+    let extension str = ext_of(name).lower()
     if kind == "book" {
-        return ext == ".txt" || ext == ".md" || ext == ".markdown" || ext == ".epub"
+        return extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub"
     }
     if kind == "cover" {
-        return ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp"
+        return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".webp"
     }
     if kind == "font" {
-        return ext == ".ttf" || ext == ".otf"
+        return extension == ".ttf" || extension == ".otf"
     }
     return false
 }
@@ -199,8 +199,8 @@ fn cleanup_orphans(now int) str {
         let tail str = name.substr(dash + 1, name.len() - dash - 1)
         if created == 0 || tail.len() < 39 { return "上传缓存含未知文件，已保留" }
         let handle str = tail.substr(0, 36)
-        let ext str = tail.substr(36, tail.len() - 36)
-        if !valid_handle(handle) || (!valid_name("orphan" + ext, "book") && !valid_name("orphan" + ext, "cover")) {
+        let extension str = tail.substr(36, tail.len() - 36)
+        if !valid_handle(handle) || (!valid_name("orphan" + extension, "book") && !valid_name("orphan" + extension, "cover")) {
             return "上传缓存文件名无效，已保留"
         }
         if now - created > 900 && !fs.exists(ticket_path(handle)) {
@@ -451,10 +451,10 @@ pub fn finish_font(handle str, dest_dir str, font_id str) str {
     let path str = object_path(handle, name, created)
     if set_state(handle, raw, "consuming") != 0 { return failure("io_error", "上传票据写入失败") }
     if font_id.trim() == "" { return failure("io_error", "font_id required") }
-    let ext str = ext_of(name).lower()
+    let extension str = ext_of(name).lower()
     let mrc int = mkdirs(dest_dir)
     if mrc != 0 { return failure("io_error", "字体目录创建失败") }
-    let dest str = join(dest_dir, font_id + ext)
+    let dest str = join(dest_dir, font_id + extension)
     if fs.exists(dest) { return failure("io_error", "字体目标已占用，请重试") }
     let data List = fs.read_bytes(path)
     let got int = data.len()
