@@ -228,6 +228,21 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 
 **恢复门。** AutoWeb/AutoLang 需给 HTTP 装配和实际 Rust 发射使用同一 `api.at` 模块作用域，保留导入解析、私有调用、严格证明及 File/Upload 的真实 wrapper。先用上述完整模块对照核验，再编译实际 Reader 生成 crate，处理其语法与测试辅助函数边界。服务须从隔离数据目录读出真 EPUB 书目，并返回受管 EPUB 与宿主页文件响应。AutoUI/AutoMan 此后接入受管服务就绪与同源 URL，三轨再验证点击书目与 EPUB 正文。PDF 产品实现继续由 T-00 前置约束。
 
+### 2026-12-11 · 完整模块作用域与 Reader Rust 服务
+
+**work · READER-012 r2 · T-00/AC-01 前置。** AutoLang `02eac89bb3`（基于 PLAN-1329 `0a7ea4f646`）、AutoWeb `2db8094`、Reader 后端 `2be9e01`、AutoUI 服务接线 `8497600f`。均保留在各自专用分支。AutoLang 从一份完整的 `api.at` 解析命名导入、同模块函数和端点签名。AutoWeb 用同一次发射的 Rust 模块和引用证明生成 HTTP 装配收据，Axum 继续负责请求提取、状态、文件流与上传回执。旧内联路径继续服务无需模块上下文的端点；用户定义的同名类型保留自身身份。
+
+- 公开生成回归 1/1（3.76 s），已有 PLAN-046 资源和类型回归 4/4（5.83 s）。生成并独立编译的样例跑了真实 HTTP，验证私有帮助函数与命名导入的返回、无返回值端点仍执行、中文动态字段、缺字段进入 catch、Range 206、上传 403。
+- 实际 Reader 已从原始 `.at` 生成并编译服务。初次生成成功后的 Rust 编译揭示字符串、动态 JSON、列表等降级问题，后续候选完成编译。实测独立数据目录的真实服务读回 `ACE EPUB Reader verification title`，返回 1,742 字节的 EPUB 原件及 2,717 字节的宿主页。HTTP 断言 0.062 s；源、生成、编译和启动日志位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
+- AutoUI 以显式 `service` 拓扑接入已就绪的本地 HTTP 服务，保留受检路由契约，并接上 ACE 的原生文档表面。生成服务已通过 HTTP 验收。桌面书架、点击和正文属于独立产品门，继续逐轨复验。
+
+- 为桌面复验接入书架真实按钮的按消息点击（AutoUI `8a15795f`），并修正书架方法调用括号和原生端口等待签名（Reader `3cfd44f`）。使用同一份隔离 EPUB 数据，通过产品会话和 `surface-url` 启动独立 Edge，正文窗格实际显示 `The library door opens to the blue observatory.`，页面错误 0。该控制验证了生成服务、引擎资产和原件之间的装载链；逐轨通过仍须通过桌面入口完成。
+- AV：从 AutoMan 候选运行 `auto run -r av`，实际书架渲染并显示样本题名；点击当前页面的 `CardClick` 后进入样本的章节 URL。阅读页装载逐轮暴露了 Reader 源码与受检 AGE 的兼容问题，包括可空类型写法、动态样式列表、推断对象模型字段、`FpEditSubmit` 自递归和 UUID 被按整数路由参数处理。试验采用同语义的章标题和正文标量、UUID 保持文本以及 JSON 输入规范化后，受检 AGE 仍拒绝标签解析参数的 `JsonValue` 类型；末次证据为 `reader-service-desktop-json-input/av/summary.json`。试验修订在隔离证据区保存；共享笔记提交逻辑的任何后续改写须验证草稿和冲突行为。
+- ACE/Native：配置同源 native text/collections 运行库并以 `service` 启动，可挂载书架壳。诊断候选显式派发页面 `Init` 时，机器模块回滚 `-1032`，未显示样本书目。AutoUI 负责页面生命周期接线，AutoLang Native 负责定位 JSON 降级回滚（该状态同时用于显式 JSON 解析和 HTTP JSON 回执解码，具体输入仍待隔离）。
+- A2R：同一真实书目已显示。页面模块登记 4 次 `CardClick` guest dispatch，活动路由仍为 `/`。AutoUI/A2R 负责在 guest 事件结束时将导航请求交回宿主，并验证经真实按钮触发的路由；避免通过脚本直接导航代替该验证。
+- 恢复顺序：Reader 与 AutoUI/AutoLang 可并行收口阅读页兼容、Native 初始化和 A2R 导航。AutoMan/AutoOS 固定通过三轨验证的工具和运行库后，重放已启动 Rust 服务、冷启动书架、点击同一本 EPUB、文档表面读取正文的完整链。确认后续行 T-00 的 PDF 产品验证。本轮 T-00/AC-01 前置仍未关闭，READER-012 为 0/8。
+- 对照记录：`reader-service-engine/summary.json`、`reader-service-desktop-unary/av/evidence.json`、`reader-service-desktop-native-init-runtime/ac/summary.json`、`reader-service-desktop-styles/a2r/evidence.json`。两份实验 patch 保存在证据区，未并入各候选分支。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
