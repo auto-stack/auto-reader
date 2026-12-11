@@ -1773,6 +1773,51 @@ pub fn reader_asset_response(name str) FileResponse {
     return http.file_response(root, rel, opts)
 }
 
+/// PDF.js 自身会按固定目录请求编码、字体及解码资源。只允许一段文件名。
+pub fn reader_pdf_asset_response(group str, name str) FileResponse {
+    var rel str = ""
+    var mime str = "application/octet-stream"
+    if reader_asset_ok(name) && name.find("/") < 0 && name != "." {
+        if group == "" {
+            if name == "pdf.min.mjs" || name == "pdf.worker.min.mjs" || name == "jbig2_nowasm_fallback.js" || name == "openjpeg_nowasm_fallback.js" {
+                rel = "pdfjs/" + name
+                mime = "text/javascript"
+            }
+            if name == "text_layer_builder.css" || name == "annotation_layer_builder.css" {
+                rel = "pdfjs/" + name
+                mime = "text/css"
+            }
+            if name == "qcms_bg.wasm" || name == "jbig2.wasm" || name == "openjpeg.wasm" {
+                rel = "pdfjs/" + name
+                mime = "application/wasm"
+            }
+        }
+        if group == "cmaps" && name.ends_with(".bcmap") {
+            rel = "pdfjs/cmaps/" + name
+        }
+        if group == "standard_fonts" && name.ends_with(".ttf") {
+            rel = "pdfjs/standard_fonts/" + name
+            mime = "font/ttf"
+        }
+        if group == "standard_fonts" && name.ends_with(".pfb") {
+            rel = "pdfjs/standard_fonts/" + name
+        }
+        if group == "iccs" && name.ends_with(".icc") {
+            rel = "pdfjs/iccs/" + name
+            mime = "application/vnd.iccprofile"
+        }
+    }
+    if rel == "" {
+        return reader_asset_response("")
+    }
+    let ar str = engine_assets_root()
+    if ar == "" || !fs.is_dir(ar) {
+        return reader_asset_response("")
+    }
+    let opts str = "{\"content_type\":\"" + mime + "\"}"
+    return http.file_response(ar, rel, opts)
+}
+
 /// GET /api/reader/document/:bid/file — 本书受管原件字节（引擎装载源）。
 /// root 由正式书目记录 managed_path 派生（目录+文件名拆分），不注册、
 /// 不复制、不改原件；缺书/格式不符 → 指向必然不存在的名字（404），

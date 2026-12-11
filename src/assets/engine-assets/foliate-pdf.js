@@ -1,20 +1,16 @@
-const pdfjsPath = path => `/vendor/pdfjs/${path}`
+const pdfjsPath = path => new URL(`../pdf-assets/${path}`, import.meta.url).href
 // The worker fetches decoder data itself and resolves a relative URL against its
 // own script, which is a blob: URL when Readest wraps the worker; the JBIG2/CCITT
 // decoder then fails to load and every scanned page renders blank.
-const pdfjsURL = path => new URL(pdfjsPath(path), location.href).href
 
 let pdfjsLib
 let pdfjsLibPromise
 const loadPDFJS = async () => {
     if (!pdfjsLibPromise) {
-        pdfjsLibPromise = import('@pdfjs/pdf.min.mjs').then(() => {
-            pdfjsLib = globalThis.pdfjsLib
-            const workerSrc = pdfjsLib.GlobalWorkerOptions.workerSrc
-            if (!workerSrc || workerSrc === './foliate-pdf.worker.mjs') {
-                pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsPath('pdf.worker.min.mjs')
-            }
-            return pdfjsLib
+        pdfjsLibPromise = import('../pdf-assets/pdf.min.mjs').then(module => {
+            module.GlobalWorkerOptions.workerSrc = pdfjsPath('pdf.worker.min.mjs')
+            pdfjsLib = module
+            return module
         })
     }
     return pdfjsLibPromise
@@ -208,7 +204,6 @@ const getFontScale = doc => {
 }
 
 let textLayerBuilderCSS = null
-let annotationLayerBuilderCSS = null
 
 // Track active render tasks per iframe document to cancel superseded renders
 const activeRenderTasks = new WeakMap()
@@ -572,7 +567,7 @@ const renderRegion = async (page, scale, [x0, y0, x1, y1]) => {
     canvas.height = Math.ceil(y1) - y
     const viewport = page.getViewport({ scale, offsetX: -x, offsetY: -y })
     try {
-        await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
+        await page.render({ canvasContext: canvas.getContext('2d'), viewport, annotationMode: pdfjsLib.AnnotationMode.DISABLE }).promise
         return await new Promise(resolve => canvas.toBlob(resolve))
     } finally {
         canvas.width = canvas.height = 0
@@ -653,7 +648,7 @@ const render = async (page, doc, zoom, pageColors) => {
     canvas.style.width = `${displayViewport.width}px`
     canvas.style.height = `${displayViewport.height}px`
     const canvasContext = canvas.getContext('2d')
-    const renderTask = page.render({ canvasContext, viewport: renderViewport })
+    const renderTask = page.render({ canvasContext, viewport: renderViewport, annotationMode: pdfjsLib.AnnotationMode.DISABLE })
     activeRenderTasks.set(doc, renderTask)
     const colorMatrix = pageColors && getPageColorMatrix(pageColors)
     const operatorList = getRenderOperatorList(page, renderTask)
@@ -752,22 +747,6 @@ const render = async (page, doc, zoom, pageColors) => {
 
     // Set up panning/selection event handlers once per document
     setupPanningEvents(doc)
-
-    // Clear annotation layer before re-rendering to prevent DOM accumulation
-    const div = doc.querySelector('.annotationLayer')
-    div.replaceChildren()
-    const linkService = {
-        goToDestination: () => {},
-        getDestinationHash: dest => JSON.stringify(dest),
-        // pdf.js AnnotationLayer calls getAnchorUrl for named-action / GoTo link
-        // annotations; without it the render rejects with "getAnchorUrl is not a
-        // function" (READEST-2M). Match pdf.js SimpleLinkService, which returns ''.
-        getAnchorUrl: () => '',
-        addLinkAttributes: (link, url) => link.href = url,
-    }
-    await new pdfjsLib.AnnotationLayer({ page, viewport: displayViewport, div, linkService }).render({
-        annotations: await page.getAnnotations(),
-    })
 }
 
 const renderPage = async (page, getImageBlob) => {
@@ -777,7 +756,7 @@ const renderPage = async (page, getImageBlob) => {
         canvas.height = viewport.height
         canvas.width = viewport.width
         const canvasContext = canvas.getContext('2d')
-        await page.render({ canvasContext, viewport }).promise
+        await page.render({ canvasContext, viewport, annotationMode: pdfjsLib.AnnotationMode.DISABLE }).promise
         return new Promise(resolve => canvas.toBlob(blob => {
             // Release canvas bitmap memory after extracting the blob
             canvas.width = 0
@@ -788,10 +767,6 @@ const renderPage = async (page, getImageBlob) => {
     // https://github.com/mozilla/pdf.js/blob/642b9a5ae67ef642b9a8808fd9efd447e8c350e2/web/text_layer_builder.css
     if (textLayerBuilderCSS == null) {
         textLayerBuilderCSS = await fetchText(pdfjsPath('text_layer_builder.css'))
-    }
-    // https://github.com/mozilla/pdf.js/blob/642b9a5ae67ef642b9a8808fd9efd447e8c350e2/web/annotation_layer_builder.css
-    if (annotationLayerBuilderCSS == null) {
-        annotationLayerBuilderCSS = await fetchText(pdfjsPath('annotation_layer_builder.css'))
     }
     const data = `
         <!DOCTYPE html>
@@ -804,11 +779,9 @@ const renderPage = async (page, getImageBlob) => {
             padding: 0;
         }
         ${textLayerBuilderCSS}
-        ${annotationLayerBuilderCSS}
         </style>
         <div id="canvas"></div>
         <div class="textLayer"></div>
-        <div class="annotationLayer"></div>
     `
     const src = URL.createObjectURL(new Blob([data], { type: 'text/html' }))
     const onZoom = ({ doc, scale, pageColors }) => render(page, doc, scale, pageColors)
@@ -879,9 +852,10 @@ export const makePDF = async file => {
     }
     const loadingTask = pdfjsLib.getDocument({
         range: transport,
-        wasmUrl: pdfjsURL(''),
-        cMapUrl: pdfjsURL('cmaps/'),
-        standardFontDataUrl: pdfjsURL('standard_fonts/'),
+        wasmUrl: pdfjsPath(''),
+        cMapUrl: pdfjsPath('cmaps/'),
+        standardFontDataUrl: pdfjsPath('standard_fonts/'),
+        iccUrl: pdfjsPath('iccs/'),
         isEvalSupported: false,
         // Readest's worker hook shrinks those images as it decodes them. It runs
         // in a blob: worker, which on iOS can't fetch tauri:// URLs, so the page
@@ -983,10 +957,6 @@ export const makePDF = async file => {
             textLayer.className = 'textLayer'
             doc.body.appendChild(textLayer)
 
-            const annotationLayer = doc.createElement('div')
-            annotationLayer.className = 'annotationLayer'
-            doc.body.appendChild(annotationLayer)
-
             // TextLayer requires canvas 2d context for font metrics;
             // fall back to manual span construction when unavailable
             const probe = doc.createElement('canvas')
@@ -1047,7 +1017,7 @@ export const makePDF = async file => {
         canvas.width = Math.ceil(viewport.width)
         canvas.height = Math.ceil(viewport.height)
         try {
-            await page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
+            await page.render({ canvasContext: canvas.getContext('2d'), viewport, annotationMode: pdfjsLib.AnnotationMode.DISABLE }).promise
         } catch (e) {
             canvas.width = 0
             canvas.height = 0

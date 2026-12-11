@@ -301,6 +301,18 @@ pub fn reader_asset(name str) FileResponse {
     return db.reader_asset(name)
 }
 
+/// 根级 PDF.js 脚本、worker、样式及解码资源。
+#[api(method = "GET", path = "/api/reader/pdf-assets/:name")]
+pub fn reader_pdf_asset(name str) FileResponse {
+    return db.reader_pdf_asset("", name)
+}
+
+/// PDF.js CMap、字体和颜色配置文件。
+#[api(method = "GET", path = "/api/reader/pdf-assets/:group/:name")]
+pub fn reader_pdf_asset_group(group str, name str) FileResponse {
+    return db.reader_pdf_asset(group, name)
+}
+
 /// GET /api/reader/document/:bid/file — 本书受管原件字节（引擎装载源）。
 #[api(method = "GET", path = "/api/reader/document/:bid/file")]
 pub fn reader_document(bid str) FileResponse {
