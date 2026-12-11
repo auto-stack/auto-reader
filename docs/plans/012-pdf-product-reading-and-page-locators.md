@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已恢复验证，取得原生 PDF 表面和 Rust 字形提取探针证据，正式 PDF 导入、受管原件核验和标注回访仍待闭合。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。正式 PDF 导入、受管原件核验及标注回访仍待闭合，权威提取器的受检服务接缝见第 9 节。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -274,6 +274,22 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 | Notes 依赖 | 已交付侧车 `c6a5694` 的 `fp_source_validate` 对 `locator.kind` 和 `locator.value` 限长，当前源码不限定 EPUB 格式。T-01 要用运行中的授权服务验证 typed PDF locator 无损保存、读回和拒绝路径，再决定是否需要扩大 Notes 来源契约。 |
 
 T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入、同源受管资源和从原件派生的页文本核验。生成的 Rust 服务需建立 .at 能调用的最小提取接缝，然后验证真实双端选区、伪造锚拒写、保存、缩放和冷恢复；Web PDF 产品腿及 Notes 实际授权回访仍待实证。原生 EPUB 前置已通过，当前关卡在 PDF 产品接线和可信核验。证据位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/` 下的 `step18-native-shelf`、`step18-native-shell`、`pdf-t00-service-gate`、`pdf-t00-surface-text-selection`、`pdf-t00-surface-scan` 和 `pdf-t00-rust-authority`。
+
+### 2026-12-11 · PDF 离线资源接线与书库回归
+
+**work · READER-012 r2 · T-00/AC-01 未关闭 · 0/8。** 工作树仍为 `D:/autostack/.wt/reader-012/auto-reader`。`codex/reader-012-dev@aefb589` 包含 `bc96d3e` 离线引擎资源、同源 HTTP 路由、类型与 SHA-256 清单，以及 `aefb589` 受检后端书库读回修复。没有提交 PDF 导入或 locator 持久化实现。
+
+| 实测 | 结果与执行边界 |
+|---|---|
+| 后端生成与构建 | `scoped_generate_reader-service-final.exe` SHA-256 `e645e84328c321b7f8c842f2f757d4fe744307753af773f52d615ce0aa581ab5`。使用同源 AutoWeb `2db8094`、AutoLang `ffd00fa936` 和 AutoDown `6cdc263`，隔离生成最终 Reader 后端 121.888 s，dev build 8.48 s。最终后端 SHA-256 `07fdf380616e1cf656e23d16c2f619dba27116f1a50cfc2451cecd5a06e2e785`。最初生成输出路径被已有旧服务占用，改用独立生成目录和产物名后完成。 |
+| 离线资产 HTTP 门 | `pdf_product_assets_probe.py` 对 192 个文件逐个核对 HTTP 200、MIME 和指纹，HTTP 用时 2.153 s。worker 首段 Range 返回 206，6 个非法路径或目录返回 404。232 个清单项的 Git 暂存区字节同 SHA-256 清单核对一致。四份上游许可保留原始尾部空白，其他改动通过 `git diff --check`。 |
+| 浏览器表面 | 实际 Reader 后端同源供应脚本、worker 和解码资源。文本 PDF 为两页，页标签 Sample-5/6，目录 First page / Rotated page，真实拖选第 2 处同文，索引 2，表面用时 1.080 s。扫描 PDF 为一页，74592 个蓝色像素，无文本层，0.462 s。跨源请求 0，两个样本由隔离夹具提供正文。 |
+| 原生表面 | `pdf_official_native_probe.py` 直接用已验证 AutoUI 桌面工具运行实际 Reader AV 路由。真实链路进入书架书卡及文档表面，隔离 HTML 提供 PDF 夹具，脚本、worker、CSS 与扫描解码 WASM 均由新服务路径返回 200。文本两页且拖选第 2 处原文，扫描一页且无可选文本，截图有 376709 个蓝色像素。两次均为 192 帧，路由无错误，分别 93.157 s、93.429 s。该探针证明宿主装载及渲染，正式 PDF 产品入口仍待开通。 |
+| EPUB 及书库对照 | 首次复跑发现生成的 Rust 在成功解析后仍覆盖局部结果为空串。Reader 改为通过原有严格校验后直接返回书库。最终后端通过 `pdf_index_compatibility_probe.py`，规范与旧非规范索引保留书目，重复键和坏 JSON 显式拒绝，原 EPUB 1742 字节和宿主页均返回 200。检查阶段 0.167 s。 |
+
+**权威提取前置。** 在现行受检 HTTP 生成入口，用已存在的带注解 Rust provider `f0_text` 做最小对照。端点调用同包 `authority.at`，其中 `use.rs f0_text` 和 `text_byte_len(text)` 触发 `API assembly rejected back module authority: undefined function: text_byte_len`，0.049 s。纯 Auto 实现的同型端点成功生成，1.681 s。候选 Rust PDF 解析器此前已从两份原件取得可观察页及字形证据，现阶段缺的是 AutoWeb/AutoLang 将受检 provider 随生成服务装配并可由 Reader 调用。最小交付应先让上述作用域对照在真正生成、链接及启动的服务上通过，再由 Reader 把受管文件身份、页序、文本位置和提取版本接到验证入口。客户端提交的数据必须经独立解析核对后才可保存。正式 PDF 双端导入、可信写入、冷恢复及 Notes 实际授权回访继续按原验收条件验证。
+
+本轮没有新增永久用例。隔离工件保存于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`，见 `pdf-assets-index-fixed-product/`、`pdf-official-native-direct-text/`、`pdf-official-native-direct-scan/`、`pdf-authority-checked-provider-probe/` 与 `pdf-authority-checked-provider-control/`。
 
 ## 10. 待澄清事项
 
