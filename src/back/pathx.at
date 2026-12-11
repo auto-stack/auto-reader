@@ -162,7 +162,7 @@ pub fn json_escape(s str) str {
 // 测试纪律：assert_eq 宏在测试上下文对非字面量实参行为异常（实测把字符串
 // 比较 eval 成对象句柄），字符串/布尔断言一律走 expect()（028 if-form 封装）。
 
-fn expect(cond bool) {
+fn expect(cond bool) void {
     if cond {
         assert_eq(1, 1)
     } else {

@@ -32,7 +32,7 @@
 // （按 (len,symbol) 排序）@46..）。
 
 /// 长度码 257..285 基值表填充（RFC 1951 §3.2.5，29 项）。
-fn fill_len_base(mut t List<int>) {
+fn fill_len_base(mut t List<int>) void {
     t.push(3)
     t.push(4)
     t.push(5)
@@ -65,7 +65,7 @@ fn fill_len_base(mut t List<int>) {
 }
 
 /// 长度码附加位数填充（29 项）。
-fn fill_len_extra(mut t List<int>) {
+fn fill_len_extra(mut t List<int>) void {
     t.push(0)
     t.push(0)
     t.push(0)
@@ -98,7 +98,7 @@ fn fill_len_extra(mut t List<int>) {
 }
 
 /// 距离码 0..29 基值表填充（30 项）。
-fn fill_dist_base(mut t List<int>) {
+fn fill_dist_base(mut t List<int>) void {
     t.push(1)
     t.push(2)
     t.push(3)
@@ -132,7 +132,7 @@ fn fill_dist_base(mut t List<int>) {
 }
 
 /// 距离码附加位数填充（30 项）。
-fn fill_dist_extra(mut t List<int>) {
+fn fill_dist_extra(mut t List<int>) void {
     t.push(0)
     t.push(0)
     t.push(0)
@@ -166,7 +166,7 @@ fn fill_dist_extra(mut t List<int>) {
 }
 
 /// 码长字母表读取顺序填充（RFC 1951 §3.2.7，19 项）。
-fn fill_cl_order(mut t List<int>) {
+fn fill_cl_order(mut t List<int>) void {
     t.push(16)
     t.push(17)
     t.push(18)

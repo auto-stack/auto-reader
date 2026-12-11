@@ -2885,14 +2885,14 @@ fn font_entry_json(f JsonValue) str {
     return e
 }
 
-fn font_entry_new(fid str, name str, file str, ext str, size int, added int) str {
+fn font_entry_new(fid str, name str, file str, extension str, size int, added int) str {
     var e str = "{\"font_id\":\"" + json_escape(fid)
     e = e + "\",\"name\":\""
     e = e + json_escape(name)
     e = e + "\",\"file\":\""
     e = e + json_escape(file)
     e = e + "\",\"ext\":\""
-    e = e + json_escape(ext)
+    e = e + json_escape(extension)
     e = e + "\",\"size\":"
     e = e + size.to_string()
     e = e + ",\"added_at\":"
@@ -2923,8 +2923,8 @@ pub fn fonts_import_commit(fid str, path str, orig_name str) str {
         return "{\"ok\":false,\"message\":\"rejected_bad_font_id\"}"
     }
     let dest str = path
-    let ext str = dest.substr(dest.len() - 4, 4)
-    let head List = fs.read_bytes(dest)
+    let extension str = dest.substr(dest.len() - 4, 4)
+    let head List<int> = fs.read_bytes(dest)
     if head.len() < 4 {
         fs.delete(dest)
         return "{\"ok\":false,\"message\":\"rejected_bad_font: too small\"}"
@@ -3025,7 +3025,7 @@ pub fn fonts_import_commit(fid str, path str, orig_name str) str {
     if arr != "[" {
         arr = arr + ","
     }
-    arr = arr + font_entry_new(fid, nname.trim(), fid + ext, ext, size, now)
+    arr = arr + font_entry_new(fid, nname.trim(), fid + extension, extension, size, now)
     arr = arr + "]"
     var doc str = "{\"version\":1,\"fonts\":"
     doc = doc + arr
@@ -3059,9 +3059,9 @@ pub fn fonts_import_path(path str) str {
     if pt == "" {
         return "{\"ok\":false,\"message\":\"path required\"}"
     }
-    let ext str = pt.substr(pt.len() - 4, 4).lower()
-    if ext != ".ttf" {
-        if ext != ".otf" {
+    let extension str = pt.substr(pt.len() - 4, 4).lower()
+    if extension != ".ttf" {
+        if extension != ".otf" {
             return "{\"ok\":false,\"message\":\"rejected_bad_font: ttf/otf required\"}"
         }
     }
@@ -3087,11 +3087,11 @@ pub fn fonts_import_path(path str) str {
     if mrc != 0 {
         return "{\"ok\":false,\"message\":\"fonts dir create failed\"}"
     }
-    let dest str = join(fonts_dir(), fid + ext)
+    let dest str = join(fonts_dir(), fid + extension)
     if fs.exists(dest) {
         return "{\"ok\":false,\"message\":\"font target occupied, retry\"}"
     }
-    let data List = fs.read_bytes(pt)
+    let data List<int> = fs.read_bytes(pt)
     if data.len() != size {
         return "{\"ok\":false,\"message\":\"font read failed (size mismatch)\"}"
     }
@@ -3296,7 +3296,7 @@ pub fn library_image_save(book_id str, res str) str {
         return "{\"ok\":false,\"message\":\"exports dir create failed\"}"
     }
     let dest str = join(edir, book_id + "-" + res)
-    let data List = fs.read_bytes(src)
+    let data List<int> = fs.read_bytes(src)
     if data.len() != size {
         return "{\"ok\":false,\"message\":\"image read failed (size mismatch)\"}"
     }
@@ -3304,7 +3304,7 @@ pub fn library_image_save(book_id str, res str) str {
     if wrc != 0 {
         return "{\"ok\":false,\"message\":\"image save failed rc=\" + wrc.to_string()}"
     }
-    let back List = fs.read_bytes(dest)
+    let back List<int> = fs.read_bytes(dest)
     if back.len() != size {
         return "{\"ok\":false,\"message\":\"image save verify failed (size)\"}"
     }

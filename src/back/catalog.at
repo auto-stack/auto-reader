@@ -673,9 +673,9 @@ fn sniff_by_bytes(path str) str {
     // takes a legacy string-length path in VM; it is not a buffer-size oracle.
     var header = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     var n int = 0
-    for byte in bytes {
+    for octet in bytes {
         if n >= 12 { break }
-        header[n] = byte.to_string().to_int()
+        header[n] = octet.to_string().to_int()
         n = n + 1
     }
     if n >= 8 {
@@ -698,7 +698,7 @@ fn sniff_by_bytes(path str) str {
 fn cover_copy_bytes(src str, dst str) str {
     let lst = File.read_bytes(src)
     var has_bytes bool = false
-    for byte in lst {
+    for octet in lst {
         has_bytes = true
         break
     }
@@ -780,8 +780,8 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         if size > 8388608 {
             return err_json("封面超过 8MiB 上限")
         }
-        let ext str = sniff_by_bytes(p)
-        if ext == "" {
+        let extension str = sniff_by_bytes(p)
+        if extension == "" {
             return err_json("不支持的封面类型（仅 png/jpeg/webp）")
         }
         let mrc int = mkdirs(cd)
@@ -790,7 +790,7 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         }
         let nonce str = str.uuid()
         let fname str = bid + "-" + nonce
-        let fname2 str = fname + "." + ext
+        let fname2 str = fname + "." + extension
         let dst str = join(cd, fname2)
         let cerr str = cover_copy_bytes(p, dst)
         if cerr != "" {
@@ -1080,14 +1080,14 @@ fn list_add(list str, items str) str {
     for a in adds {
         let av str = "" + a
         if av != "" {
-            var has int = 0
+            var found int = 0
             let curs = next.split("\n")
             for e in curs {
                 if e == av {
-                    has = 1
+                    found = 1
                 }
             }
-            if has == 0 {
+            if found == 0 {
                 if next != "" {
                     next = next + "\n"
                 }

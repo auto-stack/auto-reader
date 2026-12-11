@@ -34,7 +34,7 @@ fn nat_pad(s str) str {
             var j int = i
             while j < n {
                 let digit str = low.substr(j, 1)
-                if !digit.is_digit() { break }
+                if !(digit.is_digit()) { break }
                 run_len = run_len + 1
                 j = j + 1
             }
@@ -143,7 +143,7 @@ pub fn unwrap_resp(raw str) str {
     // Decode only actual JSON string envelopes. Converting an already
     // parsed object to str in the VM exposes its internal heap ID.
     while layer < 2 {
-        if !out.starts_with("\"") { return out }
+        if !(out.starts_with("\"")) { return out }
         try {
             let inner = json.parse(out)
             out = "" + inner
@@ -153,6 +153,14 @@ pub fn unwrap_resp(raw str) str {
         layer = layer + 1
     }
     return out
+}
+
+pub fn fetch_library_text(url str) str {
+    try {
+        return Http.get(url)
+    } catch {
+        return ""
+    }
 }
 
 /// 千条冷装载（009 T-03）：从 catalog 响应文本直接取 prefs 段文本，
@@ -599,11 +607,11 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
             }
         }
     }
-    var et str = src_title
+    var et str = src_title.clone()
     if tovr != "" {
         et = tovr
     }
-    var ea str = src_author
+    var ea str = src_author.clone()
     if aovr != "" {
         ea = aovr
     }
@@ -662,7 +670,7 @@ pub fn build_view_cache(books_resp str, catalog_resp str) str {
     let defaults str = "\"\"\t\"\"\t\"\"\t[]\t[]\t\"unread\"\t" + zero_key + "\t" + zero_key
     try {
         let book_text str = unwrap_resp(books_resp)
-        if !book_text.starts_with("{\"version\":1,\"books\":[") {
+        if !(book_text.starts_with("{\"version\":1,\"books\":[")) {
             error_text = "书库读取失败，请重试"
         } else {
             let root = json.parse(book_text)
@@ -679,6 +687,9 @@ pub fn build_view_cache(books_resp str, catalog_resp str) str {
     }
     try {
         let cat_text str = unwrap_resp(catalog_resp)
+        if cat_text == "" || cat_text == "{}" {
+            return "{\"error\":\"书库目录读取失败，请重试\",\"rows\":\"\",\"total\":" + total.to_string() + ",\"groups\":[]}"
+        }
         let cat = json.parse(cat_text)
         if cat.ok == false {
             error_text = "" + cat.error

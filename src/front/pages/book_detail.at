@@ -510,7 +510,7 @@ var br str = ""
             var files_json str = "[]"
             var picker_failed bool = false
             try {
-                files_json = pickCoverFile().await
+                files_json = pickCoverFile().wait
             } catch {
                 picker_failed = true
                 .op_ok = false
@@ -548,7 +548,7 @@ var br str = ""
                         response = Http.post("/api/library/catalog/cover", json.from_value({ book_id: .route_id, path: path, op: "set" }))
                     } else {
                         let local_id str = "" + f.local_id
-                        let transferred str = transferLocalFile(local_id, "cover").await
+                        let transferred str = transferLocalFile(local_id, "cover").wait
                         let transfer = json.parse(transferred)
                         if transfer.ok == true {
                             let handle str = "" + transfer.handle

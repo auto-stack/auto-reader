@@ -361,8 +361,8 @@ pub fn valid_values_doc(raw str) str {
 // ── 条目形态（`"k":v` 文本条目）──
 
 /// canonical 值对象 → 条目列表（文档序）。输入必须已过 valid_values_doc。
-fn split_entries(doc str) List {
-    var out List = []
+fn split_entries(doc str) List<str> {
+    var out List<str> = []
     let t str = doc.trim()
     var i int = skip_ws(t, 0)
     if i >= t.len() || t.substr(i, 1) != "{" {
@@ -420,7 +420,7 @@ fn entry_value(e str) str {
 fn find_entry(doc str, key str) str {
     // doc 每调用重切（List 跨调用复用再迭代会静默为空——F-8 族缺陷，
     // merge 重复键 boot 实测）：每次全新 split_entries。
-    var entries List = split_entries(doc)
+    var entries List<str> = split_entries(doc)
     let needle str = "\"" + key + "\":"
     for e in entries {
         if e.starts_with(needle) {
@@ -438,7 +438,7 @@ fn merge_values(base str, add str) str {
     if add == "" || add == "{}" {
         return base
     }
-    var al List = split_entries(add)
+    var al List<str> = split_entries(add)
     // add 键表文本（|k1|k2|…）：循环体内不调用户 fn（VM 面循环内 fn 调用
     // 静默失配——dbg_fe 命中而循环内判空的 boot 实测；find/substr 原生面可靠）。
     var keys str = "|"
@@ -459,7 +459,7 @@ fn merge_values(base str, add str) str {
         out = out + e
         n = n + 1
     }
-    var bl List = split_entries(base)
+    var bl List<str> = split_entries(base)
     for e in bl {
         let at int = e.find(":")
         if at > 1 {
@@ -772,7 +772,7 @@ fn legacy_values(book_id str) str {
 
 /// 有效值合成（book > global > legacy > 默认；22 固定键全集）。
 fn build_effective(global_vals str, book_vals str, legacy_vals str) str {
-    var keys List = "font_size,min_font_size,font_weight,line_height,para_margin,letter_spacing,word_spacing,text_indent,columns,column_gap,margin_top,margin_bottom,margin_left,margin_right,inline_size,justify,hyphenation,override_font,override_layout,font_family,cjk_font,flow".split(",")
+    var keys List<str> = "font_size,min_font_size,font_weight,line_height,para_margin,letter_spacing,word_spacing,text_indent,columns,column_gap,margin_top,margin_bottom,margin_left,margin_right,inline_size,justify,hyphenation,override_font,override_layout,font_family,cjk_font,flow".split(",")
     var out str = "{"
     var n int = 0
     for k in keys {
@@ -968,7 +968,7 @@ pub fn prefs_set_json(scope str, book_id str, values_json str) str {
 }
 
 /// 删除文件及旁车（.bak/.tmp 尽力清理；失败不阻塞主删除）。
-fn delete_scope_file(pth str) {
+fn delete_scope_file(pth str) void {
     if fs.exists(pth) {
         fs.delete(pth)
     }
@@ -1038,9 +1038,9 @@ pub fn prefs_reset_json(scope str, book_id str, panel str) str {
         delete_scope_file(pth)
         return "{\"ok\":true,\"removed\":0,\"deleted\":true}"
     }
-    var kept List = []
+    var kept List<str> = []
     var removed int = 0
-    var entries List = split_entries(cur)
+    var entries List<str> = split_entries(cur)
     for e in entries {
         let at int = e.find(":")
         var drop bool = false
@@ -1136,7 +1136,7 @@ pub fn values_canonical(raw str) str {
     if valid_values_doc(raw) != "" {
         return ""
     }
-    var entries List = split_entries(raw.trim())
+    var entries List<str> = split_entries(raw.trim())
     var out str = "{"
     var n int = 0
     for e in entries {

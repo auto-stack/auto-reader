@@ -1,12 +1,12 @@
 // Shared library state. HTTP refresh installs one immutable normalized cache;
 // query/sort/filter/selection/page actions use the full cache and render 48 cards.
 // Preference writes are serialized and coalesced independently of read errors.
-use libview: build_view_cache, page_view, unwrap_resp, esc_json, catalog_prefs_text_of
+use back.api: Book, list_books
+use libview: build_view_cache, page_view, unwrap_resp, esc_json, catalog_prefs_text_of, fetch_library_text
 
 store BooksStore {
     model {
-        var books = []
-        var real_books = []
+        var books []Book = []
         var loading bool = false
         var initialized bool = false
         var preferences_loaded bool = false
@@ -19,7 +19,7 @@ store BooksStore {
         var prefs_busy bool = false
         var prefs_pending bool = false
         var prefs_err str = ""
-        var last_import = null
+        var last_import str = "null"
         // READER-008 T-03：catalog 视图面
         var visible = []
         var visible_n int = 0
@@ -69,35 +69,36 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            try { .books = Http.get_json("/api/books") } catch { }
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get_json("/api/library/books") } catch { }
-            try { catalog_text = Http.get_json("/api/library/catalog") } catch { }
+            try { .books = list_books().wait } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
                     // 009 T-03：尾段直取 prefs（免 250KB 全量 parse）；取不到
-                    // （ok:false/缺键）返回 "" → parse 空 throw → 跳过 apply，
+                    // （ok:false/缺键）返回空串，直接跳过 apply，
                     // 与原 ok!=true 分支同效。
-                    let catalog_value = json.parse(catalog_prefs_text_of(unwrap_resp(catalog_text)))
-                    if catalog_value.view_mode != "" {
-                        .view_mode = "" + catalog_value.view_mode
-                        .sort_by = "" + catalog_value.sort_by
-                        .sort_asc = catalog_value.sort_asc
-                        .fstatus = "" + catalog_value.filter_status
-                        .fformat = "" + catalog_value.filter_format
-                        .fgroup = "" + catalog_value.filter_group
-                        .query = "" + catalog_value.query
-                        .preferences_loaded = true
-                        .saved_view_mode = .view_mode
-                        .saved_sort_by = .sort_by
-                        .saved_sort_asc = .sort_asc
-                        .saved_fstatus = .fstatus
-                        .saved_fformat = .fformat
-                        .saved_fgroup = .fgroup
-                        .saved_query = .query
-                        .saved_valid = true
+                    let prefs_text str = catalog_prefs_text_of(unwrap_resp(catalog_text))
+                    if prefs_text != "" {
+                        let catalog_value = json.parse(prefs_text)
+                        if catalog_value.view_mode != "" {
+                            .view_mode = "" + catalog_value.view_mode
+                            .sort_by = "" + catalog_value.sort_by
+                            .sort_asc = catalog_value.sort_asc
+                            .fstatus = "" + catalog_value.filter_status
+                            .fformat = "" + catalog_value.filter_format
+                            .fgroup = "" + catalog_value.filter_group
+                            .query = "" + catalog_value.query
+                            .preferences_loaded = true
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        }
                     }
                 } catch { }
             }
@@ -133,35 +134,36 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            try { .books = Http.get_json("/api/books") } catch { }
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get_json("/api/library/books") } catch { }
-            try { catalog_text = Http.get_json("/api/library/catalog") } catch { }
+            try { .books = list_books().wait } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
                     // 009 T-03：尾段直取 prefs（免 250KB 全量 parse）；取不到
-                    // （ok:false/缺键）返回 "" → parse 空 throw → 跳过 apply，
+                    // （ok:false/缺键）返回空串，直接跳过 apply，
                     // 与原 ok!=true 分支同效。
-                    let catalog_value = json.parse(catalog_prefs_text_of(unwrap_resp(catalog_text)))
-                    if catalog_value.view_mode != "" {
-                        .view_mode = "" + catalog_value.view_mode
-                        .sort_by = "" + catalog_value.sort_by
-                        .sort_asc = catalog_value.sort_asc
-                        .fstatus = "" + catalog_value.filter_status
-                        .fformat = "" + catalog_value.filter_format
-                        .fgroup = "" + catalog_value.filter_group
-                        .query = "" + catalog_value.query
-                        .preferences_loaded = true
-                        .saved_view_mode = .view_mode
-                        .saved_sort_by = .sort_by
-                        .saved_sort_asc = .sort_asc
-                        .saved_fstatus = .fstatus
-                        .saved_fformat = .fformat
-                        .saved_fgroup = .fgroup
-                        .saved_query = .query
-                        .saved_valid = true
+                    let prefs_text str = catalog_prefs_text_of(unwrap_resp(catalog_text))
+                    if prefs_text != "" {
+                        let catalog_value = json.parse(prefs_text)
+                        if catalog_value.view_mode != "" {
+                            .view_mode = "" + catalog_value.view_mode
+                            .sort_by = "" + catalog_value.sort_by
+                            .sort_asc = catalog_value.sort_asc
+                            .fstatus = "" + catalog_value.filter_status
+                            .fformat = "" + catalog_value.filter_format
+                            .fgroup = "" + catalog_value.filter_group
+                            .query = "" + catalog_value.query
+                            .preferences_loaded = true
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        }
                     }
                 } catch { }
             }
@@ -236,7 +238,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -301,7 +303,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -353,7 +355,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -418,7 +420,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -483,7 +485,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -550,7 +552,7 @@ store BooksStore {
                 while .prefs_pending {
                     .prefs_pending = false
                     try {
-                        let saved_text = Http.post("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
+                        let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
                         let saved_result = json.parse(saved_text)
                         if saved_result.ok == true {
                             .prefs_err = ""
@@ -571,26 +573,26 @@ store BooksStore {
             }
         }
         .AddBook(title str, author str) -> {
-            try { Http.post("/api/books", json.from_value({ title: title, author: author })) } catch { }
-            .books = Http.get_json("/api/books")
+            try { Http.post_json("/api/books", json.from_value({ title: title, author: author })) } catch { }
+            .books = list_books().wait
         }
         .RemoveBook(id int) -> {
             try { Http.delete("/api/books/" + id.to_string()) } catch { }
-            .books = Http.get_json("/api/books")
+            .books = list_books().wait
         }
         .SetProgress(id int, progress int) -> {
-            try { Http.put("/api/books/" + id.to_string() + "/progress", json.from_value({ progress: progress })) } catch { }
-            .books = Http.get_json("/api/books")
+            try { Http.put_json("/api/books/" + id.to_string() + "/progress", json.from_value({ progress: progress })) } catch { }
+            .books = list_books().wait
         }
         .ImportBook(path str, author str, force bool) -> {
-            var parsed = null
+            var response str = "null"
             try {
-                let resp = Http.post("/api/library/import", json.from_value({ path: path, author: author, force: force }))
-                parsed = json.parse(resp)
+                let resp = Http.post_json("/api/library/import", json.from_value({ path: path, author: author, force: force }))
+                response = resp
             } catch {
-                parsed = null
+                response = "null"
             }
-            .last_import = parsed
+            .last_import = response
             .load_epoch = .load_epoch + 1
             let request_epoch int = .load_epoch
             .loading = true
@@ -599,34 +601,35 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get_json("/api/library/books") } catch { }
-            try { catalog_text = Http.get_json("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
                     // 009 T-03：尾段直取 prefs（免 250KB 全量 parse）；取不到
-                    // （ok:false/缺键）返回 "" → parse 空 throw → 跳过 apply，
+                    // （ok:false/缺键）返回空串，直接跳过 apply，
                     // 与原 ok!=true 分支同效。
-                    let catalog_value = json.parse(catalog_prefs_text_of(unwrap_resp(catalog_text)))
-                    if catalog_value.view_mode != "" {
-                        .view_mode = "" + catalog_value.view_mode
-                        .sort_by = "" + catalog_value.sort_by
-                        .sort_asc = catalog_value.sort_asc
-                        .fstatus = "" + catalog_value.filter_status
-                        .fformat = "" + catalog_value.filter_format
-                        .fgroup = "" + catalog_value.filter_group
-                        .query = "" + catalog_value.query
-                        .preferences_loaded = true
-                        .saved_view_mode = .view_mode
-                        .saved_sort_by = .sort_by
-                        .saved_sort_asc = .sort_asc
-                        .saved_fstatus = .fstatus
-                        .saved_fformat = .fformat
-                        .saved_fgroup = .fgroup
-                        .saved_query = .query
-                        .saved_valid = true
+                    let prefs_text str = catalog_prefs_text_of(unwrap_resp(catalog_text))
+                    if prefs_text != "" {
+                        let catalog_value = json.parse(prefs_text)
+                        if catalog_value.view_mode != "" {
+                            .view_mode = "" + catalog_value.view_mode
+                            .sort_by = "" + catalog_value.sort_by
+                            .sort_asc = catalog_value.sort_asc
+                            .fstatus = "" + catalog_value.filter_status
+                            .fformat = "" + catalog_value.filter_format
+                            .fgroup = "" + catalog_value.filter_group
+                            .query = "" + catalog_value.query
+                            .preferences_loaded = true
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        }
                     }
                 } catch { }
             }
@@ -654,14 +657,14 @@ store BooksStore {
             if .catalog_err != "" { .cache_ready = false }
         }
         .ImportBytes(name str, content_text str) -> {
-            var parsed = null
+            var response str = "null"
             try {
-                let resp = Http.post("/api/library/import-bytes", json.from_value({ name: name, content_text: content_text, author: "", force: false }))
-                parsed = json.parse(resp)
+                let resp = Http.post_json("/api/library/import-bytes", json.from_value({ name: name, content_text: content_text, author: "", force: false }))
+                response = resp
             } catch {
-                parsed = null
+                response = "null"
             }
-            .last_import = parsed
+            .last_import = response
             .load_epoch = .load_epoch + 1
             let request_epoch int = .load_epoch
             .loading = true
@@ -670,34 +673,35 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get_json("/api/library/books") } catch { }
-            try { catalog_text = Http.get_json("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
                     // 009 T-03：尾段直取 prefs（免 250KB 全量 parse）；取不到
-                    // （ok:false/缺键）返回 "" → parse 空 throw → 跳过 apply，
+                    // （ok:false/缺键）返回空串，直接跳过 apply，
                     // 与原 ok!=true 分支同效。
-                    let catalog_value = json.parse(catalog_prefs_text_of(unwrap_resp(catalog_text)))
-                    if catalog_value.view_mode != "" {
-                        .view_mode = "" + catalog_value.view_mode
-                        .sort_by = "" + catalog_value.sort_by
-                        .sort_asc = catalog_value.sort_asc
-                        .fstatus = "" + catalog_value.filter_status
-                        .fformat = "" + catalog_value.filter_format
-                        .fgroup = "" + catalog_value.filter_group
-                        .query = "" + catalog_value.query
-                        .preferences_loaded = true
-                        .saved_view_mode = .view_mode
-                        .saved_sort_by = .sort_by
-                        .saved_sort_asc = .sort_asc
-                        .saved_fstatus = .fstatus
-                        .saved_fformat = .fformat
-                        .saved_fgroup = .fgroup
-                        .saved_query = .query
-                        .saved_valid = true
+                    let prefs_text str = catalog_prefs_text_of(unwrap_resp(catalog_text))
+                    if prefs_text != "" {
+                        let catalog_value = json.parse(prefs_text)
+                        if catalog_value.view_mode != "" {
+                            .view_mode = "" + catalog_value.view_mode
+                            .sort_by = "" + catalog_value.sort_by
+                            .sort_asc = catalog_value.sort_asc
+                            .fstatus = "" + catalog_value.filter_status
+                            .fformat = "" + catalog_value.filter_format
+                            .fgroup = "" + catalog_value.filter_group
+                            .query = "" + catalog_value.query
+                            .preferences_loaded = true
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        }
                     }
                 } catch { }
             }
@@ -727,7 +731,7 @@ store BooksStore {
         .TouchOpened(bid str) -> {
             if bid != "" {
                 try {
-                    Http.post("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" }))
+                    Http.post_json("/api/library/catalog/books", json.from_value({ op: "touch_opened", book_ids_json: "[\"" + esc_json(bid) + "\"]", arg: "" }))
                 } catch {
                     let ig = 0
                 }
@@ -830,34 +834,35 @@ store BooksStore {
             .visible = []
             .visible_n = 0
             .filtered_ids = ""
-            var library_text str = ""
-            var catalog_text str = "{}"
-            try { library_text = Http.get_json("/api/library/books") } catch { }
-            try { catalog_text = Http.get_json("/api/library/catalog") } catch { }
+            let library_text str = fetch_library_text("/api/library/books")
+            let catalog_text str = fetch_library_text("/api/library/catalog")
             if request_epoch != .load_epoch { return }
             if !.preferences_loaded {
                 try {
                     // 009 T-03：尾段直取 prefs（免 250KB 全量 parse）；取不到
-                    // （ok:false/缺键）返回 "" → parse 空 throw → 跳过 apply，
+                    // （ok:false/缺键）返回空串，直接跳过 apply，
                     // 与原 ok!=true 分支同效。
-                    let catalog_value = json.parse(catalog_prefs_text_of(unwrap_resp(catalog_text)))
-                    if catalog_value.view_mode != "" {
-                        .view_mode = "" + catalog_value.view_mode
-                        .sort_by = "" + catalog_value.sort_by
-                        .sort_asc = catalog_value.sort_asc
-                        .fstatus = "" + catalog_value.filter_status
-                        .fformat = "" + catalog_value.filter_format
-                        .fgroup = "" + catalog_value.filter_group
-                        .query = "" + catalog_value.query
-                        .preferences_loaded = true
-                        .saved_view_mode = .view_mode
-                        .saved_sort_by = .sort_by
-                        .saved_sort_asc = .sort_asc
-                        .saved_fstatus = .fstatus
-                        .saved_fformat = .fformat
-                        .saved_fgroup = .fgroup
-                        .saved_query = .query
-                        .saved_valid = true
+                    let prefs_text str = catalog_prefs_text_of(unwrap_resp(catalog_text))
+                    if prefs_text != "" {
+                        let catalog_value = json.parse(prefs_text)
+                        if catalog_value.view_mode != "" {
+                            .view_mode = "" + catalog_value.view_mode
+                            .sort_by = "" + catalog_value.sort_by
+                            .sort_asc = catalog_value.sort_asc
+                            .fstatus = "" + catalog_value.filter_status
+                            .fformat = "" + catalog_value.filter_format
+                            .fgroup = "" + catalog_value.filter_group
+                            .query = "" + catalog_value.query
+                            .preferences_loaded = true
+                            .saved_view_mode = .view_mode
+                            .saved_sort_by = .sort_by
+                            .saved_sort_asc = .sort_asc
+                            .saved_fstatus = .fstatus
+                            .saved_fformat = .fformat
+                            .saved_fgroup = .fgroup
+                            .saved_query = .query
+                            .saved_valid = true
+                        }
                     }
                 } catch { }
             }

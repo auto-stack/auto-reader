@@ -35,6 +35,7 @@ use notesfp.fp_editor: FpNoteEditor
 // 两宿主同律，不再各自实现保存协议（r3/r4 冻结；点路径 use 形态，r2 实测①）。
 use notesfp.fp_host: fp_state_next, fp_draft_key
 use fmt: pct1
+use libview: unwrap_resp
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
 use.web mountProductEngine from "src/front/ports/engine_host.at"
@@ -315,17 +316,10 @@ fn enrich_ann(ann_src str, body str, ch int) List {
 }
 
 /// /api/library/* 响应二次解析（双层编码）；缺书（""）或解析失败回 null。
-fn parse_lib(text str) JsonValue? {
-    var out JsonValue? = null
-    if text != "" {
-        let v = json.parse(text)
-        if v != null {
-            if v != "" {
-                out = v
-            }
-        }
-    }
-    return out
+fn library_json_input(text str) str {
+    let unwrapped str = unwrap_resp(text)
+    if unwrapped == "" { return "null" }
+    return unwrapped
 }
 
 /// Locator v1 保存载荷（纯 ASCII：uuid/整数/ph1 指纹——VM HTTP 请求体
@@ -476,7 +470,7 @@ fn tags_json_of(input str) str {
 /// 服务标签数组（JsonValue）→ 输入框逗号形态（READER-011 复审 F-02）。
 /// `"" + <数组>` 得到的是句柄数字串而不是 JSON——必须逐项取值。
 /// 非法/空 → ""。
-fn tags_csv_arr(arr JsonValue) str {
+fn tags_csv_arr(arr List) str {
     var out str = ""
     try {
         for v in arr {
@@ -576,7 +570,8 @@ widget reading_page {
         var surface_failed bool = false
         var engine_note str = ""
         var chapter_num int = 1
-        var chapter = { book_id: 0, number: 1, title: "", body: "", word_count: 0 }
+        var chapter_title str = ""
+        var chapter_body str = ""
         // 章 JSON 原文（images[]/links[] 单源输入——注释变更后重建段落复用）
         var chapter_src str = ""
         var chapters List = []
@@ -595,6 +590,8 @@ widget reading_page {
         var restored_note str = ""
         // T-25 恢复定位：scroll-pane controller 锚柄（scroll_to_child 寻址）
         var rsc str = "reading-pane"
+        var scroll_target str = ""
+        var scroll_request int = 0
         // ── READER-002 A：排版偏好扩展（SD-02 可选键；缺省=001 原状）──
         var layout str = "medium"
         var theme str = "light"
@@ -771,7 +768,7 @@ widget reading_page {
                     text "←" { style: "text-lg text-foreground" }
                 }
                 if .loaded {
-                    text .chapter.title { style: "font-medium text-foreground flex-1 truncate" }
+                    text .chapter_title { style: "font-medium text-foreground flex-1 truncate" }
                 } else {
                     text "Loading…" { style: "font-medium text-muted-foreground flex-1 truncate" }
                 }
@@ -959,12 +956,11 @@ widget reading_page {
                         for ch in .chapters {
                             row {
                                 onclick: .SelectChapter(ch.number)
-                                style: ["items-center gap-2 px-2 py-2 rounded-lg cursor-pointer transition-colors",
-                                    if ch.number == .chapter_num {
-                                        "bg-primary/15 text-foreground"
+                                style: if ch.number == .chapter_num {
+                                        "items-center gap-2 px-2 py-2 rounded-lg cursor-pointer transition-colors bg-primary/15 text-foreground"
                                     } else {
-                                        "hover:bg-accent text-foreground"
-                                    }]
+                                        "items-center gap-2 px-2 py-2 rounded-lg cursor-pointer transition-colors hover:bg-accent text-foreground"
+                                    }
                                 text f"${ch.number}" { style: "text-xs font-mono text-muted-foreground w-6 shrink-0" }
                                 text ch.title { style: "text-sm truncate flex-1" }
                             }
@@ -988,22 +984,20 @@ widget reading_page {
                             style: "gap-2 items-center"
                             button {
                                 onclick: .SrCase
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .sr_case == 1 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .sr_case == 1 {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "Aa 区分大小写" {}
                             }
                             button {
                                 onclick: .SrWord
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .sr_word == 1 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .sr_word == 1 {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "整词" {}
                             }
                         }
@@ -1119,32 +1113,29 @@ widget reading_page {
                             style: "gap-2 items-center"
                             button {
                                 onclick: .ExpFmt0
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .exp_fmt_sel == 0 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .exp_fmt_sel == 0 {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "MD" {}
                             }
                             button {
                                 onclick: .ExpFmt1
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .exp_fmt_sel == 1 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .exp_fmt_sel == 1 {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "TXT" {}
                             }
                             button {
                                 onclick: .ExpFmt2
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .exp_fmt_sel == 2 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .exp_fmt_sel == 2 {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "JSON" {}
                             }
                         }
@@ -1189,22 +1180,20 @@ widget reading_page {
                             text "排版" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
                             button {
                                 onclick: .PrefScope("book")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pref_scope == "book" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pref_scope == "book" {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "本书覆盖" {}
                             }
                             button {
                                 onclick: .PrefScope("global")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pref_scope == "global" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pref_scope == "global" {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "全局默认" {}
                             }
                         }
@@ -1217,32 +1206,29 @@ widget reading_page {
                             style: "gap-2 px-2"
                             button {
                                 onclick: .PrefEnum("font_family", "serif")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pf_font_family == "serif" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pf_font_family == "serif" {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "衬线" {}
                             }
                             button {
                                 onclick: .PrefEnum("font_family", "sans")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pf_font_family == "sans" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pf_font_family == "sans" {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "无衬线" {}
                             }
                             button {
                                 onclick: .PrefEnum("font_family", "mono")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pf_font_family == "mono" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pf_font_family == "mono" {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "等宽" {}
                             }
                         }
@@ -1286,12 +1272,11 @@ widget reading_page {
                             }
                             button {
                                 onclick: .PrefToggle("override_font")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pf_override_font {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pf_override_font {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "覆盖出版方字体" {}
                             }
                         }
@@ -1315,12 +1300,11 @@ widget reading_page {
                                 style: "items-center gap-2 px-2 py-1 rounded hover:bg-accent"
                                 button {
                                     onclick: .FontPick(ft.font_id)
-                                    style: ["px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate",
-                                        if .pf_font_family == "custom:" + ft.font_id {
-                                            "bg-primary/15 text-primary"
+                                    style: if .pf_font_family == "custom:" + ft.font_id {
+                                            "px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate bg-primary/15 text-primary"
                                         } else {
-                                            "text-foreground hover:bg-accent"
-                                        }]
+                                            "px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate text-foreground hover:bg-accent"
+                                        }
                                     text ft.name { style: "truncate" }
                                 }
                                 button {
@@ -1399,22 +1383,20 @@ widget reading_page {
                             }
                             button {
                                 onclick: .PrefToggle("justify")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pp_justify {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pp_justify {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "两端对齐" {}
                             }
                             button {
                                 onclick: .PrefToggle("hyphenation")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pp_hyphenation {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pp_hyphenation {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "连字符" {}
                             }
                             button {
@@ -1429,52 +1411,47 @@ widget reading_page {
                             style: "gap-2 px-2"
                             button {
                                 onclick: .PrefEnum("columns", "1")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .pl_columns == 1 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pl_columns == 1 {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "1 栏" {}
                             }
                             button {
                                 onclick: .PrefEnum("columns", "2")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .pl_columns == 2 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pl_columns == 2 {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "2 栏" {}
                             }
                             button {
                                 onclick: .PrefEnum("columns", "4")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .pl_columns == 4 {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pl_columns == 4 {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "4 栏" {}
                             }
                             button {
                                 onclick: .PrefEnum("flow", "paged")
-                                style: ["px-2 py-1.5 text-xs rounded-lg transition-colors",
-                                    if .pl_flow == "paged" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pl_flow == "paged" {
+                                        "px-2 py-1.5 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1.5 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "分页" {}
                             }
                             button {
                                 onclick: .PrefEnum("flow", "scrolled")
-                                style: ["px-2 py-1.5 text-xs rounded-lg transition-colors",
-                                    if .pl_flow == "scrolled" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pl_flow == "scrolled" {
+                                        "px-2 py-1.5 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1.5 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "滚动" {}
                             }
                         }
@@ -1557,12 +1534,11 @@ widget reading_page {
                             style: "items-center gap-2 px-2"
                             button {
                                 onclick: .PrefToggle("override_layout")
-                                style: ["px-2 py-1 text-xs rounded-lg transition-colors",
-                                    if .pl_override_layout {
-                                        "bg-primary text-primary-foreground"
+                                style: if .pl_override_layout {
+                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "覆盖出版方排版" {}
                             }
                             button {
@@ -1577,32 +1553,29 @@ widget reading_page {
                             style: "gap-2 px-2"
                             button {
                                 onclick: .SetLayout("narrow")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .layout == "narrow" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .layout == "narrow" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "窄" {}
                             }
                             button {
                                 onclick: .SetLayout("medium")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .layout == "medium" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .layout == "medium" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "中" {}
                             }
                             button {
                                 onclick: .SetLayout("wide")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .layout == "wide" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .layout == "wide" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "宽" {}
                             }
                         }
@@ -1611,32 +1584,29 @@ widget reading_page {
                             style: "gap-2 px-2"
                             button {
                                 onclick: .SetTheme("light")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .theme == "light" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .theme == "light" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "亮" {}
                             }
                             button {
                                 onclick: .SetTheme("sepia")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .theme == "sepia" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .theme == "sepia" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "米" {}
                             }
                             button {
                                 onclick: .SetTheme("dark")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .theme == "dark" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .theme == "dark" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "暗" {}
                             }
                         }
@@ -1794,16 +1764,16 @@ widget reading_page {
                 }
                 if !.is_epub {
                 // Reading column — T-25：scroll-pane（PLAN-656 controller）；
-                // 恢复定位由段落 scroll-anchor + scroll_to_child 入队完成。
+                // 恢复定位使用 scroll-anchor 和 pane 上的定位请求。
                 // READER-002：栏宽/主题由本地排版偏好承载（沉浸面）。
                 // 注：EPUB 走上方 doc-surface 分支（互斥 if——vue codegen 对
                 // `} else {` 借用原块闭合会生成无条件渲染的 else div，T-03
                 // 遗留；双 if 语义等价且双轨同源）。
-                scroll-pane (controller: .rsc, style: ["flex-1 min-h-0 w-full", .theme_body_cls]) {
+                scroll-pane (controller: .rsc, anchor-target: .scroll_target, anchor-revision: .scroll_request.to_string(), style: f"flex-1 min-h-0 w-full ${.theme_body_cls}") {
                     if .loaded {
                         col {
-                            style: [.layout_col_cls, "mx-auto px-6 py-10 gap-6"]
-                            h1 .chapter.title { style: "text-2xl font-bold text-foreground" }
+                            style: f"${.layout_col_cls} mx-auto px-6 py-10 gap-6"
+                            h1 .chapter_title { style: "text-2xl font-bold text-foreground" }
                             if .is_real {
                                 if .restored_note != "" {
                                     col {
@@ -1825,28 +1795,27 @@ widget reading_page {
                                                 //——model 引用分支被 vue codegen
                                                 //静默发空串，T-03 实测；语义与
                                                 //para_marked_cls/para_idle_cls 逐字等价）
-                                                style: ["px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4",
-                                                    if p.idx == .cur_paragraph {
+                                                style: if p.idx == .cur_paragraph {
                                                         if .theme == "sepia" {
-                                                            "bg-[#eadfbd] border-primary para-marked"
+                                                            "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#eadfbd] border-primary para-marked"
                                                         } else {
                                                             if .theme == "dark" {
-                                                                "bg-[#2a3140] border-primary para-marked"
+                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#2a3140] border-primary para-marked"
                                                             } else {
-                                                                "bg-primary/10 border-primary para-marked"
+                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-primary/10 border-primary para-marked"
                                                             }
                                                         }
                                                     } else {
                                                         if .theme == "sepia" {
-                                                            "border-transparent hover:bg-[#eadfbd]"
+                                                            "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#eadfbd]"
                                                         } else {
                                                             if .theme == "dark" {
-                                                                "border-transparent hover:bg-[#2a3140]"
+                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#2a3140]"
                                                             } else {
-                                                                "border-transparent hover:bg-muted"
+                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-muted"
                                                             }
                                                         }
-                                                    }]
+                                                    }
                                                 row {
                                                     style: "items-center gap-2"
                                                     text f"¶${p.idx}" { style: "text-xs text-muted-foreground/60 font-mono shrink-0" }
@@ -1931,7 +1900,7 @@ widget reading_page {
                                     }
                                 }
                             } else {
-                                text .chapter.body { style: .body_style }
+                                text .chapter_body { style: .body_style }
                             }
                         }
                     } else {
@@ -1961,32 +1930,29 @@ widget reading_page {
                         style: "gap-2"
                         button {
                             onclick: .AnnKind("highlight")
-                            style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                if .ann_kind == "highlight" {
-                                    "bg-primary text-primary-foreground"
+                            style: if .ann_kind == "highlight" {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                 } else {
-                                    "text-foreground hover:bg-accent"
-                                }]
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                }
                             text "高亮" {}
                         }
                         button {
                             onclick: .AnnKind("comment")
-                            style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                if .ann_kind == "comment" {
-                                    "bg-primary text-primary-foreground"
+                            style: if .ann_kind == "comment" {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                 } else {
-                                    "text-foreground hover:bg-accent"
-                                }]
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                }
                             text "注释" {}
                         }
                         button {
                             onclick: .AnnKind("bookmark")
-                            style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                if .ann_kind == "bookmark" {
-                                    "bg-primary text-primary-foreground"
+                            style: if .ann_kind == "bookmark" {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                 } else {
-                                    "text-foreground hover:bg-accent"
-                                }]
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                }
                             text "书签" {}
                         }
                     }
@@ -1998,32 +1964,29 @@ widget reading_page {
                             style: "gap-2"
                             button {
                                 onclick: .AnnStylePick("highlight")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .ann_style == "highlight" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_style == "highlight" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "高亮底色" {}
                             }
                             button {
                                 onclick: .AnnStylePick("underline")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .ann_style == "underline" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_style == "underline" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "下划线" {}
                             }
                             button {
                                 onclick: .AnnStylePick("squiggly")
-                                style: ["px-3 py-1.5 text-sm rounded-lg transition-colors",
-                                    if .ann_style == "squiggly" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_style == "squiggly" {
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "波浪线" {}
                             }
                         }
@@ -2032,52 +1995,47 @@ widget reading_page {
                             style: "gap-2 items-center"
                             button {
                                 onclick: .AnnColorPick("red")
-                                style: ["px-2 py-1 text-xs rounded transition-colors",
-                                    if .ann_color == "red" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_color == "red" {
+                                        "px-2 py-1 text-xs rounded transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "红" {}
                             }
                             button {
                                 onclick: .AnnColorPick("yellow")
-                                style: ["px-2 py-1 text-xs rounded transition-colors",
-                                    if .ann_color == "yellow" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_color == "yellow" {
+                                        "px-2 py-1 text-xs rounded transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "黄" {}
                             }
                             button {
                                 onclick: .AnnColorPick("green")
-                                style: ["px-2 py-1 text-xs rounded transition-colors",
-                                    if .ann_color == "green" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_color == "green" {
+                                        "px-2 py-1 text-xs rounded transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "绿" {}
                             }
                             button {
                                 onclick: .AnnColorPick("blue")
-                                style: ["px-2 py-1 text-xs rounded transition-colors",
-                                    if .ann_color == "blue" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_color == "blue" {
+                                        "px-2 py-1 text-xs rounded transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "蓝" {}
                             }
                             button {
                                 onclick: .AnnColorPick("violet")
-                                style: ["px-2 py-1 text-xs rounded transition-colors",
-                                    if .ann_color == "violet" {
-                                        "bg-primary text-primary-foreground"
+                                style: if .ann_color == "violet" {
+                                        "px-2 py-1 text-xs rounded transition-colors bg-primary text-primary-foreground"
                                     } else {
-                                        "text-foreground hover:bg-accent"
-                                    }]
+                                        "px-2 py-1 text-xs rounded transition-colors text-foreground hover:bg-accent"
+                                    }
                                 text "紫" {}
                             }
                             input {
@@ -2168,11 +2126,10 @@ widget reading_page {
             // Route params are strings — coerce to int so arithmetic like
             // .chapter_num + 1 doesn't do string concat ("1" + 1 = "11").
             .route_id = router.param("id")
-            .book_id = router.param("id").to_int()
             .chapter_num = router.param("ch").to_int()
             store.Invalidate()
             // 真实书探测：/api/library/books/:id 命中（book_id 非空）即真实书
-            let probe = parse_lib(Http.get_json("/api/library/books/" + .route_id))
+            let probe = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id)))
             if probe != null {
                 let pb str = "" + probe.book_id
                 if pb != "" {
@@ -2199,7 +2156,7 @@ widget reading_page {
                 // var 而非 let：F-14 身份守卫在 book_id 失配时重赋 null
                 //（VM 轨编译器强制 let 不可变——重赋使整个 Init 编译失败
                 // 且被静默丢弃，即 N-r8-2 根因；诊断面修复后现形）
-                var pr = parse_lib(Http.get_json("/api/library/progress?book_id=" + .route_id))
+                var pr = json.parse(library_json_input(Http.get("/api/library/progress?book_id=" + .route_id)))
                 // T-25：本页待恢复目标段（行号），锚点入队后即消费
                 var restore_target int = -1
                 if pr != null {
@@ -2248,7 +2205,7 @@ widget reading_page {
                         .theme_explicit = true
                     }
                 }
-                let toc = parse_lib(Http.get_json("/api/library/books/" + .route_id + "/toc"))
+                let toc = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id + "/toc")))
                 if toc != null {
                     .chapters = toc
                     .chapter_count = toc.len()
@@ -2263,16 +2220,17 @@ widget reading_page {
                     .chapter_num = .chapter_count
                 }
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
-                let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string())
-                let chv = parse_lib(craw)
+                let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
+                let chv = json.parse(library_json_input(craw))
                 if chv != null {
-                    .chapter = chv
+                    .chapter_title = "" + chv.title
+                    .chapter_body = "" + chv.body
                 }
                 .chapter_src = craw
                 // READER-002 注释装载规范序列（变更/换章后同式）
-                .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, craw)
+                .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, craw)
                 .cur_paragraph = -1
                 .cur_para_text = ""
                 // 恢复段标记：仅当保存章节 == 当前章节；内容锚点逐字验证
@@ -2338,20 +2296,11 @@ widget reading_page {
                         }
                     }
                 }
-                // T-25 恢复定位（PLAN-781 锚点）：.loaded 置真后经一次 await
-                // 让出（Vue 在 await 边界刷新 DOM，段落此时真正入树；VM 轨
-                // intent 队列本就渲染后排空），再按稳定子 key 入队元素级定
-                // 位——nearest 公式按真实布局顶/底对齐入 pane（双轨同源）。
-                // 入队回执非完成证明（完成 oracle = 真实 offset 变化 + 目标
-                // 正面积交集，由 V-20 测试门承担）；入队期 error 诚实提示。
+                // PLAN-781：pane 装载目标段后解析锚定位。请求版本允许再次定位同一段。
                 .loaded = true
                 if restore_target >= 0 {
-                    let warm = parse_lib(Http.get_json("/api/library/progress?book_id=" + .route_id))
-                    let rk str = "p" + restore_target.to_string()
-                    let rr str = scroll_to_child(.rsc, rk)
-                    if rr.find("error:") == 0 {
-                        .restored_note = .restored_note + "；自动定位失败，请手动滚动"
-                    }
+                    .scroll_target = "p" + restore_target.to_string()
+                    .scroll_request = .scroll_request + 1
                 }
                 let total int = .chapter_count
                 if total > 0 {
@@ -2370,7 +2319,7 @@ widget reading_page {
                     // 先取书目记录的真实 source_hash（探针里已有），再一次
                     // 建会话——"pending" 占位必被服务端拒（hash 核验），
                     // 属无效调用，不发起。
-                    let bprobe = parse_lib(Http.get_json("/api/library/books/" + .route_id))
+                    let bprobe = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id)))
                     var shash str = ""
                     if bprobe != null {
                         var bh str = ""
@@ -2381,18 +2330,18 @@ widget reading_page {
                         }
                         if bh != "" {
                             shash = bh
-                            let sess2 = parse_lib(Http.post("/api/reader/session", json.from_value({ session_id: sid, book_id: .route_id, source_hash: shash, engine: "foliate-js@3d794195" })))
+                            let sess2 = json.parse(library_json_input(Http.post_json("/api/reader/session", json.from_value({ session_id: sid, book_id: .route_id, source_hash: shash, engine: "foliate-js@3d794195" }))))
                         }
                     }
                     // READER-011 T-02：冷启动重放本书标注 overlay（登记面为空，
                     // 全量登记；须在服务端会话建立之后——早于建会话即被
                     // rejected_no_session；adapter 就绪后按命令队列落墨）。
                     try {
-                        let ar0 str = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                        .anns = enrich_ann(ar0, "" + .chapter.body, .chapter_num)
+                        let ar0 str = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                        .anns = enrich_ann(ar0, .chapter_body, .chapter_num)
                     } catch { }
                     .AnnRedraw()
-                    var sres = parse_lib(Http.get_json("/api/reader/surface-url"))
+                    var sres = json.parse(library_json_input(Http.get("/api/reader/surface-url")))
                     var surl str = ""
                     if sres != null {
                         var vok = sres.ok
@@ -2409,7 +2358,7 @@ widget reading_page {
                     if surl != "" {
                         .surface_url = surl
                         .engine_note = "引擎表面已装载"
-                        let mres str = mountProductEngine(sid, .route_id, shash).await
+                        let mres str = mountProductEngine(sid, .route_id, shash).wait
                         if mres != "ok" {
                             .surface_failed = true
                             .engine_note = "引擎装载失败：" + mres
@@ -2423,12 +2372,12 @@ widget reading_page {
                         var rest_ch int = 0
                         var prj str = ""
                         try {
-                            prj = Http.get_json("/api/library/progress?book_id=" + .route_id)
+                            prj = unwrap_resp(Http.get("/api/library/progress?book_id=" + .route_id))
                         } catch {
                             prj = ""
                         }
                         if prj != "" {
-                            let pr = parse_lib(prj)
+                            let pr = json.parse(library_json_input(prj))
                             if pr != null {
                                 var has_loc2 bool = false
                                 try {
@@ -2460,15 +2409,16 @@ widget reading_page {
                                 if rest_ch != .chapter_num {
                                     .chapter_num = rest_ch
                                     router.push("/book/" + .route_id + "/chapter/" + rest_ch.to_string())
-                                    let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + rest_ch.to_string())
-                                    let chv = parse_lib(craw)
+                                    let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + rest_ch.to_string()))
+                                    let chv = json.parse(library_json_input(craw))
                                     if chv != null {
-                                        .chapter = chv
+                                        .chapter_title = "" + chv.title
+                                        .chapter_body = "" + chv.body
                                     }
                                     .chapter_src = craw
                                 }
                                 if .epub_sid != "" {
-                                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: rest_ch - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: rest_ch - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                                 }
                                 .restored_note = "已恢复到上次位置（第 " + rest_ch.to_string() + " 章）"
                             }
@@ -2478,7 +2428,12 @@ widget reading_page {
                     }
                 }
             } else {
-                .chapter = Http.get_json("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())
+                .book_id = .route_id.to_int()
+                let demo_chapter = json.parse(library_json_input(Http.get("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())))
+                if demo_chapter != null {
+                    .chapter_title = "" + demo_chapter.title
+                    .chapter_body = "" + demo_chapter.body
+                }
                 .chapters = Http.get_json("/api/books/" + .book_id.to_string() + "/chapters")
                 let book = Http.get_json("/api/books/" + .book_id.to_string())
                 if book != null {
@@ -2517,28 +2472,19 @@ widget reading_page {
             // 现按 SetTheme 同式经命令端口下发当前主题（含非 EPUB 面零副作用）。
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
+                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
                 }
             }
             // READER-010：偏好四层装载 → 回填面板 → EPUB 引擎整面应用
             //（prefs 命令与旧 settings 主题命令并存——键集不相交）。
             var pj0 str = ""
             try {
-                pj0 = Http.get_json("/api/library/prefs/reading?book_id=" + .route_id)
+                pj0 = unwrap_resp(Http.get("/api/library/prefs/reading?book_id=" + .route_id))
             } catch {
                 pj0 = ""
             }
-            if pj0 != "" {
-                // 双层编码防御（SelAnnotate 同款）：内层对象文本先归一。
-                var pj1 str = pj0
-                try {
-                    let w0 = json.parse(pj0)
-                    let t0 str = "" + w0
-                    if t0.substr(0, 1) == "{" {
-                        pj1 = t0
-                    }
-                } catch { }
-                let eff0 = parse_lib(pj1)
+            if pj0.starts_with("{") {
+                let eff0 = json.parse(pj0)
                 if eff0 != null {
                     try { .pf_font_family = "" + eff0.effective.font_family } catch { }
                     try { .pf_cjk_font = "" + eff0.effective.cjk_font } catch { }
@@ -2566,9 +2512,9 @@ widget reading_page {
                 }
                 if .is_epub {
                     if .epub_sid != "" {
-                        let effj0 str = slice_effective(pj1)
+                        let effj0 str = slice_effective(pj0)
                         if effj0 != "" {
-                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: effj0 }))
+                            Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: effj0 }))
                         }
                     }
                 }
@@ -2593,7 +2539,7 @@ widget reading_page {
                         tidx = 0
                     }
                     if .epub_sid != "" {
-                        Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: tidx, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                        Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: tidx, font_size: "", layout: "", theme: "", flow_mode: "" }))
                     }
                     var i int = 0
                     while i < .chapters.len() {
@@ -2602,7 +2548,7 @@ widget reading_page {
                         if cn == n {
                             let t2 str = "" + c2.title
                             if t2 != "" {
-                                .chapter.title = t2
+                                .chapter_title = t2
                             }
                             i = .chapters.len()
                         }
@@ -2611,26 +2557,31 @@ widget reading_page {
                 } else {
                     router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
                     if .is_real {
-                        let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string())
-                        let chv = parse_lib(craw)
+                        let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
+                        let chv = json.parse(library_json_input(craw))
                         if chv != null {
-                            .chapter = chv
+                            .chapter_title = "" + chv.title
+                            .chapter_body = "" + chv.body
                         }
                         .chapter_src = craw
 // READER-002 注释装载规范序列（变更/换章后同式）
-                        .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                        .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                        .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, craw)
+                        .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                        .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                        .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, craw)
                         .cur_paragraph = -1
                         .cur_para_text = ""
                     } else {
-                        .chapter = Http.get_json("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())
+                        let demo_chapter = json.parse(library_json_input(Http.get("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())))
+                        if demo_chapter != null {
+                            .chapter_title = "" + demo_chapter.title
+                            .chapter_body = "" + demo_chapter.body
+                        }
                     }
                     if .is_real {
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                         var save_ok bool = false
                         try {
-                            let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
+                            let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
                             if resp.find("\"ok\":true") >= 0 {
                                 save_ok = true
                             }
@@ -2655,31 +2606,36 @@ widget reading_page {
                 // T-04：EPUB 引擎表面 prev 走 goto 命令（同 SelectChapter）
                 if .is_epub {
                     if .epub_sid != "" {
-                        Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                        Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                     }
                 } else {
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
                 if .is_real {
-                    let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string())
-                    let chv = parse_lib(craw)
+                    let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
+                    let chv = json.parse(library_json_input(craw))
                     if chv != null {
-                        .chapter = chv
+                        .chapter_title = "" + chv.title
+                        .chapter_body = "" + chv.body
                     }
                     .chapter_src = craw
 // READER-002 注释装载规范序列（变更/换章后同式）
-                    .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                    .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                    .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, craw)
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, craw)
                     .cur_paragraph = -1
                     .cur_para_text = ""
                 } else {
-                    .chapter = Http.get_json("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())
+                    let demo_chapter = json.parse(library_json_input(Http.get("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())))
+                    if demo_chapter != null {
+                        .chapter_title = "" + demo_chapter.title
+                        .chapter_body = "" + demo_chapter.body
+                    }
                 }
                 if .is_real {
                     let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                     var save_ok bool = false
                     try {
-                        let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
+                        let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
                         if resp.find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
@@ -2704,31 +2660,36 @@ widget reading_page {
                 // T-04：EPUB 引擎表面 next 走 goto 命令（同 SelectChapter）
                 if .is_epub {
                     if .epub_sid != "" {
-                        Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                        Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                     }
                 } else {
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
                 if .is_real {
-                    let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string())
-                    let chv = parse_lib(craw)
+                    let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
+                    let chv = json.parse(library_json_input(craw))
                     if chv != null {
-                        .chapter = chv
+                        .chapter_title = "" + chv.title
+                        .chapter_body = "" + chv.body
                     }
                     .chapter_src = craw
 // READER-002 注释装载规范序列（变更/换章后同式）
-                    .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                    .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                    .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, craw)
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, craw)
                     .cur_paragraph = -1
                     .cur_para_text = ""
                 } else {
-                    .chapter = Http.get_json("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())
+                    let demo_chapter = json.parse(library_json_input(Http.get("/api/chapters?book_id=" + .book_id.to_string() + "&number=" + .chapter_num.to_string())))
+                    if demo_chapter != null {
+                        .chapter_title = "" + demo_chapter.title
+                        .chapter_body = "" + demo_chapter.body
+                    }
                 }
                 if .is_real {
                     let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                     var save_ok bool = false
                     try {
-                        let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
+                        let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
                         if resp.find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
@@ -2765,7 +2726,7 @@ widget reading_page {
             let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
             var save_ok bool = false
             try {
-                let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                 if resp.find("\"ok\":true") >= 0 {
                     save_ok = true
                 }
@@ -2845,7 +2806,7 @@ widget reading_page {
             try {
                 // READER-011 T-04：改走逐命中检索 v2（大小写/整词/章域/分页）；
                 // 缺省选项（不区分大小写、包含、全书、第 1 页 50 条）。
-                resp = Http.post("/api/library/search-v2", json.from_value({ book_id: .route_id, query: .search_q, match_case: .sr_case, whole_words: .sr_word, ch_from: .sr_from_n, ch_to: .sr_to_n, offset: .sr_offset, limit: 50 }))
+                resp = Http.post_json("/api/library/search-v2", json.from_value({ book_id: .route_id, query: .search_q, match_case: .sr_case, whole_words: .sr_word, ch_from: .sr_from_n, ch_to: .sr_to_n, offset: .sr_offset, limit: 50 }))
             } catch {
                 resp = ""
             }
@@ -2902,9 +2863,9 @@ widget reading_page {
             // 记录（适配器经正式写端点落盘）由此进入抽屉与登记面。
             if .show_anns {
                 try {
-                    let ar1 str = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                    .anns = enrich_ann(ar1, "" + .chapter.body, .chapter_num)
-                    .paragraphs = merge_marks("" + .chapter.body, ar1, .chapter_num, .chapter_src)
+                    let ar1 str = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(ar1, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, ar1, .chapter_num, .chapter_src)
                     .AnnRedraw()
                 } catch { }
             }
@@ -2931,7 +2892,7 @@ widget reading_page {
             // T-04：EPUB 引擎表面设置经命令通道应用（列宽重排）
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: .layout, theme: "", flow_mode: "" }))
+                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: .layout, theme: "", flow_mode: "" }))
                 }
             }
             if .is_real {
@@ -2939,7 +2900,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                    let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                     if resp.find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -2967,7 +2928,7 @@ widget reading_page {
             // T-04：EPUB 引擎表面主题经命令通道应用
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
+                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
                 }
             }
             if .is_real {
@@ -2975,7 +2936,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                    let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                     if resp.find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -3000,7 +2961,7 @@ widget reading_page {
             storage.set("br-font-size", .font_size)
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: .font_size, layout: "", theme: "", flow_mode: "" }))
+                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: .font_size, layout: "", theme: "", flow_mode: "" }))
                 }
             }
             if .is_real {
@@ -3008,7 +2969,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                    let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                     if resp.find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -3028,7 +2989,7 @@ widget reading_page {
             }
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "flow", index: 0, font_size: "", layout: "", theme: "", flow_mode: .epub_flow }))
+                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "flow", index: 0, font_size: "", layout: "", theme: "", flow_mode: .epub_flow }))
                 }
             }
         }
@@ -3043,15 +3004,16 @@ widget reading_page {
                     if ch <= .chapter_count {
                         .chapter_num = ch
                         router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
-                        let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string())
-                        let chv = parse_lib(craw)
+                        let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
+                        let chv = json.parse(library_json_input(craw))
                         if chv != null {
-                            .chapter = chv
+                            .chapter_title = "" + chv.title
+                            .chapter_body = "" + chv.body
                         }
                         .chapter_src = craw
-                        .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                        .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                        .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, craw)
+                        .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                        .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                        .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, craw)
                         let total int = .chapter_count
                         if total > 0 {
                             .progress_pct = pct_of(.chapter_num, total)
@@ -3065,7 +3027,7 @@ widget reading_page {
             // 第 1/2 处→章 1，第 3 处→章 2）。
             if .is_epub {
                 if .epub_sid != "" {
-                    Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                    Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                 }
             }
             var found bool = false
@@ -3081,17 +3043,13 @@ widget reading_page {
             }
             if found {
                 .cur_paragraph = pi
-                let warm = parse_lib(Http.get_json("/api/library/progress?book_id=" + .route_id))
-                let rr str = scroll_to_child(.rsc, "p" + pi.to_string())
-                if rr.find("error:") == 0 {
-                    .restored_note = "自动定位失败，请手动滚动"
-                } else {
-                    .restored_note = f"已跳转：第 ${ch} 章 ¶${pi}"
-                }
+                .scroll_target = "p" + pi.to_string()
+                .scroll_request = .scroll_request + 1
+                .restored_note = f"已跳转：第 ${ch} 章 ¶${pi}"
                 let ph str = para_hash(.cur_para_text)
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 try {
-                    Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                    Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                 } catch { }
             } else {
                 .restored_note = "目标段在本章不存在（内容可能已变化）"
@@ -3109,14 +3067,15 @@ widget reading_page {
                         if lch <= .chapter_count {
                             .chapter_num = lch
                             router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
-                            let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string())
-                            let chv = parse_lib(craw)
+                            let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
+                            let chv = json.parse(library_json_input(craw))
                             if chv != null {
-                                .chapter = chv
+                                .chapter_title = "" + chv.title
+                                .chapter_body = "" + chv.body
                             }
-                            .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                            .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                            .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, craw)
+                            .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                            .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                            .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, craw)
                             let total int = .chapter_count
                             if total > 0 {
                                 .progress_pct = pct_of(.chapter_num, total)
@@ -3139,17 +3098,13 @@ widget reading_page {
                     }
                     if found {
                         .cur_paragraph = lpara
-                        let warm = parse_lib(Http.get_json("/api/library/progress?book_id=" + .route_id))
-                        let rr str = scroll_to_child(.rsc, "p" + lpara.to_string())
-                        if rr.find("error:") == 0 {
-                            .restored_note = "自动定位失败，请手动滚动"
-                        } else {
-                            .restored_note = f"已跳转链接：第 ${lch} 章 ¶${lpara}"
-                        }
+                        .scroll_target = "p" + lpara.to_string()
+                        .scroll_request = .scroll_request + 1
+                        .restored_note = f"已跳转链接：第 ${lch} 章 ¶${lpara}"
                         let ph str = para_hash(.cur_para_text)
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                         try {
-                            Http.post("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                            Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
                         } catch { }
                     } else {
                         .restored_note = "链接目标段在本章不存在（内容可能已变化）"
@@ -3164,14 +3119,14 @@ widget reading_page {
         .AnnDelete(aid str) -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/library/annotations", json.from_value({ book_id: .route_id, op: "delete", annotation_id: aid, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" }))
+                resp = Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: "delete", annotation_id: aid, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" }))
             } catch {
                 resp = ""
             }
             if resp.find("\"ok\":true") >= 0 {
-                .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
+                .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
                 .ann_note = "已删除"
                 .AnnRedraw()
             } else {
@@ -3303,11 +3258,11 @@ widget reading_page {
                             if was == 0 {
                                 if old_cfi != "" {
                                     try {
-                                        Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "unannotate", value: old_cfi, note_id: "ann:" + aid, color: "", style: "" }))
+                                        Http.post_json("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "unannotate", value: old_cfi, note_id: "ann:" + aid, color: "", style: "" }))
                                     } catch { }
                                 }
                                 try {
-                                    Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi, note_id: "ann:" + aid, color: "" + a.style_hex, style: "" + a.style_kind }))
+                                    Http.post_json("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi, note_id: "ann:" + aid, color: "" + a.style_hex, style: "" + a.style_kind }))
                                 } catch { }
                             }
                             keep.push(want)
@@ -3343,7 +3298,7 @@ widget reading_page {
                         }
                         if still == 0 {
                             try {
-                                Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "unannotate", value: dcfi, note_id: "ann:" + did2, color: "", style: "" }))
+                                Http.post_json("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "unannotate", value: dcfi, note_id: "ann:" + did2, color: "", style: "" }))
                             } catch { }
                         }
                         k = k + 1
@@ -3365,7 +3320,7 @@ widget reading_page {
                 } else {
                     var pj str = ""
                     try {
-                        pj = Http.get_json("/api/reader/locator?session_id=" + .epub_sid)
+                        pj = unwrap_resp(Http.get("/api/reader/locator?session_id=" + .epub_sid))
                     } catch {
                         pj = ""
                     }
@@ -3415,7 +3370,7 @@ widget reading_page {
         .AnnRevisit(aid str) -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/library/locator/verify-ann", json.from_value({ book_id: .route_id, annotation_id: aid }))
+                resp = Http.post_json("/api/library/locator/verify-ann", json.from_value({ book_id: .route_id, annotation_id: aid }))
             } catch {
                 resp = ""
             }
@@ -3440,19 +3395,20 @@ widget reading_page {
                         .chapter_num = spn
                         if .is_epub {
                             if .epub_sid != "" {
-                                Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spn - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                                Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spn - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                             }
                         }
                         // 文本章同步装载（回访后抽屉/段落语义可用）
-                        let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + spn.to_string())
-                        let chv = parse_lib(craw)
+                        let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + spn.to_string()))
+                        let chv = json.parse(library_json_input(craw))
                         if chv != null {
-                            .chapter = chv
+                            .chapter_title = "" + chv.title
+                            .chapter_body = "" + chv.body
                         }
                         .chapter_src = craw
-                        .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                        .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                        .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
+                        .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                        .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                        .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
                     }
                     .ann_note = "已回访：v2 锚定位匹配"
                 } else {
@@ -3525,7 +3481,7 @@ widget reading_page {
             if .fp_note_id != "" {
                 if .fp_edit_state == "dirty" || .fp_edit_state == "error" || .fp_edit_state == "conflict" || .fp_edit_state == "pending" {
                     try {
-                        Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: .fp_edit_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                        Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: .fp_edit_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
                     } catch {
                         // 检查点失败不改状态
                     }
@@ -3538,7 +3494,7 @@ widget reading_page {
                             cp_state = "saving_more"
                         }
                         try {
-                            Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: cp_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                            Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: cp_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
                         } catch {
                             // 检查点失败不改状态
                         }
@@ -3561,14 +3517,14 @@ widget reading_page {
                     }
                 }
                 try {
-                    Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: ls_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: ls_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
                 } catch {
                     // 检查点失败不改状态
                 }
             } else {
                 if .fp_state == "dirty" || .fp_state == "error" || .fp_state == "pending" {
                     try {
-                        Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: .fp_draft, state: .fp_state, op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
+                        Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: .fp_draft, state: .fp_state, op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
                     } catch {
                         // 检查点失败不改状态
                     }
@@ -3578,7 +3534,7 @@ widget reading_page {
         .FpRestoreCheckpoint -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main") }))
+                resp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main") }))
             } catch {
                 resp = ""
             }
@@ -3633,14 +3589,14 @@ widget reading_page {
             }
             var cp_ok bool = true
             try {
-                Http.post("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
+                Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
             } catch {
                 cp_ok = false
             }
             var resp str = ""
             if cp_ok {
                 try {
-                    resp = Http.post("/api/fp/note/capture", json.from_value({ attempt_id: attempt, operation_id: .fp_op_create, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, para_ch: .ann_ch, para_pi: .ann_pi, text: text }))
+                    resp = Http.post_json("/api/fp/note/capture", json.from_value({ attempt_id: attempt, operation_id: .fp_op_create, book_id: "book:" + .route_id, quote: .ann_quote, chapter: .chapter_num, locator: .ann_locator, para_ch: .ann_ch, para_pi: .ann_pi, text: text }))
                 } catch {
                     resp = ""
                 }
@@ -3688,7 +3644,7 @@ widget reading_page {
 
         .FpCheckpointClear(key) -> {
             try {
-                Http.post("/api/fp/draft/delete", json.from_value({ draft_key: key }))
+                Http.post_json("/api/fp/draft/delete", json.from_value({ draft_key: key }))
             } catch {
                 // 清槽失败不阻塞成功投影（残留槽位恢复臂按 saved/非 saving 处理）
             }
@@ -3707,7 +3663,7 @@ widget reading_page {
                 pages = pages + 1
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/list", json.from_value({ book_id: "book:" + .route_id, cursor: cursor, limit: 100 }))
+                    resp = Http.post_json("/api/fp/note/list", json.from_value({ book_id: "book:" + .route_id, cursor: cursor, limit: 100 }))
                 } catch {
                     resp = ""
                 }
@@ -3765,7 +3721,7 @@ widget reading_page {
             .fp_gen = .fp_gen + 1
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/get", json.from_value({ note_id: nid }))
+                resp = Http.post_json("/api/fp/note/get", json.from_value({ note_id: nid }))
             } catch {
                 resp = ""
             }
@@ -3816,14 +3772,14 @@ widget reading_page {
                     if sbid != "" && squote != "" {
                         var ar str = ""
                         try {
-                            ar = Http.get_json("/api/library/annotations?book_id=" + sbid)
+                            ar = unwrap_resp(Http.get("/api/library/annotations?book_id=" + sbid))
                         } catch {
                             ar = ""
                         }
                         if ar != "" {
                             // parse_lib 与页面其他读面同式：处理框架对 str 端点的
                             // 双层包装；解析失败返回 null（不猜状态）。
-                            let ae0 = parse_lib(ar)
+                            let ae0 = json.parse(library_json_input(ar))
                             if ae0 != null {
                                 let ae = ae0
                                 let alist = ae.annotations
@@ -3854,7 +3810,7 @@ widget reading_page {
                     }
                     var cresp str = ""
                     try {
-                        cresp = Http.post("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") }))
+                        cresp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") }))
                     } catch {
                         cresp = ""
                     }
@@ -3902,7 +3858,7 @@ widget reading_page {
                                     if .fp_op_edit != "" {
                                         var rresp str = ""
                                         try {
-                                            rresp = Http.post("/api/fp/note/receipt", json.from_value({ operation_id: .fp_op_edit }))
+                                            rresp = Http.post_json("/api/fp/note/receipt", json.from_value({ operation_id: .fp_op_edit }))
                                         } catch {
                                             rresp = ""
                                         }
@@ -4063,7 +4019,7 @@ widget reading_page {
             } else {
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/search", json.from_value({ query: q, book_ids_json: "", cursor: 0, limit: 50 }))
+                    resp = Http.post_json("/api/fp/note/search", json.from_value({ query: q, book_ids_json: "", cursor: 0, limit: 50 }))
                 } catch {
                     resp = ""
                 }
@@ -4116,7 +4072,7 @@ widget reading_page {
                 q2 = q2.trim()
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/search", json.from_value({ query: q2, book_ids_json: "", cursor: .nb_cursor, limit: 50 }))
+                    resp = Http.post_json("/api/fp/note/search", json.from_value({ query: q2, book_ids_json: "", cursor: .nb_cursor, limit: 50 }))
                 } catch {
                     resp = ""
                 }
@@ -4174,7 +4130,7 @@ widget reading_page {
                 let op str = "rdr." + .route_id + ".tags.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/tags", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, tags_json: tags_json_of(.nb_tags), operation_id: op }))
+                    resp = Http.post_json("/api/fp/note/tags", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, tags_json: tags_json_of(.nb_tags), operation_id: op }))
                 } catch {
                     resp = ""
                 }
@@ -4223,7 +4179,7 @@ widget reading_page {
                 let op str = "rdr." + .route_id + ".del.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/delete", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, operation_id: op }))
+                    resp = Http.post_json("/api/fp/note/delete", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, operation_id: op }))
                 } catch {
                     resp = ""
                 }
@@ -4270,7 +4226,7 @@ widget reading_page {
                 let op str = "rdr." + .route_id + ".res.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/fp/note/restore", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, operation_id: op }))
+                    resp = Http.post_json("/api/fp/note/restore", json.from_value({ attempt_id: attempt, note_id: .fp_note_id, expected_revision: .fp_rev, operation_id: op }))
                 } catch {
                     resp = ""
                 }
@@ -4305,257 +4261,263 @@ widget reading_page {
         }
 
         .FpEditSubmit(text) -> {
-            // T-02：编辑意图同 create 律——fp_state_next 转移、每意图 op
-            // （同意图重试复用，冲突/错误后 Rebase 或重试换新意图）、检查点
-            // 出站前落盘、冲突态落盘（重开恢复冲突臂保输入）。
-            //
-            // READER-011 复审 F-01/F-06（fp_host 守卫合同：异步结果先核
-            // draft_key/generation/输入版本——过期结果不写回宿主状态）：
-            //  * 提交时捕获 note_id / generation / 输入版 / draft_key；
-            //  * 回执只对**提交时的那一版输入**生效——其后又有键入则保持
-            //    dirty、不清检查点、换新意图立即重存（服务端最终含全部输入，
-            //    落盘前界面不显示 Saved）；
-            //  * 切到别的笔记后到达的回执一律丢弃（不把另一条标成已保存、
-            //    不动其修订/检查点）；提交那条若检查点仍是「已提交版」则清槽。
-            var s_nid str = .fp_note_id
-            var s_gen int = .fp_gen
-            var s_ver int = .fp_edit_input_ver
-            var s_key str = fp_draft_key("local", "reader", "note:" + s_nid, "edit")
-            .fp_edit_sent_ver = s_ver
-            .fp_inflight_nid = s_nid
-            .fp_inflight_ver = s_ver
-            .fp_edit_state = fp_state_next(.fp_edit_state, "submit")
-            .fp_op_seq = .fp_op_seq + 1
-            var attempt str = "a" + ("" + .fp_op_seq)
-            if .fp_op_edit == "" {
-                // T-08 实测修正：同 create——点号分隔（pipe 被冻结服务拒绝）。
-                .fp_op_edit = "rdr." + .route_id + ".edit.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
-            }
-            var cp_ok bool = true
-            try {
-                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: s_ver }))
-            } catch {
-                cp_ok = false
-            }
-            var resp str = ""
-            if cp_ok {
+            var submit_text str = text
+            var retry_submit bool = true
+            while retry_submit {
+                retry_submit = false
+                // T-02：编辑意图同 create 律——fp_state_next 转移、每意图 op
+                // （同意图重试复用，冲突/错误后 Rebase 或重试换新意图）、检查点
+                // 出站前落盘、冲突态落盘（重开恢复冲突臂保输入）。
+                //
+                // READER-011 复审 F-01/F-06（fp_host 守卫合同：异步结果先核
+                // draft_key/generation/输入版本——过期结果不写回宿主状态）：
+                //  * 提交时捕获 note_id / generation / 输入版 / draft_key；
+                //  * 回执只对**提交时的那一版输入**生效——其后又有键入则保持
+                //    dirty、不清检查点、换新意图立即重存（服务端最终含全部输入，
+                //    落盘前界面不显示 Saved）；
+                //  * 切到别的笔记后到达的回执一律丢弃（不把另一条标成已保存、
+                //    不动其修订/检查点）；提交那条若检查点仍是「已提交版」则清槽。
+                var s_nid str = .fp_note_id
+                var s_gen int = .fp_gen
+                var s_ver int = .fp_edit_input_ver
+                var s_key str = fp_draft_key("local", "reader", "note:" + s_nid, "edit")
+                .fp_edit_sent_ver = s_ver
+                .fp_inflight_nid = s_nid
+                .fp_inflight_ver = s_ver
+                .fp_edit_state = fp_state_next(.fp_edit_state, "submit")
+                .fp_op_seq = .fp_op_seq + 1
+                var attempt str = "a" + ("" + .fp_op_seq)
+                if .fp_op_edit == "" {
+                    // T-08 实测修正：同 create——点号分隔（pipe 被冻结服务拒绝）。
+                    .fp_op_edit = "rdr." + .route_id + ".edit.c" + ("" + .fp_op_seq) + "-" + ("" + Time.now_ms())
+                }
+                var cp_ok bool = true
                 try {
-                    resp = Http.post("/api/fp/note/update", json.from_value({ attempt_id: attempt, note_id: s_nid, expected_revision: .fp_rev, text: text, operation_id: .fp_op_edit }))
+                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: submit_text, state: "saving", op: .fp_op_edit, base_rev: .fp_rev, input_ver: s_ver }))
                 } catch {
-                    resp = ""
+                    cp_ok = false
                 }
-            }
-            var okv bool = false
-            var conflictv bool = false
-            var ec str = ""
-            var new_rev int = 0
-            var have_rev bool = false
-            try {
-                // 双层信封（冻结 Notes 服务形态）
-                var e = json.parse(resp)
-                var t1 str = "" + e
-                if t1.substr(0, 1) == "{" {
-                    e = json.parse(t1)
-                }
-                okv = e.ok == true
-                conflictv = e.err_code == "revision_conflict"
-                ec = "" + e.err_code
-                if okv {
-                    let nr = e.note.revision
-                    let nrs str = "" + nr
-                    if nrs != "" && nrs != "null" {
-                        new_rev = nrs.to_int()
-                        have_rev = true
+                var resp str = ""
+                if cp_ok {
+                    try {
+                        resp = Http.post_json("/api/fp/note/update", json.from_value({ attempt_id: attempt, note_id: s_nid, expected_revision: .fp_rev, text: submit_text, operation_id: .fp_op_edit }))
+                    } catch {
+                        resp = ""
                     }
                 }
-            } catch {
-                okv = false
-            }
-            // 在途登记随本回执清除（无论后续走哪一支）。
-            if .fp_inflight_nid == s_nid {
-                if .fp_inflight_ver == s_ver {
-                    .fp_inflight_nid = ""
-                }
-            }
-            // 守卫：回执到达时编辑器是否仍是提交时的那条笔记，且 generation 未变
-            // （fp_host.fp_result_current）或——同一条笔记被关抽屉/切走再打开、
-            // 草稿正是从本次提交写的检查点恢复出来的——当前输入版 == 提交版。
-            var same_note bool = false
-            if s_nid != "" {
-                if s_nid == .fp_note_id {
-                    same_note = true
-                }
-            }
-            // 第 2 轮复审 G-01/G-02：同一条笔记的回执一律属于该笔记——generation 在
-            // 重开时递增，不再据此丢弃（重开后输入版与提交版不同 = 有更新的稿，走
-            // 下面的重存分支）；只有「切到别的笔记」才丢弃。
-            if !same_note {
-                // 过期回执（已切笔记）：状态/修订/检查点一概不动。
-                if okv && cp_ok {
-                    // 提交那条已落盘：其检查点若仍是「已提交版」的 saving 槽，
-                    // 清槽（重开即干净读回服务端，不再投影 Pending）。
-                    try {
-                        var dresp str = Http.post("/api/fp/draft/get", json.from_value({ draft_key: s_key }))
-                        var dw = json.parse(dresp)
-                        var dtx str = "" + dw
-                        if dtx.substr(0, 1) == "{" {
-                            dw = json.parse(dtx)
+                var okv bool = false
+                var conflictv bool = false
+                var ec str = ""
+                var new_rev int = 0
+                var have_rev bool = false
+                try {
+                    // 双层信封（冻结 Notes 服务形态）
+                    var e = json.parse(resp)
+                    var t1 str = "" + e
+                    if t1.substr(0, 1) == "{" {
+                        e = json.parse(t1)
+                    }
+                    okv = e.ok == true
+                    conflictv = e.err_code == "revision_conflict"
+                    ec = "" + e.err_code
+                    if okv {
+                        let nr = e.note.revision
+                        let nrs str = "" + nr
+                        if nrs != "" && nrs != "null" {
+                            new_rev = nrs.to_int()
+                            have_rev = true
                         }
-                        if dw.found == true {
-                            var dcps str = "" + dw.state
-                            var dvs str = "" + dw.input_ver
-                            // G-02：只有「检查点文本即已提交版」的槽才随成功回执清除；
-                            // saving_more / dirty / conflict 等任何一代草稿都不动。
-                            if dcps == "saving" {
-                                if dvs.to_int() == s_ver {
-                                    // 已提交版落盘后若服务端正文又被别人改掉（外部写入
-                                    // 抢在回执之前），清槽会让草稿无痕变成服务端正文——
-                                    // 此时改为把检查点落成 conflict（保全文），重开即见
-                                    // Conflict + 草稿；只有服务端正文仍等于已提交版才清槽。
-                                    var cp_text str = "" + dw.text
-                                    var srv_body str = ""
-                                    var srv_rev str = ""
-                                    var srv_ok bool = false
-                                    try {
-                                        let g2 = json.parse(Http.post("/api/fp/note/get", json.from_value({ note_id: s_nid })))
-                                        var t9 str = "" + g2
-                                        if t9.substr(0, 1) == "{" {
-                                            srv_body = "" + json.parse(t9).note.body
-                                            srv_rev = "" + json.parse(t9).note.revision
-                                            srv_ok = true
+                    }
+                } catch {
+                    okv = false
+                }
+                // 在途登记随本回执清除（无论后续走哪一支）。
+                if .fp_inflight_nid == s_nid {
+                    if .fp_inflight_ver == s_ver {
+                        .fp_inflight_nid = ""
+                    }
+                }
+                // 守卫：回执到达时编辑器是否仍是提交时的那条笔记，且 generation 未变
+                // （fp_host.fp_result_current）或——同一条笔记被关抽屉/切走再打开、
+                // 草稿正是从本次提交写的检查点恢复出来的——当前输入版 == 提交版。
+                var same_note bool = false
+                if s_nid != "" {
+                    if s_nid == .fp_note_id {
+                        same_note = true
+                    }
+                }
+                // 第 2 轮复审 G-01/G-02：同一条笔记的回执一律属于该笔记——generation 在
+                // 重开时递增，不再据此丢弃（重开后输入版与提交版不同 = 有更新的稿，走
+                // 下面的重存分支）；只有「切到别的笔记」才丢弃。
+                if !same_note {
+                    // 过期回执（已切笔记）：状态/修订/检查点一概不动。
+                    if okv && cp_ok {
+                        // 提交那条已落盘：其检查点若仍是「已提交版」的 saving 槽，
+                        // 清槽（重开即干净读回服务端，不再投影 Pending）。
+                        try {
+                            var dresp str = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: s_key }))
+                            var dw = json.parse(dresp)
+                            var dtx str = "" + dw
+                            if dtx.substr(0, 1) == "{" {
+                                dw = json.parse(dtx)
+                            }
+                            if dw.found == true {
+                                var dcps str = "" + dw.state
+                                var dvs str = "" + dw.input_ver
+                                // G-02：只有「检查点文本即已提交版」的槽才随成功回执清除；
+                                // saving_more / dirty / conflict 等任何一代草稿都不动。
+                                if dcps == "saving" {
+                                    if dvs.to_int() == s_ver {
+                                        // 已提交版落盘后若服务端正文又被别人改掉（外部写入
+                                        // 抢在回执之前），清槽会让草稿无痕变成服务端正文——
+                                        // 此时改为把检查点落成 conflict（保全文），重开即见
+                                        // Conflict + 草稿；只有服务端正文仍等于已提交版才清槽。
+                                        var cp_text str = "" + dw.text
+                                        var srv_body str = ""
+                                        var srv_rev str = ""
+                                        var srv_ok bool = false
+                                        try {
+                                            let g2 = json.parse(Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid })))
+                                            var t9 str = "" + g2
+                                            if t9.substr(0, 1) == "{" {
+                                                srv_body = "" + json.parse(t9).note.body
+                                                srv_rev = "" + json.parse(t9).note.revision
+                                                srv_ok = true
+                                            }
+                                        } catch {
+                                            srv_ok = false
                                         }
-                                    } catch {
-                                        srv_ok = false
-                                    }
-                                    if srv_ok {
-                                        if srv_body != cp_text {
-                                            try {
-                                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: cp_text, state: "conflict", op: "", base_rev: srv_rev.to_int(), input_ver: s_ver }))
-                                            } catch {
-                                                // 落盘失败：保留原 saving 槽（重开按 pending 恢复）
+                                        if srv_ok {
+                                            if srv_body != cp_text {
+                                                try {
+                                                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: cp_text, state: "conflict", op: "", base_rev: srv_rev.to_int(), input_ver: s_ver }))
+                                                } catch {
+                                                    // 落盘失败：保留原 saving 槽（重开按 pending 恢复）
+                                                }
+                                            } else {
+                                                .FpCheckpointClear(s_key)
                                             }
                                         } else {
-                                            .FpCheckpointClear(s_key)
+                                            // 读不到服务端：不动检查点（重开按 pending 结算）。
                                         }
-                                    } else {
-                                        // 读不到服务端：不动检查点（重开按 pending 结算）。
                                     }
                                 }
                             }
+                        } catch {
+                            // 检查点读失败：保留槽位（重开按 pending 恢复，可重试）
                         }
-                    } catch {
-                        // 检查点读失败：保留槽位（重开按 pending 恢复，可重试）
-                    }
-                }
-            } else {
-            if okv {
-                if s_ver == .fp_edit_input_ver {
-                    // 第 2 轮复审 G-02：ack 只说明「提交那一刻」写入成功。回执回来时
-                    // 服务端正文若已被别人改掉，不得显示 Saved 并清稿——按冲突投影
-                    // （Conflict + 服务器正文 + 草稿全文保留），由用户 Rebase 决定。
-                    var cbody str = ""
-                    var crev str = ""
-                    var cok bool = false
-                    try {
-                        let g3 = json.parse(Http.post("/api/fp/note/get", json.from_value({ note_id: s_nid })))
-                        var t5 str = "" + g3
-                        if t5.substr(0, 1) == "{" {
-                            cbody = "" + json.parse(t5).note.body
-                            crev = "" + json.parse(t5).note.revision
-                            cok = true
-                        }
-                    } catch {
-                        cok = false
-                    }
-                    if cok {
-                        if cbody != text {
-                            .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
-                            .fp_op_edit = ""
-                            .fp_conflict_rev = crev.to_int()
-                            .fp_server_body = cbody
-                            try {
-                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: .fp_edit_text, state: "conflict", op: "", base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
-                            } catch {
-                                // 落盘失败不影响冲突投影
-                            }
-                        }
-                    }
-                    if !cok {
-                        cbody = text
-                    }
-                    if cbody == text {
-                        .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
-                        // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
-                        // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
-                        // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
-                        .fp_op_edit = ""
-                        if have_rev {
-                            .fp_rev = new_rev
-                        } else {
-                            .fp_rev = .fp_rev + 1
-                        }
-                        .FpCheckpointClear(s_key)
-                        .FpListLoad()
                     }
                 } else {
-                    // 提交后又有键入（F-01）：本次 ack 只确认了旧版——保持
-                    // dirty、不清检查点、换新意图、立即重存当前全文。
-                    // 例外：其后已有更新的提交在途（sent_ver 更大）→ 本次回执只
-                    // 记账，不动 op/状态，由在途那次的回执结算。
-                    if .fp_edit_sent_ver <= s_ver {
-                        .fp_edit_state = "dirty"
-                        .fp_op_edit = ""
-                        if have_rev {
-                            .fp_rev = new_rev
-                        } else {
-                            .fp_rev = .fp_rev + 1
-                        }
-                        .FpEditSubmit(.fp_edit_text)
-                    }
-                }
-            } else {
-                if !cp_ok {
-                    .fp_edit_state = fp_state_next(.fp_edit_state, "error")
-                    .fp_error = "检查点落盘失败——未发送"
-                } else {
-                    // 同 create：无 err_code 失败按传输臂（同 op 重试重放）
-                    if resp == "" || ec == "" || ec == "notes_unreachable" {
-                        .fp_edit_state = fp_state_next(.fp_edit_state, "error")
-                        .fp_error = "Notes 服务未响应——编辑稿已检查点，可重试或重开恢复"
-                    } else {
-                        if conflictv {
-                            .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
-                            var gr str = ""
-                            try {
-                                gr = Http.post("/api/fp/note/get", json.from_value({ note_id: s_nid }))
-                            } catch {
-                                gr = ""
+                if okv {
+                    if s_ver == .fp_edit_input_ver {
+                        // 第 2 轮复审 G-02：ack 只说明「提交那一刻」写入成功。回执回来时
+                        // 服务端正文若已被别人改掉，不得显示 Saved 并清稿——按冲突投影
+                        // （Conflict + 服务器正文 + 草稿全文保留），由用户 Rebase 决定。
+                        var cbody str = ""
+                        var crev str = ""
+                        var cok bool = false
+                        try {
+                            let g3 = json.parse(Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid })))
+                            var t5 str = "" + g3
+                            if t5.substr(0, 1) == "{" {
+                                cbody = "" + json.parse(t5).note.body
+                                crev = "" + json.parse(t5).note.revision
+                                cok = true
                             }
-                            try {
-                                var h = json.parse(gr)
-                                var t3 str = "" + h
-                                if t3.substr(0, 1) == "{" {
-                                    h = json.parse(t3)
+                        } catch {
+                            cok = false
+                        }
+                        if cok {
+                            if cbody != submit_text {
+                                .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
+                                .fp_op_edit = ""
+                                .fp_conflict_rev = crev.to_int()
+                                .fp_server_body = cbody
+                                try {
+                                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: .fp_edit_text, state: "conflict", op: "", base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
+                                } catch {
+                                    // 落盘失败不影响冲突投影
                                 }
-                                .fp_conflict_rev = h.note.revision
-                                .fp_server_body = h.note.body
-                            } catch {
-                                .fp_conflict_rev = 0
                             }
-                            // 冲突态落盘（重开恢复冲突臂——保输入不动）
-                            try {
-                                // G-02：冲突态检查点存**当前全文**（提交后又键入的内容也在内）。
-                                Http.post("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: .fp_edit_text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
-                            } catch {
-                                // 落盘失败不影响冲突投影
+                        }
+                        if !cok {
+                            cbody = submit_text
+                        }
+                        if cbody == submit_text {
+                            .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
+                            // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
+                            // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
+                            // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
+                            .fp_op_edit = ""
+                            if have_rev {
+                                .fp_rev = new_rev
+                            } else {
+                                .fp_rev = .fp_rev + 1
                             }
-                        } else {
+                            .FpCheckpointClear(s_key)
+                            .FpListLoad()
+                        }
+                    } else {
+                        // 提交后又有键入（F-01）：本次 ack 只确认了旧版——保持
+                        // dirty、不清检查点、换新意图、立即重存当前全文。
+                        // 例外：其后已有更新的提交在途（sent_ver 更大）→ 本次回执只
+                        // 记账，不动 op/状态，由在途那次的回执结算。
+                        if .fp_edit_sent_ver <= s_ver {
+                            .fp_edit_state = "dirty"
+                            .fp_op_edit = ""
+                            if have_rev {
+                                .fp_rev = new_rev
+                            } else {
+                                .fp_rev = .fp_rev + 1
+                            }
+                            submit_text = .fp_edit_text
+                            retry_submit = true
+                        }
+                    }
+                } else {
+                    if !cp_ok {
+                        .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                        .fp_error = "检查点落盘失败——未发送"
+                    } else {
+                        // 同 create：无 err_code 失败按传输臂（同 op 重试重放）
+                        if resp == "" || ec == "" || ec == "notes_unreachable" {
                             .fp_edit_state = fp_state_next(.fp_edit_state, "error")
-                            .fp_error = "保存失败：" + ec
+                            .fp_error = "Notes 服务未响应——编辑稿已检查点，可重试或重开恢复"
+                        } else {
+                            if conflictv {
+                                .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
+                                var gr str = ""
+                                try {
+                                    gr = Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid }))
+                                } catch {
+                                    gr = ""
+                                }
+                                try {
+                                    var h = json.parse(gr)
+                                    var t3 str = "" + h
+                                    if t3.substr(0, 1) == "{" {
+                                        h = json.parse(t3)
+                                    }
+                                    .fp_conflict_rev = h.note.revision
+                                    .fp_server_body = h.note.body
+                                } catch {
+                                    .fp_conflict_rev = 0
+                                }
+                                // 冲突态落盘（重开恢复冲突臂——保输入不动）
+                                try {
+                                    // G-02：冲突态检查点存**当前全文**（提交后又键入的内容也在内）。
+                                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: s_key, text: .fp_edit_text, state: "conflict", op: .fp_op_edit, base_rev: .fp_conflict_rev, input_ver: .fp_edit_input_ver }))
+                                } catch {
+                                    // 落盘失败不影响冲突投影
+                                }
+                            } else {
+                                .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                                .fp_error = "保存失败：" + ec
+                            }
                         }
                     }
                 }
-            }
+                }
             }
         }
 
@@ -4576,7 +4538,7 @@ widget reading_page {
             .fp_note = ""
             var resp str = ""
             try {
-                resp = Http.post("/api/fp/note/get", json.from_value({ note_id: nid }))
+                resp = Http.post_json("/api/fp/note/get", json.from_value({ note_id: nid }))
             } catch {
                 resp = ""
             }
@@ -4619,13 +4581,14 @@ widget reading_page {
                         // 书的段锚捕获不产 engine goto——回到章节首屏+段落锚）
                         if .is_epub {
                             if .epub_sid != "" {
-                                Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: chn - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                                Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: chn - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
                             }
                         }
-                        let craw str = Http.get_json("/api/library/chapter?book_id=" + .route_id + "&number=" + chn.to_string())
-                        let chv = parse_lib(craw)
+                        let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + chn.to_string()))
+                        let chv = json.parse(library_json_input(craw))
                         if chv != null {
-                            .chapter = chv
+                            .chapter_title = "" + chv.title
+                            .chapter_body = "" + chv.body
                         }
                         .chapter_src = craw
                         .fp_note = "已回访：段锚定位（第 " + ("" + chn) + " 章）"
@@ -4636,7 +4599,7 @@ widget reading_page {
                     // EPUB canonical locator：verify 环核验 → goto + 高亮
                     var vresp str = ""
                     try {
-                        vresp = Http.post("/api/library/locator/verify", json.from_value({ book_id: .route_id, locator: src_value }))
+                        vresp = Http.post_json("/api/library/locator/verify", json.from_value({ book_id: .route_id, locator: src_value }))
                     } catch {
                         vresp = ""
                     }
@@ -4666,8 +4629,8 @@ widget reading_page {
                             // 入库，verify 同口径）——engine goto 索引 = spine-1
                             .chapter_num = spine1
                             if .epub_sid != "" {
-                                Http.post("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spine1 - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
-                                Http.post("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi_val, note_id: nid, color: "" }))
+                                Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spine1 - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
+                                Http.post_json("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi_val, note_id: nid, color: "" }))
                             }
                             .fp_note = "已回访：来源定位匹配（高亮已挂 note " + nid + "）"
                         } else {
@@ -4810,7 +4773,7 @@ widget reading_page {
                 let vj str = pref_kv(k, valjson)
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                    resp = Http.post_json("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
                 } catch {
                     resp = ""
                 }
@@ -4818,7 +4781,7 @@ widget reading_page {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
-                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                            Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
                         }
                     }
                 } else {
@@ -4871,7 +4834,7 @@ widget reading_page {
                 let vj str = pref_kv(k, valjson)
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                    resp = Http.post_json("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
                 } catch {
                     resp = ""
                 }
@@ -4879,7 +4842,7 @@ widget reading_page {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
-                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                            Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
                         }
                     }
                 } else {
@@ -4943,7 +4906,7 @@ widget reading_page {
                 let vj str = pref_kv(k, valjson)
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                    resp = Http.post_json("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
                 } catch {
                     resp = ""
                 }
@@ -4951,7 +4914,7 @@ widget reading_page {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
-                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                            Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
                         }
                     }
                 } else {
@@ -4970,7 +4933,7 @@ widget reading_page {
         .PrefReset(panel str) -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/library/prefs/reading/reset", json.from_value({ scope: .pref_scope, book_id: .route_id, panel: panel }))
+                resp = Http.post_json("/api/library/prefs/reading/reset", json.from_value({ scope: .pref_scope, book_id: .route_id, panel: panel }))
             } catch {
                 resp = ""
             }
@@ -4993,23 +4956,15 @@ widget reading_page {
         .PrefReload() -> {
             var pj str = ""
             try {
-                pj = Http.get_json("/api/library/prefs/reading?book_id=" + .route_id)
+                pj = unwrap_resp(Http.get("/api/library/prefs/reading?book_id=" + .route_id))
             } catch {
                 pj = ""
             }
-            if pj == "" {
+            if !(pj.starts_with("{")) {
                 .pref_note = "偏好读取失败"
                 return
             }
-            var pj2 str = pj
-            try {
-                let w9 = json.parse(pj)
-                let t9 str = "" + w9
-                if t9.substr(0, 1) == "{" {
-                    pj2 = t9
-                }
-            } catch { }
-            let eff = parse_lib(pj2)
+            let eff = json.parse(pj)
             if eff != null {
                 try { .pf_font_family = "" + eff.effective.font_family } catch { }
                 try { .pf_cjk_font = "" + eff.effective.cjk_font } catch { }
@@ -5037,9 +4992,9 @@ widget reading_page {
             }
             if .is_epub {
                 if .epub_sid != "" {
-                    let effj str = slice_effective(pj2)
+                    let effj str = slice_effective(pj)
                     if effj != "" {
-                        Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: effj }))
+                        Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: effj }))
                     }
                 }
             }
@@ -5048,14 +5003,14 @@ widget reading_page {
         .PrefFontLoad() -> {
             var resp str = ""
             try {
-                resp = Http.get_json("/api/library/fonts")
+                resp = unwrap_resp(Http.get("/api/library/fonts"))
             } catch {
                 resp = ""
             }
             .fonts_list = []
             if resp != "" {
                 if resp.find("\"ok\":true") >= 0 {
-                    let w = parse_lib(resp)
+                    let w = json.parse(library_json_input(resp))
                     if w != null {
                         if w.fonts != nil {
                             .fonts_list = w.fonts
@@ -5073,7 +5028,7 @@ widget reading_page {
             var files_json str = "[]"
             var failed bool = false
             try {
-                files_json = pickFontFile().await
+                files_json = pickFontFile().wait
             } catch {
                 failed = true
                 .pref_note = "字体选择器不可用，请重试"
@@ -5099,13 +5054,13 @@ widget reading_page {
                 try {
                     let path str = "" + f.path
                     if path != "" {
-                        resp = Http.post("/api/library/fonts/import-path", json.from_value({ path: path }))
+                        resp = Http.post_json("/api/library/fonts/import-path", json.from_value({ path: path }))
                     } else {
                         let local_id str = "" + f.local_id
-                        let transferred str = transferLocalFile(local_id, "font").await
+                        let transferred str = transferLocalFile(local_id, "font").wait
                         let transfer = json.parse(transferred)
                         if transfer.ok == true {
-                            resp = Http.post("/api/library/fonts/import", json.from_value({ handle: "" + transfer.handle }))
+                            resp = Http.post_json("/api/library/fonts/import", json.from_value({ handle: "" + transfer.handle }))
                         } else {
                             .pref_note = "字体导入失败：" + transfer.message
                         }
@@ -5135,7 +5090,7 @@ widget reading_page {
             let vj str = pref_kv("font_family", "\"" + nv + "\"")
                 var resp str = ""
                 try {
-                    resp = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
+                    resp = Http.post_json("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj }))
                 } catch {
                     resp = ""
                 }
@@ -5143,7 +5098,7 @@ widget reading_page {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
-                            Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
+                            Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj }))
                         }
                     }
                 } else {
@@ -5160,7 +5115,7 @@ widget reading_page {
         .FontRemove(fid str) -> {
             var resp str = ""
             try {
-                resp = Http.post("/api/library/fonts/remove", json.from_value({ font_id: fid }))
+                resp = Http.post_json("/api/library/fonts/remove", json.from_value({ font_id: fid }))
             } catch {
                 resp = ""
             }
@@ -5170,14 +5125,14 @@ widget reading_page {
                     let vj2 str = pref_kv("font_family", "\"serif\"")
                     var resp2 str = ""
                     try {
-                        resp2 = Http.post("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj2 }))
+                        resp2 = Http.post_json("/api/library/prefs/reading/set", json.from_value({ scope: .pref_scope, book_id: .route_id, values_json: vj2 }))
                     } catch {
                         resp2 = ""
                     }
                     if resp2.find("\"ok\":true") >= 0 {
                         if .is_epub {
                             if .epub_sid != "" {
-                                Http.post("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj2 }))
+                                Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj2 }))
                             }
                         }
                     }
@@ -5254,7 +5209,7 @@ widget reading_page {
             }
             .img_list = imgs
             if pos < 0 {
-                if imgs.len() > 0 {
+                if n > 0 {
                     .img_pos = 0
                 } else {
                     .img_note = "本章图库不可用"
@@ -5302,7 +5257,7 @@ widget reading_page {
             let k str = "" + e.k
             var resp str = ""
             try {
-                resp = Http.post("/api/library/images/save", json.from_value({ book_id: .route_id, res: k }))
+                resp = Http.post_json("/api/library/images/save", json.from_value({ book_id: .route_id, res: k }))
             } catch {
                 resp = ""
             }
@@ -5370,9 +5325,9 @@ widget reading_page {
                     if op == "create" {
                         locj = .ann_locator
                     }
-                    resp = Http.post("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: locj, style: sty, color: col }))
+                    resp = Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: locj, style: sty, color: col }))
                     if resp == "" {
-                        resp = Http.post("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote }))
+                        resp = Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote }))
                     }
                 } catch {
                     resp = ""
@@ -5381,9 +5336,9 @@ widget reading_page {
                     .ann_dialog = false
                     .ann_edit_id = ""
                     .ann_locator = ""
-                    .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                    .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                    .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
                     .show_anns = true
                     .ann_note = "已保存"
                     .AnnRedraw()
@@ -5406,7 +5361,7 @@ widget reading_page {
             .imp_note = "导入中…"
             var iresp str = ""
             try {
-                iresp = Http.post("/api/library/import-annotations-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode }))
+                iresp = Http.post_json("/api/library/import-annotations-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode }))
             } catch {
                 iresp = ""
             }
@@ -5453,7 +5408,7 @@ widget reading_page {
                         var sresp str = ""
                         try {
                             let s_op str = "rdr." + .route_id + ".shared." + ("" + Time.now_ms())
-                            sresp = Http.post("/api/library/import-shared-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode, operation_id: s_op, attempt_id: "a1" }))
+                            sresp = Http.post_json("/api/library/import-shared-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode, operation_id: s_op, attempt_id: "a1" }))
                         } catch {
                             sresp = ""
                         }
@@ -5544,9 +5499,9 @@ widget reading_page {
                         }
                         .imp_note = .imp_note + sfail
                         if nimp > 0 {
-                            .ann_resp = Http.get_json("/api/library/annotations?book_id=" + .route_id)
-                            .anns = enrich_ann(.ann_resp, "" + .chapter.body, .chapter_num)
-                            .paragraphs = merge_marks("" + .chapter.body, .ann_resp, .chapter_num, .chapter_src)
+                            .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                            .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                            .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
                             .AnnRedraw()
                         }
                     } else {
@@ -5567,7 +5522,7 @@ widget reading_page {
                 expf = "json"
             }
             try {
-                resp = Http.post("/api/library/export-v2", json.from_value({ book_id: .route_id, format: expf }))
+                resp = Http.post_json("/api/library/export-v2", json.from_value({ book_id: .route_id, format: expf }))
             } catch {
                 resp = ""
             }

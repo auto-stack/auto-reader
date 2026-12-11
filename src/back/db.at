@@ -3,7 +3,8 @@
 // NOTE: seed strings ASCII-only (field-splitter limitation, see 017-chat).
 
 use api: Book, Chapter
-use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, library_image_save, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
+use library
+use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use searchv2: search_book_v2_json
 use exportv2: export_annotations_v2_json
@@ -414,7 +415,7 @@ pub fn reader_image_event(session_id str) str {
 }
 
 pub fn library_image_save(book_id str, res str) str {
-    return library_image_save(book_id, res)
+    return library.library_image_save(book_id, res)
 }
 
 // ═══════════════════════════════════════════════════════════

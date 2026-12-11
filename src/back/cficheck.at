@@ -414,7 +414,7 @@ pub fn cc_tokenize(body str) str {
 /// 一侧（`,` 之后的起点/终点）的记号 → "E|<n>|<id>|…F|<a>|<b 或空>|<T 或空>|"。
 /// 末步奇数 = 文本槽；末步偶数 = 元素边界（入该元素、取首个文本槽：E|a|id| + F|-1|||）。
 /// 结构不合法 → ""；不可判定 → "U:<原因>"。
-fn cc_side(L List, i0 int, i1 int) str {
+fn cc_side(L List<str>, i0 int, i1 int) str {
     if i1 <= i0 {
         return ""
     }
@@ -499,7 +499,7 @@ fn cc_side(L List, i0 int, i1 int) str {
 }
 
 /// 纯元素步序列：偶数步、可带 id 断言、不得带偏移/文本断言 → "E|<n>|<id>|…"。
-fn cc_steps_desc(L List, i0 int, i1 int) str {
+fn cc_steps_desc(L List<str>, i0 int, i1 int) str {
     var out str = ""
     var i int = i0
     while i < i1 {
@@ -555,7 +555,7 @@ pub fn cc_parse(cfi str) str {
         return toks
     }
     // 记号串以 "|" 结尾：先去掉尾分隔符再切（否则末尾多出一个空记号）
-    let L List = toks.substr(0, toks.len() - 1).split("|")
+    let L List<str> = toks.substr(0, toks.len() - 1).split("|")
     var n int = L.len()
     if n < 6 {
         return ""
@@ -635,7 +635,7 @@ pub fn cc_parse(cfi str) str {
 }
 
 /// 列表第 i 个元素（经类型化局部量拷出——直接对 split 结果取下标/`"" +` 口径不稳）。
-fn cc_lt(L List, i int) str {
+fn cc_lt(L List<str>, i int) str {
     var out str = ""
     var k int = 0
     for x in L {
@@ -822,15 +822,15 @@ fn cc_steps_of(full str) str {
 }
 
 /// 开标签的元素名（到首个空白或 "/" 为止）。
-fn cc_tag_name(tag str) str {
+fn cc_tag_name(markup str) str {
     var b int = 0
-    for c in tag {
+    for c in markup {
         if c == 32 || c == 9 || c == 10 || c == 13 || c == 47 {
-            return tag.substr(0, b)
+            return markup.substr(0, b)
         }
         b = b + cc_cp_bytes(c)
     }
-    return tag
+    return markup
 }
 
 /// 引擎的 closeVoidElements 同款名单（未自闭合时按自闭合处理）。
@@ -848,16 +848,16 @@ fn cc_void(name str) bool {
 }
 
 /// 开标签的 id 属性值（码点定宽串；无 id 属性 → ""）。
-fn cc_attr_id(tag str) str {
-    let p int = tag.find(" id=")
+fn cc_attr_id(markup str) str {
+    let p int = markup.find(" id=")
     if p < 0 {
         return ""
     }
-    var q str = tag.substr(p + 4, 1)
+    var q str = markup.substr(p + 4, 1)
     if q != "\"" && q != "'" {
         return ""
     }
-    let tail str = cc_rest(tag, p + 5)
+    let tail str = cc_rest(markup, p + 5)
     let e int = tail.find(q)
     if e < 0 {
         return ""
@@ -884,7 +884,7 @@ fn cc_doc_state(x str) str {
     }
     if x.find("&") >= 0 {
         // 未声明的命名实体：XML 解析失败 → 引擎走 HTML 路径
-        let parts List = x.split("&")
+        let parts List<str> = x.split("&")
         var k int = 0
         for p0 in parts {
             var p str = p0
@@ -977,7 +977,7 @@ fn cc_scan(root str, full str, shift int) str {
     if want_a < 0 {
         boundary = true
     }
-    let pieces List = root.split("<")
+    let pieces List<str> = root.split("<")
     var depth int = 1          // 已在 <html> 内
     var level int = 0
     var container int = 1      // 根元素的子节点所在深度
@@ -1005,22 +1005,22 @@ fn cc_scan(root str, full str, shift int) str {
             if gt < 0 {
                 return "U:unterminated markup"
             }
-            var tag str = pc.substr(0, gt)
+            var markup str = pc.substr(0, gt)
             raw = cc_rest(pc, gt + 1)
-            if tag.starts_with("!--") {
+            if markup.starts_with("!--") {
                 let e int = pc.find("-->")
                 if e < 0 {
                     return "U:unterminated comment"
                 }
                 raw = cc_rest(pc, e + 3)
             } else {
-                if tag.starts_with("!") || tag.starts_with("?") {
-                    if tag.starts_with("![") {
+                if markup.starts_with("!") || markup.starts_with("?") {
+                    if markup.starts_with("![") {
                         return "U:CDATA/declaration section"
                     }
                 } else {
-                    if tag.starts_with("/") {
-                        var close_name str = cc_tag_name(cc_rest(tag, 1))
+                    if markup.starts_with("/") {
+                        var close_name str = cc_tag_name(cc_rest(markup, 1))
                         if close_name == "table" {
                             if vt > 0 {
                                 depth = depth - 1
@@ -1047,10 +1047,10 @@ fn cc_scan(root str, full str, shift int) str {
                         }
                     } else {
                         var selfclose bool = false
-                        if tag.substr(tag.len() - 1, 1) == "/" {
+                        if markup.substr(markup.len() - 1, 1) == "/" {
                             selfclose = true
                         }
-                        let name str = cc_tag_name(tag)
+                        let name str = cc_tag_name(markup)
                         if !selfclose && cc_void(name) {
                             selfclose = true
                         }
@@ -1142,7 +1142,7 @@ fn cc_scan(root str, full str, shift int) str {
                                         } else {
                                             let want_id str = cc_tok(full, level * 3 + 2)
                                             if want_id != "" {
-                                                let got_id str = cc_attr_id(tag)
+                                                let got_id str = cc_attr_id(markup)
                                                 if got_id != want_id {
                                                     res = "R:id assertion does not match the element at this step"
                                                     done = true
