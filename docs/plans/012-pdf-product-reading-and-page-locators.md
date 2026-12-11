@@ -4,7 +4,7 @@ status: executing
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-12-10
+updated_at: 2026-12-11
 plan_revision: 2
 current_step: 0
 total_steps: 8
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8，T-00 已完成有界核查并返回 needs_replan。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已恢复验证，取得原生 PDF 表面和 Rust 字形提取探针证据，正式 PDF 导入、受管原件核验和标注回访仍待闭合。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -257,6 +257,23 @@ READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍�
 - Native 诊断定位 `-1032` 为零长度 JSON 输入，之后 `-1029` 为默认空对象的字段访问。书架使用直接返回文本的受检读取函数并保护缺失偏好。AutoUI 在路由子页接收挂起的 `Init` 并继续轮询回执。下一项由 AutoUI/AutoLang Native 负责把机器模块的结构化列表及条件视图接入受检视图投影，保持 Native 状态与点击事件为执行来源。现有受检视图的 `set_root_scalars` / `set_record_field` 写入面只接受标量，缺少书目列表的投影通道。需要用 Native 的书目列表验证按字段类型投影、真实点击载荷和阅读页挂载。
 - A2R 通过源绑定的模块收据暴露一次性导航出队。宿主在 guest handler 成功提交且投影完成后读取队列并执行 push/back。复验使用真实书卡点选。
 - 验收仍须完成 ACE/Native 书目显示、点击和 EPUB 正文。PDF 产品实现继续等待该轨完成。证据与脚本保存在 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
+
+### 2026-12-11 · ACE/Native 书架与正文通过，恢复 PDF T-00
+
+**work · READER-012 r2 · T-00/AC-01 未关闭 · 0/8。** Reader 工作树仍为 `D:/autostack/.wt/reader-012/auto-reader`，`codex/reader-012-dev@f3a4b48`。本轮 AutoUI 候选 `f0f5f130` 含 Native 结构化投影、路由会话分工与宿主时钟；AutoLang 权威候选 `ffd00fa936`，AutoUI 同源集成检出 `1ac07bc181`。桌面工具 SHA-256 `1cd45d0571e8eced87fc5da728b79563781d63f6a7fbf54c395e0f2b6bff622e`。候选提交留在专用工作树，正式发布组合仍待交付核验。
+
+- Native 结构化值按受检模型布局投影。书架和阅读页的消息均由 Native 机器模块执行，受检视图消费提交后的状态。读回记录的运行时类型标记可以与受检单元不同，字段布局和目标类型仍逐项校验。书架冷态反例触发 `global.record-projection`，修复后显示真实书目及可用的 `CardClick`。
+- 阅读页完整编译首先触及 2,000,000 校验步上限。面向受检宿主投影的 Native 模块通过编译入口、初始化及调用闭包裁剪无消费者的视图函数和重复读函数后通过该校验。随后补齐带日志的 `Time.now_ms()` 宿主服务，HTTP 挂起重放复用同一事件原先读到的值。路由壳与子页都按受检布局挂载 outlet，WebView2 正常创建。保留关闭前的失败证据 `step13-native-layout`、`step15-native-live-only` 和 `step17-native-webview`。
+- 通过证据由 `verify_native_epub.py step18-native-shelf/ac step18-native-shell/ac` 复核。无点击的书架 23 帧，Native `Init` 成功，实显 `ACE EPUB Reader verification title` 与同一帧的可点 `CardClick`。独立点击重放从 `/` 进入该 UUID 的第一章，182 帧，257.219 s，路由无错误，宿主页与原件 HTTP 200。WebView2 实显 `The library door opens to the blue observatory.`，书目 ID 和 SHA-256 `3e48125b5f4986a5612a98025dfcb2e77663ad212332259c1cc0d742fbf65bfb` 均匹配。AV、A2R 的 EPUB 参考证据沿用前一节。
+
+| PDF T-00 核查 | 实测与边界 |
+|---|---|
+| 正式 Reader 服务 | `python pdf_t00_service_gate.py` 使用实际生成的 Reader Rust 服务。文本、扫描样本均由 `POST /api/library/import` 返回 `unsupported`，原件与书库哈希保持。PDF.js worker 的根路径与现有单段资产接口下的嵌套路由均为 404。正式导入及离线资产接线属于 Reader 当前合同的缺项。 |
+| 原生文档表面 | 使用现行 Reader AV 窗与真实 `doc-surface`，由隔离同源代理提供固定 PDF.js 和两个自制样本。文本 PDF 两页，重放 71.852 s，实际鼠标拖选第 2 处 `Repeated PDF source sentence.`，文本层索引 2。扫描 PDF 重放 68.626 s，单页有 376709 个蓝色像素且正文无可选文本，QCMS WASM 和 PDF worker 由同源探针提供。人工对照了两张 WebView2 截图和 Poppler 对照图。探针复用真实 EPUB 路由进入表面，样本 PDF 由探针资产接口提供，正式 PDF 书目、会话和标注未通过此路径登记。 |
+| Rust 提取候选 | `pdf-t00-rust-authority` 独立离线构建，`hayro-interpret=0.7.0`（MIT 或 Apache-2.0）从 PDF 原件识别两处同文，第 1 页字形起点 `(42,118)`、`(42,153)`，第 2 页旋转后起点 `(422,42)`、`(387,42)`。扫描样本一张图、无字形。进程内提取约 8.18 ms，独立探针仅证实样本可提取，生产词序、重复句范围、坐标映射、格式预算和 .at 接线仍待验证。 |
+| Notes 依赖 | 已交付侧车 `c6a5694` 的 `fp_source_validate` 对 `locator.kind` 和 `locator.value` 限长，当前源码不限定 EPUB 格式。T-01 要用运行中的授权服务验证 typed PDF locator 无损保存、读回和拒绝路径，再决定是否需要扩大 Notes 来源契约。 |
+
+T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入、同源受管资源和从原件派生的页文本核验。生成的 Rust 服务需建立 .at 能调用的最小提取接缝，然后验证真实双端选区、伪造锚拒写、保存、缩放和冷恢复；Web PDF 产品腿及 Notes 实际授权回访仍待实证。原生 EPUB 前置已通过，当前关卡在 PDF 产品接线和可信核验。证据位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/` 下的 `step18-native-shelf`、`step18-native-shell`、`pdf-t00-service-gate`、`pdf-t00-surface-text-selection`、`pdf-t00-surface-scan` 和 `pdf-t00-rust-authority`。
 
 ## 10. 待澄清事项
 
