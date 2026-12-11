@@ -167,7 +167,6 @@ pub fn books_json() str {
     // F-11 的结构/类型/重复键拒绝保持。规范写入形态先重建并与原字节
     // 严格比较，非规范旧文件仍走原 jsonx 词法门；绝不因宽松类型转换
     // 将坏索引当空库。json.parse 异常由下方 catch 转为 refuse-to-load。
-    var out str = ""
     // json.parse 对畸形输入会 raise（t05 探针实测）；缺字段访问同样
     // raise——解析/版本/形态任一失败都归一为 ""，不让异常穿透到端点。
     try {
@@ -209,18 +208,17 @@ pub fn books_json() str {
             // Noncanonical legacy JSON retains the original strict validator,
             // including whitespace, escaped keys and unknown-field support.
             if raw.len() <= 1048576 && acc == raw.trim() {
-                out = acc
-            } else {
-                let verr str = valid_index(raw)
-                if verr == "" {
-                    out = acc
-                }
+                return acc
+            }
+            let verr str = valid_index(raw)
+            if verr == "" {
+                return acc
             }
         }
     } catch {
-        out = ""
+        return ""
     }
-    return out
+    return ""
 }
 
 /// 按 book_id 取单条记录 JSON；未找到返回 ""。
