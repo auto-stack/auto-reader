@@ -1,6 +1,6 @@
 # Readest后继批次：从书库落地到完整阅读器
 
-状态：proposed；2026-11-10；coverage v8。对应READER-009～013与Notes FeaturePack计划；本文件是后续执行边界和里程碑衔接，不是实现结果。当前实现以Specs与代码为准；008的交付证据不足与Spec头部delivered并存，须按实际逐腿事实区分。
+状态：proposed；2026-12-13；coverage v8。对应READER-009～013与Notes FeaturePack计划；本文件是后续执行边界和里程碑衔接，不是实现结果。当前实现以Specs与代码为准；008的交付证据不足与Spec头部delivered并存，须按实际逐腿事实区分。
 
 ## 1. 当前判断与顺序
 
@@ -8,15 +8,15 @@
 
 | 计划 | 主结果与正式合同 | 进入条件 |
 |---|---|---|
-| 009 | [交付与导入接缝收口](../plans/009-workspace-delivery-and-import-seams-closure.md)：真多选/二进制保真、1000 metadata、W-01～12完整双端、独立复审 | 先交接008最新实际证据，只修仍缺项；必要UI/语言前置实际交付 |
-| 010 r2 | [排版/图片/控制](../plans/010-reading-typography-and-controls-parity.md)：原排版范围不变，补已交付共享笔记的重排/焦点/草稿接缝 | 仍依009，不新增013硬前置；已交付范围按P-05验证 |
+| 009 | [交付与导入接缝收口](../plans/archived/009-workspace-delivery-and-import-seams-closure.md)：真多选/二进制保真、1000 metadata、W-01～12完整双端、独立复审 | 已按 r4 交付，转交范围见 §12.2 |
+| 010 r2 | [排版/图片/控制](../plans/archived/010-reading-typography-and-controls-parity.md)：原排版范围不变，补已交付共享笔记的重排/焦点/草稿接缝 | 已交付 9e89fce |
 | 011 r4 | [标注/笔记本/互操作](../plans/archived/011-annotations-notebook-and-interoperability.md)：Reader范围样式/本书视图，Notes共享正文/编辑/查询/回导，旧本地兼容 | 已交付归档（2026-11-29）；共享T-03依013/NOTES006/OS067链与NOTES-008扩展交付 |
 | 012 r2 | [PDF正式阅读](../plans/012-pdf-product-reading-and-page-locators.md)：原渲染/页定位范围，PDF共享笔记仍走Notes，D-05跨应用回访 | 011后先核提取与typed PDF来源协议；缺服务支持须Notes/必要OS前置 |
-| 013 r2 | [EPUB共享笔记首包](../plans/013-notes-featurepack-host.md)：真实来源/每意图ID/公共草稿/分页、基础高亮与回访 | OS067 M1/M3与NOTES006服务/组件；不等待010/011 |
+| 013 r5 | [EPUB共享笔记首包](../plans/archived/013-notes-featurepack-host.md)：真实来源/每意图ID/公共草稿/分页、基础高亮与回访 | 已交付 5a6415a，保留 T-08 验收限制 |
 
-010/011/012分别drafting r2/r4/r2、0/8；009执行中、013执行中r2。状态与进度以各Plan最新回执为准，本次没有产品实现/测试新成绩。准备可只读穿插，实际Reader写入按有效工作位规约隔离并交接，不能并发编辑同一权威树；独立review在各计划同一权威树暂停实现写入后，用独立上下文进行，不另建同步复审副本。UI/语言最小前置先核已有计划再在真实owner仓登记，本轮不代取框架号、不扩大应用合同仓范围。
+当前执行 012 r2 的 T-00，0/8。各批次交付提交与验收边界见[执行汇总](06-reader-notes-execution-sequence.md)。独立复审在同一实施工作树暂停写入后进行。
 
-若008执行者在交接前已关闭部分欠项，009引用精确提交和证据，避免重做；若全部关闭且无新增缺口，009先needs_replan核必要性，不能用一份空计划计交付。新功能计划不能靠009起草就提前放行。
+008 的历史缺口由 009 按 r4 分项处理。尚未验证的界面和平台能力继续列入覆盖审计。
 
 ## 2. 功能ID与界面状态映射
 

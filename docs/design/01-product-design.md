@@ -1,6 +1,6 @@
 # AutoReader：产品总设计与 Readest 覆盖目标
 
-状态：proposed（目标设计）；更新：2026-11-10；Readest coverage v8。现实现仍以docs/specs与代码为准，本文描述产品目标与后续设计。
+状态：proposed（目标设计）；更新：2026-12-13；Readest coverage v8。现实现仍以docs/specs与代码为准，本文描述产品目标与后续设计。
 
 ## 1. 产品定位与成功定义
 
@@ -10,7 +10,7 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 
 成功同时要求功能真实可用和主要界面交互相近：相同任务下，信息层级、区域布局、控制位置、内容密度、状态反馈及操作路径可对照；界面中的操作需要真实数据闭环。截图相似、数据字段存在或引擎装载成功均不能独立代表覆盖。平台适配和服务依赖另列；当前Windows的Vue/原生VM为必验路径，Linux仍有发行版前置，移动/电子墨水不自动等于同期交付。
 
-当前不宣称覆盖百分比，也不擅设“大多数”的数值比例。按每份计划冻结RDT子范围、每批更新实证；009 T-00继续提交各域剩余差距、里程碑覆盖目标/核心任务及具名例外提案，需用户裁定的范围单列；不阻断008已明确范围内的核查，不在做完后倒定口径。
+当前不宣称覆盖百分比，也不擅设“大多数”的数值比例。按每份计划冻结RDT子范围、每批更新实证；各批次按实测更新各域剩余差距、里程碑覆盖目标/核心任务及具名例外提案，需用户裁定的范围单列；不阻断008已明确范围内的核查，不在做完后倒定口径。
 
 ## 2. 当前基线与下一步
 
@@ -26,9 +26,9 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 
 007头部12/13与归档回执有计数滞后，以实际独立review和交付事实区分，不仅凭归档或计数判断全验收。008受影响的操作必须重新获得直接证据；历史限制不作为未来放宽验收的授权。详见[路线](../roadmap-v0.6.md)与007复审记录。
 
-当前[008](../plans/archived/008-readest-workspace-and-library-parity.md)已在代码/归档落地，但头部archived/9-of-12、同会话T-10与exit3/pending不证明全门完成。W-04仅22条查询/部分导入，W-12仅API变异补录，不能替代原合同完整千条/双端门。canonical Spec的delivered与pending冲突由009实施按实证修正，本轮不改Spec，也不重写旧验收标准。
+当前[008](../plans/archived/008-readest-workspace-and-library-parity.md)已在代码/归档落地，但头部archived/9-of-12、同会话T-10与exit3/pending不证明全门完成。W-04仅22条查询/部分导入，W-12仅API变异补录，不能替代原合同完整千条/双端门。009 已按 r4 交付，已转交项见其 §12.2。
 
-当前待实施合同按FeaturePack修订：[010 r2](../plans/010-reading-typography-and-controls-parity.md)补重排/草稿/来源接缝；[011 r4](../plans/archived/011-annotations-notebook-and-interoperability.md)已将共享正文/编辑/查询/互操作统一复用Notes并归档交付（2026-11-29）；[012 r2](../plans/012-pdf-product-reading-and-page-locators.md)补PDF typed来源扩展与跨应用回访。009仍走原收口，不新增Notes依赖。已执行的[013 r2](../plans/013-notes-featurepack-host.md)由[OS067](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md)/[NOTES006](../../../auto-notes/docs/plans/006-featurepack-service-and-editor.md)首包链承接，不等010/011，也不能用OS065归档代替联合实证。
+[010 排版](../plans/archived/010-reading-typography-and-controls-parity.md)、[011 笔记本](../plans/archived/011-annotations-notebook-and-interoperability.md)和 [013 EPUB 共享笔记](../plans/archived/013-notes-featurepack-host.md)已按各自范围交付。[012 PDF](../plans/012-pdf-product-reading-and-page-locators.md)正在 T-00 验证受管原件、定位与跨应用回访。当前依赖和实测边界见[实施汇总](06-reader-notes-execution-sequence.md)。
 
 分工/参考状态与有条件依赖见[04批次设计](04-readest-follow-on-program.md)和[05影响核对](05-notes-featurepack-plan-impact.md)。Readest大多数能力与界面目标、旧数据兼容及双端真实验收不变。CBZ与更多格式、公共查询/翻译/TTS/双书、书源备份和同步仍在里程碑内。
 
@@ -69,7 +69,7 @@ Reader主导产品UI、资产/数据、定位核验与消费者验收；UI拥有
 
 008的组织关系/视图偏好已用book_id关联的版本化catalog sidecar；元数据为用户覆盖，不重写出版物。缺新文件可默认读旧库，损坏文件须保留和具名报错，不用空数组假装空库。封面受管复制、路径/类型/大小校验；批导入沿逐书事务和去重，取消停尚未开始项，部分成功明确，不承诺未证明的跨文件原子性。后继新增偏好/笔记/页锚的协议、API、资源/性能profile在各自T-01先冻结再写入。
 
-Notes FeaturePack首包已开始实现并由OS067/NOTES006/READER013待验收合同收口：固定版本构建时共享组件与单一笔记后台；当前实现/冒烟不等于全部双端/来源回访通过。Reader验来源语义、Notes验结构/权限并持久正文/修订/回执，旧本地标注/纯书签保留，持久草稿/冲突复用Notes公共适配。Jade知识组织、全量旧库迁移、AutoLens/附件和查询能力按后继公共契约分包。通道复用AutoOS公共通信与DevTools（[通信RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/auto-app-communication-v0.6.md)、[DevTools RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/system-devtools-v0.6.md)），保留本地导出，不重开002-B。
+Notes FeaturePack 首包由 OS-067、NOTES-006、READER-013 按归档边界交付：固定版本构建时共享组件与单一笔记后台；当前实现/冒烟不等于全部双端/来源回访通过。Reader验来源语义、Notes验结构/权限并持久正文/修订/回执，旧本地标注/纯书签保留，持久草稿/冲突复用Notes公共适配。Jade知识组织、全量旧库迁移、AutoLens/附件和查询能力按后继公共契约分包。通道复用AutoOS公共通信与DevTools（[通信RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/auto-app-communication-v0.6.md)、[DevTools RFC](https://github.com/auto-stack/auto-os/blob/main/docs/design/strategy/system-devtools-v0.6.md)），保留本地导出，不重开002-B。
 
 ## 7. 质量、覆盖与交付
 
@@ -77,6 +77,6 @@ Notes FeaturePack首包已开始实现并由OS067/NOTES006/READER013待验收合
 
 新旧必需门完整全PASS，缺项/GAP/not_run/零选择非零，保有区分力的坏数据/错会话/拒写等反例红→还原绿。性能先按固定机器/语料/冷热状态实测并冻结资源边界，不凭空继承旧延迟数字。出版物/格式不支持要具名，不静默丢内容后称兼容。独立上下文final review先于交付/归档，内检不替代终审。
 
-计划簿记留主检出；开发/顺序复审按各Plan及当前有效规约使用同一权威树，独立上下文复审期间暂停实现写入；OS子模块仅组合pin，应用交付与系统装配分开，跨仓禁junction/symlink。010～012仅修订计划、009/013在途工作原样保留，本次不修改产品源码、canonical Spec或旧ledger，不实施、不推送或升级OS pin。
+计划簿记留主检出；开发/顺序复审按各Plan及当前有效规约使用同一权威树，独立上下文复审期间暂停实现写入；OS子模块仅组合pin，应用交付与系统装配分开，跨仓禁junction/symlink。
 
 [规划入口](../README.md) · [路线图](../roadmap-v0.6.md) · [当前实现](../specs/reader/epub-engine-reading.md)

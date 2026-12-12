@@ -4,7 +4,7 @@ status: executing
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-12-11
+updated_at: 2026-12-13
 plan_revision: 2
 current_step: 0
 total_steps: 8
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。正式 PDF 导入、受管原件核验及标注回访仍待闭合，权威提取器的受检服务接缝见第 9 节。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。已分项验证离线重建、原件范围复算和 Notes 来源冷读回。浏览器串联超过单例时限，正式服务装配外部解析依赖、受管导入及双端回访待闭合。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -290,6 +290,29 @@ T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入�
 **权威提取前置。** 在现行受检 HTTP 生成入口，用已存在的带注解 Rust provider `f0_text` 做最小对照。端点调用同包 `authority.at`，其中 `use.rs f0_text` 和 `text_byte_len(text)` 触发 `API assembly rejected back module authority: undefined function: text_byte_len`，0.049 s。纯 Auto 实现的同型端点成功生成，1.681 s。候选 Rust PDF 解析器此前已从两份原件取得可观察页及字形证据，现阶段缺的是 AutoWeb/AutoLang 将受检 provider 随生成服务装配并可由 Reader 调用。最小交付应先让上述作用域对照在真正生成、链接及启动的服务上通过，再由 Reader 把受管文件身份、页序、文本位置和提取版本接到验证入口。客户端提交的数据必须经独立解析核对后才可保存。正式 PDF 双端导入、可信写入、冷恢复及 Notes 实际授权回访继续按原验收条件验证。
 
 本轮没有新增永久用例。隔离工件保存于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`，见 `pdf-assets-index-fixed-product/`、`pdf-official-native-direct-text/`、`pdf-official-native-direct-scan/`、`pdf-authority-checked-provider-probe/` 与 `pdf-authority-checked-provider-control/`。
+
+### 2026-12-13 · T-00 原件核验、离线打包与 Notes 服务
+
+**stage: work · READER-012 r2 · executing 0/8 · T-00 / AC-01 部分完成。** 主检出基线 `970d04e`，实施树 `D:/autostack/.wt/reader-012/auto-reader`、`codex/reader-012-dev`。从 `aefb589` 合入主线至 `51e7fc0`，保留 OS-096、1324 的 EPUB 会话、章节及同源路径修复。提交 `ccc97aa`、`5af89d7` 仅在实施分支。归档和相关依赖见[执行汇总](../design/06-reader-notes-execution-sequence.md)。
+
+**前置复核。** [PLAN-1335](../../../auto-lang/docs/reports/1335-web-checked-rust-provider-delivery.md)已交付，AutoLang `4070c900`、AutoWeb `8254ff17` 分别在本轮读取的 `f49b8cdf44`、`9d26397` 历史内。复用上游受检 HTTP 返回 4、变更后 41 的交付记录。12 月 11 日的 undefined function 不再是当前前置。现有[受检接口](../../../auto-web/docs/specs/http-contracts.md)限纯函数、单个借用文本参数及整数或布尔返回。AutoLang 的 `crates/auto-generation-core/src/web_provider.rs` 明确拒绝外部依赖（`web.foreign.dependencies`），AutoWeb 的 `provider_build_script.rs.txt` 用 rustc 构建单一编译单元。PLAN-1349 当前独立 Native 服务合同未承诺覆盖该依赖。
+
+**可行性结论。** 本轮实证小样可以从原件独立复算页内范围，并通过 Notes 既有接口无损往返。生成服务直接装配 Hayro 仍受阻。需 AutoLang、AutoWeb 支持受检装配外部依赖及结构化结果返回，或等效的公开受检提取接口。最低正例为正式生成服务用同一受管字节计算 SHA-256 与第 2 处定位，冷启动后复算一致。负例覆盖缺依赖、换版、错页、错书、错误坐标和不支持的版本。Reader 负责从书目和会话取得原件、限制资源及校验格式语义。未改框架、生成 Rust、OS 组合或 Notes 仓。不得把探针的命令行文件路径作为产品请求参数。
+
+| 本轮范围及入口 | 观测、耗时与判定 |
+|---|---|
+| 离线发行件，`tests/product/prepare_product_assets.py` | 合入后发现宿主页、适配器指纹滞后。旧脚本从干净目录打包会恢复历史适配器、上游 PDF 路径且遗漏离线依赖。已改为保留 Reader 宿主、适配器及 PDF 分支，先校验 206 项固定输入。Readest `3cc39ad7`、Foliate `3d794195`。隔离 `python -B pack.py` 共 1.249201 s，空目录及原地重建逐字节匹配 232 项与清单，缺 worker、坏 worker、清单删 worker 均拒绝且输出不变。 |
+| 原件探针，`tests/probe/pdf_authority` | Windows dev，Hayro Interpret 0.7.0、kurbo 0.13.1，首次离线准备 339.863934 s，分离 resolve 与 verify 后锁定增量 3.145544 s。二进制 SHA-256 `27c5a6c5b7d10f1178a9a0da244049c5f59e78a79b80735dfd5fee0f52a284ec`。初始范围对照 1.065766 s，拆分后 2.653984 s。最终 `python -B tests/probe/pdf_authority/verify.py <binary> <sha256>`，T00-PDF-ORIGINAL 2.577308 s，4 个合法范围、17 个拒绝对照及末次合法复验均通过。样本与完整复现命令在该目录 README。 |
+| Notes 服务，`python -B check.py notes` | 复用 [OS-067 规格](../../../auto-os/docs/specs/communication/featurepack-v0.md)中绑定 Notes `2b47583` 的发布件 `f57d004d4e2653ae0dc5d1778fcb4cd805c6e04e4f34b036af70045bc19687ac`。隔离策略、临时数据和端口。初版 1.030133 s。最终 1.032490 s，372 字节 pdf_text 来源捕获、重试同 ID、更新、旧修订冲突、停启后 n-1 revision 2 正文和来源一致，仅一条记录。越权书和超长定位分别 permission_denied、invalid_request。两次停止共 0.013978 s，已计入总时长。未验证最新 Notes 源码构建、扩展导入或主 UI。 |
+| 浏览器隔离串联，`python -B browser-net.py --full` | 沿用 12 月 11 日生成的服务 `07fdf380…` 提供本轮资产，HTML 内嵌同一份 PDF 夹具。Chromium headless shell 1248，真实鼠标选中第 2 处原文，UTF-8 [50,79)。独立原件进程 resolve → Notes API 保存、更新、冷读回 → 原件 verify → 新页面按读回偏移核对 DOM 第 2 处文字与几何，Sample-5、画布 420→630，跨源 0。功能断言命中，含清理 **97.113892 s，超过 10 s，不计通过**。首次导航 2.2 s 超时且清理超限，完整墙钟未单记。再次导航失败 83.841279 s，切换 headless shell 的 HTTP 直读成功、浏览器导航失败 110.899654 s。单进程及显式释放对照 46.916852 s，等待页面就绪超时，未执行释放断言。同期有 PLAN-1336 等多项编译和测试，尚不能确定长停顿原因。 |
+
+**浏览器复测。** `python -B browser-final.py --full` 恢复多进程，在两次关页前分别调用 view.close 和 book.destroy，显式关闭浏览器上下文。第二处 [50,79) 再次命中，重开后页标签 Sample-5、画布宽 630，原文和恢复范围相符。首帧画布宽 500，属于初始自适应帧，不能据此断言首帧固定为 100%。首个页面关闭 4.173580 s，第二页关闭 6.764761 s，上下文关闭 6.777353 s，全部退出及临时目录清理完成 83.089292 s。长等待在关闭上下文之后，尚未定位到具体进程或驱动。保留 10 s 门及失败判定，不能用功能断言或进程退出 0 代替时限。未把隔离 HTML、脚本拼接及按偏移读 DOM 的动作当作 Reader 交互或 Notes UI 证据。
+
+**文档检查。** 8 份主检出文档按本次差量核验，159 个本地链接可达，012 保留 8 项任务、8 项验收与 5 组用例。首次暂存区准备及检查 2.948995 s，包含路径、结构及空白检查。另行保留 014 草案、号源和其他会话的书库设计改动。
+
+两份自制 PDF 在实施分支以二进制固定。文本原件 SHA-256 `524bad59a3efc2ccb842067a1406bf73ba2031a38674841605f4b77ae75db4bd`，扫描件 `025a3bf766b4aca17f66bb73080536f0f7fa2925019d8ec18eff5266429d65b9`。按原件绘制顺序检查文本、出现序、上下文、旋转及首末字形基线坐标。独立 MuPDF 对照取未旋转 x=42、283.893 与 y=118、153，再应用旋转。该证据仅覆盖这两个样本。真实阅读序、多字符字形、完整高亮区域、复杂版式、限额及解码隔离仍待实测。样本文件及页数上限仅用于探针。
+
+本轮为定向检查，未启动统一回归，无统一队列等待。未单列的发现、清理时间均包含在对应脚本计时中。临时材料在 `D:/autostack/plan-artifacts/plan-012/t00-1213/`，服务、进程与临时数据仅操作自有实例。下一步在空闲环境重测浏览器全程和释放，待受检装配前置交付后接正式产品。正式导入、书目和会话核验、跨应用主 UI、双端冷恢复及 D-01～05 全套未通过，T-01 未启动。无独立复审、合入或发布结论。
 
 ## 10. 待澄清事项
 

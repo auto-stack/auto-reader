@@ -1,46 +1,32 @@
-# Reader / Notes / FeaturePack：接下来的实施顺序与状态
+# Reader、Notes 与 FeaturePack 实施顺序
 
-日期：2026-11-10。按本地计划正文/最新回执汇总，不重跑产品、不改变任务完成数或提交其他会话计划。表内revision含尚未提交的本地草案；是否产品完成仍看完整验收与精确交付。Reader扫描基线main@b77d086，009最新round47仍partial。
+核对日期为 2026-12-13。Reader 主检出基线为 `970d04e`，Notes 为 `70cc028`，OS 为 `8822483`。交付状态取自各计划的合入回执。计数滞后、经裁定跳过或转交的用例单独列出。旧的[影响核对](05-notes-featurepack-plan-impact.md)保留 11 月 10 日的规划背景。
 
-## 1. 当前工作与首包状态
+## 当前顺序
 
-| 计划 | 当前本地状态 | 已有结果 / 仍缺什么 | 下一步 |
-|---|---|---|---|
-| [READER-009 交付与导入收口](../plans/009-workspace-delivery-and-import-seams-closure.md) | executing/r3，头部3/8 | 已有实际导入/千条等定向成果；round47仍有工具版本消费回归、write503/派发族和完整双端验收缺口，未交付 | 沿既有scope固定cohort/实际owner回归，不加入FeaturePack新依赖 |
-| [OS-065 Notes首包基础](../../../auto-os/docs/plans/archived/065-notes-featurepack-v0.md) | archived/r1，头部2/5 | 已归档的候选契约/基础实现；不等于正常产品入口、原生编辑和EPUB精确回访全通过 | 不重开，剩余由067承接 |
-| [OS-067 首包产品入口与联合收口](../../../auto-os/docs/plans/067-notes-featurepack-product-closure.md) | drafting/r1，0/7；本地未提交新计划 | 已有计划审核F-01～08和执行合同，无本轮新增产品成绩 | **先T-01：生产consumer/包版本/配置/授权/接口冻结（M1）** |
-| [NOTES-006 共享服务与编辑器](../../../auto-notes/docs/plans/006-featurepack-service-and-editor.md) | executing/r2，1/8；r2本地修订未提交 | 旧API/组件局部可用；r2要求补每意图ID、持久草稿/迟到回包、原生真实输入及测试隔离，旧skip不算全绿 | M1后T-06字段/参数冻结，再T-02服务、T-07公共草稿/请求适配、T-03主应用消费、T-08双端 |
-| [READER-013 EPUB首包宿主](../plans/013-notes-featurepack-host.md) | executing/r2，0/8；r2本地修订未提交 | 代理/抽屉已有部分实现；真实来源、基础高亮/第二处回访、分页、恢复和完整双端尚待闭合 | 可先补T-01基线；M1及Notes字段后T-06，消费Notes T-07后T-02/07，再T-03/08 |
-
-相关原生前置[UI068](../../../auto-ui/docs/plans/068-reader-native-async-routing-and-system-accessibility.md)当前executing/r3、8/9，仍不能视为全部交付；[UI069](../../../auto-ui/docs/plans/archived/069-vm-synthetic-input-value-write-and-route-commit-closure.md)与[LANG995](../../../auto-lang/docs/plans/archive/995-vm-json-natives-perf-and-hazard-closure.md)已归档，但009 round47消费复演仍有新回归。框架计划归档和Reader消费通过分开，本轮不接管框架实现。
-
-## 2. 建议执行顺序（按接口里程碑，不按号码串行）
-
-1. **阅读链继续009；FeaturePack先OS067 T-01。** 两条逻辑线可按独立工作位准备，不能同时改同一Reader权威树。009不等待Notes服务。
-2. **Notes先产出可消费服务/组件。** NOTES006 T-06冻结来源、操作ID、草稿与组件参数；T-02实现服务和拒绝/回执；T-07交公共适配，T-03主应用接入；T-08补完整双端。OS067 T-02接真实启动/授权与跨进程单实例，T-03修联合脚本/隔离/必需skip非零。
-3. **Reader013接入同一包。** T-01基线可先准备；T-06消费M1/Notes字段，再T-02/07实现真实捕获、草稿、来源回访和基础高亮/分页。T-03消费OS067 T-02的生产入口，T-08完成真实EPUB→Notes主UI修改→重开同原句的双端全链。Notes/Reader各自可先独立复审，不等待OS整份归档才开工。
-4. **OS067做联合验收与首包交付。** T-04消费两子计划T-08，T-05沉淀真实契约/三仓版本，T-06独立终审，T-07交付。由此给011一个真实首包基线；不把OS065归档替代这些步骤。
-5. **010按009交付继续；011等阅读与共享两侧就绪再做共享工作区。** 010不硬等013；011 T-00/01可只读核查，T-03共享功能须010、013/Notes精确交付与首包联合通过，并补必要Notes查询/导入扩展。
-6. **012再进入PDF正式产品化。** 先提取/worker整链可行性与typed PDF来源协议；服务若不支持须Notes/必要OS最小扩展先交付，不另建PDF笔记库。
-
-此接力无“013等OS整份完成、OS又等013”的循环。独立Reader代码工作必须按各Plan工作位和写权交接，逻辑可准备不等于允许并发写同一树。
-
-## 3. 之后的Reader / Notes计划
-
-| 计划 | 当前本地状态 | 路线位置与前置 |
+| 顺序 | 工作 | 状态及下一项可验结果 |
 |---|---|---|
-| [READER-010 排版/图片/控制](../plans/010-reading-typography-and-controls-parity.md) | drafting/r2，0/8；本次提交 | 009后，增加已交付共享入口的重排/焦点/草稿兼容，不扩大到共享附件保存 |
-| [READER-011 标注/笔记本/互操作](../plans/archived/011-annotations-notebook-and-interoperability.md) | 已交付归档（2026-11-29，main ebd62c8） | 在另一会话r3上续补，**本次只提交[r3→r4隔离增量](../plans/evidence/011/README.md)**；共享正文/编辑/查询/回导走Notes，原功能目标保留 |
-| [READER-012 PDF正式阅读](../plans/012-pdf-product-reading-and-page-locators.md) | drafting/r2，0/8；本次提交 | 011后，PDF来源/页锚由Reader核验，笔记通过Notes；D-05验证主应用修改后回访 |
-| [NOTES-002 快速卡片/附件/剪贴板](../../../auto-notes/docs/plans/002-quick-card-assets.md) | drafting/r2，0/5 | 正式依赖仍为已交付001；建议首包后对齐FeaturePack附件/来源契约，再做图/公式捕获接入；本轮未擅改其依赖/范围 |
-| [NOTES-003 入口与知识交接](../../../auto-notes/docs/plans/003-entry-and-knowledge-adapters.md) | drafting/r2，0/5 | 正式依赖002；建议再做Launcher/小组件/Jade稳定引用，不把共享笔记复制为另一套权威库 |
+| 1 | [READER-012 PDF 阅读与定位](../plans/012-pdf-product-reading-and-page-locators.md) | executing r2，0/8。继续 T-00。工作分支 `5af89d7` 已同步主线的 EPUB 修复，补齐离线打包和原件核验探针。主线尚未开放 PDF 导入。 |
+| 2 | 012 T-00 → T-01 | 先让受检服务从受管原件计算页内范围，并复验两端选择、缩放、保存和冷恢复。再定格式、资源预算、坐标与 Notes 来源版本。 |
+| 3 | 012 T-02 → T-05 | 受管导入与离线资源 → 固定版式工作区 → 文本标注、扫描页书签和跨应用回访 → 双端新旧用例及规范。T-06 独立复审后才进入 T-07 交付。 |
+| 可独立准备 | READER-014 AutoDown 书包、通读与卡片 | 本地未提交草案 r2，0/5。先复核十二本书和两端解析结果，再接导入、目录、通读、切卡与定位。和 012 共享的书库、导入及定位入口需交叉回归。 |
 
-Notes已有基础[001 Inbox](../../../auto-notes/docs/plans/archived/001-durable-inbox.md)、[004 独立原生编辑](../../../auto-notes/docs/plans/archived/004-standalone-native-editing.md)、[005 当前SDK写入确认](../../../auto-notes/docs/plans/archived/005-current-sdk-file-write-confirmation.md)归档，不因FeaturePack重构重开；它们不代替006的新验收。002/003仍有旧v0.6-dev工作位等历史描述，开工前由原计划T-00核当前代码与公共协议，不能照抄旧检出路径。
+**012 的实际前置**　[PLAN-1335 交付](../../../auto-lang/docs/reports/1335-web-checked-rust-provider-delivery.md)已解决原先的函数不可见问题。[AutoWeb 合同](../../../auto-web/docs/specs/http-contracts.md)支持一个借用文本参数与纯整数或布尔返回。AutoLang 的受检生成入口仍拒绝带 Cargo 依赖的 provider。需要 AutoLang 与 AutoWeb 支持可复现的依赖装配和页定位结果返回，或交付等效受检接口。Reader 负责书目、原件授权、范围语义和重算。
 
-011缺少的保留note_id导入、跨书查询、通用Markdown预览/标签/自动保存扩展按T-01实证后由Notes立最小前置，本轮不擅占新号或宣称006 v0已支持。CBZ/其他格式、公共词典翻译/AI/TTS、AutoLens、知识组织、备份同步继续在总路线中；它们未取号且不是本次已实施计划。
+**Notes 证据边界**　OS-067 固定发布件 `f57d004d…` 已实际保存、更新和冷读回本轮 372 字节的 PDF 文字定位样本。服务接受不透明来源，Reader 负责解释和拒绝伪造。不能据此推定完整版本分派、NOTES-008 扩展、Notes 主界面编辑或双端 D-05 已通过。
 
-## 4. 本次提交边界
+**014 的实际前置**　[AutoDown 087](../../../auto-down/docs/plans/archived/087-autodown-book-reading-profile.md)已归档 5/5，AutoDown `7bb7b35`、AutoUI `9bdbbcf8`。交接依据为[书籍解析](../../../auto-down/docs/specs/book-reading.md)和[只读组件](../../../auto-ui/docs/specs/ui/autodown-reading.md)。原有 1,594 章、11 份卷首、8,946 张卡的对拍归框架交付，Reader 须在现行桌面和 Web 入口实读。
 
-本次只提交Reader侧可独立识别的010/012合同、011本轮增量补丁、总设计/批次/影响核对/路线/导航以及本表。013、011工作文件、号源、Notes006/OS067等其他会话未提交计划、产品/测试源码和未跟踪材料保持原样，不自动push或更新OS gitlink。表内其他仓计划只读统计，不代其提交。
+## 已交付基线
 
-[里程碑路线](../roadmap-v0.6.md) · [FeaturePack影响审核](05-notes-featurepack-plan-impact.md)
+| 计划 | 交付依据 | 使用时的限制 |
+|---|---|---|
+| [Reader 009 书库与导入](../plans/archived/009-workspace-delivery-and-import-seams-closure.md) | r4，`ffde2bf`，已归档 | 头部仍为 r3、3/8。传输复验 30/30，组合回归留有 43 个失败记录，按 §12.2 查转交范围。 |
+| [Reader 013 EPUB 共享笔记](../plans/archived/013-notes-featurepack-host.md) | r5，`5a6415a`，已归档 | 头部 4/8。T-08 按有边界的证据关闭，原生全套同轮全绿未证实。 |
+| [Reader 010 排版与控制](../plans/archived/010-reading-typography-and-controls-parity.md) | r2，8/8，`9e89fce` | 重排阅读的验收不覆盖 PDF 固定版式。 |
+| [Reader 011 标注与笔记本](../plans/archived/011-annotations-notebook-and-interoperability.md) | r4，8/8，`ebd62c8` | 使用 NOTES-008。原 VM 引擎界面有具名跳过，完整同步和第三方导入仍在后续范围。 |
+| [OS 065](../../../auto-os/docs/plans/archived/065-notes-featurepack-v0.md) → [OS 067](../../../auto-os/docs/plans/archived/067-notes-featurepack-product-closure.md) | 065 归档头部 2/5，067 r4、7/7，`c036184` | 067 联合验收沿用 013 T-08 的裁定。实际启动及权限合同见 [FeaturePack v0](../../../auto-os/docs/specs/communication/featurepack-v0.md)。 |
+| [Notes 006 服务与编辑器](../../../auto-notes/docs/plans/archived/006-featurepack-service-and-editor.md) → [007 存储](../../../auto-notes/docs/plans/archived/007-storage-concurrency-and-read-stall.md) → [008 扩展](../../../auto-notes/docs/plans/archived/008-featurepack-extensions.md) | 已归档，分别 8/8、5/5、9/9。008 交付 `8a6b623` | 008 的 VM 编辑器按基线零回归裁定，7 条基线失败仍需单列。源码版本和实际运行的服务版本分别核对。 |
+| [Notes 002 卡片和附件](../../../auto-notes/docs/plans/archived/002-quick-card-assets.md) → [003 入口与知识交接](../../../auto-notes/docs/plans/archived/003-entry-and-knowledge-adapters.md) | 已归档，`afc8486`、`467ea76` | 002 头部 5/8，003 为 8/8。未验收 Reader 从 PDF 捕获图片、附件或公式。 |
+
+Reader 保留纯书签、历史本地标注和阅读内显示。Notes 是新共享正文、修订和回执的唯一写入方。OS 负责服务发现、启动和授权。更多格式、辅助阅读、书源、备份、同步和最终覆盖审计见[里程碑路线](../roadmap-v0.6.md)。
