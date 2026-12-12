@@ -749,7 +749,10 @@ fn legacy_values(book_id str) str {
         }
     } catch { }
     try {
-        let ly str = "" + p.layout
+        var ly str = ""
+        if p.layout != null {
+            ly = "" + p.layout
+        }
         var px str = ""
         if ly == "narrow" {
             px = "480"

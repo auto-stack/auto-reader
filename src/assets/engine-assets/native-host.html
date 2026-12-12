@@ -12,12 +12,15 @@
   <div id="seam"></div>
   <script type="module">
     const q = new URLSearchParams(location.search);
-    import('/api/reader/asset/engine-adapter.js')
+    // Keep document, module and command traffic inside the selected app.
+    const base = new URL('../../../', location.href);
+    const api = path => new URL('api/reader/' + path, base).href;
+    import(api('asset/engine-adapter.js'))
       .then(m => m.mountProbe({
         host: document.getElementById('seam'),
-        documentUrl: '/api/reader/document/' + q.get('doc') + '/file',
-        locatorUrl: '/api/reader/locator',
-        commandUrl: '/api/reader/command',
+        documentUrl: api('document/' + encodeURIComponent(q.get('doc')) + '/file'),
+        locatorUrl: api('locator'),
+        commandUrl: api('command'),
         sessionId: q.get('session'),
         bookId: q.get('doc'),
         sourceHash: q.get('hash'),

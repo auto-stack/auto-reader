@@ -1,10 +1,10 @@
 ---
 plan_id: READER-012
-status: drafting
+status: executing
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-11-10
+updated_at: 2026-12-11
 plan_revision: 2
 current_step: 0
 total_steps: 8
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前drafting/r2、0/8；**本轮只规划，不实施**。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。正式 PDF 导入、受管原件核验及标注回访仍待闭合，权威提取器的受检服务接缝见第 9 节。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -30,7 +30,7 @@ touched_goals: []
 
 ## 2. 架构方案
 
-主导仓auto-reader；预定唯一实施/内检/顺序复审树为 D:/autostack/.wt/reader-012/auto-reader，分支 codex/reader-012-dev，尚未建立。work先按届时有效规则核准实际工作位/提交，计划簿记留主检出，不接管009或013当前写入。实施与独立上下文复审顺序使用同一权威树；本轮不创建工作树或改动产品。
+主导仓 auto-reader。唯一实施、内检和顺序复审工作树为 D:/autostack/.wt/reader-012/auto-reader，分支 codex/reader-012-dev。实施基线 e471329，包含 READER-011 交付 ebd62c8。计划簿记留主检出。
 
 真实文件选择/导入 → .at受管PDF原件/书目身份 → 固定许可与hash的pdfjs/worker/decoder资源 → doc-surface内PDF专属adapter/文本层 → .at权威页/文本核验 → typed locator/Notes共享笔记与Reader页书签 → 缩放/重启后回同页同原文。
 
@@ -126,7 +126,7 @@ T-04消费011的共享编辑/查询/导入导出适配，按一次意图分配op
 
 ## 8. 执行步骤
 
-所有步骤未执行；依赖交付后的下一入口为T-00。预定clone/main在第2节，work重新核WIP/HEAD，不改动008他人持续写入。T-00/01是有界核查，未决机制必须产出可行/owner前置/needs_replan决定，不无期限试错。
+READER-011 已交付。T-00 已取得渲染、提取和基线阻断证据，仍需在现行产品双端完成整链验证。实施基线和工作树见第 2 节，恢复条件见第 9 节。T-00/01是有界核查，未决机制必须产出可行/owner前置/needs_replan决定，不无期限试错。
 
 | ID | owner_stage | 依赖 | 真实改面/动作 | 关闭验证与预期 | AC |
 |---|---|---|---|---|---|
@@ -148,6 +148,148 @@ T-04消费011的共享编辑/查询/导入导出适配，按一次意图分配op
 起草自检：本批12份Reader文档166个本地链接有效；四份计划0～10节、各8任务/8AC/4组用例完整，009～012唯一、下一号013；引用源hash与既有Spec路径已核，本轮改动范围的两仓diff --check通过。只说明合同结构/引用可交接，不是产品门已通过。
 
 2026-11-10 · stage: new · READER-012 r2 · outcome: blocked（仅实施前置；计划修订可审查，依赖仍按第8节） · source: main@c2a78b56649512e79ef792d57654e49679b27eb8及013 r2/011 r3本地修订 · change: 增补D-05、AC-03/05/06和T-01/04/05：PDF来源版本/页锚由Reader核验、共享正文/revision/回执走Notes。缺服务来源扩展先交实际owner前置，旧EPUB/本地数据守旧；原PDF任务与验收不降低。 本轮无产品实现/测试，原起草hash是历史而非当前cohort。未修改013 r2、Notes/OS计划或canonical Spec；next: work按有效前置/唯一工作树续行。
+
+2026-12-10 · stage: work · READER-012 r2 · status: executing · outcome: start · 授权「实施计划012」；唯一工作树 D:/autostack/.wt/reader-012/auto-reader，codex/reader-012-dev，干净基线从 d89d047 快进至 e471329，确认包含交付 ebd62c8。接续 T-00，0/8。旧的两份 T-00 进程探针无当时运行回执；本轮证据另存，不能沿用为通过证明。
+
+
+### 2026-12-10 · T-00 可行性与产品基线
+
+**work · READER-012 r2 · outcome: needs_replan · T-00/AC-01 未关闭 · 0/8。** Reader worktree 基线 `e471329`，当前 `a2d9b605a0a39e50663f794d6ef31ae41091e040`。AutoMan `43dacdec`、AutoUI `ac035356` 检出记录与实际二进制分别登记。运行的 Auto CLI SHA-256 `ce22a3463e6c1548b47bcd7d37b8c03cfc232857c66f4e3c330478d1f35dcb37`，UI 工具 SHA-256 `e157d7a4e576a7602e2584f2f5dfda38f31a80210ee19b477337ee9591591cbd`。本轮隔离数据、脚本、日志与样本归 READER-012，存 `D:/autostack/plan-artifacts/plan-012/auto-reader-20261210/`。同号旧探针保留原路径。
+
+| 核查范围 | 命令与时间 | 结果与证据边界 |
+|---|---|---|
+| 参考与本期界面状态 | 固定 Readest v0.12.16 `3cc39ad7`，Reader 006 的 U04 与矩阵 | RDT-C04-006/C02-028 已记录左栏缩略图、单/双页、页码、翻页、Ctrl+滚轮、搜索。RDT-C02-038 已观察 PDF 放大。RDT-C04-015 记录 PDF 固定版式。权威文本标注回访、扫描件能力、宽窄与明暗仍由 012 自身验收。 |
+| 固定资产准备 | `npm pack pdfjs-dist@6.2.108` 7.209 s；另准备 Readest 固定 CSS 与 `construct-style-sheets-polyfill@3.1.0` 5.028 s（工具调用墙钟） | PDF.js npm tarball SRI 与参考锁文件完全一致，Apache-2.0，解码器随各自许可证。polyfill SRI 与锁文件一致，MIT。在探针中将 `@pdfjs` 解析到本地，补全 polyfill import map、.mjs 和 .wasm 媒体类型。已有 Reader 静态资产缺这两组解析和运行包，材料仍在隔离区。 |
+| 文本 PDF 引擎 | `python -u browser-probe.py text` 45.753 s（含 Chromium 启停与探针退出） | 环回 HTTP 和真实 PDF.js worker，外部请求 0。两页，目录 `First page` / `Rotated page`，页标签 `Sample-5/6`，缩略图 1360 字节。真实鼠标拖选第 2 处 `Repeated PDF source sentence.`，文本层索引 2、宽约 294 CSS 像素。初次拦截式导航超时和随后 .mjs MIME、polyfill 模块缺失均有复现；闭合的是隔离浏览器引擎，整条 Reader 链仍待验。 |
+| 图片扫描 PDF 引擎 | `python -u browser-probe.py scan` 8.301 s（含启停） | 1 页，缩略图 1482 字节，截图记录 74592 个蓝色像素，文本层无 span。QCMS WASM 从环回加载，外部请求 0。其它扫描解码变体仍待冻结。 |
+| 权威提取对照 | `python -u extract-oracle.py` 0.035 s（程序内） | 独立 PyMuPDF 从原件提取，两页各两处同句，quad 可区分；第 2 页标签 Sample-6、旋转 90°；扫描件无文本。PyMuPDF 仅为独立对照，产品 .at 到受管原件的公开提取通道、反例拒写、缩放和冷恢复均待实证。 |
+| 原 Windows VM / Vue | `python baseline.py reader vm` 1.257 s；`python baseline.py reader vue` 35.739 s | VM 返回 `ace.ui/vm-retired`，与 AutoLang PLAN-1275/1317 一致。Vue 已生成四个错误页：书架、详情和阅读页拒 `use.web`，设置页缺 BooksStore 消费者。依赖安装阶段停止自管进程，真实书架未呈现。 |
+| Reader ACE/AV | `auto run -r av --no-merge -B 17927 -F 17926` 1.235 s；`python tests/ace_acceptance.py AutoReaderAceAcceptanceTests.test_01_seeded_library_boot_and_catalog_cache -v` 9.845 s → 9.611 s | CLI 因现有 `pac.at api: "rust"` 拒绝 AV。产品 ACE 验收先报 `use future.wait to wait for a Future`。Reader 迁移 9 处 Future 等待（`a2d9b60`）后越过该诊断，下一首错是 `ACE/AV backend does not support File for /api/reader/media/:bid/:res`。AV 的路由生成当前只接受 JSON/Void，PDF 必需的现有原件和静态文件路由同属文件响应边界。 |
+| Notes 服务合同 | `auto service --server av -B 17947`：发布侧车 `c6a5694` 1.252 s；主检出 `565cb09` 1.244 s | Notes 的冻结来源合同支持不透明 `locator{kind,value}`。两次真实服务启动均在普通 AV 服务编译拒绝 `type`，未获得授权捕获、读回、冷恢复收据。暂不能判定 PDF 需要扩展 Notes 协议。Rust 服务未在本轮构建。 |
+
+浏览器探针的全部时间保留原值，文本探针超过 10 秒，作为一次性可行性证据。新增正式用例数为 0。渲染探针期间 Chromium 报 Foliate 固定版式 iframe 同时含 `allow-scripts` 与 `allow-same-origin`。产品 D-01 仍须验证活动内容、外链处理、资源隔离及缺包具名报错。两个样本 SHA-256：文本 `524bad59a3efc2ccb842067a1406bf73ba2031a38674841605f4b77ae75db4bd`；扫描 `025a3bf766b4aca17f66bb73080536f0f7fa2925019d8ec18eff5266429d65b9`。
+
+**解除条件与归属。** Reader 和 AutoUI/AutoMan 先在现行支持的 Web 与 Windows 原生宿主恢复既有书架→EPUB 正文，验证同源文件响应、上传/装载与真实文档表面；现有完成记录 OS-064 B-A18 可作历史对照，D-1153-04 已记录部分路由缺口。AV 若作为原生候选，先落实文件响应支持或正式的受管资产服务接缝，并保留 EPUB 及上传能力。原生候选路线待现行入口实证后冻结。Reader 另需选择可随产品分发的权威提取实现，证明由 .at 核对受管原件、页/文本及重复句坐标后可保存和冷读回；Notes 需在已运行且授权的服务上实测捕获、回执与精确回传，再决定是否扩展来源合同。保留 D-01～05 和两端实际产品验收，前置通过后续 T-00/01。当前无 PDF 产品代码、无最终复审或交付。
+
+
+### 2026-12-10 · ACE/AGE 三轨 Reader 基线复验
+
+**work · READER-012 r2 · outcome: blocked · T-00/AC-01 未关闭 · 0/8。** 用户要求在实施 PDF 前分别通过 AV、ACE/Native、A2R 的现有书架和 EPUB 正文。唯一工作树 `D:/autostack/.wt/reader-012/auto-reader`，分支 `codex/reader-012-dev`，基线 `a2d9b60`，现 `53d14eec7dafa1c71641ea250ba7945052b171f6`。Reader 本地修复删除无消费者的 `real_books`，把导入回执保存在文本状态并由原交互读取，保留原始题名与作者，示例书列表用原 `GET /api/books` 的有类型调用 `list_books().wait`。与 AutoOS PLAN-096 T-01 已登记的 `real_books` 同项，后续组合只需接收已验证提交。
+
+正式入口使用 AutoMan `43dacdec` 的候选 `auto.exe`（SHA-256 `2258bc8415bd674d42f13bbadafdbc913dfc797f066c840997cfac261c652e55`），及从 AutoUI `d50a3ac3`、AutoLang `e1f7c2c0ea`（包含 PLAN-1322 和待交付的 PLAN-1326 修复）重建的 dev `auto-ui-tool.exe`（SHA-256 `ddc74e829373fef106b1271886b5635102baf6a79dac03fb28ef8151587ca12d`）。独立工具构建 288.245 s。ACE/Native 的 `ac_text_runtime.lib` 和 collections in-process 库同源 runtime-dev 准备 3.800 s。输出来自 `D:/autostack/plan-artifacts/plan-012/ace-age-reader-replay/`。用独立数据目录、冷缓存和实际 EPUB（SHA-256 `3e48125b5f4986a5612a98025dfcb2e77663ad212332259c1cc0d742fbf65bfb`），书架标题为 `ACE EPUB Reader verification title`，正文判据为 `The library door opens to the blue observatory.`。通过需见实际书架、点开测试书后正文在产品文档表面显示。
+
+| 路径 | 正式入口及全程 | 实测结果 |
+|---|---|---|
+| AV merged | `auto run -r av`，8.375 s | AutoMan 已把请求交给 AV 会话。后端注册 `GET /api/reader/media/:bid/:res` 时返回 `ACE/AV backend does not support File`。退出 1，零帧。 |
+| ACE/Native | `AUTO_UI_ENGINE=ac auto-ui-tool --internal-vm-exec-ace src/front/app.at`，18.847 s | 配齐运行库后生成 `app.acmod.dll`，到同一 checked backend 的文件路由报错。退出 1，零帧。 |
+| A2R | `AUTO_UI_ENGINE=a2r auto-ui-tool --internal-vm-exec-ace src/front/app.at`，16.961 s | 源码投影及 Rust 编译成功生成 `app_app_pkg2cfe621da50630ed.a2rmod.dll`，随后后端报同一个 File 错误。退出 1，零帧。 |
+| AV split 对照 | 同正式桌面工具入口、`AUTO_UI_BACK_TOPOLOGY=split`，0.243 s | 回环 back proxy 在拓扑准备阶段拒绝相同 File 路由。退出 1，零帧。 |
+
+初测与逐项复验已保存各自 stdout/stderr、引擎入口轨迹和计时。AutoLang PLAN-1322 候选上依次越过 `st_real_books`、`st_last_import`、原始题名 move 和 `List<api.Book>` 动态恢复。该候选及 AutoUI PLAN-179 候选的生成 Rust 仍各报 135 个 `E0308`，首错为 `A2xDyn` 被传入 `a2x_str_display_i32`（11.761 s / 12.417 s）。合并候选实测已越过。最小宿主对照见 `file-response-repro-v3/`：仅 JSON 路由，4.542 s、5 帧、预期文本可见；同应用加入单个 `FileResponse` 路由，0.916 s、首帧前拒绝。该对照与产品工作树隔离，无永久新测试。
+
+**归属和恢复条件。**
+
+- **AutoUI 首要阻塞**：`auto-ui-runtime/src/native_proxy/av_backend.rs::write_handler` 不接受 File 返回种类，merged 和 split 共享。恢复 Reader 需要在经支持的真实服务通道交付文件响应，保留受管文档和资源路由语义、MIME、HTTP Range 与原有权限边界；同次复验上传路由和 `doc-surface` 的真实正文像素。上传/文档表面处于首错之后，尚无本轮产品行为结果。
+- **AutoMan / AutoOS 装配**：本次候选 `auto run -r av` 已消费 AutoUI 工具；早期 `pac.at api: "rust"` 准入诊断在本候选上未复现。正式入口需随修复固定工具版本，ACE/Native 启动需定位并传入同源 AC 运行库。若采用独立文件服务拓扑，由该装配侧交付可复跑的真实启动入口。
+- **AutoLang**：A2R 依赖已在合并候选实测的 PLAN-1326 修复正式交付；包含该修复后本次 A2R 已越过代码生成，当前共用首错转 AutoUI。复跑用同一 Reader 提交、同一 EPUB、逐条真实书架及正文证据，不把产出 DLL 当成产品通过。
+
+三条路径均未到书架或 EPUB 正文。保留 Reader 修复在专用分支，等上述运行能力交付后复演，通过再接续 012 的 PDF 产品实现。
+
+
+### 2026-12-10 · AutoUI 受检文件响应修复
+
+**work · READER-012 r2 · outcome: FileResponse 修复已实测，产品前置仍阻塞 · 0/8。** AutoUI `998539fdf000ae0a91f57438a5a93ee1f51f7675`，工作树 `C:/Users/zhaop/.codex/worktrees/reader-012-file-response/auto-ui`，分支 `codex/reader-012-file-response`，基线 `4a6de667`，依赖 AutoLang `0c08a624cc`、AutoWeb `60ff12fbaa`、AutoDown `6cdc26304a`。AutoUI 仍由原 .at handler 选择文件，把每次调用生成的描述符交给 AutoWeb 共用文件服务，保留受管打开、MIME、Range、HEAD、条件请求和流式传输。修复提交在独立工作树，待正式集成。
+
+- `cargo build --offline -j 8 -p auto-ui-tools --bin auto-ui-tool --features auto-ui-runtime/mpv-widget,ace-vue`，dev 构建 186.409 s，退出 0。工具 SHA-256 `67325b5ff76f863e24c91e5b44ca4abdfbed69eba8a057aa534adb2452ecf245`。
+- `cargo test --locked --offline --no-run -j 4 -p auto-ui-runtime --features ace-bridge,mpv-widget --test checked_backend_file`，准备 92.838 s。直跑测试可执行文件 1/1 通过（墙钟 1.154 s，测试过程 0.96 s），真实 TCP 覆盖二进制回读、MIME、HEAD、Range 206、ETag 304、缺失 404、兼容 JSON 调用。
+- 同一补丁工具的实际 split 桌面 socket 探针 0.549 s，契约通过。上一轮回放中 JSON+File 在首帧前被拒，本轮相同合并桌面对照 JSON-only 2.068 s、JSON+File 2.217 s，均退出 0、实绘 4 帧。
+- Reader `53d14ee` 原 EPUB 夹具与正式入口复跑。AV 7.920 s，ACE/Native 17.089 s，A2R 13.527 s。三个入口均越过 `FileResponse` 注册门，继而因 `ACE/AV backend does not support Upload for /api/library/uploads/:handle` 退出 1，均未达到书架首帧。原始日志在 `D:/autostack/plan-artifacts/plan-012/checked-file-response/` 和 `D:/autostack/plan-artifacts/plan-012/ace-age-reader-replay/file-response-fix/`。
+
+**下一前置归 AutoUI 的受检上传传输。** Reader 端点需真实消费 `UploadRequest` 并返回 `UploadReceipt`，仍沿 AutoWeb 已有上传执行器及 Reader 的票据、取消、大小和摘要逻辑。当前代理将请求体整块缓冲且限 16 MiB，Reader 书包预算为 30 MiB，上传接入需使用有界 body 流保留现有预算。AutoLang PLAN-1329 覆盖 Rust 生成态资源 wrapper，后续需要消费它的路线按实际发布产物复验。上传接通后仍须实测真实 book shelf、点击和 EPUB 文档表面，才能继续 012。
+
+### 2026-12-10 · AutoUI 受检上传修复与后端装配复验
+
+**work · READER-012 r2 · outcome: 上传传输通过，T-00/AC-01 仍阻塞 · 0/8。** AutoUI `96c029314c5491a692956f346b6a5923c1497c9a` 接续 `998539fd`，在同一专用工作树和依赖版本上实现。受检代理按应用、方法和路由识别上传，在真实 HTTP 上将固定长度请求体分块交给 AutoWeb，沿用其选项、容量、接收、提交与清理。应用可在读 body 前拒绝。此接线覆盖已有真实 HTTP 请求通道，merged 的进程内 JSON 调用仍无法携带上传体。工具 dev 构建 57.77 s，SHA-256 `b5be55031e5ad049f45150e24ab12fe3e10caa152c685cd4c983e3b9db619f76`。
+
+- 开发实测 30 MiB 完整上传，返回 201，落盘长度与内容逐字节校验；超额 1 字节先拒绝。早期实测触发短请求的执行时限，上传改用 AutoWeb 总时限后两次完整检查通过（15.11 s、11.09 s）。永久回归以 1 MiB 检查真实流式写入及回执，另固定 30 MiB 声明的早拒、30 MiB + 1 超额、截断、未提交清理。永久上传用例 0.94 s（直跑墙钟 1.410 s），原文件响应回归 1.02 s（直跑墙钟 1.218 s），测试准备 20.60 s。日志位于 `D:/autostack/plan-artifacts/plan-012/checked-file-response/`。
+- 同一工具、原 EPUB 夹具与 Reader `53d14ee`，逐轨通过文件、上传路由注册后进入 checked backend 编译。AV 正式入口 15.904 s，ACE/Native 40.225 s，A2R 39.615 s，全部退出 1、零帧，首错均为 `back::catalog: expected local name, found ext`。AV split 对照 1.260 s，同错。仅用于诊断的本地改名越过该处后，编译器继续报 `back::catalog: expected {, found in`。已撤销临时改名，Reader 源码工作树仍为 `53d14ee`。未获得真实书架及正文证据。
+- 核对 Reader 已声明的 `api: "rust"`。正式 `auto service --server rust` 首次遇到候选内置的 Web producer 路径失效，明确指定同源工作树后进入生成，于 2.281 s 拒绝 `library_import_shared: undefined function: sh_import`。试用限定调用后推进到 `fp_note_capture: undefined function: fp_err`（2.315 s），探针改动已撤销。原始输出位于 `D:/autostack/plan-artifacts/plan-012/ace-age-reader-replay/` 的 `checked-upload-final`、`checked-upload-split`、`after-local-keyword`、`rust-service-pinned` 与 `rust-service-qualified`。
+
+**剩余归属。** 优先验证 Reader 的正式 Rust API 生成与独立服务就绪。AutoWeb / AutoLang 查明共享模块与端点私有帮助函数的装配问题，并在 PLAN-1329 候选上复跑实际 Reader。AutoUI / AutoMan 核对 ACE 桌面产品入口如何接入 `pac.at` 已声明的 Rust 服务，验证进程就绪、底层 API 和文档表面的同源资源 URL。若选择受检 AV 后端，Reader / AutoLang 需先验证完整后端闭包的受检语法与标准库，再决定迁移范围。两条候选均以实际工具和同一夹具经过 AV、ACE/Native、A2R 的书架、点击和 EPUB 正文为门，之后再执行 PDF。上传及文件修复尚在 AutoUI 专用分支。
+
+### 2026-12-10 · Rust API 生成候选复验
+
+**work · READER-012 r2 · outcome: 双重阻塞已定位 · T-00/AC-01 未关闭 · 0/8。** 在独立树以 AutoLang PLAN-1329 提交 `2e7d57f858174a4202592b03a2e1223416d4e605`、AutoWeb `60ff12fbaa`、AutoDown `6cdc26304a` 重建 dev `auto-web`（7m 04s），用实际 `auto_web::generate_api(..., "rust")` 生成 Reader。探针链接 9.277 s，SHA-256 `1a9d0b455b1a7251b957aa3e1239afecaf6f298b31be83495594f53ec33a2247`。与上轮正式启动一致，生成在 0.530 s 以 `library_import_shared: undefined function: sh_import` 退出 1。
+
+- **作用域缺失。** `generated_api_assembly` 将每个端点体交给共享生成器。共享处理把形参、类型和函数体拼成独立的 `__handler`，其 `source_dir` 为空，未读取 `api.at` 的命名导入和私有函数。真实 Reader 端点审计 78 个，64 个成功发射、14 个拒绝（2 个共享回导和 12 个 FeaturePack 代理/草稿端点）。最小对照复现私有函数和命名导入两种失败，同一源采用现有完整模块发射则生成 Rust 并编译运行，两个返回值均正确。
+- **完整后端模块的兼容性。** 在隔离副本限定调用并提取私有帮助函数，78 个端点均能单独发射。实际 AutoWeb 入口随后在 17.392 s 拒绝 `catalog.at`（`type str is not part of this source profile`）。逐模块执行还发现 `cficheck` 的 `tag` 参数、`uploads` 的 `ext` 局部绑定，以及 `hashx`、`pathx`、`jsonx` 的测试辅助函数 `assert_eq`。这些是生成诊断，模块发射成功也仍需生成 crate 编译和真实 HTTP。隔离副本未进入 Reader 代码。
+- **Reader 本地修复。** 专用分支提交 `7e70487e9d31698256178a237a698581eefb1437` 把目录、字体和上传的私有 `ext` 绑定改为普通标识符，逐变更行核对其余表达式及持久 JSON 键 `ext`。同一 AutoUI 工具的 AV split 复跑 0.931 s 越过该关键字，停在 `back::catalog: expected {, found in`；零帧。Rust 逐模块探针亦越过 `uploads.at` 的局部名拒绝，继续到该文件的另一处语法问题。
+- **独立 AV 服务对照。** `auto service --server av-direct` 能绑定回环端口，但书架和宿主页请求都返回 HTTP 500、`ace.service/handler-diagnostic: source.lex`。150.575 s 就绪探针超时，已收掉本次测试进程。原始证据位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/` 和 `ace-age-reader-replay/reader-rename-frozen/`、`av-direct-scope-repro/`。
+
+**恢复门。** AutoWeb/AutoLang 需给 HTTP 装配和实际 Rust 发射使用同一 `api.at` 模块作用域，保留导入解析、私有调用、严格证明及 File/Upload 的真实 wrapper。先用上述完整模块对照核验，再编译实际 Reader 生成 crate，处理其语法与测试辅助函数边界。服务须从隔离数据目录读出真 EPUB 书目，并返回受管 EPUB 与宿主页文件响应。AutoUI/AutoMan 此后接入受管服务就绪与同源 URL，三轨再验证点击书目与 EPUB 正文。PDF 产品实现继续由 T-00 前置约束。
+
+### 2026-12-11 · 完整模块作用域与 Reader Rust 服务
+
+**work · READER-012 r2 · T-00/AC-01 前置。** AutoLang `02eac89bb3`（基于 PLAN-1329 `0a7ea4f646`）、AutoWeb `2db8094`、Reader 后端 `2be9e01`、AutoUI 服务接线 `8497600f`。均保留在各自专用分支。AutoLang 从一份完整的 `api.at` 解析命名导入、同模块函数和端点签名。AutoWeb 用同一次发射的 Rust 模块和引用证明生成 HTTP 装配收据，Axum 继续负责请求提取、状态、文件流与上传回执。旧内联路径继续服务无需模块上下文的端点；用户定义的同名类型保留自身身份。
+
+- 公开生成回归 1/1（3.76 s），已有 PLAN-046 资源和类型回归 4/4（5.83 s）。生成并独立编译的样例跑了真实 HTTP，验证私有帮助函数与命名导入的返回、无返回值端点仍执行、中文动态字段、缺字段进入 catch、Range 206、上传 403。
+- 实际 Reader 已从原始 `.at` 生成并编译服务。初次生成成功后的 Rust 编译揭示字符串、动态 JSON、列表等降级问题，后续候选完成编译。实测独立数据目录的真实服务读回 `ACE EPUB Reader verification title`，返回 1,742 字节的 EPUB 原件及 2,717 字节的宿主页。HTTP 断言 0.062 s；源、生成、编译和启动日志位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
+- AutoUI 以显式 `service` 拓扑接入已就绪的本地 HTTP 服务，保留受检路由契约，并接上 ACE 的原生文档表面。生成服务已通过 HTTP 验收。桌面书架、点击和正文属于独立产品门，继续逐轨复验。
+
+- 为桌面复验接入书架真实按钮的按消息点击（AutoUI `8a15795f`），并修正书架方法调用括号和原生端口等待签名（Reader `3cfd44f`）。使用同一份隔离 EPUB 数据，通过产品会话和 `surface-url` 启动独立 Edge，正文窗格实际显示 `The library door opens to the blue observatory.`，页面错误 0。该控制验证了生成服务、引擎资产和原件之间的装载链；逐轨通过仍须通过桌面入口完成。
+- AV：从 AutoMan 候选运行 `auto run -r av`，实际书架渲染并显示样本题名；点击当前页面的 `CardClick` 后进入样本的章节 URL。阅读页装载逐轮暴露了 Reader 源码与受检 AGE 的兼容问题，包括可空类型写法、动态样式列表、推断对象模型字段、`FpEditSubmit` 自递归和 UUID 被按整数路由参数处理。试验采用同语义的章标题和正文标量、UUID 保持文本以及 JSON 输入规范化后，受检 AGE 仍拒绝标签解析参数的 `JsonValue` 类型；末次证据为 `reader-service-desktop-json-input/av/summary.json`。试验修订在隔离证据区保存；共享笔记提交逻辑的任何后续改写须验证草稿和冲突行为。
+- ACE/Native：配置同源 native text/collections 运行库并以 `service` 启动，可挂载书架壳。诊断候选显式派发页面 `Init` 时，机器模块回滚 `-1032`，未显示样本书目。AutoUI 负责页面生命周期接线，AutoLang Native 负责定位 JSON 降级回滚（该状态同时用于显式 JSON 解析和 HTTP JSON 回执解码，具体输入仍待隔离）。
+- A2R：同一真实书目已显示。页面模块登记 4 次 `CardClick` guest dispatch，活动路由仍为 `/`。AutoUI/A2R 负责在 guest 事件结束时将导航请求交回宿主，并验证经真实按钮触发的路由；避免通过脚本直接导航代替该验证。
+- 恢复顺序：Reader 与 AutoUI/AutoLang 可并行收口阅读页兼容、Native 初始化和 A2R 导航。AutoMan/AutoOS 固定通过三轨验证的工具和运行库后，重放已启动 Rust 服务、冷启动书架、点击同一本 EPUB、文档表面读取正文的完整链。确认后续行 T-00 的 PDF 产品验证。本轮 T-00/AC-01 前置仍未关闭，READER-012 为 0/8。
+- 对照记录：`reader-service-engine/summary.json`、`reader-service-desktop-unary/av/evidence.json`、`reader-service-desktop-native-init-runtime/ac/summary.json`、`reader-service-desktop-styles/a2r/evidence.json`。两份实验 patch 保存在证据区，未并入各候选分支。
+
+### 2026-12-11 · 桌面路径修复与产品复验
+
+**work · READER-012 r2 · T-00/AC-01 前置 · 0/8。** Reader 候选 `f3a4b48`，AutoUI 候选 `4024cb71`（路由和初始化 `aeb9a3e6`），AutoLang A2R 队列 `665a292045`，AutoUI 同源集成检出 `af927fc3a1`（基线 `0c08a624cc`）。测试原件 SHA-256 `3e48125b5f4986a5612a98025dfcb2e77663ad212332259c1cc0d742fbf65bfb`，桌面工具 SHA-256 为 `4afbce78e24645648fec15727329c03d5a1a03b0aaab860c144b6c30f94d9f88`。所有重放从隔离目录的实际 Reader Rust HTTP 服务读取同一本书。
+
+| 路径 | 实测 | 判据与证据 |
+|---|---|---|
+| AV | **通过书架点击至正文**，90.714 s | 实际 `auto run -r av`，渲染 49 帧。脚本只点击书架的公开 `CardClick` 动作，路由从 `/` 切到样本 UUID 的章节。原生 WebView2 正文显示 `The library door opens to the blue observatory.`，文档 URL 中书 ID 与原件 SHA 一致。见 `step10-av-no-dyn-cast/av/{summary,doc,evidence}.json`。 |
+| ACE/Native | 初始化回滚已修复，书架产品验收仍失败，106.743 s | `step8-native-fetch/ac/evidence.json` 显示机器模块完成一次书架 `Init`，`st_initialized=true`、`st_visible_n=1`、`st_lib_total=1`、无路由错误。静态桌面投影仍未将 Native 的结构化列表和条件树渲染成卡片。 |
+| A2R | **通过书架点击至正文**，源绑定模块复用后 67.008 s | 真实 Reader 书卡经 guest 处理后切到样本章节，43 帧，路由无错误，桌面 WebView2 显示同一句 EPUB 正文且 URL 中原件 SHA 一致。见 `step11-a2r-body/a2r/{summary,doc,evidence}.json`。首次候选 `step7-surface/a2r` 在 420 s 到达时限。最终源冷启动 `step10-a2r-current` 总计 257.460 s，生成 46,563,536 字节 Rust、31,062,528 字节 DLL，宿主页及 EPUB 原件均返回 200。冷启动正文观察器提前结束，正式正文判据取随后同源模块复用的桌面重放。 |
+
+- AV 逐步修复 AGE 可空类型、动态样式、章节状态、UUID 参数、列表使用和消息重试。段落定位复用 PLAN-781 的原生锚并用请求版本允许重复定位。生成的服务要求 JSON Content-Type，真实会话 415 由调用端改走 `Http.post_json` 解决。阅读偏好统一在文本信封解码后解析，去掉将对象拼接成文本的路径。AutoUI 补齐两种桌面视图的 `doc-surface` 投影。Vue 原有两项滚动锚点黄金检查（`plan781_vue_scroll_anchor_attrs_plain`、`plan781_vue_scroll_anchor_attrs_shadcn`）2/2 通过，debug 编译 172 s，测试 0.14 s，独立发现与清理未计时。
+- Native 诊断定位 `-1032` 为零长度 JSON 输入，之后 `-1029` 为默认空对象的字段访问。书架使用直接返回文本的受检读取函数并保护缺失偏好。AutoUI 在路由子页接收挂起的 `Init` 并继续轮询回执。下一项由 AutoUI/AutoLang Native 负责把机器模块的结构化列表及条件视图接入受检视图投影，保持 Native 状态与点击事件为执行来源。现有受检视图的 `set_root_scalars` / `set_record_field` 写入面只接受标量，缺少书目列表的投影通道。需要用 Native 的书目列表验证按字段类型投影、真实点击载荷和阅读页挂载。
+- A2R 通过源绑定的模块收据暴露一次性导航出队。宿主在 guest handler 成功提交且投影完成后读取队列并执行 push/back。复验使用真实书卡点选。
+- 验收仍须完成 ACE/Native 书目显示、点击和 EPUB 正文。PDF 产品实现继续等待该轨完成。证据与脚本保存在 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`。
+
+### 2026-12-11 · ACE/Native 书架与正文通过，恢复 PDF T-00
+
+**work · READER-012 r2 · T-00/AC-01 未关闭 · 0/8。** Reader 工作树仍为 `D:/autostack/.wt/reader-012/auto-reader`，`codex/reader-012-dev@f3a4b48`。本轮 AutoUI 候选 `f0f5f130` 含 Native 结构化投影、路由会话分工与宿主时钟；AutoLang 权威候选 `ffd00fa936`，AutoUI 同源集成检出 `1ac07bc181`。桌面工具 SHA-256 `1cd45d0571e8eced87fc5da728b79563781d63f6a7fbf54c395e0f2b6bff622e`。候选提交留在专用工作树，正式发布组合仍待交付核验。
+
+- Native 结构化值按受检模型布局投影。书架和阅读页的消息均由 Native 机器模块执行，受检视图消费提交后的状态。读回记录的运行时类型标记可以与受检单元不同，字段布局和目标类型仍逐项校验。书架冷态反例触发 `global.record-projection`，修复后显示真实书目及可用的 `CardClick`。
+- 阅读页完整编译首先触及 2,000,000 校验步上限。面向受检宿主投影的 Native 模块通过编译入口、初始化及调用闭包裁剪无消费者的视图函数和重复读函数后通过该校验。随后补齐带日志的 `Time.now_ms()` 宿主服务，HTTP 挂起重放复用同一事件原先读到的值。路由壳与子页都按受检布局挂载 outlet，WebView2 正常创建。保留关闭前的失败证据 `step13-native-layout`、`step15-native-live-only` 和 `step17-native-webview`。
+- 通过证据由 `verify_native_epub.py step18-native-shelf/ac step18-native-shell/ac` 复核。无点击的书架 23 帧，Native `Init` 成功，实显 `ACE EPUB Reader verification title` 与同一帧的可点 `CardClick`。独立点击重放从 `/` 进入该 UUID 的第一章，182 帧，257.219 s，路由无错误，宿主页与原件 HTTP 200。WebView2 实显 `The library door opens to the blue observatory.`，书目 ID 和 SHA-256 `3e48125b5f4986a5612a98025dfcb2e77663ad212332259c1cc0d742fbf65bfb` 均匹配。AV、A2R 的 EPUB 参考证据沿用前一节。
+
+| PDF T-00 核查 | 实测与边界 |
+|---|---|
+| 正式 Reader 服务 | `python pdf_t00_service_gate.py` 使用实际生成的 Reader Rust 服务。文本、扫描样本均由 `POST /api/library/import` 返回 `unsupported`，原件与书库哈希保持。PDF.js worker 的根路径与现有单段资产接口下的嵌套路由均为 404。正式导入及离线资产接线属于 Reader 当前合同的缺项。 |
+| 原生文档表面 | 使用现行 Reader AV 窗与真实 `doc-surface`，由隔离同源代理提供固定 PDF.js 和两个自制样本。文本 PDF 两页，重放 71.852 s，实际鼠标拖选第 2 处 `Repeated PDF source sentence.`，文本层索引 2。扫描 PDF 重放 68.626 s，单页有 376709 个蓝色像素且正文无可选文本，QCMS WASM 和 PDF worker 由同源探针提供。人工对照了两张 WebView2 截图和 Poppler 对照图。探针复用真实 EPUB 路由进入表面，样本 PDF 由探针资产接口提供，正式 PDF 书目、会话和标注未通过此路径登记。 |
+| Rust 提取候选 | `pdf-t00-rust-authority` 独立离线构建，`hayro-interpret=0.7.0`（MIT 或 Apache-2.0）从 PDF 原件识别两处同文，第 1 页字形起点 `(42,118)`、`(42,153)`，第 2 页旋转后起点 `(422,42)`、`(387,42)`。扫描样本一张图、无字形。进程内提取约 8.18 ms，独立探针仅证实样本可提取，生产词序、重复句范围、坐标映射、格式预算和 .at 接线仍待验证。 |
+| Notes 依赖 | 已交付侧车 `c6a5694` 的 `fp_source_validate` 对 `locator.kind` 和 `locator.value` 限长，当前源码不限定 EPUB 格式。T-01 要用运行中的授权服务验证 typed PDF locator 无损保存、读回和拒绝路径，再决定是否需要扩大 Notes 来源契约。 |
+
+T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入、同源受管资源和从原件派生的页文本核验。生成的 Rust 服务需建立 .at 能调用的最小提取接缝，然后验证真实双端选区、伪造锚拒写、保存、缩放和冷恢复；Web PDF 产品腿及 Notes 实际授权回访仍待实证。原生 EPUB 前置已通过，当前关卡在 PDF 产品接线和可信核验。证据位于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/` 下的 `step18-native-shelf`、`step18-native-shell`、`pdf-t00-service-gate`、`pdf-t00-surface-text-selection`、`pdf-t00-surface-scan` 和 `pdf-t00-rust-authority`。
+
+### 2026-12-11 · PDF 离线资源接线与书库回归
+
+**work · READER-012 r2 · T-00/AC-01 未关闭 · 0/8。** 工作树仍为 `D:/autostack/.wt/reader-012/auto-reader`。`codex/reader-012-dev@aefb589` 包含 `bc96d3e` 离线引擎资源、同源 HTTP 路由、类型与 SHA-256 清单，以及 `aefb589` 受检后端书库读回修复。没有提交 PDF 导入或 locator 持久化实现。
+
+| 实测 | 结果与执行边界 |
+|---|---|
+| 后端生成与构建 | `scoped_generate_reader-service-final.exe` SHA-256 `e645e84328c321b7f8c842f2f757d4fe744307753af773f52d615ce0aa581ab5`。使用同源 AutoWeb `2db8094`、AutoLang `ffd00fa936` 和 AutoDown `6cdc263`，隔离生成最终 Reader 后端 121.888 s，dev build 8.48 s。最终后端 SHA-256 `07fdf380616e1cf656e23d16c2f619dba27116f1a50cfc2451cecd5a06e2e785`。最初生成输出路径被已有旧服务占用，改用独立生成目录和产物名后完成。 |
+| 离线资产 HTTP 门 | `pdf_product_assets_probe.py` 对 192 个文件逐个核对 HTTP 200、MIME 和指纹，HTTP 用时 2.153 s。worker 首段 Range 返回 206，6 个非法路径或目录返回 404。232 个清单项的 Git 暂存区字节同 SHA-256 清单核对一致。四份上游许可保留原始尾部空白，其他改动通过 `git diff --check`。 |
+| 浏览器表面 | 实际 Reader 后端同源供应脚本、worker 和解码资源。文本 PDF 为两页，页标签 Sample-5/6，目录 First page / Rotated page，真实拖选第 2 处同文，索引 2，表面用时 1.080 s。扫描 PDF 为一页，74592 个蓝色像素，无文本层，0.462 s。跨源请求 0，两个样本由隔离夹具提供正文。 |
+| 原生表面 | `pdf_official_native_probe.py` 直接用已验证 AutoUI 桌面工具运行实际 Reader AV 路由。真实链路进入书架书卡及文档表面，隔离 HTML 提供 PDF 夹具，脚本、worker、CSS 与扫描解码 WASM 均由新服务路径返回 200。文本两页且拖选第 2 处原文，扫描一页且无可选文本，截图有 376709 个蓝色像素。两次均为 192 帧，路由无错误，分别 93.157 s、93.429 s。该探针证明宿主装载及渲染，正式 PDF 产品入口仍待开通。 |
+| EPUB 及书库对照 | 首次复跑发现生成的 Rust 在成功解析后仍覆盖局部结果为空串。Reader 改为通过原有严格校验后直接返回书库。最终后端通过 `pdf_index_compatibility_probe.py`，规范与旧非规范索引保留书目，重复键和坏 JSON 显式拒绝，原 EPUB 1742 字节和宿主页均返回 200。检查阶段 0.167 s。 |
+
+**权威提取前置。** 在现行受检 HTTP 生成入口，用已存在的带注解 Rust provider `f0_text` 做最小对照。端点调用同包 `authority.at`，其中 `use.rs f0_text` 和 `text_byte_len(text)` 触发 `API assembly rejected back module authority: undefined function: text_byte_len`，0.049 s。纯 Auto 实现的同型端点成功生成，1.681 s。候选 Rust PDF 解析器此前已从两份原件取得可观察页及字形证据，现阶段缺的是 AutoWeb/AutoLang 将受检 provider 随生成服务装配并可由 Reader 调用。最小交付应先让上述作用域对照在真正生成、链接及启动的服务上通过，再由 Reader 把受管文件身份、页序、文本位置和提取版本接到验证入口。客户端提交的数据必须经独立解析核对后才可保存。正式 PDF 双端导入、可信写入、冷恢复及 Notes 实际授权回访继续按原验收条件验证。
+
+本轮没有新增永久用例。隔离工件保存于 `D:/autostack/plan-artifacts/plan-012/rust-api-next/`，见 `pdf-assets-index-fixed-product/`、`pdf-official-native-direct-text/`、`pdf-official-native-direct-scan/`、`pdf-authority-checked-provider-probe/` 与 `pdf-authority-checked-provider-control/`。
 
 ## 10. 待澄清事项
 

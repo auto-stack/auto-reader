@@ -2602,13 +2602,12 @@ widget reading_page {
         }
         .PrevChapter -> {
             if .chapter_num > 1 {
-                .chapter_num = .chapter_num - 1
-                // T-04：EPUB 引擎表面 prev 走 goto 命令（同 SelectChapter）
+                // Keep the title and the engine position in sync with TOC navigation.
                 if .is_epub {
-                    if .epub_sid != "" {
-                        Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
-                    }
-                } else {
+                    .SelectChapter(.chapter_num - 1)
+                    return
+                }
+                .chapter_num = .chapter_num - 1
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
                 if .is_real {
                     let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
@@ -2645,7 +2644,6 @@ widget reading_page {
                     }
                 } else {
                     store.SetProgress(.book_id, .progress_pct)
-                }
                 }
                 let total int = .chapter_count
                 if total > 0 {
@@ -2656,13 +2654,12 @@ widget reading_page {
         }
         .NextChapter -> {
             if .chapter_num < .chapter_count {
-                .chapter_num = .chapter_num + 1
-                // T-04：EPUB 引擎表面 next 走 goto 命令（同 SelectChapter）
+                // Keep the title and the engine position in sync with TOC navigation.
                 if .is_epub {
-                    if .epub_sid != "" {
-                        Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: .chapter_num - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
-                    }
-                } else {
+                    .SelectChapter(.chapter_num + 1)
+                    return
+                }
+                .chapter_num = .chapter_num + 1
                 router.push("/book/" + .route_id + "/chapter/" + .chapter_num.to_string())
                 if .is_real {
                     let craw str = unwrap_resp(Http.get("/api/library/chapter?book_id=" + .route_id + "&number=" + .chapter_num.to_string()))
@@ -2699,7 +2696,6 @@ widget reading_page {
                     }
                 } else {
                     store.SetProgress(.book_id, .progress_pct)
-                }
                 }
                 let total int = .chapter_count
                 if total > 0 {
