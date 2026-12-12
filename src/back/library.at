@@ -34,6 +34,7 @@ use auto.json: JsonValue
 
 use pathx: join, basename, stem_of, mkdirs, json_escape, normalize, parent
 use hashx: ph1
+use pdf: pdf_import, pdf_enabled
 use jsonx: valid_index, valid_state, valid_removed_entry, valid_locator_document
 use importers: parse_book_json, format_of, scan_meta_json
 use epub: epub_import_json, epub_import_named_json, epub_toc_json, epub_chapter_json, epub_img_type_of, epub_href_at
@@ -448,6 +449,19 @@ pub fn toc_json(book_id str) str {
     }
     let r = json.parse(rj)
     let fmt str = "" + r.format
+    if fmt == "pdf" {
+        let count int = r.chapter_count
+        if count < 1 || count > 5 { return "[]" }
+        var pages str = "["
+        var page int = 1
+        while page <= count {
+            if page > 1 { pages = pages + "," }
+            let n str = page.to_string()
+            pages = pages + "{\"number\":" + n + ",\"title\":\"第 " + n + " 页\"}"
+            page = page + 1
+        }
+        return pages + "]"
+    }
     if fmt == "epub" {
         let meta str = load_epub_meta(book_id)
         if meta == "" {
@@ -502,6 +516,11 @@ pub fn chapter_json(book_id str, number int) str {
     }
     let r = json.parse(rj)
     let fmt str = "" + r.format
+    if fmt == "pdf" {
+        let pages int = r.chapter_count
+        if number < 1 || number > pages { return chapter_json_raw(number, "章节不存在", "", 0) }
+        return chapter_json_raw(number, "第 " + number.to_string() + " 页", "", 0)
+    }
     if fmt == "epub" {
         let meta str = load_epub_meta(book_id)
         if meta == "" {
@@ -732,6 +751,9 @@ pub fn import_book_named_json(path str, author str, force bool, source_name str,
     }
     // READER-003：.epub → EPUB 导入事务（二进制容器，不做 UTF-8 预检）。
     let lower_p str = p.lower()
+    if lower_p.ends_with(".pdf") {
+        return pdf_import(p, author, force, source_name, title_hint)
+    }
     if lower_p.ends_with(".epub") {
         return epub_import_named_json(p, author, force, source_name)
     }
@@ -1848,7 +1870,8 @@ pub fn reader_document_response(bid str) FileResponse {
         try {
             let r = json.parse(rj)
             let mp str = "" + r.managed_path
-            if mp != "" {
+            let fmt str = "" + r.format
+            if fmt != "pdf" && mp != "" {
                 if fs.exists(mp) {
                     if !fs.is_dir(mp) {
                         root = parent(mp)
@@ -1951,15 +1974,22 @@ pub fn reader_session_put(session_id str, book_id str, source_hash str, engine s
     if rj == "" {
         return "{\"ok\":false,\"error\":\"rejected_bad_document\",\"detail\":\"book not found\"}"
     }
-    var rec_hash str = ""
-    try {
-        let r = json.parse(rj)
-        rec_hash = "" + r.source_hash
-    } catch {
-        return "{\"ok\":false,\"error\":\"rejected_bad_document\",\"detail\":\"book parse\"}"
+    let r = json.parse(rj)
+    let rec_hash str = "" + r.source_hash
+    let fmt str = "" + r.format
+    if (fmt == "pdf" && (!pdf_enabled() || engine != "pdfjs@6.2.108")) || (fmt != "pdf" && engine == "pdfjs@6.2.108") {
+        return "{\"ok\":false,\"error\":\"rejected_bad_engine\"}"
     }
     if rec_hash != source_hash {
         return "{\"ok\":false,\"error\":\"rejected_bad_document\",\"detail\":\"source_hash mismatch\"}"
+    }
+    let old str = find_session_json(session_id)
+    if old != "" {
+        let previous = json.parse(old)
+        let old_engine str = "" + previous.engine
+        if old_engine == "pdfjs@6.2.108" || fmt == "pdf" {
+            return "{\"ok\":false,\"error\":\"session_already_bound\"}"
+        }
     }
     let dd str = data_dir()
     let mrc int = mkdirs(dd)
@@ -2387,7 +2417,7 @@ pub fn reader_session_get(session_id str) str {
 /// GET /api/reader/surface-url — 正式阅读页 doc-surface 装载 URL（最近会话）。
 /// base 由 AUTO_READER_PUBLIC_BASE env 覆盖（双实例端口可配），缺省
 /// http://127.0.0.1:17825（pac.at back_port）。无会话 → ok:false。
-pub fn reader_surface_url() str {
+fn surface_base() str {
     var base str = normalize(Env.get("AUTO_READER_PUBLIC_BASE"))
     if base == "" {
         base = normalize(Env.get("AUTO_UI_CHECKED_BACK_SPLIT"))
@@ -2398,6 +2428,54 @@ pub fn reader_surface_url() str {
     if base == "" {
         base = "http://127.0.0.1:17825"
     }
+    if base.ends_with("/") { return base.substr(0, base.len() - 1) }
+    return base
+}
+
+// AV can report time zero during replay. Allocate identity at the storage owner.
+pub fn pdf_session_open(book_id str, source_hash str) str {
+    let sid str = "pdf-" + str.uuid()
+    return reader_session_put(sid, book_id, source_hash, "pdfjs@6.2.108")
+}
+
+pub fn pdf_session_close(session_id str) str {
+    if !session_id_ok(session_id) { return "{\"ok\":false,\"error\":\"bad_session\"}" }
+    let raw str = find_session_json(session_id)
+    if raw == "" { return "{\"ok\":false,\"error\":\"no_session\"}" }
+    let ss = json.parse(raw)
+    let engine str = "" + ss.engine
+    if engine != "pdfjs@6.2.108" { return "{\"ok\":false,\"error\":\"bad_engine\"}" }
+    let sp str = sessions_path()
+    let records = json.parse(fs.read_text(sp))
+    let sessions = records.sessions
+    var out str = "{\"version\":1,\"sessions\":["
+    var n int = 0
+    for item in sessions {
+        let id str = "" + item.session_id
+        if id != session_id {
+            if n > 0 { out = out + "," }
+            out = out + session_reemit(item)
+            n = n + 1
+        }
+    }
+    if write_with_backup(sp, out + "]}") != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    return "{\"ok\":true}"
+}
+
+// PDF mounts must address the originating session, even for same-second opens.
+pub fn pdf_surface_url(session_id str) str {
+    if !session_id_ok(session_id) { return "{\"ok\":false}" }
+    let raw str = find_session_json(session_id)
+    if raw == "" { return "{\"ok\":false}" }
+    let ss = json.parse(raw)
+    let engine str = "" + ss.engine
+    if engine != "pdfjs@6.2.108" || !pdf_enabled() { return "{\"ok\":false}" }
+    let url str = surface_base() + "/api/reader/asset/pdf-host.html?session=" + session_id
+    return "{\"ok\":true,\"url\":\"" + json_escape(url) + "\"}"
+}
+
+pub fn reader_surface_url() str {
+    let base str = surface_base()
     let sp str = sessions_path()
     if !fs.exists(sp) {
         return "{\"ok\":false,\"error\":\"no_session\"}"
@@ -2415,7 +2493,8 @@ pub fn reader_surface_url() str {
         let sessions = parsed.sessions
         for s in sessions {
             let created int = s.created_at
-            if created > latest_created {
+            let engine str = "" + s.engine
+            if engine != "pdfjs@6.2.108" && created > latest_created {
                 latest_created = created
                 latest = "" + s.session_id
                 lbook = "" + s.book_id
@@ -2429,9 +2508,6 @@ pub fn reader_surface_url() str {
         return "{\"ok\":false,\"error\":\"no_session\"}"
     }
     var url str = base
-    if url.substr(url.len() - 1, 1) == "/" {
-        url = url.substr(0, url.len() - 1)
-    }
     url = url + "/api/reader/asset/native-host.html?doc="
     url = url + lbook
     url = url + "&session="

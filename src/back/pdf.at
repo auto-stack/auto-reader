@@ -1,0 +1,165 @@
+// Reader owns identity, storage and session binding. Native code only parses PDF.
+use reader_pdf: pdf_engine
+use pathx: join, mkdirs, json_escape, stem_of, parent
+use library: books_json, book_json, data_dir, record_json, write_library_file, hash_dir_of, reader_session_get
+
+fn pdf_err(code str, msg str) str {
+    var m str = "{\"code\":\""
+    m = m + code
+    m = m + "\",\"message\":\""
+    m = m + json_escape(msg)
+    m = m + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    return m
+}
+
+// T-00 only. Opt in explicitly in an isolated Reader data directory.
+pub fn pdf_enabled() bool {
+    return Env.get("AUTO_READER_PDF_PROBE") == "1"
+}
+
+pub fn pdf_import(path str, author str, force bool, source_name str, title_hint str) str {
+    if !pdf_enabled() {
+        return pdf_err("unsupported", "PDF 试验未启用")
+    }
+    let size int = fs.file_size(path)
+    let info = json.parse(pdf_engine(path, "", "", "inspect", ""))
+    let accepted str = "" + info.ok
+    if accepted != "true" {
+        let problem str = "" + info.error
+        return pdf_err(problem, "PDF 无法导入：" + problem)
+    }
+    let source_hash str = "" + info.source_hash
+    let count int = info.pages
+    let cur str = books_json()
+    if cur == "" {
+        return pdf_err("io_error", "书库索引不可读，保留原文件")
+    }
+    let parsed = json.parse(cur)
+    let books = parsed.books
+    var dup_id str = ""
+    for b in books {
+        let other_hash str = "" + b.source_hash
+        if other_hash == source_hash {
+            dup_id = "" + b.book_id
+            if !force {
+                return "{\"code\":\"duplicate\",\"message\":\"PDF 已存在\",\"book_id\":\"\",\"existing_id\":\"" + json_escape(dup_id) + "\"}"
+            }
+        }
+    }
+    let dir str = pdf_dir(source_hash)
+    if mkdirs(dir) != 0 {
+        return pdf_err("io_error", "PDF 受管目录不可写")
+    }
+    let managed str = join(dir, "original.pdf")
+    if !file.exists(managed) {
+        if file.copy(path, managed) != 0 {
+            return pdf_err("io_error", "PDF 受管副本拷贝失败")
+        }
+    }
+    if !pdf_matches(managed, source_hash) {
+        return pdf_err("wrong_source", "PDF 受管副本与原件不符")
+    }
+    let bid str = str.uuid()
+    var origin str = path
+    if source_name != "" { origin = source_name }
+    var title str = stem_of(origin)
+    if title_hint != "" { title = title_hint }
+    var who str = author
+    if who.trim() == "" { who = "未知" }
+    let nrj str = record_json(bid, source_hash, title, who, "pdf", origin, managed, size, count, 1, time.now_sec())
+    // books_json returns canonical JSON and has already validated every entry.
+    var payload str = cur.substr(0, cur.len() - 2)
+    if !payload.ends_with("[") { payload = payload + "," }
+    payload = payload + nrj + "]}"
+    let src_rc int = write_library_file(payload)
+    if src_rc != 0 {
+        return pdf_err("io_error", "书库索引写入失败 rc=" + src_rc.to_string())
+    }
+    var okm str = "{\"code\":\"ok\",\"message\":\"导入成功\",\"book_id\":\""
+    okm = okm + json_escape(bid)
+    okm = okm + "\",\"existing_id\":\""
+    okm = okm + json_escape(dup_id)
+    okm = okm + "\"}"
+    return okm
+}
+
+
+
+fn pdf_dir(source str) str {
+    return join(join(data_dir(), "books"), hash_dir_of(source))
+}
+
+fn pdf_matches(path str, source str) bool {
+    if source.len() != 71 || !source.starts_with("sha256:") { return false }
+    var i int = 7
+    while i < source.len() {
+        if "0123456789abcdef".find(source.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    if path != join(pdf_dir(source), "original.pdf") { return false }
+    if fs.file_size(path) > 1048576 { return false }
+    let actual str = "sha256:" + hash.file_sha256(path)
+    return actual == source
+}
+
+// Explicit borrowed parameters on the .at side of the native boundary.
+fn pdf_call(path str, bid str, source str, op str, input str) str {
+    return pdf_engine(path, bid, source, op, input)
+}
+
+fn pdf_original(bid str, source str) str {
+    if !pdf_enabled() { return "" }
+    let raw str = book_json(bid)
+    if raw == "" { return "" }
+    let rec = json.parse(raw)
+    let fmt str = "" + rec.format
+    let expected str = "" + rec.source_hash
+    let path str = "" + rec.managed_path
+    if fmt != "pdf" || expected != source { return "" }
+    if !pdf_matches(path, source) { return "" }
+    return path
+}
+
+pub fn pdf_session_path(session_id str, bid str, source str) str {
+    let response = json.parse(reader_session_get(session_id))
+    let accepted str = "" + response.found
+    if accepted != "true" { return "" }
+    let ss = response.session
+    let engine str = "" + ss.engine
+    let book str = "" + ss.book_id
+    let bound str = "" + ss.source_hash
+    if engine != "pdfjs@6.2.108" || book != bid || bound != source { return "" }
+    return pdf_original(bid, source)
+}
+
+pub fn pdf_file(session_id str, bid str) FileResponse {
+    let raw str = book_json(bid)
+    var path str = ""
+    if raw != "" {
+        let rec = json.parse(raw)
+        let source str = "" + rec.source_hash
+        path = pdf_session_path(session_id, bid, source)
+    }
+    if path == "" {
+        return http.file_response(data_dir(), "__missing__", "{}")
+    }
+    return http.file_response(parent(path), "original.pdf", "{\"content_type\":\"application/pdf\"}")
+}
+
+pub fn pdf_range(session_id str, bid str, source str, op str, input str) str {
+    let path str = pdf_session_path(session_id, bid, source)
+    if path == "" { return "{\"ok\":false,\"error\":\"wrong_session_or_source\"}" }
+    if op != "resolve" && op != "verify" { return "{\"ok\":false,\"error\":\"mode\"}" }
+    return pdf_call(path, bid, source, op, input)
+}
+
+pub fn pdf_source_ok(bid str, source str, locator str, quote str, chapter int) bool {
+    let path str = pdf_original(bid, source)
+    if path == "" { return false }
+    let checked = json.parse(pdf_call(path, bid, source, "verify", locator))
+    let accepted str = "" + checked.ok
+    if accepted != "true" { return false }
+    let original str = "" + checked.quote
+    let page int = checked.chapter
+    return original == quote && chapter == page
+}

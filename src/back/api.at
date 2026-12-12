@@ -4,12 +4,13 @@
 // state). Frontend consumes Book/Chapter via `use back.api`.
 
 use db
-use library: book_json, chapter_json, data_dir, verified_write
+use library: pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write
 use epub: epub_img_type_of
 use annotations
 use uploads
 use pathx: json_escape
 use sharedio: sh_import
+use pdf: pdf_range, pdf_file, pdf_source_ok
 use hashx: ph1
 
 /// A book in the library.
@@ -317,6 +318,31 @@ pub fn reader_pdf_asset_group(group str, name str) FileResponse {
 #[api(method = "GET", path = "/api/reader/document/:bid/file")]
 pub fn reader_document(bid str) FileResponse {
     return db.reader_document(bid)
+}
+
+#[api(method = "GET", path = "/api/reader/pdf/:session_id/:bid/file")]
+pub fn reader_pdf_document(session_id str, bid str) FileResponse {
+    return pdf_file(session_id, bid)
+}
+
+#[api(method = "POST", path = "/api/reader/pdf/open")]
+pub fn reader_pdf_open(book_id str, source_hash str) str {
+    return pdf_session_open(book_id, source_hash)
+}
+
+#[api(method = "POST", path = "/api/reader/pdf/close")]
+pub fn reader_pdf_close(session_id str) str {
+    return pdf_session_close(session_id)
+}
+
+#[api(method = "GET", path = "/api/reader/pdf/surface")]
+pub fn reader_pdf_surface(session_id str) str {
+    return pdf_surface_url(session_id)
+}
+
+#[api(method = "POST", path = "/api/reader/pdf/range")]
+pub fn reader_pdf_range(session_id str, book_id str, source_hash str, op str, input str) str {
+    return pdf_range(session_id, book_id, source_hash, op, input)
 }
 
 /// POST /api/reader/session — 建立产品会话（绑定书/源版本/引擎）。
@@ -674,6 +700,12 @@ pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str,
     var s_value str = ""
     var s_v int = 1
     let loc_trim str = locator.trim()
+    let book_format str = "" + b.format
+    if book_format == "pdf" {
+        if !pdf_source_ok(bid, src_hash, loc_trim, q, chapter) {
+            return fp_err("invalid_locator", "PDF 原件、页码或选区不符")
+        }
+    }
     if loc_trim != "" {
         if loc_trim.len() > 1024 {
             return fp_err("invalid_locator", "locator value length out of 1..=1024 (service frozen constraint)")
@@ -692,6 +724,9 @@ pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str,
         }
         if !parse_ok || s_kind == "" {
             return fp_err("invalid_locator", "locator must be canonical reader-locator JSON with kind")
+        }
+        if s_kind == "pdf_text" && book_format != "pdf" {
+            return fp_err("invalid_locator", "PDF locator requires PDF book")
         }
         s_value = loc_trim
     } else {

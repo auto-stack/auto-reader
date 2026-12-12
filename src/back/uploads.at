@@ -4,6 +4,7 @@
 use pathx: join, mkdirs, json_escape, ext_of, stem_of, parent, basename, normalize
 use library: data_dir, verified_write, import_book_named_json
 use catalog: catalog_set_cover_json
+use pdf: pdf_enabled
 
 fn base_dir() str { return join(data_dir(), "uploads-v1") }
 fn objects_dir() str { return join(base_dir(), "objects") }
@@ -50,7 +51,7 @@ fn valid_name(name str, kind str) bool {
     if name.contains("\n") || name.contains("\r") || name.contains("\t") { return false }
     let extension str = ext_of(name).lower()
     if kind == "book" {
-        return extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub"
+        return extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub" || (extension == ".pdf" && pdf_enabled())
     }
     if kind == "cover" {
         return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".webp"

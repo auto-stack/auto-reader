@@ -39,3 +39,9 @@ dep stylekit {
 dep notesfp {
     path: "../auto-notes/src/front/components"
 }
+
+# READER-012 受管 PDF 字形核验。声明、实现和版本与原件探针共用。
+rust_sidecar {
+    modules: ["reader_pdf:src/back/reader_pdf/engine.rs"]
+    deps: ["hayro-interpret:=0.7.0", "kurbo:=0.13.1", "sha2:=0.10.9"]
+}

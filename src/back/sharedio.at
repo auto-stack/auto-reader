@@ -16,6 +16,7 @@
 // 内部句柄数字串而不是 JSON 文本——导出来源快照与标签必须逐键/逐项取值序列化。
 
 use pathx: json_escape
+use pdf: pdf_source_ok
 use library: book_json, chapter_json, locator_verify_str
 
 fn sh_base() str {
@@ -264,6 +265,15 @@ fn sh_check_source(book_id str, src_json str) str {
         return "source locator missing"
     }
     let lvalue str = "" + loc.value
+    let rec = json.parse(book_json(book_id))
+    let fmt str = "" + rec.format
+    if fmt == "pdf" || lkind == "pdf_text" {
+        let page int = src.chapter
+        if lkind != "pdf_text" || !pdf_source_ok(book_id, shash, lvalue, quote, page) {
+            return "PDF source or locator mismatch"
+        }
+        return ""
+    }
     if lkind == "reader_para" {
         var chn int = 0
         try {
