@@ -566,6 +566,7 @@ widget reading_page {
         // READER-007 T-03：正式 EPUB 引擎表面（doc-surface 装载 URL/状态；
         // 非 EPUB 真实书保持既有 scroll-pane 文本行形态）
         var is_epub bool = false
+        var is_pdf bool = false
         var surface_url str = ""
         var surface_failed bool = false
         var engine_note str = ""
@@ -1721,6 +1722,19 @@ widget reading_page {
                 // 引擎渲染）；TXT/MD 保持既有 scroll-pane 文本行形态
                 // （scroll-pane controller + 段落锚点回退语义）。引擎表面
                 // 装载失败时诚实提示，不回退冒充纯文本成功。
+                if .is_pdf {
+                    if .surface_url != "" {
+                        doc-surface (url: .surface_url, height: 640) {
+                            id: "pdf-engine-host"
+                            style: "w-full h-full border border-border rounded-md overflow-hidden"
+                        }
+                    } else {
+                        text "PDF 表面尚未就绪" { style: "text-sm text-muted-foreground" }
+                    }
+                    if .surface_failed {
+                        text .engine_note { style: "text-sm text-destructive" }
+                    }
+                }
                 if .is_epub {
                     if .loaded {
                         col {
@@ -1762,7 +1776,7 @@ widget reading_page {
                     }
                 }
                 }
-                if !.is_epub {
+                if !.is_epub && !.is_pdf {
                 // Reading column — T-25：scroll-pane（PLAN-656 controller）；
                 // 恢复定位使用 scroll-anchor 和 pane 上的定位请求。
                 // READER-002：栏宽/主题由本地排版偏好承载（沉浸面）。
@@ -2146,9 +2160,8 @@ widget reading_page {
                 } catch {
                     pfmt = ""
                 }
-                if pfmt == "epub" {
-                    .is_epub = true
-                }
+                .is_pdf = pfmt == "pdf"
+                .is_epub = pfmt == "epub"
             }
             if .is_real {
                 // F-05 修复：章节号一律以路由为准（显式入口不被旧状态
@@ -2307,6 +2320,23 @@ widget reading_page {
                     .progress_pct = pct_of(.chapter_num, total)
                 }
                 .progress_label = pct1(.progress_pct) + "%"
+                if .is_pdf {
+                    let pdfbook = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id)))
+                    let pdfhash str = "" + pdfbook.source_hash
+                    let created = json.parse(library_json_input(Http.post_json("/api/reader/pdf/open", json.from_value({ book_id: .route_id, source_hash: pdfhash }))))
+                    .surface_failed = true
+                    .engine_note = "PDF 会话建立失败"
+                    if created.ok {
+                        let pdfsid str = "" + created.session_id
+                        let surface = json.parse(library_json_input(Http.get("/api/reader/pdf/surface?session_id=" + pdfsid)))
+                        if surface.ok {
+                            .surface_url = "" + surface.url
+                            let result str = mountProductEngine(pdfsid, .route_id, pdfhash).wait
+                            .surface_failed = result != "ok"
+                            .engine_note = result
+                        }
+                    }
+                }
                 // READER-007 T-03：正式 EPUB 引擎表面自动装载——建立产品会话
                 // 后取 surface-url 并写入 model（VM 轨 doc-surface 组件消费；
                 // vue 轨经 mountProductEngine 页面自身装载），不靠驱动注入。

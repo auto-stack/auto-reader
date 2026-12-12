@@ -21,13 +21,22 @@ export async function mountProductEngine(
 ): Promise<string> {
   // Init 异步链里 surface_url 刚写入 model，Vue 需 nextTick 才把 doc-surface
   // 渲染入树——轮询等宿主容器出现（100ms × 50 = 5s 上限），避免 no-host。
+  const pdf = sessionId.startsWith("pdf-")
   let host: Element | null = null
   for (let i = 0; i < 50 && !host; i++) {
-    host = document.getElementById('epub-engine-host')
+    host = document.getElementById(pdf ? 'pdf-engine-host' : 'epub-engine-host')
     if (!host) await new Promise(r => setTimeout(r, 100))
   }
   if (!host) return 'no-host'
   try {
+    if (pdf) {
+      const frame = document.createElement('iframe')
+      frame.title = 'PDF 阅读器'
+      frame.style.cssText = 'width:100%;height:640px;border:0;display:block'
+      frame.src = '/api/reader/asset/pdf-host.html?session=' + encodeURIComponent(sessionId)
+      host.replaceChildren(frame)
+      return 'ok'
+    }
     // vite 的 import-analysis 只静态解析字面量参数——直接
     // import('/api/reader/asset/engine-adapter.js') 会被当作项目内模块
     // 解析并失败（2026-11-03 T-03 实测 vite "Failed to resolve import"）。

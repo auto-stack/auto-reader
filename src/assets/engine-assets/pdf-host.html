@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self'; img-src 'self' blob: data:; font-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>PDF 阅读</title>
+<link rel="stylesheet" href="../pdf-assets/text_layer_builder.css">
+<link rel="stylesheet" href="pdf-host.css">
+<header>
+  <button id="prev" aria-label="上一页">‹</button>
+  <input id="page" type="number" min="1" aria-label="页码">
+  <span id="label"></span>
+  <button id="next" aria-label="下一页">›</button>
+  <select id="zoom" aria-label="缩放">
+    <option value="fit">适页</option><option value="width">适宽</option>
+    <option value="1">100%</option><option value="1.5">150%</option><option value="2">200%</option>
+  </select>
+  <button id="hand" aria-pressed="false">手型</button>
+  <button id="save" disabled>批注所选</button>
+  <button id="notes">笔记</button>
+</header>
+<main><article></article></main>
+<aside hidden>
+  <button id="close">关闭</button>
+  <h2>本书笔记</h2>
+  <section hidden>
+    <blockquote></blockquote>
+    <textarea aria-label="批注正文" maxlength="1024" rows="4"></textarea>
+    <button id="submit">保存批注</button>
+  </section>
+  <nav></nav>
+</aside>
+<footer role="status">正在装载 PDF…</footer>
+<script type="module" src="pdf-host.js"></script>
+</html>
