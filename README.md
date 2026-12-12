@@ -12,7 +12,7 @@ follow 宿主；阅读配色经 READER-007 引擎命令端口按"显式书级选
 
 更新：2026-11-03。001真实TXT/Markdown书库与定位已交付；003的最小EPUB数据面已落地；002 r4以本地A（搜索、注释、Markdown导出）收尾；004验收驱动归属迁移已交付；**005 EPUB实际阅读与双端验收已交付归档**——EPUB图片真实显示（应用自有稳定媒体服务 `/api/reader/media/...`，双射扁平名防碰撞、12MiB 提取闸、诚实错误行）、书内链接/脚注/跨章往返（chips + V-20 入 pane 逐字 oracle）、真实 UI 注释/搜索/导出/恢复双端验收（`python tests/basic/verify_standalone.py --profile vue|vm` 聚合门 vue 28/28、vm 27/0，R-01..06 含毁损反例）。原生轨 UI 写传输受两项在册框架缺口阻断（见下 N-005-A-1/A-2），UI 创建/编辑面由 Vue 轨承载；Notes 交接继续留 AutoOS TODO。
 
-**当前进度（2026-12-13）**　书库导入收口、EPUB 共享笔记、排版与标注笔记本已分别交付。当前推进 [READER-012 PDF 正式阅读](docs/plans/012-pdf-product-reading-and-page-locators.md) 的 T-00。离线引擎、原件核验与 Notes 来源已分项验证，正式 PDF 导入和双端回访尚未通过。READER-014 AutoDown 通读与卡片仍是本地草案。
+**当前进度（2026-12-13）**　书库导入收口、EPUB 共享笔记、排版与标注笔记本已分别交付。当前推进 [READER-012 PDF 正式阅读](docs/plans/012-pdf-product-reading-and-page-locators.md) 的 T-00。隔离样本已接通生成服务的受管导入、原件核验和桌面笔记回访。Vue 路由、桌面时限与退出清理待修，PDF 默认关闭。READER-014 AutoDown 通读与卡片仍是本地草案。
 
 [执行顺序与证据边界](docs/design/06-reader-notes-execution-sequence.md) · [里程碑路线](docs/roadmap-v0.6.md) · [批次设计](docs/design/04-readest-follow-on-program.md)
 
