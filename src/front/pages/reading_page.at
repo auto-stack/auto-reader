@@ -1723,16 +1723,19 @@ widget reading_page {
                 // （scroll-pane controller + 段落锚点回退语义）。引擎表面
                 // 装载失败时诚实提示，不回退冒充纯文本成功。
                 if .is_pdf {
-                    if .surface_url != "" {
-                        doc-surface (url: .surface_url, height: 640) {
-                            id: "pdf-engine-host"
-                            style: "w-full h-full border border-border rounded-md overflow-hidden"
+                    col {
+                        style: "flex-1 min-h-0 w-full relative"
+                        if .surface_url != "" {
+                            doc-surface (url: .surface_url, height: 640) {
+                                id: "pdf-engine-host"
+                                style: "w-full h-full border border-border rounded-md overflow-hidden"
+                            }
+                        } else {
+                            text "PDF 表面尚未就绪" { style: "text-sm text-muted-foreground" }
                         }
-                    } else {
-                        text "PDF 表面尚未就绪" { style: "text-sm text-muted-foreground" }
-                    }
-                    if .surface_failed {
-                        text .engine_note { style: "text-sm text-destructive" }
+                        if .surface_failed {
+                            text .engine_note { style: "text-sm text-destructive" }
+                        }
                     }
                 }
                 if .is_epub {
