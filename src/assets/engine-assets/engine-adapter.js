@@ -144,6 +144,7 @@ export async function mountProbe(opts) {
     const say = m => { try { onStatus(m) } catch (e) { /* noop */ } }
 
     say('fetching document bytes…')
+    const apiRoot = new URL(locatorUrl, location.href).pathname.replace(/\/api\/reader\/locator$/, '')
     const resp = await fetch(documentUrl)
     if (!resp.ok) throw new Error('document fetch failed: ' + resp.status)
     const blob = await resp.blob()
@@ -391,7 +392,7 @@ export async function mountProbe(opts) {
             const lj = loc.locator_json || ''
             const spine = Number((inner.resource && inner.resource.spine_index) || 0)
             const occ = Number((inner.occurrence && inner.occurrence.index) || 1)
-            const res = await unwrap(await fetch('/api/library/annotations-styled', {
+            const res = await unwrap(await fetch(apiRoot + '/api/library/annotations-styled', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ book_id: bookId, op: 'create', annotation_id: '', kind: 'highlight', chapter_number: spine,
                     para_idx: -1, occurrence: occ, comment: '', tags_json: '[]', quote: cur.quote, locator_json: lj, style: style, color: selbar.color }),
@@ -744,7 +745,7 @@ export async function mountProbe(opts) {
             note('保存中…')
             try {
                 const ch = viewer.pos < src.__sectionIndex ? null : null
-                const cres = await fetch('/api/library/chapter?book_id=' + encodeURIComponent(bookId)
+                const cres = await fetch(apiRoot + '/api/library/chapter?book_id=' + encodeURIComponent(bookId)
                     + '&number=' + (src.__sectionIndex + 1))
                 const cj = await cres.json()
                 const doc = (typeof cj === 'string') ? JSON.parse(cj) : cj
@@ -755,7 +756,7 @@ export async function mountProbe(opts) {
                 const at = String(entry.uri).indexOf(mark)
                 if (at < 0) { note('保存失败：图片资源名不可解析'); return }
                 const res = String(entry.uri).slice(at + 1)
-                const sres = await fetch('/api/library/images/save', {
+                const sres = await fetch(apiRoot + '/api/library/images/save', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ book_id: bookId, res }),
                 })
@@ -826,7 +827,7 @@ export async function mountProbe(opts) {
     // 字体族链：槽位（serif/sans/mono）+ CJK 槽并入；custom:<fid> →
     // @font-face "ar-<fid>"（受管 /api/reader/fonts/<fid>/file，同源），
     // 文件缺失 404 时由族链尾通用族自然回退。
-    const CUSTOM_FONT_URL = fid => '/api/reader/fonts/' + encodeURIComponent(fid) + '/file'
+    const CUSTOM_FONT_URL = fid => apiRoot + '/api/reader/fonts/' + encodeURIComponent(fid) + '/file'
     const prefsFamilyChain = p => {
         let base
         const ff = String(p.font_family || 'serif')

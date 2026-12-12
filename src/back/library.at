@@ -1045,13 +1045,17 @@ pub fn get_reading_json(book_id str) str {
         var th str = ""
         try {
             let v2 = json.parse(raw)
-            ld = "" + v2.layout
+            if v2.layout != null {
+                ld = "" + v2.layout
+            }
         } catch {
             ld = ""
         }
         try {
             let v3 = json.parse(raw)
-            th = "" + v3.theme
+            if v3.theme != null {
+                th = "" + v3.theme
+            }
         } catch {
             th = ""
         }
@@ -1168,30 +1172,40 @@ pub fn put_reading_json(book_id str, payload str, para_text_in str, locator_in s
         layout = ""
         theme = ""
         try {
-            layout = "" + parsed.layout
+            if parsed.layout != null {
+                layout = "" + parsed.layout
+            }
         } catch {
             layout = ""
         }
         try {
-            theme = "" + parsed.theme
+            if parsed.theme != null {
+                theme = "" + parsed.theme
+            }
         } catch {
             theme = ""
         }
         ph = ""
         try {
-            ph = "" + parsed.para_hash
+            if parsed.para_hash != null {
+                ph = "" + parsed.para_hash
+            }
         } catch {
             ph = ""
         }
         qp = ""
         try {
-            qp = "" + parsed.quote_prefix
+            if parsed.quote_prefix != null {
+                qp = "" + parsed.quote_prefix
+            }
         } catch {
             qp = ""
         }
         var inner_ptext str = ""
         try {
-            inner_ptext = "" + parsed.para_text
+            if parsed.para_text != null {
+                inner_ptext = "" + parsed.para_text
+            }
         } catch {
             inner_ptext = ""
         }
@@ -1666,11 +1680,17 @@ pub fn restore_book(book_id str) str {
 // ───────────────────────────────────────────────────────────────
 
 /// 产品固定资产根目录：AUTO_READER_ENGINE_ASSETS env 覆盖（测试隔离用），
-/// 缺省 = 仓库内受管资产目录（相对进程 cwd——auto run 自仓库根执行）。
+/// 独立服务从项目根启动，受检桌面在 src/front 中解析组件。
 pub fn engine_assets_root() str {
     let env str = Env.get("AUTO_READER_ENGINE_ASSETS")
     if env != "" {
         return normalize(env)
+    }
+    if fs.exists("src/assets/engine-assets/native-host.html") {
+        return normalize("src/assets/engine-assets")
+    }
+    if fs.exists("../assets/engine-assets/native-host.html") {
+        return normalize("../assets/engine-assets")
     }
     return normalize("src/assets/engine-assets")
 }
@@ -2324,6 +2344,12 @@ pub fn reader_session_get(session_id str) str {
 /// http://127.0.0.1:17825（pac.at back_port）。无会话 → ok:false。
 pub fn reader_surface_url() str {
     var base str = normalize(Env.get("AUTO_READER_PUBLIC_BASE"))
+    if base == "" {
+        base = normalize(Env.get("AUTO_UI_CHECKED_BACK_SPLIT"))
+    }
+    if base == "" && normalize(Env.get("AUTO_UI_BACK_TOPOLOGY")) == "merged" {
+        base = "autodoc://localhost"
+    }
     if base == "" {
         base = "http://127.0.0.1:17825"
     }
