@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。生成服务已在隔离样本上完成受管导入、原件范围复算与 Notes 写入。桌面冷恢复命中第 2 处重复句，仍超时且有关窗会话残留。浏览器宿主页通过一次，Vue 产品路由受 AutoUI PLAN-216 阻塞。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。生成服务已在隔离样本上完成受管导入、原件范围复算与 Notes 写入。桌面冷恢复命中第 2 处重复句，仍超时且有关窗会话残留。浏览器宿主页通过一次，Vue 设置页已恢复，书架、详情和阅读页待 AutoLang PLAN-1350 与 AutoUI PLAN-216。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -336,6 +336,12 @@ T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入�
 桌面入口为 AUTO_UI_ENGINE=ace、AUTO_UI_BACK_TOPOLOGY=service，auto-ui-tool --internal-vm-exec-ace src/front/app.at。工具 SHA-256 为 1cd45d0571e8eced87fc5da728b79563781d63f6a7fbf54c395e0f2b6bff622e。以上桌面计时包含启动及等待帧，超过 10 s，不能计作时限通过。退出后 native4/library/sessions.json 仍有两个 PDF 会话。服务显式关闭已验证，宿主退出清理和跨进程失效未闭合。API 改文与 Notes 主界面改文分开记账。
 
 **stage: work · READER-012 r2 · outcome: blocked · T-00 / AC-01。** 原件提取与保存链在有限样本上可行。当前前置为 [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md)（起草提交 7eaa00c2，独立实施与验收）。先取得该仓可重建交付，在现行 Vue 产品入口复验四条路由，复跑真实选择与冷回访，处理桌面关窗残留和时限，核齐参考状态后再进入 T-01。Reader 继续负责服务会话、格式和定位协议。未冻结产品预算，未完成双端 D-01～05、旧格式回归、独立复审或合入。
+
+### 2026-12-13 · T-00 前置更新
+
+[AutoUI PLAN-216 §9](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 已执行 2/5，实施提交 7922a19a、1fef4fac，计划回执 98a6dde3。复建基线确认四个错误页。修复共享 Store 作用域、字符串处理器、浏览器偏好存储与文本 GET 后，定向路由回归 7/7。Reader d3f9d57 重新生成 Vue，设置页使用真实 Reader 服务，点击大字号和紧凑行距，独立读回并刷新仍选中，1.799637 s。书架、详情、阅读页仍为 use.web 诊断页，构建成功不能替代产品验收。
+
+下一项为 [AutoLang PLAN-1350](../../../auto-lang/docs/plans/1350-checked-vue-web-function-bindings.md) r1 草案（6f313aeb2e，0/5），核实受检 Web 函数和异步返回，随后 AutoUI 216 T-02 接入文件与文档端口。应用层继续保留 012 r2、0/8 和全部原有验收，未合入框架或 Reader 实施代码。
 
 ## 10. 待澄清事项
 
