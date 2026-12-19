@@ -1,6 +1,6 @@
 ---
 plan_id: READER-014
-status: execution_done
+status: reviewed
 feature_name: AutoDown 书包、章节通读与卡片阅读
 plan_revision: 2
 current_step: 5
@@ -73,3 +73,7 @@ total_steps: 5
 - tests/product/test_autodown_reader.py，r3-api-tests.xml，16 项、63.894 s。重开与定位 0.521，异常书包和旧格式 0.267，按 lunyu、mengzi、zhuangzi、shijing、shishuo、shiji、zuozhuan、tangshi、honglou、sanguo、shuihu、xiyou 顺序为 0.809、0.631、0.661、4.869、1.544、6.546、5.276、12.087、17.918、3.502、5.116、3.322 s。旧修订 0.300，无锚连续卡 0.431 s。独立评审员复测两项超限原例，唐诗 5.662 s、红楼 5.326 s，含导入准备各 5.978、5.596 s。
 - tests/product/test_autodown_browser.py，保留整组 64.874 s 中 4 项失败、190.410 s 中 5 项失败及首轮学而 41.507 s。逐项有效结果如下。学而 5.855 s、史记 6.487 s、选句 4.830 s 分别见 r3-release-lunyu-2.xml、r3-release-shiji.xml、r3-release-selected.xml。唐诗 8.681 s 见 r3-web-tests.xml，F-01 7.745 s 见 r3-web-repeat.xml，F-03 5.584 s 见 r3-chooser-v2.xml。独立真实文件选择复验 5.854 s，含导入 6.340 s。
 - AutoUI 1ee09f867 的 plan216_reader_browser.py。Reader d19b9b3 + a150018 以独立联合源码生成四页 184.997015 s，dev API 27.412559 s，Vite 29.291064 s。API SHA-256 f93a1adfbffbea9f76a85366cce430dfe4ed69f93b9cadcdb2993335f63573bb，前端清单 b345010abfd881da03471d8f34ba5be04a44047936a8c069e18776fabc957e86。见 plan-012/reader-check/compat3-txt.log、compat3-md.log 和 compatprobe-epub.log。每次经真实文件选择、原字节核对，读两次正文并两次返回书架。TXT 6.552936 s、MD 6.024022 s、EPUB 6.583309 s。EPUB 两个独立会话，早期 51.388223、6.474455 和 7.423668 s 超时保留。按实际页面来源等候精确 API 响应后，仅加请求、响应、页面错误观察。此记录只证明联合版兼容，不代表 012 或 216 正式交付。
+
+### 2026-12-20 · 第三次独立终审
+
+**stage: review · r2 · final · pass**。reviewed_commit 9d32d22a20a0aca069cf4e582a60ce52986e42dd。评审提交 b2038b8e7e7daf58b271c63d92573b8e465c13b7 只改 docs/reviews/reader-014-r2.md。独立评审人已确认 F-01、F-02、F-03 关闭。已核 16 项 API、6 项 Web 各自合格的计时及原生实际操作回执。相同字节的独立单章改名会改变受管清单，产生 edition_conflict，保留旧书。五项合同、解析器身份、三个规格文件及合并边界保持冻结。
