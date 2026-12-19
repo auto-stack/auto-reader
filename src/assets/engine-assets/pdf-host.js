@@ -494,8 +494,8 @@ async function closeEditor(discard) {
         if (discard) {
             await forget(draft)
         } else if (!draft.sent && $('textarea').value !== (draft.text || '')) {
-            draft.text = $('textarea').value
-            await checkpoint(draft)
+            // Keep the last confirmed snapshot if storing the edit fails.
+            await checkpoint({ ...draft, text: $('textarea').value })
         }
         dismiss()
     } finally { editorBusy(false) }
@@ -538,9 +538,6 @@ async function submit(remove = false) {
         if (draft.sent) {
             const receipt = await request('fp/note/receipt', { operation_id })
             committed = receipt.status === 'committed'
-        } else {
-            draft.text = $('textarea').value
-            draft.remove = remove
         }
         if (!committed) {
             if (note_id) {
@@ -548,8 +545,14 @@ async function submit(remove = false) {
                 if (existing.locator !== draft.locator) throw Error('笔记来源已改变')
                 if (existing.revision !== draft.revision) throw Error('revision_conflict')
             }
-            draft.sent = true
-            await checkpoint(draft)
+            // Verify the base revision before changing the editor snapshot.
+            // A conflict must leave the typed changes dirty for closeEditor.
+            // Retrying an interrupted request retains its original intent.
+            if (!draft.sent) {
+                const intent = { ...draft, text: $('textarea').value, remove, sent: true }
+                await checkpoint(intent)
+                Object.assign(draft, intent)
+            }
             const ids = { attempt_id: crypto.randomUUID(), operation_id }
             const mutation = { ...ids, note_id, expected_revision: draft.revision }
             const result = note_id
