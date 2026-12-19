@@ -500,7 +500,13 @@ def run_anchor_legs(http_json, record, epub_path):
             doc = json.load(open(ex["path"], encoding="utf-8"))
         except Exception:
             doc = {}
-    http_json("/api/library/annotations-styled", {"book_id": bid, "op": "delete", "annotation_id": yid, "kind": ""}) if yid else None
+    # Rust requires the complete styled request even on delete. A failed
+    # delete could otherwise make a duplicate look like a successful restore.
+    removed = styled("delete", annotation_id=yid, kind="") if yid else {}
+    empty = http_json("/api/library/annotations?book_id=" + bid) or {}
+    rec("local-import-deleted-before-restore", bool(yid) and removed.get("ok") is True
+        and empty.get("ok") is True and empty.get("annotations") == [],
+        f"delete={removed} remaining={len(empty.get('annotations', []))}")
     import hashlib as _h
 
     def _sha():
@@ -522,7 +528,10 @@ def run_anchor_legs(http_json, record, epub_path):
     rec("local-import-forged-cfi-rejected-zero-write", ok_cfi_local, "four forged CFI variants must be rejected with hash unchanged")
     z = http_json("/api/library/import-annotations", {"book_id": bid, "payload": json.dumps(doc, ensure_ascii=False), "on_conflict": "skip"}) or {}
     back = [a for a in (http_json("/api/library/annotations?book_id=" + bid) or {}).get("annotations", []) if a["annotation_id"] == yid]
-    rec("local-import-real-cfi-restored", bool(yid) and z.get("ok") is True and len(back) == 1, f"{str(z)[:120]} restored={len(back)}")
+    exported = next((a for a in doc.get("annotations", []) if a.get("annotation_id") == yid), {})
+    rec("local-import-real-cfi-restored", bool(yid) and z.get("ok") is True and len(back) == 1
+        and z.get("imported") == 1 and z.get("dups") == 0 and bool(exported.get("locator"))
+        and back[0].get("locator") == exported.get("locator"), f"{str(z)[:120]} restored={len(back)}")
     if back:
         styled("delete", annotation_id=yid, kind="")
     left = [a for a in (http_json("/api/library/annotations?book_id=" + bid) or {}).get("annotations", [])]
