@@ -52,6 +52,7 @@ fn format_next(v str) str {
     if v == "epub" {
         return "txt"
     }
+    if v == "md" { return "ad" }
     if v == "txt" {
         return "md"
     }
@@ -114,7 +115,7 @@ widget bookshelf {
 
     model {
         var picker_open bool = false
-        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub"]}]
+        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub", "ad"]}]
         var show_add bool = false
         var new_title str = ""
         var new_author str = ""
@@ -406,7 +407,7 @@ widget bookshelf {
                     style: "items-center justify-center py-24 gap-3 text-muted-foreground"
                     text "📚" { style: "text-5xl opacity-40" }
                     text "开启你的书库" { style: "text-xl font-medium text-foreground" }
-                    text "点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB）" { style: "text-sm" }
+                    text "点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB / AutoDown）" { style: "text-sm" }
                 }
             }
 
@@ -571,11 +572,11 @@ widget bookshelf {
                         text "路径导入真实书" { style: "text-lg font-semibold text-foreground" }
                         col {
                             style: "gap-1.5"
-                            text "文件路径（TXT / Markdown / EPUB）" { style: "text-sm font-medium text-foreground" }
+                            text "本地文件或书包目录（含 book.json）" { style: "text-sm font-medium text-foreground" }
                             input {
                                 value: .import_path
                                 oninput: .PathChanged
-                                placeholder: "D:/books/my-book.epub"
+                                placeholder: "D:/books/lunyu/book.json"
                                 style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
                             }
                         }

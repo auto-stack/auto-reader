@@ -2,6 +2,9 @@ name: "book-reader"
 version: "1.0.0"
 scene: "ui"
 render: "vue"
+npm_deps: {
+    "@autodown/engine": "file:../auto-down/autodown/packages/engine"
+}
 title: "Book Reader"
 title_zh: "图书阅读器"
 # PLAN-956：默认 Vue + 原生 Rust API；VM 保留为显式对拍/诊断入口。
@@ -38,4 +41,11 @@ dep stylekit {
 # path-only + 点名 use）。路径=兄弟检出解析序（AGENTS §2）。
 dep notesfp {
     path: "../auto-notes/src/front/components"
+}
+
+# The API and the desktop widget share AutoDown's native parser (PLAN-087).
+# The Cargo path is relative to rust-workspace/<app>-back.
+rust_sidecar {
+    modules: ["reader_autodown:src/back/reader_autodown/engine.rs"]
+    deps: ["autodown-core:path:../../../auto-down/autodown/packages/engine/rust"]
 }

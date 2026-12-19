@@ -1,0 +1,403 @@
+// READER-014. The manifest is the publication boundary. Keep the original
+// chapter for AutoDown's reading_mode and a small index for API-only clients,
+// search, target validation and revision-aware navigation.
+use auto.json: JsonValue
+use pathx: join, basename, stem_of, parent, mkdirs, json_escape
+use library: book_json, books_json, data_dir, record_json, verified_write, write_library_file, chapter_json_raw
+use locator: ad_locator, locator_emit, has_locator
+use reader_autodown: ad_index, ad_confined, ad_context, ad_plain
+use annotations: get_annotations_json
+
+fn ad_error(code str, detail str) str {
+    var out str = "{\"code\":\"" + code
+    out = out + "\",\"message\":\"" + json_escape(detail)
+    return out + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
+}
+
+fn ad_id(token str) bool {
+    if token == "" { return false }
+    var i int = 0
+    while i < token.len() {
+        if "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-".find(token.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// Only book.json selected on this computer can name other files. An upload
+// (even one named book.json) is never interpreted as a server-side path.
+fn ad_relative(path str) bool {
+    if path == "" || path.contains("\\") || path.contains(":") || path.contains("..") { return false }
+    if !path.ends_with(".ad") && !path.ends_with(".md") { return false }
+    let parts = path.split("/")
+    for part in parts {
+        if part == "" || part == "." || part.trim() != part || part.ends_with(".") { return false }
+    }
+    return true
+}
+
+// Chapter names in the managed copy use only the trusted order. The original
+// path and stable chapter identity are metadata, never used as managed paths.
+fn ad_file(dir str, number int) str {
+    return join(dir, number.to_string() + ".ad")
+}
+
+fn ad_row(root str, dir str, number int, item JsonValue, front bool, legacy bool, loose str) str {
+    var id str = "" + item.id
+    var title str = "卷首资料"
+    var group str = ""
+    var role str = "front"
+    if !front {
+        title = "" + item.title
+        role = "reading"
+        if item.role != null { role = "" + item.role }
+        if item.group != null { group = "" + item.group }
+    }
+    if item.id == null || (!front && item.title == null) || !ad_id(id) || title.trim() == "" { return "!无效的章节编号或标题" }
+    var name str = ""
+    var digest str = ""
+    var path str = loose
+    if loose == "" {
+        if legacy {
+            name = "" + item.file
+            if item.fileSha256 != null { digest = "" + item.fileSha256 }
+            if !name.ends_with(".md") { return "!旧版书包缺少 Markdown" }
+        } else {
+            name = "" + item.sourceFile
+            digest = "" + item.sourceFileSha256
+            if !name.ends_with(".ad") { return "!章节缺少 AutoDown 源稿" }
+        }
+        if !ad_relative(name) { return "!章节路径无效" }
+        path = join(root, name)
+    }
+    if !fs.exists(path) || fs.is_dir(path) { return "!缺少章节 " + name }
+    if loose == "" && !ad_confined(root, path) { return "!章节不在书包目录中 " + name }
+    let size int = fs.file_size(path)
+    if size <= 0 || size > 31457280 { return "!章节为空或超过 30 MiB " + name }
+    if loose != "" || (front && legacy && digest == "") { digest = hash.file_sha256(path) }
+    if digest.len() != 64 { return "!缺少章节摘要 " + name }
+    let source str = fs.read_text(path)
+    if source.len() != size { return "!章节编码无效 " + name }
+    let copy str = ad_file(dir, number)
+    if verified_write(copy, source) != 0 { return "!章节写入失败 " + name }
+    if hash.file_sha256(copy) != digest { return "!章节摘要不匹配 " + name }
+    if !legacy {
+        let parsed str = ad_index(source, id, "validate")
+        if parsed.starts_with("!") { return parsed + " · " + name }
+    }
+    var out str = "{\"number\":" + number.to_string() + ",\"id\":\"" + id
+    out = out + "\",\"title\":\"" + json_escape(title) + "\",\"group\":\"" + json_escape(group)
+    out = out + "\",\"role\":\"" + json_escape(role) + "\",\"sourceFile\":\"" + json_escape(name)
+    out = out + "\",\"digest\":\"" + digest + "\",\"size\":" + size.to_string()
+    return out + "}"
+}
+
+fn ad_meta(path str, digest str) str {
+    if !fs.exists(path) || fs.is_dir(path) { return "" }
+    if "sha256:" + hash.file_sha256(path) != digest { return "" }
+    return fs.read_text(path)
+}
+
+fn ad_publish(path str, author str, name str, dir str) str {
+    let loose bool = path.lower().ends_with(".ad")
+    let raw str = fs.read_text(path)
+    if raw == "" { return ad_error("invalid_book", "无法读取书包") }
+    var work str = ""
+    var edition str = ""
+    var title str = ""
+    var origin str = path
+    if name != "" { origin = name }
+    var rows str = ""
+    var seen str = "|"
+    var n int = 0
+    var total int = 0
+    var profile str = "autodown-reading/1"
+    if loose {
+        let sha str = hash.file_sha256(path)
+        work = "standalone-" + sha
+        edition = "1"
+        title = stem_of(basename(origin))
+        let item = json.parse("{\"id\":\"chapter\",\"title\":\"" + json_escape(title) + "\",\"group\":\"\",\"role\":\"reading\"}")
+        rows = ad_row("", dir, 1, item, false, false, path)
+        if rows.starts_with("!") { return ad_error("invalid_chapter", rows) }
+        total = raw.len()
+        n = 1
+    } else {
+        let manifest = json.parse(raw)
+        work = "" + manifest.work
+        title = "" + manifest.title
+        edition = "" + manifest.edition
+        if manifest.work == null || manifest.edition == null || manifest.title == null || !ad_id(work) || !ad_id(edition) || title.trim() == "" { return ad_error("invalid_book", "书包缺少有效的作品、版本或书名") }
+        let root str = parent(path)
+        var legacy bool = false
+        if manifest.sourceFormat == null {
+            legacy = true
+            profile = "markdown"
+        } else {
+            if ("" + manifest.sourceFormat) != profile { return ad_error("invalid_book", "不支持的书包格式") }
+        }
+        if manifest.frontmatter != null {
+            rows = ad_row(root, dir, 1, manifest.frontmatter, true, legacy, "")
+            if rows.starts_with("!") { return ad_error("invalid_chapter", rows) }
+            let front = json.parse(rows)
+            let fid str = "" + front.id
+            seen = seen + fid + "|"
+            total = front.size
+            n = 1
+        }
+        var count int = 0
+        for item in manifest.chapters {
+            n = n + 1
+            count = count + 1
+            let chapter_id str = "" + item.id
+            if seen.contains("|" + chapter_id + "|") { return ad_error("invalid_chapter", "章节编号重复 " + chapter_id) }
+            seen = seen + chapter_id + "|"
+            let row str = ad_row(root, dir, n, item, false, legacy, "")
+            if row.starts_with("!") { return ad_error("invalid_chapter", row) }
+            let file = json.parse(row)
+            let size int = file.size
+            total = total + size
+            if total > 31457280 { return ad_error("too_large", "书籍超过 30 MiB") }
+            if rows != "" { rows = rows + "," }
+            rows = rows + row
+        }
+        if count == 0 { return ad_error("invalid_book", "书包没有章节") }
+    }
+    var meta str = "{\"work\":\"" + work + "\",\"edition\":\"" + edition
+    meta = meta + "\",\"sourceFormat\":\"" + profile + "\",\"chapters\":[" + rows + "]}"
+    let managed str = join(dir, "book.json")
+    if verified_write(managed, meta) != 0 { return ad_error("io_error", "书包索引写入失败") }
+    let source_hash str = "sha256:" + hash.file_sha256(managed)
+    let cur str = books_json()
+    if cur == "" { return ad_error("io_error", "原书库不可读，已停止导入") }
+    let lib = json.parse(cur)
+    var comma str = ""
+    for book in lib.books {
+        comma = ","
+        if ("" + book.format) == "ad" {
+            let mp str = "" + book.managed_path
+            let old_hash str = "" + book.source_hash
+            let original str = ad_meta(mp, old_hash)
+            if original != "" {
+                let old = json.parse(original)
+                if ("" + old.work) == work && ("" + old.edition) == edition {
+                    if old_hash != source_hash { return ad_error("edition_conflict", "同一版本已有不同内容，请更新修订号") }
+                    let prior str = "" + book.book_id
+                    return "{\"code\":\"duplicate\",\"message\":\"该修订已在书库中\",\"book_id\":\"\",\"existing_id\":\"" + json_escape(prior) + "\"}"
+                }
+            }
+        }
+    }
+    let bid str = str.uuid()
+    var by str = author.trim()
+    if by == "" { by = edition }
+    let record str = record_json(bid, source_hash, title, by, "ad", origin, managed, total, n, 1, time.now_sec())
+    let payload str = cur.substr(0, cur.len() - 2) + comma + record + "]}"
+    if write_library_file(payload) != 0 { return ad_error("io_error", "书库写入失败") }
+    return "{\"code\":\"ok\",\"message\":\"导入成功\",\"book_id\":\"" + bid + "\",\"existing_id\":\"\"}"
+}
+
+pub fn ad_import(path str, author str, name str) str {
+    if !fs.exists(path) || fs.is_dir(path) || fs.file_size(path) > 31457280 { return ad_error("invalid_book", "书包清单不存在或过大") }
+    let dir str = join(join(data_dir(), "books"), "ad-" + str.uuid())
+    if mkdirs(dir) != 0 { return ad_error("io_error", "无法创建书包目录") }
+    var result str = ""
+    try {
+        result = ad_publish(path, author, name, dir)
+    } catch {
+        result = ad_error("invalid_book", "书包清单无效或章节读取失败")
+    }
+    if !result.starts_with("{\"code\":\"ok\"") {
+        var i int = 1
+        while fs.exists(ad_file(dir, i)) {
+            let rc int = fs.delete(ad_file(dir, i))
+            i = i + 1
+        }
+        if fs.exists(join(dir, "book.json")) {
+            let rc2 int = fs.delete(join(dir, "book.json"))
+        }
+    }
+    return result
+}
+
+// number == 0 returns the original ordered table of contents including
+// front matter, parts, duplicate/lost/missing entries and stable IDs.
+pub fn ad_read(record JsonValue, number int) str {
+    let mp str = "" + record.managed_path
+    let sh str = "" + record.source_hash
+    let raw str = ad_meta(mp, sh)
+    if raw != "" {
+        let meta = json.parse(raw)
+        if number == 0 {
+            let token str = "\"chapters\":"
+            let start int = raw.find(token) + token.len()
+            return raw.substr(start, raw.len() - start - 1)
+        }
+        for c in meta.chapters {
+            if c.number == number {
+                let path str = ad_file(parent(mp), number)
+                if !fs.exists(path) || fs.is_dir(path) { break }
+                let digest str = "" + c.digest
+                if hash.file_sha256(path) != digest { break }
+                let source str = fs.read_text(path)
+                let idx str = ad_index(source, "" + c.id, "" + meta.sourceFormat)
+                if idx.starts_with("!") { break }
+                var out str = "{\"number\":" + number.to_string() + ",\"title\":\"" + json_escape("" + c.title)
+                out = out + "\",\"work\":\"" + ("" + meta.work) + "\",\"edition\":\"" + ("" + meta.edition)
+                out = out + "\",\"chapter_id\":\"" + ("" + c.id) + "\",\"source\":\"" + json_escape(source)
+                out = out + "\",\"profile\":\"" + ("" + meta.sourceFormat) + "\",\"word_count\":" + source.len().to_string()
+                return out + "," + idx.substr(1, idx.len() - 1)
+            }
+        }
+    }
+    if number == 0 { return "[]" }
+    return chapter_json_raw(number, "内容缺失", "", 0)
+}
+
+
+pub fn ad_verify(book_id str, loc JsonValue) str {
+    if loc.book_id != book_id { return "rejected_book_mismatch" }
+    let raw str = book_json(book_id)
+    if raw == "" { return "rejected_bad_document" }
+    let book = json.parse(raw)
+    if book.format != "ad" || book.source_hash != loc.source_hash { return "needs_relocate: wrong revision" }
+    let n int = loc.resource.spine_index
+    let total int = book.chapter_count
+    if n <= 0 || n > total { return "rejected_bad_resource" }
+    let ch = json.parse(ad_read(book, n))
+    if ch.work != loc.resource.work || ch.edition != loc.resource.edition || ch.chapter_id != loc.resource.href {
+        return "needs_relocate: chapter mismatch"
+    }
+    let target str = "" + loc.range.start.target_id
+    let card str = "" + loc.range.start.card_id
+    let quote str = "" + loc.quote
+    let before str = "" + loc.context.before
+    let after str = "" + loc.context.after
+    var left int = 0
+    var right int = 0
+    var row int = -1
+    var para str = ""
+    for t in ch.targets {
+        if t.id == target {
+            let text str = ad_plain("" + t.text)
+            if !text.contains(quote) { return "needs_relocate: quote outside target" }
+            row = t.row
+            if ch.profile == "autodown-reading/1" {
+                left = t.start
+                right = t.end
+            }
+            para = "" + t.paragraph
+        }
+    }
+    if row < 0 { return "needs_relocate: target missing" }
+    if before != "" || after != "" {
+        var matched bool = false
+        for p in ch.targets {
+            if p.id == para {
+                let body str = ad_plain("" + p.text)
+                matched = body.contains(before + quote + after)
+            }
+        }
+        if !matched { return "needs_relocate: quote context changed" }
+    }
+    if card == "" { return "" }
+    for c in ch.cards {
+        let lo int = c.lo
+        let hi int = c.hi
+        if c.id == card && row >= lo && row <= hi {
+            let card_start int = c.start
+            let card_end int = c.end
+            if right <= card_start || left >= card_end { return "needs_relocate: wrong sentence" }
+            return ""
+        }
+    }
+    return "needs_relocate: card mismatch"
+}
+
+pub fn ad_locate(book_id str, number int, target str, card str, quote str, before str, after str) str {
+    let raw str = book_json(book_id)
+    if raw == "" || number < 1 { return "" }
+    let book = json.parse(raw)
+    let total int = book.chapter_count
+    if book.format != "ad" || number > total { return "" }
+    let ch = json.parse(ad_read(book, number))
+    if ch.word_count == 0 { return "" }
+    let loc str = ad_locator(book_id, "" + book.source_hash, number, "" + ch.work, "" + ch.edition, "" + ch.chapter_id, target, card, quote, ad_context(before, true), ad_context(after, false), time.now_sec())
+    let parsed = json.parse(loc)
+    if ad_verify(book_id, parsed) != "" { return "" }
+    return loc
+}
+
+
+// Old annotations remain owned by their original edition. Offer a read-only
+// link to the new edition only after both identities and the quote still match.
+// The UI can always open the original, even after a split/merge.
+pub fn ad_related(book_id str) str {
+    let raw str = book_json(book_id)
+    let cur str = books_json()
+    if raw == "" || cur == "" { return "[]" }
+    let rec = json.parse(raw)
+    if rec.format != "ad" { return "[]" }
+    let meta str = ad_meta("" + rec.managed_path, "" + rec.source_hash)
+    if meta == "" { return "[]" }
+    let book = json.parse(meta)
+    let lib = json.parse(cur)
+    var items str = ""
+    for old in lib.books {
+        if old.format == "ad" && old.book_id != book_id {
+            let other str = ad_meta("" + old.managed_path, "" + old.source_hash)
+            if other != "" {
+                let prev = json.parse(other)
+                if prev.work == book.work && prev.edition != book.edition {
+                    let old_id str = "" + old.book_id
+                    let annotations = json.parse(get_annotations_json(old_id))
+                    if annotations.ok == true {
+                        for ann in annotations.annotations {
+                            if has_locator(ann) && ann.locator.kind == "autodown_anchor" {
+                                if items != "" { items = items + "," }
+                                let n int = ann.chapter_number
+                                var label str = "" + ann.quote
+                                if label == "" { label = "书签" }
+                                items = items + "{\"book\":\"" + json_escape(old_id) + "\",\"chapter\":" + n.to_string()
+                                items = items + ",\"edition\":\"" + ("" + prev.edition) + "\",\"annotation\":\"" + json_escape("" + ann.annotation_id)
+                                items = items + "\",\"quote\":\"" + json_escape(label) + "\",\"comment\":\"" + json_escape("" + ann.comment) + "\"}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return "[" + items + "]"
+}
+
+pub fn ad_relocate(book_id str, original str, annotation str) str {
+    let raw str = book_json(book_id)
+    // The id is a caller-supplied string, so check library membership before
+    // resolving the annotation file, even for a read-only request.
+    if raw == "" || book_json(original) == "" { return "" }
+    let book = json.parse(raw)
+    if book.format != "ad" { return "" }
+    let meta str = ad_meta("" + book.managed_path, "" + book.source_hash)
+    if meta == "" { return "" }
+    let dest = json.parse(meta)
+    let marks = json.parse(get_annotations_json(original))
+    if marks.ok != true { return "" }
+    for ann in marks.annotations {
+        if ann.annotation_id == annotation && has_locator(ann) {
+            let prior = ann.locator
+            if prior.kind != "autodown_anchor" || locator_emit(prior) == "" { return "" }
+            if ad_verify(original, prior) != "" || prior.resource.work != dest.work { return "" }
+            if original != book_id && dest.sourceFormat != "autodown-reading/1" { return "" }
+            for entry in dest.chapters {
+                if entry.id == prior.resource.href {
+                    let n int = entry.number
+                    let pt = prior.range.start
+                    let context = prior.context
+                    return ad_locate(book_id, n, "" + pt.target_id, "" + pt.card_id, "" + prior.quote, "" + context.before, "" + context.after)
+                }
+            }
+        }
+    }
+    return ""
+}

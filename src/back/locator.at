@@ -180,6 +180,7 @@ pub fn locator_emit(loc JsonValue) str {
         return ""
     }
     try {
+        if kind == "autodown_anchor" { return ad_emit(loc) }
         let res = loc.resource
         let ss str = "" + res.spine_index
         spine = ss.to_int()
@@ -260,4 +261,29 @@ pub fn locator_emit(loc JsonValue) str {
         }
     }
     return locator_canonical(kind, bid, shash, spine, href, ename, erev, cfi_start, cfi_end, quote, ctx_b, ctx_a, scope, oidx, created)
+}
+
+// A stable AutoDown point belongs to a revision of a work. Keep the card
+// separate from the target: several cards can share the same paragraph.
+pub fn ad_locator(book_id str, digest str, n int, work str, edition str, chapter str, target str, card str, quote str, before str, after str, created int) str {
+    var out str = "{\"schema\":\"reader-locator\",\"version\":1,\"kind\":\"autodown_anchor\""
+    out = out + ",\"book_id\":\"" + json_escape(book_id) + "\",\"source_hash\":\"" + json_escape(digest)
+    out = out + "\",\"resource\":{\"spine_index\":" + n.to_string() + ",\"href\":\"" + json_escape(chapter)
+    out = out + "\",\"work\":\"" + json_escape(work) + "\",\"edition\":\"" + json_escape(edition)
+    out = out + "\"},\"engine\":{\"name\":\"autodown\",\"revision\":\"autodown-reading/1\"}"
+    out = out + ",\"range\":{\"start\":{\"target_id\":\"" + json_escape(target) + "\",\"card_id\":\"" + json_escape(card)
+    out = out + "\"}},\"quote\":\"" + json_escape(quote) + "\",\"context\":{\"before\":\"" + json_escape(before)
+    out = out + "\",\"after\":\"" + json_escape(after) + "\"},\"occurrence\":{\"scope\":\"resource\",\"index\":1}"
+    return out + ",\"created_at\":" + created.to_string() + "}"
+}
+
+fn ad_emit(loc JsonValue) str {
+    if loc.engine.name != "autodown" || loc.engine.revision != "autodown-reading/1" { return "" }
+    if loc.occurrence.scope != "resource" || loc.occurrence.index != 1 { return "" }
+    let res = loc.resource
+    let pt = loc.range.start
+    let n int = res.spine_index
+    let stamp int = loc.created_at
+    return ad_locator("" + loc.book_id, "" + loc.source_hash, n, "" + res.work, "" + res.edition, "" + res.href,
+                      "" + pt.target_id, "" + pt.card_id, "" + loc.quote, "" + loc.context.before, "" + loc.context.after, stamp)
 }

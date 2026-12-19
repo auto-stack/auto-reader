@@ -452,8 +452,8 @@ fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
     if fformat != "all" {
         if fformat != "epub" {
             if fformat != "txt" {
-                if fformat != "md" {
-                    return "filter_format 必须 all|epub|txt|md"
+                if fformat != "md" && fformat != "ad" {
+                    return "filter_format 必须 all|epub|txt|md|ad"
                 }
             }
         }
@@ -1564,7 +1564,7 @@ pub fn import_bytes_json(name str, content_text str, author str, force bool) str
     if lower.ends_with(".txt") {
         is_text = 1
     }
-    if lower.ends_with(".md") {
+    if lower.ends_with(".md") || lower.ends_with(".ad") {
         is_text = 1
     }
     var is_epub int = 0

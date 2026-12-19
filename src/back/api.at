@@ -4,6 +4,7 @@
 // state). Frontend consumes Book/Chapter via `use back.api`.
 
 use db
+use bookpack: ad_locate, ad_related, ad_relocate
 use library: book_json, chapter_json, data_dir, verified_write
 use epub: epub_img_type_of
 use annotations
@@ -126,6 +127,21 @@ pub fn library_toc(id str) str {
 #[api(method = "GET", path = "/api/library/chapter")]
 pub fn library_chapter(book_id str, number int) str {
     return db.library_chapter(book_id, number)
+}
+
+#[api(method = "POST", path = "/api/library/autodown/locate")]
+pub fn library_ad_locate(book_id str, number int, target str, card str, quote str, before str, after str) str {
+    return ad_locate(book_id, number, target, card, quote, before, after)
+}
+
+#[api(method = "GET", path = "/api/library/autodown/related")]
+pub fn library_ad_related(book_id str) str {
+    return ad_related(book_id)
+}
+
+#[api(method = "POST", path = "/api/library/autodown/relocate")]
+pub fn library_ad_relocate(book_id str, original str, annotation str) str {
+    return ad_relocate(book_id, original, annotation)
 }
 
 /// GET /api/library/progress — 阅读状态 JSON（query: book_id；无记录 ""）。

@@ -263,7 +263,8 @@ fn enrich_ann(ann_src str, body str, ch int) List {
                     engine_range = 1
                     // 仅 canonical locator 分支取 CFI，且须 epubcfi( 前缀——
                     // VM 轨 typed 绑定对缺失字段静默强转（缺锚记录曾得 "0"）。
-                    let cfi_s str = "" + loc.range.start.cfi
+                    var cfi_s str = ""
+                    if loc.kind != "autodown_anchor" { cfi_s = "" + loc.range.start.cfi }
                     if cfi_s.starts_with("epubcfi(") {
                         cfi = cfi_s
                     }
@@ -557,7 +558,7 @@ fn slice_effective(raw str) str {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore }
 
     model {
         var book_id int = 0
@@ -566,6 +567,22 @@ widget reading_page {
         // READER-007 T-03：正式 EPUB 引擎表面（doc-surface 装载 URL/状态；
         // 非 EPUB 真实书保持既有 scroll-pane 文本行形态）
         var is_epub bool = false
+        var is_ad bool = false
+        var ad_title str = ""
+        var ad_profile bool = true
+        var ad_chapter str = ""
+        var ad_card str = ""
+        var ad_target str = ""
+        var ad_related List = []
+        var ad_cards List = []
+        var ad_choices List = []
+        var ad_targets List = []
+        var ad_number int = 0
+        var ad_source str = ""
+        var ad_note str = ""
+        var ad_quote str = ""
+        var ad_before str = ""
+        var ad_after str = ""
         var surface_url str = ""
         var surface_failed bool = false
         var engine_note str = ""
@@ -1056,6 +1073,30 @@ widget reading_page {
                         text "注释与书签" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1 shrink-0" }
                         if .ann_note != "" {
                             text .ann_note { style: "text-xs text-muted-foreground px-2" }
+                        }
+                        if .is_ad && .ad_related.len() > 0 {
+                            text "其他修订的书签和批注" { style: "text-sm font-medium text-foreground pt-2" }
+                            for saved in .ad_related {
+                                col {
+                                    style: "rounded-lg border border-border p-3 gap-2"
+                                    text saved.edition { style: "text-xs text-muted-foreground" }
+                                    text saved.quote { style: "text-sm text-foreground" }
+                                    text saved.comment { style: "text-xs text-muted-foreground" }
+                                    row {
+                                        style: "items-center gap-2"
+                                        button {
+                                            onclick: .AdRevisit(.route_id, saved.book, saved.annotation)
+                                            style: "rounded-full px-3 py-1 text-white bg-[#125b50] text-xs"
+                                            text "在本版定位" {}
+                                        }
+                                        button {
+                                            onclick: .AdRevisit(saved.book, saved.book, saved.annotation)
+                                            style: "rounded-full border border-border px-3 py-1 text-xs"
+                                            text "查看原版" {}
+                                        }
+                                    }
+                                }
+                            }
                         }
                         if .anns.len() == 0 {
                             text "（暂无注释——点击段落后再点「＋ 注释」创建）" { style: "text-sm text-muted-foreground px-2 py-2" }
@@ -1762,7 +1803,121 @@ widget reading_page {
                     }
                 }
                 }
-                if !.is_epub {
+                if .is_ad {
+                    col {
+                        style: "flex-1 min-w-0 min-h-0 w-full px-6 pt-6 pb-3 bg-background"
+                        col {
+                            style: "w-full max-w-3xl mx-auto flex-1 min-h-0 gap-4"
+                            row {
+                                style: "items-center gap-4 pb-4 border-b border-border shrink-0"
+                                col {
+                                    style: "flex-1 min-w-0 gap-1"
+                                    text f"《${.ad_title}》" { style: "text-sm text-muted-foreground truncate" }
+                                    text .chapter_title { style: "font-serif font-semibold text-2xl text-foreground truncate" }
+                                }
+                                row {
+                                    style: "rounded-full border border-border p-1 gap-1"
+                                    button {
+                                        onclick: .AdRead
+                                        style: if .ad_card == "" { "rounded-full px-4 py-1.5 text-sm bg-[#125b50] text-white" } else { "rounded-full px-4 py-1.5 text-sm text-foreground hover:bg-muted" }
+                                        text "通读" {}
+                                    }
+                                    button {
+                                        onclick: .AdStudy
+                                        disabled: .ad_cards.len() == 0
+                                        style: if .ad_card != "" { "rounded-full px-4 py-1.5 text-sm bg-[#125b50] text-white" } else { "rounded-full px-4 py-1.5 text-sm text-foreground hover:bg-muted" }
+                                        text "卡片" {}
+                                    }
+                                }
+                            }
+                            if .ad_choices.len() > 0 {
+                                col {
+                                    style: "gap-1 rounded-xl border border-border bg-card p-3 max-h-48 overflow-y-auto shrink-0"
+                                    text "这一段包含多张卡片，选择起点" { style: "text-xs text-muted-foreground px-3 pb-1" }
+                                    for choice in .ad_choices {
+                                        button {
+                                            onclick: .AdChoose(choice.id)
+                                            style: "items-start text-sm px-3 py-2 text-foreground hover:bg-accent rounded-md"
+                                            text choice.title {}
+                                        }
+                                    }
+                                }
+                            }
+                            if .ad_card != "" {
+                                row {
+                                    style: "items-center gap-4 shrink-0"
+                                    progress {
+                                        value: .ad_number
+                                        max: .ad_cards.len()
+                                        style: "flex-1"
+                                    }
+                                    text f"${.ad_number} / ${.ad_cards.len()}" { style: "text-sm text-muted-foreground font-mono" }
+                                }
+                            }
+                            if .ad_note != "" {
+                                text .ad_note { style: "text-sm text-muted-foreground" }
+                            }
+                            if .ad_source != "" {
+                                col {
+                                    style: if .ad_card != "" { "flex-1 min-h-0 w-full overflow-y-auto rounded-xl border border-border border-t-2 border-t-[#125b50] bg-card px-8 py-8 font-serif text-xl leading-loose" } else { "flex-1 min-h-0 w-full overflow-y-auto py-3 px-2 font-serif text-lg leading-loose" }
+                                    autodown {
+                                        content: .ad_source
+                                        reading_mode: .ad_profile
+                                        reading_chapter_id: .ad_chapter
+                                        reading_card_id: .ad_card
+                                        reading_target_id: .ad_target
+                                        onbookselect: .AdSelected
+                                        dark_mode: .dark_mode
+                                        style: "w-full flex-1 min-h-0"
+                                    }
+                                }
+                            }
+                            if .ad_card != "" {
+                                row {
+                                    style: "items-center gap-4 justify-between shrink-0"
+                                    button {
+                                        onclick: .AdStep(-1)
+                                        disabled: .ad_number <= 1
+                                        style: "px-3 py-2 text-sm rounded-full text-foreground hover:bg-muted"
+                                        text "← 上一张" {}
+                                    }
+                                    button {
+                                        onclick: .AdRead
+                                        style: "text-sm text-foreground border-b-2 border-[#b48946] py-1"
+                                        text "回到原文" {}
+                                    }
+                                    button {
+                                        onclick: .AdStep(1)
+                                        disabled: .ad_number >= .ad_cards.len()
+                                        style: "px-3 py-2 text-sm rounded-full text-foreground hover:bg-muted"
+                                        text "下一张 →" {}
+                                    }
+                                }
+                            }
+                            row {
+                                style: "items-center gap-3 shrink-0"
+                                if .ad_quote == "" {
+                                    text "选中文字可添加批注，或切换到相应的卡片" { style: "text-xs text-muted-foreground flex-1 truncate" }
+                                } else {
+                                    text .ad_quote { style: "text-sm text-muted-foreground flex-1 truncate" }
+                                }
+                                button {
+                                    onclick: .AdMark("bookmark")
+                                    disabled: .ad_target == ""
+                                    style: "text-sm px-3 py-2 rounded-lg hover:bg-muted text-foreground"
+                                    text "添加书签" {}
+                                }
+                                button {
+                                    onclick: .AdMark("highlight")
+                                    disabled: .ad_quote == ""
+                                    style: "text-sm px-3 py-2 rounded-lg bg-[#125b50] text-white"
+                                    text "批注所选" {}
+                                }
+                            }
+                        }
+                    }
+                }
+                if !.is_epub && !.is_ad {
                 // Reading column — T-25：scroll-pane（PLAN-656 controller）；
                 // 恢复定位使用 scroll-anchor 和 pane 上的定位请求。
                 // READER-002：栏宽/主题由本地排版偏好承载（沉浸面）。
@@ -2146,6 +2301,10 @@ widget reading_page {
                 } catch {
                     pfmt = ""
                 }
+                if pfmt == "ad" {
+                    .is_ad = true
+                    .ad_title = "" + probe.title
+                }
                 if pfmt == "epub" {
                     .is_epub = true
                 }
@@ -2210,6 +2369,22 @@ widget reading_page {
                     .chapters = toc
                     .chapter_count = toc.len()
                 }
+                var ad_start str = ""
+                var ad_saved_card str = ""
+                if .is_ad && pr != null {
+                    if pr.book_id == .route_id {
+                        let saved_number int = pr.chapter_number
+                        if .chapter_num == 1 || .chapter_num == saved_number {
+                            .chapter_num = saved_number
+                            try {
+                                if pr.locator.kind == "autodown_anchor" && pr.locator.source_hash == probe.source_hash {
+                                    ad_start = "" + pr.locator.range.start.target_id
+                                    ad_saved_card = "" + pr.locator.range.start.card_id
+                                }
+                            } catch { }
+                        }
+                    }
+                }
                 if .chapter_count < 1 {
                     .chapter_count = 1
                 }
@@ -2227,6 +2402,7 @@ widget reading_page {
                     .chapter_body = "" + chv.body
                 }
                 .chapter_src = craw
+                if .is_ad { .AdLoad(craw, ad_start, ad_saved_card) }
                 // READER-002 注释装载规范序列（变更/换章后同式）
                 .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
                 .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
@@ -2524,6 +2700,194 @@ widget reading_page {
                 store.SetProgress(.book_id, .progress_pct)
             }
         }
+        // A card is an alternate projection of the same source. Never rewrite
+        // the chapter or derive a paragraph by splitting on card headings.
+        .AdLoad(raw str, target str, card str) -> {
+            .ad_source = ""
+            .ad_note = ""
+            .ad_quote = ""
+            .ad_before = ""
+            .ad_after = ""
+            .ad_card = ""
+            .ad_target = ""
+            .ad_number = 0
+            .ad_choices = []
+            .ad_cards = []
+            .ad_targets = []
+            let data = json.parse(library_json_input(raw))
+            if data == null || data.word_count == 0 {
+                .ad_note = "章节缺失或校验未通过，请检查书包"
+                return
+            }
+            .ad_chapter = "" + data.chapter_id
+            .ad_profile = false
+            if data.profile == "autodown-reading/1" { .ad_profile = true }
+            .ad_cards = data.cards
+            .ad_targets = data.targets
+            .ad_source = "" + data.source
+            .ad_target = "" + data.first
+            if target != "" {
+                var hit bool = false
+                for t in .ad_targets {
+                    if t.id == target { hit = true }
+                }
+                if !hit {
+                    .ad_note = "目标已变动，请在原修订中查看或重新定位"
+                    return
+                }
+                .ad_target = target
+            }
+            if card != "" {
+                var i int = 0
+                for c in .ad_cards {
+                    i = i + 1
+                    if c.id == card {
+                        .ad_card = card
+                        .ad_number = i
+                    }
+                }
+                if .ad_card == "" { .ad_note = "原卡片已变动，已回到正文" }
+            }
+        }
+        .AdSelected(raw str) -> {
+            let sel = json.parse(raw)
+            if sel.chapterId != .ad_chapter || sel.cardId != .ad_card { return }
+            .ad_target = "" + sel.targetId
+            .ad_quote = "" + sel.text
+            .ad_before = "" + sel.before
+            .ad_after = "" + sel.after
+            .ad_choices = []
+            .ad_note = ""
+            .AdSave()
+        }
+        .AdStudy -> {
+            if .ad_cards.len() == 0 || .ad_card != "" { return }
+            var row int = -1
+            var left int = -1
+            var right int = -1
+            for t in .ad_targets {
+                if t.id == .ad_target {
+                    row = t.row
+                    left = t.start
+                    right = t.end
+                }
+            }
+            var hits List = []
+            for c in .ad_cards {
+                if c.lo <= row && row <= c.hi && c.start < right && left < c.end { hits.push(c) }
+            }
+            if hits.len() == 1 {
+                let hit = hits[0]
+                .AdChoose("" + hit.id)
+                return
+            }
+            if hits.len() > 1 {
+                .ad_choices = hits
+                return
+            }
+            // A preface, author or catalogue note has no learning card.
+            let head = .ad_cards[0]
+            .AdChoose("" + head.id)
+        }
+        .AdChoose(id str) -> {
+            var i int = 0
+            for c in .ad_cards {
+                i = i + 1
+                if c.id == id {
+                    .ad_number = i
+                    .ad_card = id
+                    .ad_target = "" + c.first
+                    .ad_choices = []
+                    .ad_note = ""
+                    .ad_quote = ""
+                    .ad_before = ""
+                    .ad_after = ""
+                    .AdSave()
+                    return
+                }
+            }
+        }
+        .AdStep(delta int) -> {
+            let i int = .ad_number - 1 + delta
+            if i >= 0 && i < .ad_cards.len() {
+                let next = .ad_cards[i]
+                .AdChoose("" + next.id)
+            }
+        }
+        .AdRead -> {
+            .ad_choices = []
+            if .ad_card == "" { return }
+            .ad_card = ""
+            .ad_number = 0
+            .ad_note = ""
+            .AdSave()
+        }
+        .AdSave -> {
+            if .ad_target == "" { return }
+            let chapter int = .chapter_num
+            let target str = .ad_target
+            let card str = .ad_card
+            var ok bool = false
+            try {
+                let loc str = unwrap_resp(Http.post_json("/api/library/autodown/locate", json.from_value({ book_id: .route_id, number: chapter, target: target, card: card, quote: "", before: "", after: "" })))
+                if chapter != .chapter_num || target != .ad_target || card != .ad_card { return }
+                if loc.starts_with("{") {
+                    let pl str = real_payload(.route_id, chapter, -1, "", .font_size, .line_height, .layout, .theme)
+                    let resp str = unwrap_resp(Http.post_json("/api/library/progress-v2", json.from_value({ book_id: .route_id, payload: pl, para_text: "", locator: loc })))
+                    if resp.find("\"ok\":true") >= 0 { ok = true }
+                }
+            } catch {
+                ok = false
+            }
+            if !ok { .ad_note = "当前位置未保存，请重试" }
+        }
+        .AdRevisit(dest str, src str, aid str) -> {
+            let raw str = unwrap_resp(Http.post_json("/api/library/autodown/relocate", json.from_value({ book_id: dest, original: src, annotation: aid })))
+            if !raw.starts_with("{") {
+                .ann_note = "当前修订没有唯一匹配，请查看原版或重新选择文字"
+                return
+            }
+            let loc = json.parse(raw)
+            let n int = loc.resource.spine_index
+            let pl str = real_payload(dest, n, -1, "", .font_size, .line_height, .layout, .theme)
+            let outcome = json.parse(library_json_input(Http.post_json("/api/library/progress-v2", json.from_value({ book_id: dest, payload: pl, para_text: "", locator: raw }))))
+            if outcome.ok == true {
+                .show_anns = false
+                if dest == .route_id {
+                    .chapter_num = n
+                    .chapter_src = unwrap_resp(Http.get("/api/library/chapter?book_id=" + dest + "&number=" + n.to_string()))
+                    let item = json.parse(.chapter_src)
+                    .chapter_body = "" + item.body
+                    .chapter_title = "" + item.title
+                    .AdLoad(.chapter_src, "" + loc.range.start.target_id, "" + loc.range.start.card_id)
+                }
+                router.push("/book/" + dest + "/chapter/" + n.to_string())
+            } else {
+                .ann_note = "无法恢复此位置，请重新定位"
+            }
+        }
+        .AdMark(kind str) -> {
+            let loc str = unwrap_resp(Http.post_json("/api/library/autodown/locate", json.from_value({ book_id: .route_id, number: .chapter_num, target: .ad_target, card: .ad_card, quote: .ad_quote, before: .ad_before, after: .ad_after })))
+            if !loc.starts_with("{") {
+                .ad_note = "选区与原文不符，请重新选择"
+                return
+            }
+            .ann_dialog = true
+            .ann_edit_id = ""
+            .ann_dlg_title = "标记原文"
+            .ann_ch = .chapter_num
+            .ann_pi = -1
+            .ann_quote = .ad_quote
+            .ann_occ_str = "1"
+            .ann_comment = ""
+            .ann_tags = ""
+            .ann_kind = kind
+            .ann_style = "highlight"
+            .ann_color = "yellow"
+            .ann_color_input = ""
+            .ann_locator = loc
+            .ann_dlg_note = ""
+        }
         .Back -> { router.push("/book/" + .route_id) }
         .ToggleToc -> { .show_toc = !.show_toc }
         .SelectChapter(n int) -> {
@@ -2564,6 +2928,7 @@ widget reading_page {
                             .chapter_body = "" + chv.body
                         }
                         .chapter_src = craw
+                        if .is_ad { .AdLoad(craw, "", "") }
 // READER-002 注释装载规范序列（变更/换章后同式）
                         .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
                         .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
@@ -2576,6 +2941,12 @@ widget reading_page {
                             .chapter_title = "" + demo_chapter.title
                             .chapter_body = "" + demo_chapter.body
                         }
+                    }
+                    if .is_ad {
+                        .progress_pct = pct_of(.chapter_num, .chapter_count)
+                        .progress_label = pct1(.progress_pct) + "%"
+                        .AdSave()
+                        return
                     }
                     if .is_real {
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
@@ -2603,7 +2974,7 @@ widget reading_page {
         .PrevChapter -> {
             if .chapter_num > 1 {
                 // Keep the title and the engine position in sync with TOC navigation.
-                if .is_epub {
+                if .is_epub || .is_ad {
                     .SelectChapter(.chapter_num - 1)
                     return
                 }
@@ -2655,7 +3026,7 @@ widget reading_page {
         .NextChapter -> {
             if .chapter_num < .chapter_count {
                 // Keep the title and the engine position in sync with TOC navigation.
-                if .is_epub {
+                if .is_epub || .is_ad {
                     .SelectChapter(.chapter_num + 1)
                     return
                 }
@@ -2859,6 +3230,9 @@ widget reading_page {
             // 记录（适配器经正式写端点落盘）由此进入抽屉与登记面。
             if .show_anns {
                 try {
+                    if .is_ad {
+                        .ad_related = json.parse(library_json_input(Http.get("/api/library/autodown/related?book_id=" + .route_id)))
+                    }
                     let ar1 str = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
                     .anns = enrich_ann(ar1, .chapter_body, .chapter_num)
                     .paragraphs = merge_marks(.chapter_body, ar1, .chapter_num, .chapter_src)
@@ -3017,6 +3391,21 @@ widget reading_page {
                         .progress_label = pct1(.progress_pct) + "%"
                     }
                 }
+            }
+            if .is_ad {
+                .AdLoad(.chapter_src, "", "")
+                let lines = .chapter_body.split("\n")
+                if pi >= 0 && pi < lines.len() {
+                    let hit str = "" + lines[pi]
+                    for t in .ad_targets {
+                        if t.text == hit {
+                            .ad_target = "" + t.id
+                            .AdSave()
+                            return
+                        }
+                    }
+                }
+                return
             }
             // READER-007 T-07：EPUB 搜索/注释跳转的引擎定位——文本章切换
             // 后引擎 goto（与 SelectChapter 同式）；各命中按章分明（重复句
@@ -3405,6 +3794,11 @@ widget reading_page {
                         .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
                         .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
                         .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                    }
+                    if .is_ad {
+                        .AdLoad(.chapter_src, "" + w2.target_id, "" + w2.card_id)
+                        .show_anns = false
+                        .AdSave()
                     }
                     .ann_note = "已回访：v2 锚定位匹配"
                 } else {
@@ -5322,7 +5716,7 @@ widget reading_page {
                         locj = .ann_locator
                     }
                     resp = Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: locj, style: sty, color: col }))
-                    if resp == "" {
+                    if resp == "" && !.is_ad {
                         resp = Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote }))
                     }
                 } catch {

@@ -50,7 +50,7 @@ fn valid_name(name str, kind str) bool {
     if name.contains("\n") || name.contains("\r") || name.contains("\t") { return false }
     let extension str = ext_of(name).lower()
     if kind == "book" {
-        return extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub"
+        return extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub" || extension == ".ad"
     }
     if kind == "cover" {
         return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".webp"

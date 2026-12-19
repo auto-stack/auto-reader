@@ -1,0 +1,6 @@
+// Shared AutoDown 087 parser. The native adapter only projects its API.
+pub fn ad_index(source str, chapter str, profile str) str;
+pub fn ad_confined(root str, path str) bool;
+
+pub fn ad_context(text str, before bool) str;
+pub fn ad_plain(markdown str) str;

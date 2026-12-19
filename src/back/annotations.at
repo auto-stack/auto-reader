@@ -1003,6 +1003,11 @@ pub fn locator_verify_record_json(book_id str, annotation_id str) str {
     if vr == "" {
         var m str = "{\"ok\":true,\"anchored\":true,\"match\":true,\"reason\":\"\",\"spine\":"
         m = m + spine.to_string()
+        let loc = json.parse(canonical)
+        if loc.kind == "autodown_anchor" {
+            m = m + ",\"target_id\":\"" + json_escape("" + loc.range.start.target_id)
+            m = m + "\",\"card_id\":\"" + json_escape("" + loc.range.start.card_id) + "\""
+        }
         m = m + "}"
         return m
     }
