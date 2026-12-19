@@ -575,6 +575,12 @@ async function notePage(cursor) {
 // Retain only the verified anchors on visible pages. Never move the viewport
 // to a background result or let a late response resurrect a removed note.
 async function refreshHighlights() {
+    // Standalone use has no Notes credential. Avoid a network request on
+    // every turn, without treating presence as an authorization decision.
+    if (session.notes_configured === false) {
+        $('#notes').title = '未连接 Notes，仍可阅读和添加页书签'
+        return
+    }
     const token = ++highlightEpoch
     const pages = new Set(visible.filter(p => p.text.trim()).map(p => p.number))
     if (!pages.size) return
@@ -885,7 +891,7 @@ async function lease() {
     const result = await request('reader/session?session_id=' + encodeURIComponent(sid))
     if (!result.found || result.session.engine !== 'pdfjs@6.2.108' || result.session.session_id !== sid)
         throw Error('wrong_session_or_source')
-    return result.session
+    return { ...result.session, notes_configured: result.notes_configured }
 }
 async function start() {
     session = await lease()

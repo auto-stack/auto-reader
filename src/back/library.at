@@ -2434,6 +2434,15 @@ pub fn reader_session_get(session_id str) str {
     }
     var out str = "{\"found\":true,\"session\":"
     out = out + sj
+    // A PDF can open without Notes. Expose presence only, never the
+    // credential, and leave all actual authorization to the Notes service.
+    if session_id.starts_with("pdf-") {
+        if Env.get("NOTES_FP_CRED") == "" {
+            out = out + ",\"notes_configured\":false"
+        } else {
+            out = out + ",\"notes_configured\":true"
+        }
+    }
     out = out + "}"
     return out
 }

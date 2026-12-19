@@ -208,9 +208,18 @@ pub fn locator_emit(loc JsonValue) str {
     try {
         let rg2 = loc.range
         let en = rg2.end
-        cfi_end = "" + en.cfi
+        // A point locator omits end. A supplied range must not silently
+        // collapse to a point when its endpoint is malformed.
+        if en != null {
+            let endpoint = en.cfi
+            if endpoint == null { return "" }
+            let encoded str = json.stringify(endpoint, null, 0)
+            if !encoded.starts_with("\"") { return "" }
+            cfi_end = "" + endpoint
+            if !cfi_end.starts_with("epubcfi(") || !cfi_end.ends_with(")") { return "" }
+        }
     } catch {
-        cfi_end = ""
+        return ""
     }
     try {
         quote = "" + loc.quote
