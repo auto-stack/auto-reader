@@ -162,7 +162,7 @@ widget bookshelf {
                     }
                 }
                 row {
-                    style: "items-center gap-2 flex-wrap shrink-0"
+                    style: "items-center gap-2 flex-wrap max-w-full"
                     if .is_importing {
                         button {
                             onclick: .CancelImport
@@ -200,7 +200,7 @@ widget bookshelf {
             if .store.lib_total > 0 {
                 // ── 工具行：搜索/排序/筛选/视图 ──
                 row {
-                    style: "items-center gap-2 flex-wrap shrink-0"
+                    style: "items-center gap-2 flex-wrap max-w-full"
                     input {
                         disabled: .store.loading
                         value: .store.query
@@ -595,7 +595,7 @@ widget bookshelf {
             if .store.books.len() > 0 {
                 col {
                     style: "gap-4 mt-8 border-t border-border pt-6"
-                    text "示例阅读" { style: "text-sm font-medium text-muted-foreground" }
+                    text "示例阅读" { style: "text-base font-serif font-medium tracking-wide text-muted-foreground" }
                     grid {
                         cols: 3
                         gap: 12
@@ -604,7 +604,7 @@ widget bookshelf {
                                 onclick: .OpenDemo(book.id)
                                 style: "cursor-pointer group min-w-0"
                                 col {
-                                    style: "h-24 rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden"
+                                    style: "h-20 rounded-lg bg-muted/60 border border-border items-center justify-center relative overflow-hidden group-hover:bg-muted transition-colors"
                                     icon (name: "book-open", size: 24, style: "text-muted-foreground")
                                     col {
                                         style: "absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
@@ -691,24 +691,24 @@ widget bookshelf {
                     onclick: .CloseAdd
                     col {
                         style: "w-full max-w-md max-h-full overflow-y-auto p-6 gap-5 bg-card rounded-xl shadow-lg border border-border"
-                        text "Add a Book (Demo)" { style: "text-lg font-semibold text-foreground" }
+                        text "添加示例书籍" { style: "text-lg font-semibold text-foreground" }
                         col {
                             style: "gap-1.5"
-                            text "Title" { style: "text-sm font-medium text-foreground" }
+                            text "书名" { style: "text-sm font-medium text-foreground" }
                             input {
                                 value: .new_title
                                 oninput: .TitleChanged
-                                placeholder: "Book title"
+                                placeholder: "输入书名"
                                 style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
                             }
                         }
                         col {
                             style: "gap-1.5"
-                            text "Author" { style: "text-sm font-medium text-foreground" }
+                            text "作者" { style: "text-sm font-medium text-foreground" }
                             input {
                                 value: .new_author
                                 oninput: .AuthorChanged
-                                placeholder: "Author"
+                                placeholder: "输入作者"
                                 style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
                             }
                         }
@@ -717,12 +717,12 @@ widget bookshelf {
                             button {
                                 onclick: .CloseAdd
                                 style: "px-4 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
-                                text "Cancel" {}
+                                text "取消" {}
                             }
                             button {
                                 onclick: .SubmitAdd
                                 style: "px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90"
-                                text "Add" {}
+                                text "添加" {}
                             }
                         }
                     }

@@ -35,8 +35,6 @@ fn status_txt(v str) str {
     return "未读"
 }
 
-/// 题名首字（fallback 封面）。
-
 widget book_detail {
     use { package: file_dialog from "../../../vendor/file-dialog" }
     msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, NativeCoverAccepted(str), NativeCoverCancelled, NativeCoverError(str), ImportSelectedCover(str), ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook }
@@ -78,7 +76,7 @@ widget book_detail {
 
     view {
         col {
-            style: "p-4 md:p-9 gap-6 max-w-5xl mx-auto w-full"
+            style: "px-4 py-6 md:p-9 gap-7 max-w-5xl mx-auto w-full min-w-0"
             button {
                 onclick: .Back
                 style: "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit shrink-0"
@@ -106,15 +104,15 @@ widget book_detail {
                                 }
                             }
                             row {
-                                style: "gap-7 items-start flex-wrap"
+                                style: "gap-6 md:gap-9 items-start flex-wrap border-b border-border pb-8"
                                 col {
-                                    style: "gap-2 shrink-0"
+                                    style: "gap-4 items-center shrink-0 mx-auto md:mx-0"
                                     col {
-                                        style: "h-64 w-44 rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-md"
+                                        style: "h-64 w-44 md:h-80 md:w-56 rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-md"
                                         if .cover_uri != "" {
                                             img {
                                                 src: .cover_uri
-                                                style: "w-44 h-64 object-cover"
+                                                style: "w-full h-full object-cover"
                                             }
                                         } else {
                                             img {
@@ -144,12 +142,12 @@ widget book_detail {
                                     }
                                 }
                                 col {
-                                    style: "gap-3 flex-1 min-w-0"
+                                    style: "gap-4 flex-1 min-w-[min(100%,17rem)]"
                                     row {
-                                        style: "items-center gap-3"
-                                        text .eff_title { style: "font-serif text-3xl font-bold tracking-wide text-foreground" }
+                                        style: "items-center gap-3 flex-wrap"
+                                        text .eff_title { style: "font-serif text-2xl md:text-3xl font-bold tracking-wide break-words max-w-full text-foreground" }
                                         col {
-                                            style: "px-2 py-0.5 rounded bg-primary/15 text-primary text-xs"
+                                            style: "px-2 py-1 rounded-md bg-muted text-muted-foreground text-xs uppercase"
                                             text .real_format {}
                                         }
                                         button {
@@ -173,7 +171,8 @@ widget book_detail {
                                     text .progress_label { style: "text-xs text-muted-foreground" }
                                     button {
                                         onclick: .ContinueReal
-                                        style: "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 w-fit"
+                                        style: "inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 w-fit shadow-sm"
+                                        icon (name: "book-open", size: 16)
                                         text "继续阅读" {}
                                     }
                                     col {
@@ -196,11 +195,11 @@ widget book_detail {
                                                 value: .new_tag
                                                 oninput: .TagInput
                                                 placeholder: "添加标签"
-                                                style: "px-2 py-1 bg-background border border-border rounded text-xs text-foreground outline-none focus:border-primary w-28"
+                                                style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary w-40"
                                             }
                                             button {
                                                 onclick: .AddTag
-                                                style: "px-2 py-1 rounded bg-primary/15 text-primary text-xs hover:bg-primary/25"
+                                                style: "px-3 py-2 rounded-lg border border-border text-foreground text-sm hover:bg-muted"
                                                 text "＋" {}
                                             }
                                         }
@@ -238,11 +237,11 @@ widget book_detail {
                                                 value: .new_group
                                                 oninput: .GroupInput
                                                 placeholder: "新建分组"
-                                                style: "px-2 py-1 bg-background border border-border rounded text-xs text-foreground outline-none focus:border-primary w-32"
+                                                style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary w-40"
                                             }
                                             button {
                                                 onclick: .CreateGroup
-                                                style: "px-2 py-1 rounded bg-primary/15 text-primary text-xs hover:bg-primary/25"
+                                                style: "px-3 py-2 rounded-lg border border-border text-foreground text-sm hover:bg-muted"
                                                 text "创建" {}
                                             }
                                         }
@@ -273,11 +272,11 @@ widget book_detail {
                             }
                             col {
                                 style: "gap-1"
-                                text "目录" { style: "text-xs font-medium text-muted-foreground" }
+                                text "目录" { style: "font-serif text-xl font-semibold tracking-wide text-foreground pb-3" }
                                 for ch in .chapters {
                                     button {
                                         onclick: .OpenChapter(ch.number)
-                                        style: "w-full text-left px-3 py-2 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                                        style: "w-full text-left px-3 py-3 border-b border-border/60 hover:bg-muted rounded-md transition-colors cursor-pointer"
                                         text ch.title { style: "text-sm text-foreground" }
                                     }
                                 }
@@ -288,7 +287,7 @@ widget book_detail {
                             style: "gap-6"
                             col {
                                 style: "gap-2"
-                                text .eff_title { style: "font-serif text-3xl font-bold tracking-wide text-foreground" }
+                                text .eff_title { style: "font-serif text-2xl md:text-3xl font-bold tracking-wide break-words max-w-full text-foreground" }
                                 text .eff_author { style: "text-muted-foreground" }
                                 text .chapters_label { style: "text-xs text-muted-foreground" }
                             }
@@ -297,7 +296,7 @@ widget book_detail {
                                 for ch in .chapters {
                                     button {
                                         onclick: .OpenChapter(ch.number)
-                                        style: "w-full text-left px-3 py-2 rounded-md hover:bg-muted transition-colors cursor-pointer"
+                                        style: "w-full text-left px-3 py-3 border-b border-border/60 hover:bg-muted rounded-md transition-colors cursor-pointer"
                                         text ch.title { style: "text-sm text-foreground" }
                                     }
                                 }
