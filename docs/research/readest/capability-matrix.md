@@ -125,7 +125,7 @@
 | RDT-C02-025 | 脚注弹窗（响应式/回跳/弹内选区查词） | released（0.8.3→0.12.6 累计） | — | RN；`FootnotePopup.tsx` ✓实测（noteref 点击→浮层脚注原文，ui-study §2） | 部分（差距：书内链接/脚注往返已交付（链接 chips+JumpLink，ER/SR）；浮层弹窗形态未记载——现为行内 chips+抽屉跳转） | |
 | RDT-C02-026 | 目录导航（嵌套/页码/当前位置高亮） | released（0.9.23→0.11.10 累计） | — | RN；`sidebar/TOCView.tsx`、`tocTree.ts` ✓实测（侧栏跳章+各章页数+当前位置高亮，ui-study §2） | 部分（差距：TOC 数据面+跳章已交付（/toc 端点+epubmeta，RL/ER）；嵌套层级/页码/当前位置高亮未在 Spec 记载（TOC 扁平）） | |
 | RDT-C02-027 | 翻页动画（关/推/滑/卷） | released 0.9.101/0.11.18 | `docs/page-curl.md` 在该 tag 不存在 | RN；`ControlPanel.tsx:602-618` | 缺失（分页模式未交付（§2 具名差距），动画随之不适用） | |
-| RDT-C02-028 | PDF 专属选项（主题色/反差/缩略图/缩放/手型/跨页选区/TTS+标注） | released（0.9.78→0.12.16 累计） | 主题色 iOS/macOS/Safari 受限（docs） | RN；`TOCView.tsx:80-96`；`ViewMenu.tsx:398-491` ✓实测（打开/缩略图/2-up/翻页/缩放/搜索；标注弹层未触发成功，ui-study §4） | 缺失（具名边界：无 PDF；§3 对标域） | |
+| RDT-C02-028 | PDF 专属选项（主题色/反差/缩略图/缩放/手型/跨页选区/TTS+标注） | released（0.9.78→0.12.16 累计） | 主题色 iOS/macOS/Safari 受限（docs） | RN；`TOCView.tsx:80-96`；`ViewMenu.tsx:398-491` ✓实测（打开/缩略图/2-up/翻页/缩放/搜索；标注弹层未触发成功，ui-study §4） | 缺失（具名边界：无 PDF；§3 对标域） | [012 候选子项](#reader-012-pdf) |
 | RDT-C02-029 | 固定版式（漫画 Webtoon/RTL 页序/动画/捏合） | released（0.11.10→0.12.10） | — | RN；`ViewMenu.tsx:535` | 缺失（具名边界：无 PDF/固定版式面；CBZ 未在 Spec 记载） | |
 | RDT-C02-030 | 页眉页脚自定义（时间/电量/进度样式/剩余） | released（0.9.23→0.12.8 累计） | — | RN；`LayoutPanel.tsx:779-880`；`HeaderBar.tsx`；`footerbar/` | 待验证(未在Spec中记载) | |
 | RDT-C02-031 | 常驻进度条+章节刻度 | released 0.11.17/0.9.96 | — | RN；`StickyProgressBar.tsx`、`ProgressBar.tsx` | 待验证(未在Spec中记载) | |
@@ -135,7 +135,7 @@
 | RDT-C02-035 | 氛围模式（视频叠加+环境音） | released 0.10.2/0.12.1 | — | RN；`AtmosphereOverlay.tsx`；`atmosphereStore.ts` | 待验证(未在Spec中记载) | |
 | RDT-C02-036 | 自定义 CSS（正文/UI/书库三层） | released（0.8.5→0.9.62） | — | RN；`MiscPanel.tsx:199-211`；docs | 待验证(未在Spec中记载) | |
 | RDT-C02-037 | 保留原书段落布局 | released 0.10.6 | — | RN；`LayoutPanel.tsx:617` | 待验证(未在Spec中记载)（管线即正文行，「原书版式保留」不适用——ER 能力边界） | |
-| RDT-C02-038 | 缩放（Ctrl+滚轮/快捷键/级别） | released 0.9.94/0.12.8 | — | RN；`ZoomControls.tsx`；`ViewMenu.tsx:326-349` ✓实测（PDF Ctrl+滚轮放大，ui-study §4） | 待验证(未在Spec中记载) | |
+| RDT-C02-038 | 缩放（Ctrl+滚轮/快捷键/级别） | released 0.9.94/0.12.8 | — | RN；`ZoomControls.tsx`；`ViewMenu.tsx:326-349` ✓实测（PDF Ctrl+滚轮放大，ui-study §4） | 待验证(未在Spec中记载) | [012 候选子项](#reader-012-pdf) |
 | RDT-C02-039 | 全屏 | released 0.9.21/0.9.37 | desktop | RN；`ViewMenu.tsx:587`（触屏 web 全屏为主分支） | 待验证(未在Spec中记载) | |
 | RDT-C02-040 | 快捷键帮助+自定义 | released 0.10.2/0.12.6 | — | RN；`KeyboardShortcutsHelp.tsx`、`KeyboardShortcutsSettings.tsx`；docs | 部分（差距：无全局键盘 handler 为具名边界（RA：widget 级触发）；快捷键自定义未交付） | |
 | RDT-C02-041 | 点击/手势翻页定制（换边/禁双击/滚轮反向） | released（0.8.5→0.9.69） | — | RN；`ControlPanel.tsx:501-545,686-707` ✓实测（快速横拖被识别为翻页手势——边界观察，ui-study §0） | 待验证(未在Spec中记载) | |
@@ -211,7 +211,7 @@
 | RDT-C04-003 | AZW/AZW3（KF8） | released ≤0.12.16（Android 导入 0.9.76；乱码修复 0.12.6） | — | RN；`constants.ts:64-65` ✓实测（中文 AZW3 打开渲染，ui-study §5） | 缺失（同上：分派仅 TXT/MD/EPUB） | |
 | RDT-C04-004 | FB2 | released ≤0.12.16 | — | `constants.ts:66`；docs（calibre 插件偏好 FB2） ✓实测（元数据+正文渲染，ui-study §5） | 缺失（同上） | |
 | RDT-C04-005 | CBZ 漫画（+CBR 缩略图） | released ≤0.12.16 | ZIP 图片书为主分支（#7078） | `constants.ts:68`；`src-tauri/src/comic_parser.rs` ✓实测（7 页打开；目录=图片文件列表，ui-study §5） | 缺失（同上） | |
-| RDT-C04-006 | PDF（渲染/缩放平移/选区标注/TTS/缩略图） | released ≤0.12.16 | pdfjs；扫描件选区 0.12.12；主题色 iOS/macOS/Safari 受限 | `src-tauri/src/pdf_parser.rs`；`public/vendor/pdfjs` ✓实测（69 页打开/缩略图/2-up/翻页/缩放/搜索；标注弹层未验证，ui-study §4） | 缺失（具名边界：无 PDF；§3 对标域） | |
+| RDT-C04-006 | PDF（渲染/缩放平移/选区标注/TTS/缩略图） | released ≤0.12.16 | pdfjs；扫描件选区 0.12.12；主题色 iOS/macOS/Safari 受限 | `src-tauri/src/pdf_parser.rs`；`public/vendor/pdfjs` ✓实测（69 页打开/缩略图/2-up/翻页/缩放/搜索；标注弹层未验证，ui-study §4） | 缺失（具名边界：无 PDF；§3 对标域） | [012 候选子项](#reader-012-pdf) |
 | RDT-C04-007 | TXT（章节检测/嵌套 TOC/分段） | released（0.9.25→0.9.101） | — | RN；`constants.ts:70` ✓实测（「第X章」规则章切分正常，ui-study §5） | 部分（差距：TXT 导入/章切分/段模型/注释全链已交付（RL §3）；嵌套 TOC 未交付（TOC 扁平）） | |
 | RDT-C04-008 | Markdown | released（0.11.17→0.12.1） | 数学 $/$$ 为主分支 | RN；`constants.ts:71` | 部分（差距：MD 导入+`#`/`##` 章切分已交付（RL §3）；MD 脚注/标题 TOC/数学未记载） | 真机未单独测（ui-study §5） |
 | RDT-C04-009 | HTML/HTM/MHTML/MHT | released 0.12.10 | — | RN；`constants.ts:72-75` | 缺失（具名边界：分派仅 TXT/MD/EPUB） | 真机未单独测（ui-study §5） |
@@ -220,7 +220,7 @@
 | RDT-C04-012 | 播客（Audiobookshelf；播客书架） | released 0.12.6 | ABS 服务器 | RN；`docs/bookshelves.md:9-13` | 缺失（服务面未交付；§3 C06 对标域） | |
 | RDT-C04-013 | OPDS-PSE 流式打开 | released 0.11.1 | OPDS 服务器带 PSE | RN；`src/services/opds`（architecture.md:488）；docs | 缺失（§3 C06 对标域，未交付） | |
 | RDT-C04-014 | ZIP 作为书籍容器 | released ≤0.12.16 | 无书 ZIP→报错为主分支 | `constants.ts:67`；docs | 待验证(未在Spec中记载)（zip natives 已交付（ER 依赖节）；书籍容器语义未记载） | |
-| RDT-C04-015 | 格式能力矩阵（重排/固定/有声三档） | released ≤0.12.16 | — | RN 0.10.1/0.12.10；docs（配对 EPUB 专属） | 部分（差距：TXT/MD/EPUB 三格式能力口径已交付且经验收（RL/ER/SR，R-01..06 门）；PDF/MOBI/AZW/FB2/CBZ/HTML 未收编） | 本行为覆盖核对综合行 |
+| RDT-C04-015 | 格式能力矩阵（重排/固定/有声三档） | released ≤0.12.16 | — | RN 0.10.1/0.12.10；docs（配对 EPUB 专属） | 部分（差距：TXT/MD/EPUB 三格式能力口径已交付且经验收（RL/ER/SR，R-01..06 门）；PDF/MOBI/AZW/FB2/CBZ/HTML 未收编） | 本行为覆盖核对综合行 [012 候选子项](#reader-012-pdf) |
 
 计数：15 行（1 行主分支候选 C04-010，不计已发布）；直属服务门 0（ABS 离线门记 C06）。
 
@@ -526,3 +526,20 @@ Readest 无此域；本行是 AutoReader 侧的输出面对照，**不计入发�
 | 阅读工作区入口 | C02-026 及 C03 既有标注/查找行 | AC-07 | 目录嵌套/页码、完整笔记本、全部选区样式不因新入口自动完成；C02-025 脚注沿 007 合同守旧 |
 
 每行交付后按 §0 受控词表更新（`完整`从严），并保留「不据此计完整」例外列为未到差距。交互/视觉判据与参考状态表见[设计 03 §7](../../design/03-readest-workspace-and-library.md)。
+
+<a id="reader-012-pdf"></a>
+
+## READER-012 · PDF 验证范围（候选）
+
+以下是现有行的子项补充，不改变 006 研究的分母或上游证据。实测过程与复验入口见[页定位规范](../../specs/reader/pdf-reading.md)。最终交付以独立终审和主干回执为准。
+
+| 原行 | 本次有实机证据的部分 | 未计入的范围 |
+|---|---|---|
+| C02-028 | 文本及手型、双页、缩略图、文档边栏、单页原文标注 | 跨页选区、朗读及完整反差调节 |
+| C02-038 | 适页、适宽、数值缩放与放大后恢复原文 | 未验证的全套快捷键和其他格式缩放 |
+| C04-006 | 离线渲染、单页文本校验、图像扫描页、书签、Notes 主界面回访 | OCR、加密文件、全部编码变体、朗读 |
+| C04-015 | 固定版式使用物理页定位，重排格式保留原定位，图像页不显示文本操作 | 漫画、有声书和其他格式 |
+| C03-001、002、003、004 | 单页选区、同页多条高亮、共享批注、扫描页页书签 | 跨页选区、全部样式、命名书签 |
+| C03-011、012、013、020 | 连续文本检索、按书列表、共享 JSON 导出回导、原件复算与定位 | 正则、完整模板和跨格式迁移 |
+
+所有基线状态列仍按 006 调研时点解释。上表仅记录候选版复用的任务，工作区的验证结果不代表完整的产品验收。

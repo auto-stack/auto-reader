@@ -164,6 +164,10 @@ vm 轨引擎面界面腿为平台边界具名 SKIP）。完整合同见
   向 Reader 提交 `verify`，再在当前文本层重建并高亮同一范围。缩放、换页或重开后
   应以原文核对结果为准。命中相同句子的其他位置视为定位错误。
 
+新选择使用临时预览。关闭或放弃编辑后撤去预览，保留已存范围。可见页按
+共享标识分别复核、重建高亮。同一页的两处相同引文可以各自标注。迟到的页面
+结果不得覆盖当前页。未能连接 Notes 时仍可翻页，打开笔记面板后提示服务状态。
+
 ### 正文、草稿与重试
 
 Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Reader 管理文档来源和
@@ -173,7 +177,7 @@ Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Read
 [PDF 编辑器](../../../src/assets/engine-assets/pdf-host.js)每次创建或编辑意图分配一个
 `operation_id`，发送时生成独立的 `attempt_id`。修改和移至回收站前核对来源与修订，
 请求携带 `expected_revision`。遇到并发修改时提示冲突，保留可复制的输入。
-关闭编辑器时保存已修改的草稿，发送前先写入 `saving` 检查点。
+关闭编辑器时保存已修改的草稿。保存遭遇版本冲突时，原始快照保持不变，用户仍可在关闭后取回本次输入。发送前先写入 `saving` 检查点。
 草稿正文存入 Reader 的 `/api/fp/draft/` 接口管理的槽位，键以
 `fpdraft|local|reader|pdf:<book_id>|` 开头。浏览器本地存储只登记键和存在标记。
 未确认的请求重试前按同一操作标识查询回执，已提交则清理检查点，未确认则按原意图重试。
@@ -184,7 +188,11 @@ Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Read
 沿用 [READER-011 互操作规范](notebook-and-interoperability.md)。
 `POST /api/library/export-v2` 的 `format=json` 记录 `shared_notes_status`，
 获取成功时在 `shared_notes` 中保存共享标识和序列化的来源。Markdown 与 TXT
-导出仍处理本地标注。PDF 宿主页当前没有独立的导出、回导按钮。
+导出仍处理本地标注。PDF 阅读器在“本书笔记”中提供“导出与回导”。导出成功后显示条数和本地文件路径。回导允许选择跳过或替换冲突。替换前须确认，随后显示逐条回执。
+同一路径和冲突策略的中断重试保留相同的操作标识。
+
+导出文件继续使用八位 UUID 片段，取随机尾段。写前发现路径已存在则返回错误。
+连续导出不能覆盖先前的文件。新文件未通过读回校验时，仅清除本次未通过的出件。
 
 `POST /api/library/import-shared` 和 `/api/library/import-shared-file` 进入
 [`sh_import`](../../../src/back/sharedio.at)，校验目标书和每条共享来源，

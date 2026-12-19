@@ -99,6 +99,34 @@ def check_assets(args, work):
         print('D-01: offline worker, decoder, encryption, actions, bad page, page size, 512/513 pages')
 
 
+def check_file_budget(args, work):
+    """The same valid two-page document at the exact limit and one byte over."""
+    import fitz
+    original = TEXT.read_bytes()
+    head, marker, rest = original.rpartition(b'startxref')
+    assert marker and head.endswith((b'\n', b'\r'))
+    limit = 16 * 1024 * 1024
+    # Insert whitespace after the trailer, preserving every object and xref.
+    offset = limit - len(original)
+    path = work / 'boundary.pdf'
+    with reader(args.binary, work) as (_, call):
+        for extra in (1, 0):
+            path.write_bytes(head + b' ' * (offset + extra) + marker + rest)
+            assert path.stat().st_size == limit + extra
+            with fitz.open(path) as oracle:
+                assert len(oracle) == 2 and oracle[0].get_text().count(QUOTE) == 2
+            before = sha(path)
+            if extra:
+                result = call('/api/library/import', path=path.as_posix(), author='', force=False)
+                assert result['code'] == 'file_limit', result
+                assert not call('/api/library/books')['books']
+            else:
+                book, _ = import_pdf(call, path)
+                assert book['size'] == limit and book['chapter_count'] == 2
+            assert sha(path) == before
+    print('D-01-bytes: 16777217 rejected without registration, 16777216 imported unchanged')
+
+
 def state(session, **changes):
     return dict(dict(kind='pdf_page', version=1, engine=ENGINE, page_index=1, rotation=90,
                      zoom='1.5', spread=False, bookmarks=[0, 1], revision=1,
@@ -517,7 +545,13 @@ def notes_main(args, work, mount_reader=None):
             page.locator('textarea').fill(start_text)
             window.screenshot(path=evidence / 'reader-selection.png')
             page.locator('#submit').click()
-            page.locator('footer').filter(has_text='已保存').wait_for()
+            try:
+                page.locator('footer').filter(has_text='已保存').wait_for()
+            except Exception:
+                print('PDF feedback:', page.locator('#feedback').text_content(),
+                      page.locator('footer').inner_text(), flush=True)
+                window.screenshot(path=evidence / 'reader-save-failure.png')
+                raise
             original, = fp('/api/fp/v1/list', **auth, book_id=bid, cursor=0, limit=10)['items']
             nid = original['note_id']
             source = original['source']
@@ -584,7 +618,7 @@ def notes_main(args, work, mount_reader=None):
             cold.close()
 
 
-CHECKS = {'D-01': check_assets, 'D-02': check_workspace, 'D-02-scan': check_scan,
+CHECKS = {'D-01': check_assets, 'D-01-bytes': check_file_budget, 'D-02': check_workspace, 'D-02-scan': check_scan,
           'D-03': check_anchors, 'D-04': check_lifetime, 'D-04-formats': check_compatibility,
           'D-05': check_notes, 'D-05-main': notes_main}
 

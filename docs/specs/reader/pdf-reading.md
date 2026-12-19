@@ -105,6 +105,19 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 | D-04 | 双窗口、快速切书、关闭后重启，检查资源回收与旧请求隔离。保留 TXT、Markdown、EPUB 及旧注释互操作回归 |
 | D-05 | PDF 选区保存后，在 Notes 主界面修改正文，重开 Reader 复核同一标识、新修订和原文。另查丢回包、冲突草稿、权限及导出回导 |
 
-[`pdf_workspace.py`](../../../tests/pdf_workspace.py)包含服务和宿主页用例。
-[`verify_pdf_product.py`](../../../tests/product/verify_pdf_product.py)提供 `web-routes`、`web-notes`
-产品入口。两类脚本的覆盖范围不同。原生产品窗口、各项负例和完整双端对照须分别记录。
+## 复验入口
+
+以下命令均从 Reader 的实施目录运行，使用开发构建。每次调用只验证一个用例。正式测试不编译前端、业务服务、桌面提供程序或路由。
+
+| 入口 | 用例与可观察证据 |
+|---|---|
+| [服务及文档宿主页](../../../tests/pdf_workspace.py) | D-01、D-01-bytes、D-02、D-02-scan、D-03、D-04、D-04-formats、D-05、D-05-main。逐项读回范围、物理页、进度、文件和 Notes 条目 |
+| [完整 Vue 外壳](../../../tests/product/verify_pdf_product.py) | web-routes、web-controls、web-scan、web-lifetime、web-notes。由真实书架进入文档，两标签页分离验证、关闭页面后撤销访问 |
+| [多条高亮及回导](../../../tests/product/pdf_interactions.py) | highlights 与 exchange。真实拖选两处同句，验证取消、重启恢复、重复回导、版本不符时原条目不变 |
+| [桌面控件](../../../tests/native/pdf_controls.py) | D-02-text、D-02-scan。使用独立导入的文本和扫描件，进入真实 AV 窗口操作目录、书签、搜索、缩放，再从服务独立读回 |
+| [桌面冷回访](../../../tests/native/pdf_revisit.py) | 两次启动，使用两个 WebView2 用户目录。真实选区和 Notes 主界面修改，150% 缩放复核新修订、原始位置和离开后的会话 |
+
+[Web 准备](../../../tests/product/prepare_reader_ui.mjs)接收已经生成的项目、未占用的输出目录和依赖目录，按文件生成资产清单。[桌面准备](../../../tests/native/prepare_pdf_desktop.py)需分别指定
+`--fixture text` 和 `--fixture scan`、`--project`、`--tool`、`--binary` 及全新的 `--cache`。预构建与测试须保持项目绝对路径、源文件、后端、工具和路由散列一致。桌面提供程序使用 `ACE_NODE_DESKTOP_ROOT` 和准备时记录的 `ACE_NODE_DESKTOP_PREPARED_RUSTC`。由已校验清单恢复 AV 程序，禁用运行时惰性编译。缺失或失效的工件要在独立准备阶段重新生成。
+
+PDF 试验、原格式回归和上游组件的通过条件分别核对。单个用例计时包含进程启动、等待、读回及清理。一次成功回访只证明该运行组合的能力。
