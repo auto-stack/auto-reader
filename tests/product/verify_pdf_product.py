@@ -18,7 +18,7 @@ from urllib.parse import urlsplit, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pdf_workspace import NOTES_HASH, TEXT, reader, sha, notes_main
+from pdf_workspace import NOTES_HASH, TEXT, reader, sha, notes_main, check_workspace, check_scan
 
 
 def product(ctx, base, args):
@@ -151,7 +151,7 @@ def routes(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['web-routes','web-notes'])
+    parser.add_argument('case', choices=['web-routes','web-notes','web-controls','web-scan'])
     parser.add_argument('binary',type=Path)
     parser.add_argument('sha256')
     for option in ('ui','chrome','notes','notes-ui','out-dir'):
@@ -169,6 +169,10 @@ def main():
         with tempfile.TemporaryDirectory(dir=args.out_dir) as temp:
             if args.case == 'web-routes':
                 routes(args,Path(temp))
+            elif args.case == 'web-controls':
+                check_workspace(args,Path(temp),open_pdf)
+            elif args.case == 'web-scan':
+                check_scan(args,Path(temp),open_pdf)
             else:
                 notes_main(args,Path(temp),open_pdf)
         assert not args.errors,args.errors

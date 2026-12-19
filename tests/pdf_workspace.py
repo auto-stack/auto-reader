@@ -161,7 +161,7 @@ def check_anchors(args, work):
         print('D-03: typed anchor, rotation, version, forged metadata, stale writes, backup, restart, corrupt state')
 
 
-def check_workspace(args, work):
+def check_workspace(args, work, mount_reader=None):
     import fitz
     with fitz.open(TEXT) as doc:
         doc.set_toc([[1, 'Start', 1], [1, 'Rotated', 2]])
@@ -171,9 +171,10 @@ def check_workspace(args, work):
             pw.chromium.launch(executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server']) as browser:
         book, session = import_pdf(call, custom)
         ctx = browser.new_context(viewport={'width': 1360, 'height': 850})
-        p = open_surface(ctx, call, session)
+        p = mount_reader(ctx, base, args, book['title']) if mount_reader else open_surface(ctx, call, session)
+        window = p.page if mount_reader else p
         errors = []
-        p.on('pageerror', lambda error: errors.append(str(error)))
+        window.on('pageerror', lambda error: errors.append(str(error)))
         p.locator('#rail .thumb canvas').nth(1).wait_for()
         assert 'Sample-5' in p.locator('#pageLabel').inner_text()
         p.locator('#outline').click()
@@ -190,6 +191,10 @@ def check_workspace(args, work):
         p.locator('article[data-number="2"]').wait_for()
         first, last = [a.bounding_box() for a in p.locator('article').all()]
         assert first['x'] + first['width'] < last['x'] and last['x'] + last['width'] <= 1360
+        if mount_reader:
+            window.screenshot(path=args.out_dir/'pdf-spread.png')
+        if p.locator('#query').is_hidden():
+            p.locator('#find').click()
         p.locator('#query').fill('Repeated PDF')
         p.locator('#query').press('Enter')
         p.locator('#matches').filter(has_text='1/4').wait_for()
@@ -202,16 +207,21 @@ def check_workspace(args, work):
         p.locator('#hand').click()
         assert p.locator('main.pan').count() == 1
         p.locator('#hide').click()
-        p.set_viewport_size({'width': 360, 'height': 560})
-        p.emulate_media(color_scheme='dark')
+        window.set_viewport_size({'width': 360, 'height': 560})
+        window.emulate_media(color_scheme='dark')
         p.select_option('#zoom', '2')
         p.locator('canvas[width="840"]').wait_for()
-        p.mouse.move(300, 240)
-        p.mouse.down()
-        p.mouse.move(100, 200, steps=5)
-        p.mouse.up()
+        origin = p.locator('main').bounding_box()
+        y = origin['y'] + min(130, origin['height'] / 2)
+        window.mouse.move(300, y)
+        window.mouse.down()
+        window.mouse.move(100, y - 40, steps=5)
+        window.mouse.up()
         assert p.locator('main').evaluate('n => n.scrollLeft') > 0
         assert p.evaluate('document.body.scrollWidth <= innerWidth')
+        if mount_reader:
+            assert window.evaluate('document.body.scrollWidth <= innerWidth')
+            window.screenshot(path=args.out_dir/'pdf-narrow.png')
         p.locator('#hand').click()
         p.locator('#spread').click()
         p.locator('article[data-number="2"]').wait_for(state='detached')
@@ -227,12 +237,12 @@ def check_workspace(args, work):
         print('D-02: outline, thumbnails, bookmark, spread geometry, rotated search, narrow/dark pan and jump')
 
 
-def check_scan(args, work):
+def check_scan(args, work, mount_reader=None):
     with sync_playwright() as pw, pw.chromium.launch(executable_path=args.chrome, args=['--disable-gpu']) as browser:
-        with reader(args.binary, work) as (_, call):
+        with reader(args.binary, work) as (base, call):
             book, session = import_pdf(call, SCAN)
             ctx = browser.new_context(viewport=dict(width=480, height=840))
-            page = open_surface(ctx, call, session)
+            page = mount_reader(ctx, base, args, book['title']) if mount_reader else open_surface(ctx, call, session)
             assert page.locator('#find').is_hidden() and page.locator('#save').is_hidden()
             assert page.locator('.textLayer span').count() == 0
             page.locator('#mark').click()
@@ -251,12 +261,17 @@ def check_scan(args, work):
             assert saved['kind'] == 'pdf_page' and saved['bookmarks'] == [0]
             assert 'quote' not in saved and 'body' not in saved
             ctx.close()
-        with reader(args.binary, work) as (_, call):
+        with reader(args.binary, work) as (base, call):
             cold = browser.new_context(viewport=dict(width=1200, height=800), color_scheme='dark')
-            page = open_surface(cold, call, reopen(call, session))
+            fresh = reopen(call, session)
+            page = mount_reader(cold, base, args, book['title']) if mount_reader else open_surface(cold, call, fresh)
             assert page.locator('#zoom').input_value() == '1.25'
             assert page.locator('#mark').get_attribute('aria-pressed') == 'true'
+            if page.locator('#library').is_hidden():
+                page.locator('#contents').click()
             page.locator('#marks').click()
+            if mount_reader:
+                page.page.screenshot(path=args.out_dir/'pdf-scan.png')
             page.locator('#rail button').filter(has_text='第 1 页').click()
             page.locator('#mark').click()
             page.locator('#mark[aria-pressed=false]').wait_for()
