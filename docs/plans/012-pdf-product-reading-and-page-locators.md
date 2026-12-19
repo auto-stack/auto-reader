@@ -343,6 +343,10 @@ T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入�
 
 下一项为 [AutoLang PLAN-1350](../../../auto-lang/docs/plans/1350-checked-vue-web-function-bindings.md) r1 草案（6f313aeb2e，0/5），核实受检 Web 函数和异步返回，随后 AutoUI 216 T-02 接入文件与文档端口。应用层继续保留 012 r2、0/8 和全部原有验收，未合入框架或 Reader 实施代码。
 
+### 2026-12-20 · T-00 继续执行
+
+AutoLang [1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-function-bindings.md) 已合入。AutoUI [216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 的 82c3869a 已消费该接口。沿用 codex/reader-012-dev，受管 PDF 试验继续限制在隔离数据内。书籍详情改用已声明的标题和作者字段，导入响应复用受限的 JSON 解包。四条 Vue 路由首次都生成了实际页面模块，尚须实际交互验证。与 014 分开实施，设计稿与界面范围见[阅读界面](../design/reader-ui/README.md)。
+
 ## 10. 待澄清事项
 
 权威PDF提取、worker/decoder离线完整性与宿主实际支持是T-00关键可行性门。失败保留最小复现并回规划/等实际owner前置，不删文本标注AC来冒充“PDF已支持”。CBZ/Kindle/FB2在后继路线，不与PDF捆成一份不可独立验收的大计划。
