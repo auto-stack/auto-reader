@@ -121,3 +121,17 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 `--fixture text` 和 `--fixture scan`、`--project`、`--tool`、`--binary` 及全新的 `--cache`。预构建与测试须保持项目绝对路径、源文件、后端、工具和路由散列一致。桌面提供程序使用 `ACE_NODE_DESKTOP_ROOT` 和准备时记录的 `ACE_NODE_DESKTOP_PREPARED_RUSTC`。由已校验清单恢复 AV 程序，禁用运行时惰性编译。缺失或失效的工件要在独立准备阶段重新生成。
 
 PDF 试验、原格式回归和上游组件的通过条件分别核对。单个用例计时包含进程启动、等待、读回及清理。一次成功回访只证明该运行组合的能力。
+
+### 分组复验
+
+[分组运行器](../../../tests/product/run_pdf_group.py)按固定顺序执行已有的开发检查。每组单独使用全新输出目录。每个用例的外部耗时从启动 Python 子进程前算到它退出，包含服务、浏览器、数据准备和清理。内部检查和外部计时均须成功，时限为 10 秒。缺项、重复、零选择、超时和退出码非零都令整组失败。超时时停止追加工作，保留已完成项和失败日志。报告仅代表该组已有脚本，不能覆盖未实现的桌面任务、旧版回归或独立终审。
+
+```powershell
+python -B tests/product/run_pdf_group.py --profile service --inputs inputs.json --notes-ui $NotesUI --out-dir runs/service
+python -B tests/product/run_pdf_group.py --profile vue --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vue
+python -B tests/product/run_pdf_group.py --profile vm --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vm
+```
+
+输入清单是 JSON 对象，每个键有 `path` 和小写 `sha256` 两个字段，按已核对的准备记录填写。三组共用 `binary`、`chrome`、`notes`，分别指向 Reader、Chromium 和 Notes 可执行文件。Vue 另需 `ui` 指向与前端目录同名的 .json 清单。桌面需 `tool` 指向 AutoUI 工具，`text`、`scan` 分别指向预构建的 av-routes-v1.json。Notes 前端目录内的三份文件独立校验。保留 report.json、逐项日志及各用例输出目录。
+
+开发环境绑定 auto-notes `70cc02828ca74af1d766de7926e2365cb973ef29` 隔离构建的服务，SHA-256 为 `2feb2c0be72cc8b044c8716cd21d7571a07de2a91888c03e010ddad9c547bbbd`。八份后端源码和生成记录一致，服务包含十项扩展操作。旧版五项授权禁止导入及删除，系统发布与授权仍须单独核验。
