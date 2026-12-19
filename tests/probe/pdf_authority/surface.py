@@ -7,7 +7,7 @@ import tempfile
 import time
 
 from playwright.sync_api import sync_playwright
-from service import QUOTE, SCAN, TEXT, compact, import_pdf, launch, reader, sha
+from service import QUOTE, SCAN, TEXT, compact, import_pdf, launch, reader, reopen, sha
 
 NOTES_HASH = "f57d004d4e2653ae0dc5d1778fcb4cd805c6e04e4f34b036af70045bc19687ac"
 
@@ -57,6 +57,7 @@ def check(args, work):
         ctx.on("request", lambda req: outside.append(req.url)
                if not req.url.startswith((base + "/", "data:", "blob:" + base + "/")) else None)
         with pair(args, work, policy, cred) as (base, call, fp):
+            session = reopen(call, session)
             page = open_surface(ctx, call, session)
             box = page.locator(".textLayer span").filter(has_text=QUOTE).nth(1).bounding_box()
             y = box["y"] + box["height"] / 2
@@ -83,7 +84,7 @@ def check(args, work):
         with pair(args, work, policy, cred) as (base, call, fp):
             cold = fp("/api/fp/v1/get", **auth, note_id=nid)["note"]
             assert cold["source"] == item["source"] and cold["revision"] == item["revision"] + 1
-            reopened = call("/api/reader/pdf/open", book_id=book["book_id"], source_hash=book["source_hash"])
+            reopened = reopen(call, session)
             assert session["session_id"] != reopened["session_id"]
             page = open_surface(ctx, call, reopened)
             page.select_option("#zoom", "1.5")
@@ -99,7 +100,7 @@ def check(args, work):
             assert restored[:2] == [QUOTE, 2] and restored[2] > 300, restored
             print("cold", nid, cold["revision"], restored, flush=True)
             page.close()
-            page = open_surface(ctx, call, scan)
+            page = open_surface(ctx, call, reopen(call, scan))
             assert page.locator("#save").is_hidden() and not page.locator(".textLayer span").count()
             assert "图像页" in page.locator("footer").inner_text()
             assert page.evaluate("""() => {

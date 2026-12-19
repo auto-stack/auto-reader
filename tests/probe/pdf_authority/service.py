@@ -85,6 +85,16 @@ def import_pdf(call, path):
     return book, session
 
 
+def reopen(call, previous):
+    old_sid = previous["session_id"]
+    assert not call("/api/reader/session?session_id=" + old_sid)["found"]
+    assert not call("/api/reader/pdf/surface?session_id=" + old_sid)["ok"]
+    assert call("/api/reader/session", **previous, engine=ENGINE)["error"] == "pdf_open_required"
+    response = call("/api/reader/pdf/open", book_id=previous["book_id"], source_hash=previous["source_hash"])
+    assert response["ok"] and response["session_id"] != old_sid
+    return dict(previous, session_id=response["session_id"])
+
+
 def denied(url):
     try:
         urlopen(url, timeout=2).close()
@@ -97,7 +107,8 @@ def denied(url):
 def check(binary, work):
     with reader(binary, work) as (base, call):
         bad = work / "bad.pdf"
-        for content, code in [(b"not a PDF", "invalid_pdf"), (b"x" * 1048577, "file_limit")]:
+        for content, code in [(b"not a PDF", "invalid_pdf"), (TEXT.read_bytes()[:-128], "invalid_pdf"),
+                              (b"x" * (16 * 1024 * 1024 + 1), "file_limit")]:
             bad.write_bytes(content)
             result = call("/api/library/import", path=bad.as_posix(), author="", force=False)
             assert result["code"] == code and not call("/api/library/books")["books"], result
@@ -133,6 +144,11 @@ def check(binary, work):
                     locator=compact(value), quote=QUOTE, chapter=1, text="bad", para_ch=0,
                     para_pi=0)["err_code"] == "invalid_locator"
     with reader(binary, work) as (base, call):
+        denied(base + path)
+        assert not call(route, **session, op="verify", input=result["value"])["ok"]
+        session = reopen(call, session)
+        sid = session["session_id"]
+        path = f"/api/reader/pdf/{sid}/{bid}/file"
         def verify():
             return call(route, **session, op="verify", input=result["value"])
         assert verify() == result
