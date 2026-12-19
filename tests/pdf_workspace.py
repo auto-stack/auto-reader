@@ -444,8 +444,11 @@ def notes_main(args, work, mount_reader=None):
     policy = work / 'policy.json'
     notes_dir = work / 'notes'
     notes_dir.mkdir()
-    with reader(args.binary, work) as (_, call):
-        book, initial = import_pdf(call, TEXT)
+    if hasattr(args, 'native_reader'):
+        book, initial = args.native_reader.open_fixture(work)
+    else:
+        with reader(args.binary, work) as (_, call):
+            book, initial = import_pdf(call, TEXT)
     bid = 'book:' + book['book_id']
     policy.write_text(compact(dict(entries=[dict(
         cred=cred, principal='reader-012', operations=['capture', 'read', 'list_by_book', 'receipt'],
@@ -456,15 +459,20 @@ def notes_main(args, work, mount_reader=None):
     evidence = args.out_dir / 'notes-main'
     evidence.mkdir(exist_ok=True)
     with sync_playwright() as pw, pw.chromium.launch(
-        executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server',
+        executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server', '--disable-background-networking',
         '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']) as browser:
         ctx = browser.new_context(viewport=dict(width=1320, height=810))
         with launch(args.notes, work, '/api/health', NOTES_DATA_DIR=str(notes_dir),
                     NOTES_TEST_MODE='1', NOTES_FP_POLICY=str(policy), AUTO_ALLOW_PARTIAL_DB='1') as (origin, fp), \
                 reader(args.binary, work, **{'015_NOTES_DAEMON': origin, 'NOTES_FP_CRED': cred}) as (reader_base, call):
             session = reopen(call, initial)
-            page = mount_reader(ctx, reader_base, args, book['title']) if mount_reader else open_surface(ctx, call, session)
-            window = page.page if mount_reader else page
+            if mount_reader:
+                page = mount_reader(ctx, reader_base, args, book['title'])
+            elif hasattr(args, 'native_reader'):
+                page = args.native_reader(pw, work, reader_base, call)
+            else:
+                page = open_surface(ctx, call, session)
+            window = getattr(page, "page", page)
             box = page.locator('.textLayer span').filter(has_text=QUOTE).nth(1).bounding_box()
             x, y = box['x'], box['y'] + box['height'] / 2
             window.mouse.move(x + .5, y)
@@ -506,12 +514,19 @@ def notes_main(args, work, mount_reader=None):
                 print('Notes UI:', app.locator('body').inner_text()[:500])
                 app.screenshot(path=evidence / 'notes-failure.png')
                 raise
+            if hasattr(args, 'native_reader'):
+                args.native_reader.finish()
             ctx.close()
         cold = browser.new_context(viewport=dict(width=1320, height=810))
         with pair(args, work, policy, cred) as (reader_base, call, fp):
             fresh = reopen(call, session)
-            page = mount_reader(cold, reader_base, args, book['title']) if mount_reader else open_surface(cold, call, fresh)
-            window = page.page if mount_reader else page
+            if mount_reader:
+                page = mount_reader(cold, reader_base, args, book['title'])
+            elif hasattr(args, 'native_reader'):
+                page = args.native_reader(pw, work, reader_base, call)
+            else:
+                page = open_surface(cold, call, fresh)
+            window = getattr(page, "page", page)
             page.select_option('#zoom', '1.5')
             page.locator('article canvas[width="630"]').wait_for()
             page.locator('#notes').click()
@@ -531,6 +546,8 @@ def notes_main(args, work, mount_reader=None):
                 source=source, start_body=start_text, final_body=edited, note_id=nid, revision=2,
                 range=r, ui=NOTES_UI, reader=sha(args.binary), notes=sha(args.notes),
                 chrome=sha(args.chrome))), encoding='utf-8')
+            if hasattr(args, 'native_reader'):
+                args.native_reader.finish()
             cold.close()
 
 

@@ -2,7 +2,11 @@
 snapshot. All API calls including PDF and Notes reach isolated real services.
 One process per case, inclusive of setup and cleanup.
 """
+from functools import partial
+from http.client import HTTPConnection
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from threading import Thread
 import argparse
 import json
 import re
@@ -21,15 +25,64 @@ def product(ctx, base, args):
     page = ctx.new_page()
     page.set_default_timeout(3500)
     page.on('pageerror', lambda err: args.errors.append(err.message))
-    def asset(route):
-        name = urlsplit(route.request.url).path.lstrip('/') or 'index.html'
-        if name.startswith('api/'):
-            return route.continue_()
-        if name not in args.assets:
-            return route.abort()
-        return route.fulfill(path=args.ui / name)
-    page.route(base + '/**', asset)
-    page.goto(base + '/', wait_until='domcontentloaded')
+    # Serve the real unminified package directly, keeping large modules off
+    # the Playwright control channel. One loopback service per isolated app.
+    class Handler(SimpleHTTPRequestHandler):
+        protocol_version = 'HTTP/1.1'
+
+        def log_message(self, *_):
+            pass
+
+        def copyfile(self, source, outputfile):
+            # Windows uses small writes in the sendfile fallback.
+            while chunk := source.read(512 * 1024):
+                outputfile.write(chunk)
+
+        def do_GET(self):
+            path = urlsplit(self.path).path
+            if path.startswith('/api/'):
+                self.proxy()
+            elif (path.lstrip('/') or 'index.html') in args.assets:
+                super().do_GET()
+            else:
+                self.send_error(404)
+
+        def proxy(self):
+            if not self.path.startswith('/api/'):
+                self.send_error(404)
+                return
+            size = int(self.headers.get('Content-Length', 0))
+            data = self.rfile.read(size) if size else None
+            headers = {k:v for k,v in self.headers.items() if k.lower() in ('content-type','range','accept')}
+            con = HTTPConnection('127.0.0.1', urlsplit(base).port, timeout=5)
+            try:
+                con.request(self.command, self.path, data, headers)
+                res = con.getresponse()
+                body = res.read()
+                self.send_response(res.status)
+                for k,v in res.getheaders():
+                    if k.lower() in ('content-type','content-range','accept-ranges','cache-control','content-security-policy'):
+                        self.send_header(k,v)
+                self.send_header('Content-Length',str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            finally:
+                con.close()
+
+        do_POST = do_PUT = do_DELETE = proxy
+
+    class Server(ThreadingHTTPServer):
+        request_queue_size = 64
+
+    host = Server(('127.0.0.1',0),partial(Handler,directory=str(args.ui)))
+    worker = Thread(target=host.serve_forever,args=(.015,),daemon=True)
+    worker.start()
+    def release(_):
+        host.shutdown()
+        host.server_close()
+        worker.join()
+    page.once('close',release)
+    page.goto(f'http://127.0.0.1:{host.server_port}/', wait_until='domcontentloaded')
     page.get_by_text('导入书籍', exact=True).first.wait_for()
     return page
 
@@ -51,7 +104,8 @@ def open_pdf(ctx, base, args, title):
 
 def routes(args, work):
     with reader(args.binary, work) as (base, call), sync_playwright() as pw, pw.chromium.launch(
-            executable_path=args.chrome, args=['--disable-gpu','--no-proxy-server']) as browser:
+            executable_path=args.chrome, args=['--disable-gpu','--no-proxy-server','--disable-background-networking',
+                '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']) as browser:
         ctx = browser.new_context(viewport={'width':1366,'height':850})
         page = product(ctx, base, args)
         try:
@@ -79,7 +133,7 @@ def routes(args, work):
             assert frame.locator('article .textLayer span').count() >= 3
             page.screenshot(path=args.out_dir/'pdf.png')
             page.get_by_text('← 书架',exact=True).click()
-            page.get_by_text('我的书架',exact=True).last.wait_for()
+            page.get_by_text('导入书籍',exact=True).first.wait_for()
             assert not call('/api/reader/pdf/surface?session_id='+session)['ok']
             page.get_by_text('偏好设置',exact=True).first.click()
             page.get_by_text('大号',exact=True).click()
