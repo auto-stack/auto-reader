@@ -20,7 +20,17 @@ def reader(api):
     root = Path(os.environ["READER_TEST_WEB"]).resolve(strict=True)
     assert (root / "index.html").is_file(), "prepare the Vue debug site"
 
+    class StaticServer(ThreadingHTTPServer):
+        request_queue_size = 64
+
     class StaticHandler(SimpleHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def copyfile(self, source, outputfile):
+            # Send the complete, unminified checked bundle. Large JS modules
+            # otherwise take hundreds of tiny writes on Windows.
+            self.connection.sendfile(source)
+
         def log_message(self, *_):
             pass
 
@@ -38,7 +48,8 @@ def reader(api):
             req = urllib.request.Request(api + self.path, self.rfile.read(length) if length else None,
                                          headers={"Content-Type": "application/json"},
                                          method=self.command)
-            with urllib.request.urlopen(req, timeout=3) as response:
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with opener.open(req, timeout=3) as response:
                 body = response.read()
                 self.send_response(response.status)
                 self.send_header("Content-Type", response.headers["Content-Type"])
@@ -46,17 +57,16 @@ def reader(api):
                 self.end_headers()
                 self.wfile.write(body)
 
-    with ThreadingHTTPServer(("127.0.0.1", 0), partial(StaticHandler, directory=root)) as httpd:
-        httpd.request_queue_size = 64
+    with StaticServer(("127.0.0.1", 0), partial(StaticHandler, directory=root)) as httpd:
         worker = Thread(target=httpd.serve_forever, args=(0.03,))
         worker.start()
         try:
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(args=["--no-proxy-server", "--disable-background-networking",
+                browser = pw.chromium.launch(args=["--disable-gpu", "--no-proxy-server", "--disable-background-networking",
                                                     "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"])
                 try:
                     page = browser.new_page(viewport={"width": 1350, "height": 880})
-                    page.set_default_timeout(2400)
+                    page.set_default_timeout(3000)
                     errors = []
                     page.on("pageerror", lambda err: errors.append(str(err)))
                     try:
@@ -89,7 +99,7 @@ def test_read_cards(tmp_path, work, title, number, first, last):
             page.goto(site, wait_until="domcontentloaded")
             page.get_by_text(title, exact=True).first.click()
             book = page.locator(".autodown-book")
-            expect(book).to_be_visible(timeout=2400)
+            expect(book).to_be_visible(timeout=3200)
             page.get_by_text(re.compile(r"^(☰ Contents|目录)$")).first.click()
             row = request(api, f"books/{bid}/toc")[number - 1]
             page.get_by_text(row["title"], exact=True).first.click()
