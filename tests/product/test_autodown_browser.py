@@ -2,6 +2,7 @@
 the static directory emitted by Vite. READER_TEST_API and READER_BOOKS are
 the same as for test_autodown_reader.py. The tests never compile or download."""
 import os
+import re
 import urllib.request
 from contextlib import contextmanager
 from functools import partial
@@ -89,7 +90,7 @@ def test_read_cards(tmp_path, work, title, number, first, last):
             page.get_by_text(title, exact=True).first.click()
             book = page.locator(".autodown-book")
             expect(book).to_be_visible(timeout=2400)
-            page.get_by_text("☰ Contents", exact=True).click()
+            page.get_by_text(re.compile(r"^(☰ Contents|目录)$")).first.click()
             row = request(api, f"books/{bid}/toc")[number - 1]
             page.get_by_text(row["title"], exact=True).first.click()
             expect(book).to_contain_text(first, timeout=2000)
@@ -117,3 +118,24 @@ def test_read_cards(tmp_path, work, title, number, first, last):
             expect(book).to_contain_text(first, timeout=1200)
             assert last in book.inner_text()
 
+
+def test_selected_sentence_annotation(tmp_path):
+    from test_autodown_reader import locate, progress
+
+    with service(tmp_path / "data") as api:
+        bid = add(api, Path(os.environ["READER_BOOKS"]) / "books" / "lunyu")["book_id"]
+        assert progress(api, bid, locate(api, bid, 2, "xy-u003", "lunyu-001-s003"))["ok"]
+        with reader(api) as (page, site):
+            page.goto(site, wait_until="domcontentloaded")
+            page.get_by_text("论语", exact=True).first.click()
+            book = page.locator(".autodown-book")
+            expect(book.locator("h2")).to_have_text("巧言令色", timeout=2200)
+            book.locator("p").first.dblclick(position={"x": 54, "y": 12})
+            button = page.get_by_text("批注所选", exact=True)
+            button.click()
+            page.get_by_text("保存注释", exact=True).click()
+            page.get_by_text("保存注释", exact=True).wait_for(state="hidden")
+            notes = request(api, f"annotations?book_id={bid}")["annotations"]
+            assert len(notes) == 1 and notes[0]["quote"]
+            point = notes[0]["locator"]["range"]["start"]
+            assert point == {"target_id": "xy-u003", "card_id": "lunyu-001-s003"}

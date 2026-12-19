@@ -652,7 +652,7 @@ widget reading_page {
         var ann_style str = "highlight"
         var ann_color str = "yellow"
         var ann_color_input str = ""
-        var ann_drawn List = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>|<style_kind>|<style_hex>"
+        var ann_drawn []str = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>|<style_kind>|<style_hex>"
         var ann_ch int = 0
         var ann_pi int = -1
         var ann_quote str = ""
@@ -1757,55 +1757,9 @@ widget reading_page {
                     }
                 }
 
-                // Reading column — READER-007 T-03：EPUB 走 doc-surface 引擎
-                // 表面（VM 原生 WebView2 / vue 宿主容器，正文结构/图/脚注由
-                // 引擎渲染）；TXT/MD 保持既有 scroll-pane 文本行形态
-                // （scroll-pane controller + 段落锚点回退语义）。引擎表面
-                // 装载失败时诚实提示，不回退冒充纯文本成功。
-                if .is_epub {
-                    if .loaded {
-                        col {
-                            style: "flex-1 min-h-0 w-full relative"
-                            row {
-                                style: "items-center gap-2 pb-2"
-                                button {
-                                    onclick: .SelAnnotate
-                                    style: "px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
-                                    text "批注所选" {}
-                                }
-                                if .sel_note != "" {
-                                    text .sel_note { style: "text-xs text-muted-foreground" }
-                                }
-                            }
-                            if .surface_failed {
-                                text "正文装载失败，请返回书库后重试" { style: "text-sm text-destructive" }
-                            }
-                            if .surface_url != "" {
-                                doc-surface (url: .surface_url, height: 640) {
-                                    id: "epub-engine-host"
-                                    style: "w-full h-full border border-border rounded-md bg-white overflow-hidden"
-                                }
-                            } else {
-                                col {
-                                    style: "items-center justify-center py-20 text-muted-foreground gap-2"
-                                    text "引擎表面不可用" { style: "text-sm text-foreground" }
-                                    if .engine_note != "" {
-                                        text .engine_note { style: "text-xs text-muted-foreground" }
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        col {
-                            style: "items-center justify-center py-20 text-muted-foreground"
-                            text "Loading…" {}
-                        }
-                    }
-                }
-                }
                 if .is_ad {
                     col {
-                        style: "flex-1 min-w-0 min-h-0 w-full px-6 pt-6 pb-3 bg-background"
+                        style: "flex-1 min-w-0 min-h-0 w-full px-4 md:px-8 pt-6 pb-3 bg-[#fcfaf5] dark:bg-background"
                         col {
                             style: "w-full max-w-3xl mx-auto flex-1 min-h-0 gap-4"
                             row {
@@ -1813,7 +1767,7 @@ widget reading_page {
                                 col {
                                     style: "flex-1 min-w-0 gap-1"
                                     text f"《${.ad_title}》" { style: "text-sm text-muted-foreground truncate" }
-                                    text .chapter_title { style: "font-serif font-semibold text-2xl text-foreground truncate" }
+                                    text .chapter_title { style: "font-serif font-semibold text-3xl text-foreground truncate" }
                                 }
                                 row {
                                     style: "rounded-full border border-border p-1 gap-1"
@@ -1849,7 +1803,7 @@ widget reading_page {
                                     progress {
                                         value: .ad_number
                                         max: .ad_cards.len()
-                                        style: "flex-1"
+                                        style: "flex-1 h-1 accent-[#125b50] [&::-webkit-progress-value]:bg-[#125b50] [&::-webkit-progress-bar]:bg-border"
                                     }
                                     text f"${.ad_number} / ${.ad_cards.len()}" { style: "text-sm text-muted-foreground font-mono" }
                                 }
@@ -1859,7 +1813,7 @@ widget reading_page {
                             }
                             if .ad_source != "" {
                                 col {
-                                    style: if .ad_card != "" { "flex-1 min-h-0 w-full overflow-y-auto rounded-xl border border-border border-t-2 border-t-[#125b50] bg-card px-8 py-8 font-serif text-xl leading-loose" } else { "flex-1 min-h-0 w-full overflow-y-auto py-3 px-2 font-serif text-lg leading-loose" }
+                                    style: if .ad_card != "" { "flex-1 min-h-0 w-full overflow-y-auto rounded-xl border border-border border-t-2 border-t-[#125b50] bg-card shadow-sm px-8 py-10 font-serif text-xl leading-loose text-center [&_.autodown-book]:min-h-full [&_.autodown-book]:flex [&_.autodown-book]:flex-col [&_.autodown-book]:justify-center [&_.autodown-book_p]:!text-2xl" } else { "flex-1 min-h-0 w-full overflow-y-auto py-3 px-2 font-serif text-lg leading-loose" }
                                     autodown {
                                         content: .ad_source
                                         reading_mode: .ad_profile
@@ -1868,7 +1822,7 @@ widget reading_page {
                                         reading_target_id: .ad_target
                                         onbookselect: .AdSelected
                                         dark_mode: .dark_mode
-                                        style: "w-full flex-1 min-h-0"
+                                        style: "w-full flex-1 min-h-0 [&_.autodown-book_p]:!font-serif [&_.autodown-book_p]:!text-xl [&_.autodown-book_p]:!leading-loose [&_.autodown-book_p]:!text-foreground [&_.autodown-book_h1]:sr-only [&_.autodown-book-title]:!text-foreground [&_.autodown-book-title]:!font-serif [&_.markdown-renderer]:!mb-5"
                                     }
                                 }
                             }
@@ -1916,6 +1870,52 @@ widget reading_page {
                             }
                         }
                     }
+                }
+                // Reading column — READER-007 T-03：EPUB 走 doc-surface 引擎
+                // 表面（VM 原生 WebView2 / vue 宿主容器，正文结构/图/脚注由
+                // 引擎渲染）；TXT/MD 保持既有 scroll-pane 文本行形态
+                // （scroll-pane controller + 段落锚点回退语义）。引擎表面
+                // 装载失败时诚实提示，不回退冒充纯文本成功。
+                if .is_epub {
+                    if .loaded {
+                        col {
+                            style: "flex-1 min-h-0 w-full relative"
+                            row {
+                                style: "items-center gap-2 pb-2"
+                                button {
+                                    onclick: .SelAnnotate
+                                    style: "px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+                                    text "批注所选" {}
+                                }
+                                if .sel_note != "" {
+                                    text .sel_note { style: "text-xs text-muted-foreground" }
+                                }
+                            }
+                            if .surface_failed {
+                                text "正文装载失败，请返回书库后重试" { style: "text-sm text-destructive" }
+                            }
+                            if .surface_url != "" {
+                                doc-surface (url: .surface_url, height: 640) {
+                                    id: "epub-engine-host"
+                                    style: "w-full h-full border border-border rounded-md bg-white overflow-hidden"
+                                }
+                            } else {
+                                col {
+                                    style: "items-center justify-center py-20 text-muted-foreground gap-2"
+                                    text "引擎表面不可用" { style: "text-sm text-foreground" }
+                                    if .engine_note != "" {
+                                        text .engine_note { style: "text-xs text-muted-foreground" }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        col {
+                            style: "items-center justify-center py-20 text-muted-foreground"
+                            text "Loading…" {}
+                        }
+                    }
+                }
                 }
                 if !.is_epub && !.is_ad {
                 // Reading column — T-25：scroll-pane（PLAN-656 controller）；
@@ -3504,7 +3504,7 @@ widget reading_page {
         .AnnDelete(aid str) -> {
             var resp str = ""
             try {
-                resp = Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: "delete", annotation_id: aid, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" }))
+                resp = unwrap_resp(Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: "delete", annotation_id: aid, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" })))
             } catch {
                 resp = ""
             }
@@ -3611,7 +3611,7 @@ widget reading_page {
         .AnnRedraw -> {
             if .is_epub {
                 if .epub_sid != "" {
-                    var keep List = []
+                    var keep []str = []
                     var i int = 0
                     while i < .anns.len() {
                         let a = .anns[i]
@@ -3755,7 +3755,7 @@ widget reading_page {
         .AnnRevisit(aid str) -> {
             var resp str = ""
             try {
-                resp = Http.post_json("/api/library/locator/verify-ann", json.from_value({ book_id: .route_id, annotation_id: aid }))
+                resp = unwrap_resp(Http.post_json("/api/library/locator/verify-ann", json.from_value({ book_id: .route_id, annotation_id: aid })))
             } catch {
                 resp = ""
             }
@@ -5715,9 +5715,9 @@ widget reading_page {
                     if op == "create" {
                         locj = .ann_locator
                     }
-                    resp = Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: locj, style: sty, color: col }))
+                    resp = unwrap_resp(Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: locj, style: sty, color: col })))
                     if resp == "" && !.is_ad {
-                        resp = Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote }))
+                        resp = unwrap_resp(Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: op, annotation_id: .ann_edit_id, kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote })))
                     }
                 } catch {
                     resp = ""

@@ -6,12 +6,12 @@ to the auto-reader-books checkout. One pytest parameter is one edition.
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 import socket
 import subprocess
 import time
-import urllib.request
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -22,11 +22,16 @@ def encode(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()
 
 
+_connections = {}
+
+
 def request(base, endpoint, data=None):
-    req = urllib.request.Request(f"{base}/api/library/{endpoint}",
-                                 data=None if data is None else encode(data),
-                                 headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=8) as reply:
+    conn = _connections[base]
+    conn.request("GET" if data is None else "POST", f"/api/library/{endpoint}",
+                 body=None if data is None else encode(data),
+                 headers={"Content-Type": "application/json"})
+    with conn.getresponse() as reply:
+        assert reply.status == 200, (endpoint, reply.status, reply.read()[:300])
         value = json.load(reply)
     if isinstance(value, str) and value:
         return json.loads(value)
@@ -55,7 +60,11 @@ def service(data):
                 if time.monotonic() > until:
                     raise
                 time.sleep(0.02)
-        yield base
+        _connections[base] = http.client.HTTPConnection("127.0.0.1", port, timeout=8)
+        try:
+            yield base
+        finally:
+            _connections.pop(base).close()
     finally:
         child.terminate()
         child.wait(timeout=2)
@@ -195,10 +204,12 @@ def test_pilot(tmp_path, work):
             assert [(c["id"], c["title"]) for c in actual["cards"]] == [
                 (s["id"], s["title"]) for s in expected]
             card_count += len(actual["cards"])
+            md_bytes = actual["body"].encode()
+            md_units = actual["body"].encode("utf-16-le")
             for card, expected_card in zip(actual["cards"], expected):
                 a, b = expected_card["markdownRange"]
-                sample = actual["body"].encode()[a:b]
-                projected = actual["body"].encode("utf-16-le")[card["start"] * 2:card["end"] * 2]
+                sample = md_bytes[a:b]
+                projected = md_units[card["start"] * 2:card["end"] * 2]
                 assert projected.decode("utf-16-le").strip() == sample.decode().strip()
             if row["id"] == "lunyu-001":
                 assert [c["first"] for c in actual["cards"][:5]] == [f"xy-u00{j}" for j in range(1, 6)]
