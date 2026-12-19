@@ -6,6 +6,9 @@
 T-22 终审 pass，F-12 混排视口恢复与 10MiB 成功导入两项显式未验收））；
 权威来源为本文件 + 代码与测试证据。变更须经计划复审。
 
+下述 TXT、Markdown 与 EPUB 规则保留。PDF 的受管导入、页索引与状态文件见本文
+READER-012 SD-02 提案和 [PDF 阅读规范](pdf-reading.md)，目前须显式开启试验。
+
 ## 1. 模块与职责
 
 | 模块 | 职责 | 边界 |
@@ -372,3 +375,36 @@ native 结果先绑定局部变量再传入多参数 helper；当前 VM 在嵌�
 成服务 ready 时间的冷构建路径，产物与数据只写 --output。
 浏览器依赖可安装在工作树外，以 --browser-module-root 指定；该门在启动前
 预检 Playwright 与浏览器可运行性，缺依赖不能计页面验证通过。
+
+## PDF 受管导入与物理页索引（READER-012 r2 · SD-02 提案）
+
+本节对应 AC-02、AC-03。当前服务开关为 `AUTO_READER_PDF_PROBE=1`。
+关闭时，文件选择器仍可能列出 PDF。Web 上传在申请票据时拒绝该扩展名，
+有效本地路径在 PDF 分支返回 `unsupported`。已登记的 PDF 也无法新开阅读会话。
+
+1. 原生选择和路径导入走 `POST /api/library/import`。Web 文件依次经
+   `/api/library/uploads/begin`、`/api/library/uploads/:handle`、
+   `/api/library/import-upload`，记录来源为 `file:<原文件名>`，标题取原文件名去扩展名。
+   两路在 [`import_book_named_json`](../../../src/back/library.at) 汇合。
+2. 通用文件检查先拒绝空文件、目录和大于 30 MiB 的书。按扩展名忽略大小写分派，
+   `.pdf` 在 UTF-8 文本预检前进入 [`pdf_import`](../../../src/back/pdf.at)。
+   PDF 自有 16 MiB 限制。超过 16 MiB 且未超过通用限制时返回 `file_limit`，
+   超过通用限制时返回 `too_large`。TXT、Markdown、EPUB 保留各自的分派和指纹规则。
+3. 检查必需离线文件，解析原件，校验页树、对象、图像与内容流，取得页数和
+   `sha256:<64 位小写十六进制>`。摘要命中已有书目且 `force=false` 时返回
+   `duplicate` 和 `existing_id`。强制导入分配新的 `book_id`，可共用同一份原件。
+4. 受管文件位于 `<data>/books/sha256-<摘要>/original.pdf`。仅在文件不存在时复制。
+   比对受管路径、大小和原件摘要，已有副本不符返回 `wrong_source`，保留现场。
+   校验后才向 `library.json` 添加记录。索引写入沿用 `write_with_backup`。
+   索引失败可能留下未被引用的副本，不能承诺跨文件原子提交。
+
+| 位置 | PDF 字段及含义 |
+|---|---|
+| `library.json` | `format=pdf`，`import_version=1`，`chapter_count` 为物理页数。作者留空时登记为“未知”。格式筛选接受 `pdf` |
+| `/api/library/books/:id/toc` | 按记录的页数生成“第 1 页”到“第 N 页”。文件内目录与页标签由 PDF.js 另读 |
+| `/api/library/chapter` | 合法页返回页标题、空正文和零字数，仅为旧接口提供页项。实际渲染和文本核验从受管 PDF 读取 |
+| `<data>/books/sha256-<摘要>/pdf-page-<book_id>.json` | 每个书目独立保存 `pdf_page` 进度和页书签。按书目分隔强制导入的同内容副本。无共享笔记正文，沿用备份、暂存与读回校验 |
+
+阅读页经 `/api/reader/pdf/open` 建立专用会话。原件读取再次验证引擎、书目、
+受管路径与摘要。PDF 不借用 EPUB CFI、TXT 段落锚点或章节正文字数判断可选文本。
+能否选择由当前页面的文本层决定，能否保存共享笔记还须通过原件核验。

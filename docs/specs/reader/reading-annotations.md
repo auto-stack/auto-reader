@@ -2,6 +2,8 @@
 
 状态：current-state（阶段A 实际交付面 + 005 r1 真实 UI 验收扩展）。来源：READER-002 r3（phase review PASS on 1ea4dfd，phase merge 沉淀）；READER-005 r1（final review pass，2026-11-01）。B 阶段（Notes 真实交接/离线待发/幂等回执）尚未实现，不在此文档宣称。
 
+PDF 试验增量见文末 READER-012 SD-03 提案。下列旧本地注释模型不用于保存 PDF 共享正文。
+
 ## 注释锚模型（格式无关）
 
 - 注释记录：`annotation_id`（服务端 `str.uuid()` 分配，创建后不变）、`kind`（bookmark|highlight|comment）、`chapter_number`、`para_idx`（原行号口径，与前端 split_paragraphs 同式：空行占位不产段）、`quote`（锚段 trim 后行文本的**逐字子串**）、`occurrence`（段内第几次出现，1-based 重叠计数）、`comment`（≤2000）、`tags`（≤10×≤32 非空串）、`created_at`/`updated_at`（epoch 秒，服务端 `time.now_sec()`）。
@@ -137,3 +139,54 @@ vm 轨引擎面界面腿为平台边界具名 SKIP）。完整合同见
   不是写入也不是存储格式（标注边车写入 0.03–0.19s）。修正后锚核验 0.07s、带锚新建
   0.09s。回导耗时随之为每条一次章内核验；浮条一键创建约 3.4s，余下是引擎侧位次计算。
   整书检索首查（章文本首次装载）与长章读取仍是既有的冷读成本。
+
+## PDF 来源、共享笔记与页书签（READER-012 r2 · SD-03 提案）
+
+本节对应 AC-03、AC-05，仅适用于服务开启 `AUTO_READER_PDF_PROBE=1` 的试验。
+定位结构和原件复算规则见 [PDF 阅读规范](pdf-reading.md)。旧段落锚、EPUB CFI、
+本地 `annotation_id` 及其导出路径保持原义，不把旧记录自动转换成共享笔记。
+
+### 来源与回访
+
+- 阅读器将单页选区提交到 `/api/reader/pdf/range` 的 `resolve` 操作。Reader 用
+  受管原件复算页内 UTF-8 范围、逐字摘录、前后文、重复出现序、页面旋转与字形位置。
+  跨页选择、纯图像页、无法核对的字形或原件不符都不能生成文本批注。
+- [`fp_note_capture`](../../../src/back/api.at) 从书目取得标题、作者和摘要，
+  使用 `pdf_source_ok` 再次核验定位值、摘录及页号。PDF 只能使用 `pdf_text`，
+  其他格式不得携带该类型。服务协议沿用 `notes.fpack/1`。
+- 来源含 `book_id=book:<uuid>`、`source_hash`、`title`、`author`、`quote`、
+  `chapter` 和 `locator`。其中 `chapter=page_index+1` 是物理页号。
+  显示标签不参与寻址。`locator.kind=pdf_text`、`locator.v=1`，
+  `locator.value` 是带 `version=1`、提取器版本和几何坐标的完整 JSON 字符串。
+- 从“本书笔记”按 `note_id` 读取最新修订。回访时检查书目、摘要、定位类型与版本，
+  向 Reader 提交 `verify`，再在当前文本层重建并高亮同一范围。缩放、换页或重开后
+  应以原文核对结果为准。命中相同句子的其他位置视为定位错误。
+
+### 正文、草稿与重试
+
+Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Reader 管理文档来源和
+当前选区的显示。共享正文不复制进本地注释文件或页进度文件。
+页书签仅在 Reader 的 `pdf_page.bookmarks` 中增删，扫描页同样可用，无需创建 Notes 条目。
+
+[PDF 编辑器](../../../src/assets/engine-assets/pdf-host.js)每次创建或编辑意图分配一个
+`operation_id`，发送时生成独立的 `attempt_id`。修改和移至回收站前核对来源与修订，
+请求携带 `expected_revision`。遇到并发修改时提示冲突，保留可复制的输入。
+关闭编辑器时保存已修改的草稿，发送前先写入 `saving` 检查点。
+草稿正文存入 Reader 的 `/api/fp/draft/` 接口管理的槽位，键以
+`fpdraft|local|reader|pdf:<book_id>|` 开头。浏览器本地存储只登记键和存在标记。
+未确认的请求重试前按同一操作标识查询回执，已提交则清理检查点，未确认则按原意图重试。
+强制结束窗口前尚未写入检查点的输入不在此恢复承诺内。
+
+### 共享 JSON 往返
+
+沿用 [READER-011 互操作规范](notebook-and-interoperability.md)。
+`POST /api/library/export-v2` 的 `format=json` 记录 `shared_notes_status`，
+获取成功时在 `shared_notes` 中保存共享标识和序列化的来源。Markdown 与 TXT
+导出仍处理本地标注。PDF 宿主页当前没有独立的导出、回导按钮。
+
+`POST /api/library/import-shared` 和 `/api/library/import-shared-file` 进入
+[`sh_import`](../../../src/back/sharedio.at)，校验目标书和每条共享来源，
+对 PDF 核验外层版本、原件摘要、页号、定位值及逐字摘录。
+载荷上限为 8 MiB、200 条。无效条目不写入，其他合格条目可继续提交给 Notes，
+结果按逐条回执汇总。冲突策略为 `skip` 或 `replace`，回收站条目返回 `trashed`。
+不得用本地标注回导绕过 Notes 的身份、权限或修订规则。
