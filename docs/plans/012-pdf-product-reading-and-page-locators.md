@@ -4,7 +4,7 @@ status: executing
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-12-13
+updated_at: 2026-12-20
 plan_revision: 2
 current_step: 0
 total_steps: 8
@@ -346,6 +346,16 @@ T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入�
 ### 2026-12-20 · T-00 继续执行
 
 AutoLang [1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-function-bindings.md) 已合入。AutoUI [216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 的 82c3869a 已消费该接口。沿用 codex/reader-012-dev，受管 PDF 试验继续限制在隔离数据内。书籍详情改用已声明的标题和作者字段，导入响应复用受限的 JSON 解包。四条 Vue 路由首次都生成了实际页面模块，尚须实际交互验证。与 014 分开实施，设计稿与界面范围见[阅读界面](../design/reader-ui/README.md)。
+
+### 2026-12-20 · 受管 PDF 与完整 Reader 路由
+
+**stage: work · r2 · executing · T-00，继续保留显式开关。** 主计划由主检出记账。D:/autostack/.wt/reader-012/auto-reader（codex/reader-012-dev）从 d3f9d57 继续。实现 75bf037、101e678、7b54ae1、91b6a68、dfc4202、75df674、39d3fad、0d55417、48118fa，测试 92a11c3。54e41da 为候选规范，不表示交付。AutoUI 受检生成器采用 b0825d14d 和后续 79bb6e3a6，后者保留 service 回环后端与当前页面操作。相关分支尚未正式交付。D:/autostack/plan-artifacts/plan-012/reader-check 为本轮诊断目录。
+
+- 后端仅从 .at 和 pac.at 生成，普通 debug 离线构建。初次受其他工作树已失效的 sccache 临时路径影响，33.50 s 后失败。后续进程局部停用 wrapper。第一轮重建 311.90 s 暴露 String 与借用不兼容，修复在 101e678。第二轮受管样本后端 821a78ee…，服务校验 1.044431 s，独立阅读面回访 4.113179 s。Notes f57d004d 不支持扩展导入与删除，完整链改用本地 debug a6ed3caf…，权限和旧服务边界另测。
+- 阅读页按书型分发。连续重开 EPUB 曾在同秒取到旧会话。保留旧接口，用新建会话的 UUID 直接生成原件 URL。首次表达式生成 Rust 的 E0600 已通过 39d3fad 修正。ui-v5 搭配 fresh-d4c076fd-back.exe（05a9b53c…），两次从文件选择进正文再返回，EPUB 2.445 s、TXT 2.208 s、MD 2.261 s，PDF 关闭时拒绝且无残留。脚本和日志见 plan-216/v3-5-*.log。
+- 前置构建 ui-v4 为 7.537 s，Reader API b7ece725… 为 12.382 s。由 tests/product/prepare_reader_ui.mjs 在隔离目录生成开发包。tests/product/verify_pdf_product.py 的 web-routes 覆盖空库、真实导入、详情、阅读、退出撤销会话、设置刷新，5.050140 s。web-notes 由完整 Vue 书架打开，真实拖选第二处，经 Notes 主界面编辑，重启前后同 note_id、revision 1→2、原文索引 2、高亮 381.65 px，7.221120 s。D-01 补测 0.849541 s。
+- AV 实际窗通过 AUTO_UI_ENGINE=ace、AUTO_UI_BACK_TOPOLOGY=service、AUTO_HTTP_BASE 指向隔离服务。原默认缓存容量已满，独立 AUTO_AV_CACHE_DIR 后 av6 首开 35.198 s 可见自制原文，150% 缩放成功，进程耗时 36.323 s；av7 新书 ID 重放仍 35.909 s。不能计入 10 s 时限通过。原生框架暂不支持 flex-wrap。正在核对退出、跨进程回访和运行时编译。D-01～05 和旧格式双端全套、独立终审、交付未完成。
+- 012 与 014 隔离合并试验 48118fa + e61fa63，四条真实路由齐备，gen-vue 120.438 s，后端 15.092 s。修齐 AutoDown 源码与前端依赖后 Vite 开发准备 17.517 s。合并候选单独实测《学而》6.15 s。PDF 路由行为成立但一次含清理 28.894 s，超时保留。未以试验树覆盖任一实施分支。
 
 ## 10. 待澄清事项
 

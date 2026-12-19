@@ -3,7 +3,7 @@ plan_id: READER-014
 status: executing
 feature_name: AutoDown 书包、章节通读与卡片阅读
 plan_revision: 2
-current_step: 0
+current_step: 2
 total_steps: 5
 ---
 
@@ -33,3 +33,17 @@ total_steps: 5
 ## 9. 实施与验收记录
 
 2026-12-20 · r2 · executing · 0/5。用户授权并行推进 012 和 014，分别在独立工作树验证，再核对共用入口。014 工作树为 D:/autostack/.wt/reader-014/auto-reader，分支 codex/reader-014-dev，基线 6222c1e。AutoDown 087 已归档。先核既有解析语义与当前 ACE 渲染器，再按 T-01 至 T-05 逐项实测。[古籍阅读与学习卡界面设计](../design/reader-ui/README.md)。
+
+### 2026-12-20 · 第一轮实现与复验
+
+**stage: work · r2 · executing。** 实施提交 fd7097d、e61fa63，测试修正 941ddaa。当前工作位 D:/autostack/.wt/reader-014/auto-reader，分支 codex/reader-014-dev。合并前在隔离目录核对共同入口。012 与 014 的合并试验不会改变工作位。正式归档需解决独立复审中发现的个案。
+
+- T-01 解析器。AutoDown PLAN-087，@autodown/engine 0.5.0，auto-down 48cd962。Rust book_reading.rs 与当前解析器源 SHA-256 均为 d88ca178a3bd3a993d2628748c15045ca901591a8c60f114a40a8566fcfc81f7。verify-book-reading.mjs 实际双端核对 1,594 章、11 份卷首、8,946 卡、26,796 段、3,697 句群、19 非学习单元。准备 1.978 s，调用 6.140 s。
+- T-02/05 数据验证。READER_BOOKS 指向主检出 auto-reader-books。READER_TEST_API 绑定 plan-014/api2.exe（b1dda7da46b79908edf87d76c2ae98f31f8d6f754eefcc060904fca528e8ce03 的实际身份以本轮文件 SHA 与 JUnit 对照为准）。gen-vue 121.172 s，增量构建 5.74 s。python -m pytest -q tests/product/test_autodown_reader.py，15/15，27.71 s。逐本核验 1,605 份文件正文、卡 ID、标题与定位。各例 0.211～3.529 s。初次红楼梦 30.92 s，经延后行内投影和复用连接修正为 3.270 s。独立复审发现无持久锚点卡需防止误入库，待核与修复。
+- T-03/04 Web。AutoUI 79bb6e3a6，gen-vue 119.766 s，Vite 开发准备 10.11 s。python -m pytest -q tests/product/test_autodown_browser.py，4/4，20.12 s。《学而》5.481 s、《长恨歌》5.015 s、《管晏列传》5.590 s、句选标注 3.910 s。保留早期 12.33 和 13.52 s 的失败；静态文件服务改为持久连接。独立复审另发现跨段卡选后段回原文时首段定位偏移，未计通过。
+- 原生集成。真实 CardClick → AdStudy → AdRead，《学而》第三卡重启返回 xy-u003，唐诗、史记分别为 p0002、guan-origin。原生惰性处理器类型不一致以显式 []str 修复。宿主编译在内的整次运行 30.986～48.589 s，单独记入集成记录，不按短用例计绿。
+- 当次记录在 D:/autostack/plan-artifacts/plan-014 下的 autodown-api.xml、autodown-web-final.xml、engine-proof.log、native-7、native-8、native-tangshi、native-shiji。表内结果不替代缺少的反例、原有格式回归和独立终审。
+
+### 2026-12-20 · 第一次独立复审
+
+**stage: review · final · needs_fix**，reviewed_commit 941ddaa，复审记录 1c5303a（014 工作树 docs/reviews/reader-014-r2.md）。保留 T-01 和 T-03 的实测，重开 T-02、T-04，T-05 要求修复后回归。F-01 在跨段卡内选中后段再回原文，仍停在后段。F-02 未提供首段锚的卡会先导入成功，打开时章节为空。两例均交实施树修复。联合候选 ui-combined + joint-db44f838-back.exe 已另做两轮旧书打开，TXT 5.241 s，MD 3.775 s，EPUB 8.050 s，先前的两次 EPUB 超时 30.611 和 28.564 s 保留。
