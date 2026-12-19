@@ -28,7 +28,7 @@
 | [009 交付与导入收口](plans/archived/009-workspace-delivery-and-import-seams-closure.md) | 已归档，r4 交付 ffde2bf。头部 r3、3/8 滞后，转交项见 §12.2 |
 | [010 排版与阅读控制](plans/archived/010-reading-typography-and-controls-parity.md) | 已归档，r2、8/8，交付 9e89fce |
 | [011 标注笔记本](plans/archived/011-annotations-notebook-and-interoperability.md) | 已交付归档（2026-11-29，main ebd62c8）：范围样式/笔记本/检索/三格式导出与本应用JSON回导，共享域走Notes；draft 期差量见[独立补丁回执](plans/evidence/011/README.md) |
-| [012 PDF正式阅读](plans/012-pdf-product-reading-and-page-locators.md) | executing r2、0/8。候选双端能从 Notes 冷回访原句。待桌面限时、AutoUI 216 交付、全套验收。 |
+| [012 PDF正式阅读](plans/012-pdf-product-reading-and-page-locators.md) | executing r2、1/8。双端可行性已验证，待 AutoUI 216 交付、Notes 服务和权限核对、完整回归与独立终审。 |
 | [013 Notes FeaturePack宿主](plans/archived/013-notes-featurepack-host.md) | 已归档，r5 交付 5a6415a。头部 4/8，T-08 按有边界的证据关闭 |
 | [014 AutoDown 书包与卡片](plans/archived/014-autodown-books-and-card-reading.md) | 已交付 cbd2f57，r2、5/5。[报告](reports/reader-014-autodown.md) · [复审](reviews/reader-014-r2.md) · [规格](specs/reader/autodown-reading.md)。 |
 

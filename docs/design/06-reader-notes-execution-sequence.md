@@ -6,8 +6,8 @@
 
 | 顺序 | 工作 | 状态及下一项可验结果 |
 |---|---|---|
-| 1 | [READER-012 PDF 阅读与定位](../plans/012-pdf-product-reading-and-page-locators.md) | 执行中。真实桌面与 Vue 从书架进入 PDF。Notes 主界面改文后重开回同原文。返回撤销会话已验证，桌面时限未过。 |
-| 2 | [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) → 012 T-00 → T-01 | 候选已生成四个路由并接通真实 Web 选择。验证预构建、冷启动和上游实际交付，再冻结格式与预算。 |
+| 1 | [READER-012 PDF 阅读与定位](../plans/012-pdf-product-reading-and-page-locators.md) | T-00 已结项，1/8。真实桌面与 Vue 从书架进入 PDF。Notes 主界面改文后重开回同原文。返回撤销会话已验证，桌面单轮达标，仍有超时。 |
+| 2 | [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) → 012 T-01 | 候选已生成四个路由并接通真实 Web 选择。验证预构建、冷启动和上游实际交付，再冻结格式与预算。 |
 | 3 | 012 T-02 → T-05 | 受管导入与离线资源 → 固定版式工作区 → 文本标注、扫描页书签和跨应用回访 → 双端新旧用例及规范。T-06 独立复审后才进入 T-07 交付。 |
 | 已交付 | [READER-014 AutoDown 书包、通读与卡片](../plans/archived/014-autodown-books-and-card-reading.md) | 五项任务完成，交付 cbd2f57。[报告](../reports/reader-014-autodown.md)记录复验与版本边界。 |
 
