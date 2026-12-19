@@ -56,6 +56,7 @@ def routes(args, work):
         page = product(ctx, base, args)
         try:
             page.get_by_text('开启你的书库').wait_for()
+            page.locator('img[src*="reader-landscape.png"]').evaluate('(el) => el.decode()')
             page.screenshot(path=args.out_dir / 'empty.png')
             with page.expect_file_chooser() as chooser:
                 page.get_by_text('导入书籍', exact=True).first.click()
@@ -65,6 +66,7 @@ def routes(args, work):
             book, = call('/api/library/books')['books']
             assert book['format'] == 'pdf' and book['source_hash'] == 'sha256:' + sha(TEXT)
             bid = book['book_id']
+            page.locator('img[src*="reader-pine.png"]').evaluate('(el) => el.decode()')
             page.screenshot(path=args.out_dir/'library.png')
             page.get_by_text('详情',exact=True).click()
             page.get_by_text('继续阅读',exact=True).wait_for()

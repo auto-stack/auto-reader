@@ -427,16 +427,16 @@ widget bookshelf {
             // ── 空库 hero（真实空库） ──
             if .store.lib_total == 0 && .store.cache_ready {
                 col {
-                    style: "relative overflow-hidden rounded-lg items-center justify-center py-16 md:py-28 gap-4 bg-muted"
+                    style: "relative overflow-hidden rounded-lg items-center justify-center h-64 md:h-80 lg:h-96 bg-muted shrink-0"
                     img {
                         src: "/api/reader/asset/reader-landscape.png"
                         fit: "cover"
-                        style: "absolute inset-0 w-full h-full object-cover opacity-90 dark:opacity-20"
+                        style: "w-full h-full object-cover opacity-90 dark:opacity-20"
                     }
                     col {
-                        style: "relative items-center gap-3 px-4 text-center"
-                        text "开启你的书库" { style: "font-serif text-2xl md:text-3xl tracking-wide font-semibold text-foreground" }
-                        text "从本地导入第一本书" { style: "text-sm text-foreground" }
+                        style: "absolute inset-0 items-center justify-center gap-3 px-4 text-center"
+                        text "开启你的书库" { style: "font-serif text-2xl md:text-3xl tracking-wide font-semibold text-foreground bg-background/80 rounded-md px-3 py-1" }
+                        text "从本地导入第一本书" { style: "text-sm text-foreground bg-background/80 rounded px-2 py-1" }
                         button {
                             onclick: .PickFiles
                             disabled: .is_importing
@@ -475,9 +475,9 @@ widget bookshelf {
                                 id: book.book_id
                                 key: book.book_id
                                 style: "group min-w-0"
-                                col {
+                                button {
                                     onclick: .CardClick(book.book_id, book.selected, book.format)
-                                    style: "cursor-pointer aspect-[3/4] rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
+                                    style: "w-full cursor-pointer aspect-[3/4] focus-visible:ring-2 focus-visible:ring-primary rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
                                     if book.cover_uri != "" {
                                         img {
                                             src: book.cover_uri
@@ -489,7 +489,7 @@ widget bookshelf {
                                             fit: "cover"
                                             style: "absolute inset-0 w-full h-full object-cover"
                                         }
-                                        text book.title { style: "relative text-xl font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
+                                        text book.title { style: "relative text-lg font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
                                     }
                                     col {
                                         style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-xs uppercase"
@@ -497,7 +497,6 @@ widget bookshelf {
                                     }
                                     if .select_mode {
                                         col {
-                                            style: "absolute top-2 right-2 h-6 w-6 rounded-full border-2 items-center justify-center"
                                             style: if book.selected {
                                                 "absolute top-2 right-2 h-6 w-6 rounded-full border-2 items-center justify-center bg-primary border-primary text-primary-foreground text-xs"
                                             } else {
@@ -508,7 +507,7 @@ widget bookshelf {
                                             }
                                         }
                                     }
-                                    if book.status != "" {
+                                    if !.select_mode && book.status != "" {
                                         col {
                                             style: "absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-xs"
                                             if book.status == "unread" { text "未读" {} }
@@ -519,11 +518,11 @@ widget bookshelf {
                                 }
                                 row {
                                     style: "items-center gap-2 py-2"
-                                    col {
+                                    button {
                                         onclick: .CardClick(book.book_id, book.selected, book.format)
-                                        style: "min-w-0 flex-1 gap-1 cursor-pointer"
-                                        text book.title { style: "font-semibold text-foreground truncate" }
-                                        text book.author { style: "text-sm text-muted-foreground truncate" }
+                                        style: "min-w-0 flex-1 flex-col items-start gap-1 text-left cursor-pointer focus-visible:ring-2 focus-visible:ring-primary"
+                                        text book.title { style: "max-w-full font-semibold text-foreground truncate" }
+                                        text book.author { style: "max-w-full text-sm text-muted-foreground truncate" }
                                     }
                                     if !.select_mode {
                                         button {
@@ -560,11 +559,11 @@ widget bookshelf {
                                         img { src: book.jacket_uri, fit: "cover", style: "w-full h-full object-cover" }
                                     }
                                 }
-                                col {
+                                button {
                                     onclick: .CardClick(book.book_id, book.selected, book.format)
-                                    style: "flex-1 min-w-0 gap-0.5 cursor-pointer"
-                                    text book.title { style: "font-semibold text-foreground truncate" }
-                                    text book.author { style: "text-sm text-muted-foreground truncate" }
+                                    style: "flex-1 min-w-0 flex-col items-start gap-0.5 cursor-pointer text-left focus-visible:ring-2 focus-visible:ring-primary"
+                                    text book.title { style: "max-w-full font-semibold text-foreground truncate" }
+                                    text book.author { style: "max-w-full text-sm text-muted-foreground truncate" }
                                 }
                                 if .select_mode {
                                     if book.selected {
@@ -581,7 +580,7 @@ widget bookshelf {
                                     }
                                 }
                                 text book.format { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs uppercase" }
-                                if book.status != "" {
+                                if !.select_mode && book.status != "" {
                                     if book.status == "unread" { text "未读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
                                     if book.status == "reading" { text "在读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
                                     if book.status == "finished" { text "已读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
