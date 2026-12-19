@@ -2817,10 +2817,22 @@ widget reading_page {
         .AdRead -> {
             .ad_choices = []
             if .ad_card == "" { return }
-            .ad_card = ""
-            .ad_number = 0
-            .ad_note = ""
-            .AdSave()
+            // A selection can point into a later paragraph. The card's own
+            // first anchor (including an inline span) is the return point.
+            for c in .ad_cards {
+                if c.id == .ad_card {
+                    .ad_target = "" + c.first
+                    .ad_card = ""
+                    .ad_number = 0
+                    .ad_quote = ""
+                    .ad_before = ""
+                    .ad_after = ""
+                    .ad_note = ""
+                    .AdSave()
+                    return
+                }
+            }
+            .ad_note = "卡片已变动，请重新打开本章"
         }
         .AdSave -> {
             if .ad_target == "" { return }

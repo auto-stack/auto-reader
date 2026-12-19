@@ -44,11 +44,9 @@ pub fn ad_index(
         return "!本章没有可定位的段落".into();
     };
 
-    // Admission needs the complete parse and diagnostics, not a rendered
-    // selection index. Only build that on the actual chapter-read path.
-    if profile == "validate" {
-        return String::new();
-    }
+    // Import and first read must accept exactly the same chapters. Admission
+    // skips JSON materialization only, including for cards after the first.
+    let validating = profile == "validate";
 
     // AutoDown offsets are UTF-16 on both targets. Decode each target once,
     // preserving supplementary characters without rescanning a long chapter.
@@ -61,6 +59,9 @@ pub fn ad_index(
         let Ok(text) = String::from_utf16(slice) else {
             return "!正文锚点截断字符".into();
         };
+        if validating {
+            continue;
+        }
         let row = doc.blocks.partition_point(|b| b.end <= t.start);
         let pid = if t.paragraphId.is_empty() {
             &t.id
@@ -92,10 +93,16 @@ pub fn ad_index(
                 .map(|b| b.id.as_str())
                 .unwrap_or(first_id);
         }
+        if validating {
+            continue;
+        }
         cards.push(json!({
             "id":card.id, "title":card.title, "first":first_id, "last":last_id,
             "lo":lo, "hi":hi.saturating_sub(1), "start":card.start, "end":card.end
         }));
+    }
+    if validating {
+        return String::new();
     }
     json!({"body": doc.markdown,"first":first.id,"cards":cards,"targets":targets}).to_string()
 }
