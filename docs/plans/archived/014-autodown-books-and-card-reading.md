@@ -86,3 +86,9 @@ total_steps: 5
 ### 2026-12-20 · 主干交付与归档
 
 **stage: merge · r2 · landed · archived**。在独立评审通过后将 6222c1e..b2038b8 变基至主干 2b387f9。git range-diff 的 10 条均为等价补丁。原 9d32d22 对应 e3e64e408f44ddfc58fd434afff1c6aed865023a，复审提交对应 cbd2f57caf4ffe9552237f73b82bfc36ea5786b6。git merge --ff-only 后复查 main 的业务、规格、测试、包描述、vendor 与受审源无差异，未修改 OS 组合。沿用冻结证据。合并阶段仅做文档、等价、链接和工作树核对。未新建用例，未重跑统一回归。
+
+### 2026-12-20 · 清理回执
+
+归档提交 bcf26306ea3f660543fa5d7c3ecb0a4c753393af。核实受审代码已合入、工作树含忽略项均干净。D:/autostack/wt-guard.ps1 确认无重解析点后移除 reader-014/auto-reader、已合入分支及空组目录。本次只校验 8 份文档的 149 个本地链接，0.009544 s，格式检查通过。未重复运行产品测试。
+
+保留一项具名资料，已登记 D:/autostack/plan-artifacts/.retention/policy.json 的 auto-reader/READER-014。012 对旧版 EPUB 和共同导入入口的回归仍有未解决差异，需保留隔离前后的版本、原生和浏览器验证记录到联合复验完毕。该数字目录有同号历史记录，不得清理其他项目文件。

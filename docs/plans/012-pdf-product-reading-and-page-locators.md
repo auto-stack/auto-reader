@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 执行中 r2。候选版已经从书架打开 PDF，在 Notes 主界面修改笔记，重启后回到同页同一句的第二处，返回书架会撤销文档访问。桌面完整用例仍超时，AutoUI 216 的预构建路径待验证。产品默认关闭 PDF。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 执行中 r2。候选版已经从书架打开 PDF，在 Notes 主界面修改笔记，重启后回到同页同一句的第二处，返回书架会撤销文档访问。桌面完整回访在独立预构建后已实测 8.488123 秒，仍等 AutoUI 216 独立复核与正式交付。产品默认关闭 PDF。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -371,6 +371,16 @@ AutoLang [1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-funct
 | tests/product/verify_pdf_product.py web-routes、web-notes | 真实上传、书架、详情、阅读、返回撤销及设置。另一用例经 Notes 主界面回访 | 6.740786 通过。后者 12.212853 超时，重试 12.600175 等待正文超时 |
 | tests/native/pdf_revisit.py 原生双启动 | 真实 AV、独立 WebView2、Notes 主界面、相同引用第二处 150% 和两个窗口离开后旧会话拒绝访问 | 定帧返回 101.351594 失败。de38397ce 在外部观测后再执行 Back。首次 47.932685，二次 22.012214。合计 73.092265 s，两个窗口均正常退出，n-1 revision 1 → 2，索引 2、369.93 px。仍不满足 10 s。见 bound4.log、bound4/notes-main/receipt.json |
 | AutoUI 201637d20 预构建 | 独立生成书架和真实导入 UUID 的章节 0，首次运行缺预构建 provider | 准备 100.779598 s，缺 provider 18.344121 s 失败。切换为校验工具链身份及只读预编译路由 |
+
+### 2026-12-20 · 预构建、正式 Vue 和原生冷回访
+
+**work · r2 · 入口可行，前置交付待核。** 在 012 工作树合入已交付的 014，解决 10 个入口与规格冲突。联合业务 bd01b292119dc9efc39993413cd39d7079654a9f，服务和工具身份与 014 归档第三轮记录一致，PDF 宿主资源来自 c02547d。以下用例为定向实测，未用独立表面代替 Vue 和 AV。准备与运行分开计时，时间覆盖各例内部启动、断言、清理，发现未分计。
+
+- 预备开发服务 joint3-9a71a673-back.exe SHA-256 f93a1adfbffbea9f76a85366cce430dfe4ed69f93b9cadcdb2993335f63573bb，前端 ui-combined3.json b345010abfd881da03471d8f34ba5be04a44047936a8c069e18776fabc957e86，生成 184.997015 s，Rust 27.412559 s，Vite 29.291064 s。资料位 plan-012/reader-check。旧格式真实文件选择、原字节、两轮正文和两轮返回，TXT 6.552936、MD 6.024022、EPUB 6.583309 s，兼容证据另见 [014 终审](../reviews/reader-014-r2.md)。
+- 216 候选 95c35d560 工具 SHA-256 b04b8ca68f1a0481adddbad692bffebd1d08eba1e6d20d8538b022a5ece4dff5。tests/native/prepare_pdf_desktop.py 独立准备 47.791715 s，实导原件、AV_LAZY 关闭、50 个源文件及 94/292/530 个单元。av-prepared2/av-routes-v1.json 的 SHA-256 为 4ea9246f73d2a094123005a220f1ff6e704d2cb38678f5df308cde32bbed656a。校验 provider、Rust 身份与路由包，未在正式用例中构建。
+- tests/native/pdf_revisit.py，测试提交 7368fb1。保留 bound6–10 的 46.314409、12.571520、11.772426、11.921773、10.559898 s。解决重复加载书架、独立启动编辑器、Windows 等待本地监听延迟。bound11.log 为 8.488123 s 通过，服务及浏览器退出到 8.467762 s。两次新进程、新 WebView2、真实书架，首开 2.230301 s，二开 2.333979 s。选中第二处同文、Notes 主界面 revision 1 → 2，重启后 150% 仍为原索引 2，宽 369.935394 px。两次退出旧会话均拒绝访问。
+- tests/product/verify_pdf_product.py 的 web-routes 7.479813、web-notes 9.891856、web-controls 6.128244、web-scan 7.972166 s。tests/product/pdf_interactions.py 的 highlights 8.046145、exchange 8.068339 s。均通过。额外覆盖 360 px 深色缩放与手型、真实目录、扫描页书签 125% 恢复、两条高亮和取消预览、回导同标识及错误版本拒绝。所有截图及 JSON 位于 run-combined3。保留早期页面加载与清理超时，搜索及书签需先展开面板。highlights 不使用动态脚本求值，遵守文档内容策略。
+- 011 受影响旧门首次 API 复验 8.385359 s。N-01 57/69、N-03 15/15、N-04 20/21，保留 13 项差异，定位中文片段边界和 JSON 诊断。见 interop-legacy/report.json。待原生控件、旧格式、AutoUI 正式交付、独立审查与最终回归。当前主干未默认开放 PDF。
 
 ## 10. 待澄清事项
 
