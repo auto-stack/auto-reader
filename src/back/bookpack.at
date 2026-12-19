@@ -2,7 +2,7 @@
 // chapter for AutoDown's reading_mode and a small index for API-only clients,
 // search, target validation and revision-aware navigation.
 use auto.json: JsonValue
-use pathx: join, basename, stem_of, parent, mkdirs, json_escape
+use pathx: join, stem_of, parent, mkdirs, json_escape
 use library: book_json, books_json, data_dir, record_json, verified_write, write_library_file, chapter_json_raw
 use locator: ad_locator, locator_emit, has_locator
 use reader_autodown: ad_index, ad_confined, ad_context, ad_plain
@@ -116,7 +116,9 @@ fn ad_publish(path str, author str, name str, dir str) str {
         let sha str = hash.file_sha256(path)
         work = "standalone-" + sha
         edition = "1"
-        title = stem_of(basename(origin))
+        // Upload tickets preserve file:<name> for provenance only.
+        title = stem_of(origin)
+        if name.starts_with("file:") { title = stem_of(name.substr(5, name.len() - 5)) }
         let item = json.parse("{\"id\":\"chapter\",\"title\":\"" + json_escape(title) + "\",\"group\":\"\",\"role\":\"reading\"}")
         rows = ad_row("", dir, 1, item, false, false, path)
         if rows.starts_with("!") { return ad_error("invalid_chapter", rows) }

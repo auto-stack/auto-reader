@@ -8,7 +8,7 @@
 // 多选/批操作条与分组管理 = T-05/T-04（store 端点已备）。
 use store: BooksStore
 use fmt: pct1
-use libview: esc_json
+use libview: esc_json, unwrap_resp
 // READER-008 T-03：真实文件选择端口（vue=web picker 多选；vm=FileDialog
 // 多文件——同端口分轨实现，见 ports/file_host.*.at）。
 use.web pickLocalFiles from "src/front/ports/file_host.at"
@@ -977,7 +977,7 @@ widget bookshelf {
                                 }
                             }
                             if response != "" {
-                                let result = json.parse(response)
+                                let result = json.parse(unwrap_resp(response))
                                 let code str = "" + result.code
                                 if code == "ok" {
                                     label = "已导入"

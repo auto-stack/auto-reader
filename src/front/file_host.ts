@@ -29,7 +29,7 @@ function choose(kind: 'book' | 'cover' | 'font'): Promise<string> {
     const input = document.createElement('input');
     input.type = 'file';
     input.multiple = kind === 'book';
-    input.accept = kind === 'book' ? '.txt,.md,.markdown,.epub'
+    input.accept = kind === 'book' ? '.txt,.md,.markdown,.epub,.ad'
       : kind === 'font' ? '.ttf,.otf' : '.png,.jpg,.jpeg,.webp';
     input.style.display = 'none';
     document.body.appendChild(input);
