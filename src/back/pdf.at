@@ -13,9 +13,11 @@ fn pdf_err(code str, msg str) str {
     return m
 }
 
-// T-00 only. Opt in explicitly in an isolated Reader data directory.
+// Enabled on a normal Reader launch. Preserve the pre-release explicit
+// off switch for deployments that have not staged the PDF assets.
 pub fn pdf_enabled() bool {
-    return Env.get("AUTO_READER_PDF_PROBE") == "1"
+    let mode = Env.get("AUTO_READER_PDF_PROBE")
+    return mode == "" || mode == "1"
 }
 
 // A missing worker must fail before registration rather than silently falling
@@ -37,7 +39,7 @@ pub fn pdf_assets_missing() str {
 
 pub fn pdf_import(path str, author str, force bool, source_name str, title_hint str) str {
     if !pdf_enabled() {
-        return pdf_err("unsupported", "PDF 试验未启用")
+        return pdf_err("unsupported", "此环境已关闭 PDF 阅读")
     }
     let missing str = pdf_assets_missing()
     if missing != "" { return pdf_err("missing_pdf_asset", "缺少离线 PDF 资源 " + missing) }

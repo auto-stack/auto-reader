@@ -230,6 +230,9 @@ def routes(args, work):
             frame = frame_of(page)
             session = parse_qs(urlsplit(frame.url).query)['session'][0]
             assert call('/api/reader/pdf/surface?session_id='+session)['ok']
+            summary = call('/api/reader/session?session_id=' + session)
+            assert summary['notes_configured'] is False
+            expect(frame.locator('#notes')).to_have_attribute('title', re.compile('未连接 Notes'))
             assert frame.locator('article .textLayer span').count() >= 3
             page.screenshot(path=args.out_dir/'pdf.png')
             page.reader_http_settled()

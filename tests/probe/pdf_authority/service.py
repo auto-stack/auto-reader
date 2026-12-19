@@ -38,6 +38,12 @@ def launch(binary, work, health, **options):
     env = dict(os.environ, AUTO_HTTP_PORT=str(port), AUTO_HTTP_BASE=base,
                AUTO_READER_PUBLIC_BASE=base, **options)
 
+    # A normal Reader must accept PDF without the old probe opt-in.
+    # Do not leak the invoking shell's Notes authority into an isolated app.
+    for key in ("AUTO_READER_PDF_PROBE", "NOTES_FP_CRED", "015_NOTES_DAEMON", "NOTES_DAEMON"):
+        if key not in options:
+            env.pop(key, None)
+
     def call(route, **body):
         req = Request(base + route, data=compact(body).encode() if body else None,
                       headers={"Content-Type": "application/json"})
@@ -71,7 +77,7 @@ def launch(binary, work, health, **options):
 
 def reader(binary, work, **options):
     return launch(binary, work, "/api/library/books", AUTO_READER_DATA=str(work / "library"),
-                  AUTO_READER_ENGINE_ASSETS=str(ASSETS), AUTO_READER_PDF_PROBE="1", **options)
+                  AUTO_READER_ENGINE_ASSETS=str(ASSETS), **options)
 
 
 def import_pdf(call, path):

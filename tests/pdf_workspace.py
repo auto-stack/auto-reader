@@ -87,11 +87,14 @@ def check_assets(args, work):
     for name, expected in manifest['files'].items():
         if name.startswith(('pdfjs/', 'pdf-host.')):
             assert sha(ASSETS / name) == expected, name
+    with reader(args.binary, work, AUTO_READER_PDF_PROBE="0") as (_, disabled):
+        old = disabled('/api/library/import', path=TEXT.as_posix(), author='', force=False)
+        assert old['code'] == 'unsupported' and not disabled('/api/library/books')['books']
     # Damage only the isolated copy, then restore it and require a real import.
     assets = work / 'engine'
     shutil.copytree(ASSETS, assets)
     with launch(args.binary, work, '/api/library/books', AUTO_READER_DATA=str(work / 'library'),
-                AUTO_READER_ENGINE_ASSETS=str(assets), AUTO_READER_PDF_PROBE='1') as (_, call):
+                AUTO_READER_ENGINE_ASSETS=str(assets)) as (_, call):
         def reject(path, error):
             digest = sha(path)
             result = call('/api/library/import', path=path.as_posix(), author='', force=False)

@@ -95,10 +95,11 @@ class NativeReader:
                    AUTO_UI_EVIDENCE_PATH=str(self.evidence), AUTO_UI_MIN_FRAMES='8',
                    AUTO_UI_AV_PREFETCH='/book/' + self.book_id + '/chapter/0',
                    AUTO_UI_TICK_INTERVAL_MS='20', AUTO_UI_HOLD_MS='105000',
-                   AUTO_READER_DATA=str(work/'library'), AUTO_READER_PDF_PROBE='1',
+                   AUTO_READER_DATA=str(work/'library'),
                    AUTO_UI_INSTANCES='1', AUTO_UI_SCRIPT='5:clickpagemsg:0:CardClick,6:await-page:0:Back',
                    WEBVIEW2_USER_DATA_FOLDER=str(work/f'webview-{self.number}'),
                    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port} --remote-debugging-address=127.0.0.1 --no-proxy-server --disable-background-networking --disable-component-update --disable-sync')
+        env.pop("AUTO_READER_PDF_PROBE", None)
         with (self.args.out_dir/f'desktop-{self.number}.log').open('wb') as log:
             self.proc = subprocess.Popen([self.args.tool,'--internal-vm-exec-ace','src/front/app.at'],
                                          cwd=self.args.project, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
