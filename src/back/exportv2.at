@@ -398,8 +398,11 @@ pub fn export_annotations_v2_json(book_id str, sel str) str {
         return ex_err("exports dir create failed rc=" + mrc.to_string())
     }
     let uid str = str.uuid()
-    let fname str = book_id + "-annotations-" + uid.substr(0, 8) + "." + x_ext
+    // The UUID prefix can be identical across consecutive exports. Keep
+    // the eight-character suffix contract using the random end instead.
+    let fname str = book_id + "-annotations-" + uid.substr(uid.len() - 8, 8) + "." + x_ext
     let fpath str = join(exp_dir, fname)
+    if fs.exists(fpath) { return ex_err("导出文件已存在，请重新导出") }
     let wrc int = verified_write(fpath, body)
     if wrc != 0 {
         return ex_err("export write failed rc=" + wrc.to_string())

@@ -429,7 +429,13 @@ def check_notes(args, work):
         assert not list((work / 'library/fp_drafts').glob('*.json'))
         saved = call('/api/library/export-v2', book_id=book['book_id'], format='json')
         assert saved.get('shared_notes_status') == 'ok', saved
-        payload = json.loads(Path(saved['path']).read_bytes())
+        first_export = Path(saved['path'])
+        original_payload = first_export.read_bytes()
+        again = call('/api/library/export-v2', book_id=book['book_id'], format='json')
+        assert again['ok'] and Path(again['path']) != first_export
+        assert first_export.read_bytes() == original_payload
+        payload = json.loads(original_payload)
+        assert json.loads(Path(again['path']).read_bytes())['shared_notes'] == payload['shared_notes']
         row, = payload['shared_notes']
         assert row['note_id'] == nid and json.loads(row['source']) == source
         params = dict(book_id=book['book_id'], on_conflict='skip')
