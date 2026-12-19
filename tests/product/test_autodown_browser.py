@@ -124,7 +124,16 @@ def test_read_cards(tmp_path, work, title, number, first, last):
                 page.reload(wait_until="domcontentloaded")
                 expect(book).to_contain_text("吾日三省", timeout=2200)
                 assert first not in book.inner_text()
-            page.get_by_text("回到原文", exact=True).click()
+            with page.expect_response("**/api/library/progress-v2") as returned:
+                page.get_by_text("回到原文", exact=True).click()
+            assert returned.value.ok
+            restored = request(api, f"progress?book_id={bid}")["locator"]["range"]["start"]
+            if work == "lunyu":
+                assert restored == {"target_id": "xy-u004", "card_id": ""}
+            else:
+                saved = request(api, f"chapter?book_id={bid}&number={number}")["cards"]
+                assert restored == {"target_id": saved[0 if work == "shiji" else 4]["first"],
+                                    "card_id": ""}
             expect(book).to_contain_text(first, timeout=1200)
             assert last in book.inner_text()
 
@@ -149,3 +158,42 @@ def test_selected_sentence_annotation(tmp_path):
             assert len(notes) == 1 and notes[0]["quote"]
             point = notes[0]["locator"]["range"]["start"]
             assert point == {"target_id": "xy-u003", "card_id": "lunyu-001-s003"}
+
+
+def test_return_to_first_anchor_after_later_selection(tmp_path):
+    """F-01. Exercise a real selection in the second paragraph of a one-card poem."""
+    with service(tmp_path / "data") as api:
+        bid = add(api, Path(os.environ["READER_BOOKS"]) / "books" / "tangshi")["book_id"]
+
+        def position():
+            state = request(api, f"progress?book_id={bid}")
+            assert state["locator"]["resource"]["href"] == "tangshi-001"
+            return state["locator"]["range"]["start"]
+
+        with reader(api) as (page, site):
+            def save(action, target, card):
+                with page.expect_response("**/api/library/progress-v2") as write:
+                    action()
+                assert write.value.ok
+                assert position() == {"target_id": target, "card_id": card}
+
+            page.goto(site, wait_until="domcontentloaded")
+            page.get_by_text("唐诗三百首", exact=True).first.click()
+            book = page.locator(".autodown-book")
+            expect(book).to_contain_text("元稹", timeout=3200)
+            save(page.get_by_text("卡片", exact=True).click, "p0002", "tangshi-001-s001")
+            expect(book).not_to_contain_text("元稹")
+            expect(book.locator("p")).to_have_count(2)
+            save(lambda: book.locator("p").last.dblclick(position={"x": 48, "y": 12}),
+                 "p0003", "tangshi-001-s001")
+            annotate = page.get_by_role("button", name="批注所选", exact=True)
+            expect(annotate).to_be_enabled()
+            save(page.get_by_text("回到原文", exact=True).click, "p0002", "")
+            expect(book).to_contain_text("元稹")
+            expect(annotate).to_be_disabled()
+            page.reload(wait_until="domcontentloaded")
+            expect(book).to_contain_text("元稹", timeout=3000)
+            assert position() == {"target_id": "p0002", "card_id": ""}
+            save(page.get_by_text("卡片", exact=True).click, "p0002", "tangshi-001-s001")
+            save(page.get_by_text("通读", exact=True).click, "p0002", "")
+            expect(book).to_contain_text("元稹")

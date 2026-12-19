@@ -243,3 +243,33 @@ def test_new_revision_does_not_rewrite_old_marks(tmp_path):
         kept = request(base, "autodown/relocate", dict(book_id=src, original=src, annotation=note))
         assert kept["quote"] == "入画" and kept["resource"]["edition"] == "r1"
         assert request(base, f"annotations?book_id={src}")["annotations"][0]["locator"] == loc
+
+
+def test_all_contiguous_cards_are_checked_before_publication(tmp_path):
+    """F-02. Valid SHA-256 and ASCII distinguish an unanchored card from a parse error."""
+    data = tmp_path / "data"
+    good = "# Story ^c1\n\n::card red Begin\n\nspring ^p1\n"
+    cases = {"red": good.replace(" ^p1", ""),
+             "blue": good + "\n::card blue More\n\nsummer\n"}
+    with service(data) as api:
+        valid = pack(tmp_path / "valid", text=good)
+        ids = []
+        for path in (valid, valid / "story.ad"):
+            admitted = add(api, path)
+            assert admitted["code"] == "ok", admitted
+            ids.append(admitted["book_id"])
+            ch = chapter(api, ids[-1], 1)
+            assert ch["cards"][0]["first"] == ch["cards"][0]["last"] == "p1"
+        original = request(api, "books")
+        for card, source in cases.items():
+            folder = pack(tmp_path / card, text=source, edition=card)
+            for path in (folder, folder / "book.json", folder / "story.ad"):
+                rejected = add(api, path)
+                assert rejected["code"] == "invalid_chapter", rejected
+                assert f"学习卡 {card} 缺少正文锚点" in rejected["message"], rejected
+                assert rejected["book_id"] == rejected["existing_id"] == ""
+                assert request(api, "books") == original
+    with service(data) as api:
+        assert request(api, "books") == original
+        for bid in ids:
+            assert chapter(api, bid, 1)["source"] == good

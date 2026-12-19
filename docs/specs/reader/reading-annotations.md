@@ -2,6 +2,8 @@
 
 状态：current-state（阶段A 实际交付面 + 005 r1 真实 UI 验收扩展）。来源：READER-002 r3（phase review PASS on 1ea4dfd，phase merge 沉淀）；READER-005 r1（final review pass，2026-11-01）。B 阶段（Notes 真实交接/离线待发/幂等回执）尚未实现，不在此文档宣称。
 
+AutoDown 的段与句群定位、卡片选文及跨修订回访见 [READER-014 阅读规格](autodown-reading.md)。
+
 ## 注释锚模型（格式无关）
 
 - 注释记录：`annotation_id`（服务端 `str.uuid()` 分配，创建后不变）、`kind`（bookmark|highlight|comment）、`chapter_number`、`para_idx`（原行号口径，与前端 split_paragraphs 同式：空行占位不产段）、`quote`（锚段 trim 后行文本的**逐字子串**）、`occurrence`（段内第几次出现，1-based 重叠计数）、`comment`（≤2000）、`tags`（≤10×≤32 非空串）、`created_at`/`updated_at`（epoch 秒，服务端 `time.now_sec()`）。
