@@ -269,7 +269,7 @@ function pageTitle(n) {
     const label = labels?.[n - 1]
     return label && label !== String(n) ? '第 ' + n + ' 页 · ' + label : '第 ' + n + ' 页'
 }
-async function show(number, save = true) {
+async function show(number, save = true, reflow = false) {
     if (!Number.isInteger(number) || number < 1 || number > pdf.numPages) {
         $('#page').value = current?.number || 1
         throw Error('页码须在 1 至 ' + pdf.numPages + ' 之间')
@@ -281,7 +281,8 @@ async function show(number, save = true) {
     selected = null
     $('#save').disabled = true
     main.setAttribute('aria-busy', 'true')
-    status('正在排版…')
+    // A fit-to-window resize must not clear an action receipt or error.
+    if (!reflow) status('正在排版…')
     const next = []
     try {
         next.push(await sheet(number, id, paired))
@@ -325,7 +326,7 @@ async function show(number, save = true) {
     if (changedPages) refreshHighlights()
     restore(preview, 'reader-preview')
     restore(match, 'reader-match')
-    modeHint()
+    if (!reflow) modeHint()
     document.body.dataset.page = number
     if (!$('#library').hidden) sidebar().catch(report)
     if (save) await persist()
@@ -877,7 +878,7 @@ const resize = new ResizeObserver(() => {
     if (!ready || !['width', 'fit'].includes($('#zoom').value)) return
     clearTimeout(resizeTimer)
     resizeTimer = setTimeout(() => {
-        if (main.getAttribute('aria-busy') !== 'true') show(current.number, false).catch(report)
+        if (main.getAttribute('aria-busy') !== 'true') show(current.number, false, true).catch(report)
     }, 120)
 })
 async function lease() {

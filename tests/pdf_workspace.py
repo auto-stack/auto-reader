@@ -413,6 +413,11 @@ def check_notes(args, work):
         p.locator('nav button').filter(has_text='恢复未确认').click()
         p.locator('#submit').filter(has_text='核对并重试').click()
         p.locator('footer').filter(has_text='已保存').wait_for()
+        # Fit-to-page must repaint without erasing the completed action.
+        old_canvas = p.locator('article canvas').first.element_handle()
+        p.set_viewport_size({'width': 980, 'height': 670})
+        p.wait_for_function('old => !old.isConnected', arg=old_canvas)
+        assert p.locator('footer').inner_text() == '已保存'
         items = fp('/api/fp/v1/list', **auth, book_id=bid, cursor=0, limit=10)['items']
         assert len(items) == 1 and items[0]['revision'] == 1, items
         nid, source = items[0]['note_id'], items[0]['source']
