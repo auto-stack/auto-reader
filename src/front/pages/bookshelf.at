@@ -476,7 +476,7 @@ widget bookshelf {
                                 key: book.book_id
                                 style: "group min-w-0"
                                 col {
-                                    onclick: .CardClick(book.book_id, book.selected)
+                                    onclick: .CardClick(book.book_id, book.selected, book.format)
                                     style: "cursor-pointer aspect-[3/4] rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
                                     if book.cover_uri != "" {
                                         img {
@@ -520,7 +520,7 @@ widget bookshelf {
                                 row {
                                     style: "items-center gap-2 py-2"
                                     col {
-                                        onclick: .CardClick(book.book_id, book.selected)
+                                        onclick: .CardClick(book.book_id, book.selected, book.format)
                                         style: "min-w-0 flex-1 gap-1 cursor-pointer"
                                         text book.title { style: "font-semibold text-foreground truncate" }
                                         text book.author { style: "text-sm text-muted-foreground truncate" }
@@ -561,7 +561,7 @@ widget bookshelf {
                                     }
                                 }
                                 col {
-                                    onclick: .CardClick(book.book_id, book.selected)
+                                    onclick: .CardClick(book.book_id, book.selected, book.format)
                                     style: "flex-1 min-w-0 gap-0.5 cursor-pointer"
                                     text book.title { style: "font-semibold text-foreground truncate" }
                                     text book.author { style: "text-sm text-muted-foreground truncate" }
@@ -789,7 +789,7 @@ widget bookshelf {
                 .select_mode = true
             }
         }
-        .CardClick(bid str, selected bool) -> {
+        .CardClick(bid str, selected bool, kind str) -> {
             if .batch_busy { return }
             .show_batch_confirm = false
             if .select_mode {
@@ -800,7 +800,12 @@ widget bookshelf {
                 }
                 .sel_n = store.sel_n
             } else {
-                router.push("/book/" + bid + "/chapter/1")
+                if kind == "pdf" {
+                    // Zero resumes the last PDF position. Details use physical pages 1..N.
+                    router.push("/book/" + bid + "/chapter/0")
+                } else {
+                    router.push("/book/" + bid + "/chapter/1")
+                }
             }
         }
         .SelectAllFiltered -> {

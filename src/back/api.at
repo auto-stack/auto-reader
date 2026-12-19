@@ -4,7 +4,7 @@
 // state). Frontend consumes Book/Chapter via `use back.api`.
 
 use db
-use library: pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write
+use library: epub_open_url, pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write
 use epub: epub_img_type_of
 use annotations
 use uploads
@@ -356,6 +356,12 @@ pub fn reader_session_create(session_id str, book_id str, source_hash str, engin
 #[api(method = "GET", path = "/api/reader/session")]
 pub fn reader_session_read(session_id str) str {
     return db.reader_session_read(session_id)
+}
+
+/// Open and address the same managed EPUB. Avoid latest-session races.
+#[api(method = "POST", path = "/api/reader/epub/open")]
+pub fn reader_epub_open(book_id str, source_hash str) str {
+    return epub_open_url(book_id, source_hash)
 }
 
 /// GET /api/reader/surface-url — 正式阅读页 doc-surface 装载 URL（最近会话）。

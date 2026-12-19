@@ -745,7 +745,9 @@ async function start() {
     if (innerWidth >= 1100) $('#library').hidden = false
     if (innerWidth >= 1180) $('#search').hidden = false
     controls()
-    await show(page ? page.page_index + 1 : 1, false)
+    const requested = Number(new URL(location.href).searchParams.get('page'))
+    const direct = Number.isInteger(requested) && requested > 0 && requested <= pdf.numPages
+    await show(direct ? requested : (page ? page.page_index + 1 : 1), direct)
     if ($('#find').hidden) $('#search').hidden = true
     clearTimeout(cleanupTimer)
     ready = true

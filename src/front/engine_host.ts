@@ -46,7 +46,7 @@ function closePdf(sessionId: string) {
   }).catch(() => { /* offline or exiting: the process-local lease also expires */ })
 }
 
-async function attach(host: Element, request: RequestInfoForBook) {
+async function attach(host: Element, request: RequestInfoForBook, surfaceUrl?: string) {
   const { sessionId, bookId, sourceHash } = request
   pending.delete(sessionId)
   release(host)
@@ -69,6 +69,9 @@ async function attach(host: Element, request: RequestInfoForBook) {
       frame.title = 'PDF 阅读器'
       frame.style.cssText = 'width:100%;height:100%;min-height:360px;border:0;display:block'
       frame.src = '/api/reader/asset/pdf-host.html?session=' + encodeURIComponent(sessionId)
+      const page = surfaceUrl ? new URL(surfaceUrl, location.href).searchParams.get('page') :
+        location.hash.match(/\/chapter\/([1-9]\d*)$/)?.[1]
+      if (page && /^[1-9]\d*$/.test(page)) frame.src += '&page=' + page
       host.replaceChildren(frame)
       return 'ok'
     }
@@ -107,7 +110,7 @@ document.addEventListener('auto-doc-surface-mounted', event => {
   if (!value) return
   const id = new URL(value, location.href).searchParams.get('session')
   const request = id && pending.get(id)
-  if (request) void attach(host, request)
+  if (request) void attach(host, request, value)
 })
 document.addEventListener('auto-doc-surface-unmounted', event => {
   if (event.target instanceof Element) release(event.target)

@@ -1784,152 +1784,152 @@ widget reading_page {
                         }
                     }
                 }
-                }
                 if !.is_epub && !.is_pdf {
-                // Reading column — T-25：scroll-pane（PLAN-656 controller）；
-                // 恢复定位使用 scroll-anchor 和 pane 上的定位请求。
-                // READER-002：栏宽/主题由本地排版偏好承载（沉浸面）。
-                // 注：EPUB 走上方 doc-surface 分支（互斥 if——vue codegen 对
-                // `} else {` 借用原块闭合会生成无条件渲染的 else div，T-03
-                // 遗留；双 if 语义等价且双轨同源）。
-                scroll-pane (controller: .rsc, anchor-target: .scroll_target, anchor-revision: .scroll_request.to_string(), style: f"flex-1 min-h-0 w-full flex flex-col justify-start overflow-y-auto ${.theme_body_cls}") {
-                    if .loaded {
-                        col {
-                            style: f"${.layout_col_cls} w-full mx-auto px-6 py-10 gap-3 shrink-0"
-                            h1 .chapter_title { style: "font-serif text-2xl md:text-3xl font-semibold text-center tracking-wide pb-5 border-b border-border" }
-                            if .is_real {
-                                if .restored_note != "" {
-                                    col {
-                                        style: "px-4 py-2 rounded-lg bg-primary/10 text-sm text-foreground"
-                                        text .restored_note {}
-                                    }
-                                }
-                                if .paragraphs.len() == 0 {
-                                    text "（本章无内容）" { style: .body_style }
-                                } else {
-                                    for p in .paragraphs {
+                    // Reading column — T-25：scroll-pane（PLAN-656 controller）；
+                    // 恢复定位使用 scroll-anchor 和 pane 上的定位请求。
+                    // READER-002：栏宽/主题由本地排版偏好承载（沉浸面）。
+                    // 注：EPUB 走上方 doc-surface 分支（互斥 if——vue codegen 对
+                    // `} else {` 借用原块闭合会生成无条件渲染的 else div，T-03
+                    // 遗留；双 if 语义等价且双轨同源）。
+                    scroll-pane (controller: .rsc, anchor-target: .scroll_target, anchor-revision: .scroll_request.to_string(), style: f"flex-1 min-h-0 w-full flex flex-col justify-start overflow-y-auto ${.theme_body_cls}") {
+                        if .loaded {
+                            col {
+                                style: f"${.layout_col_cls} w-full mx-auto px-6 py-10 gap-3 shrink-0"
+                                h1 .chapter_title { style: "font-serif text-2xl md:text-3xl font-semibold text-center tracking-wide pb-5 border-b border-border" }
+                                if .is_real {
+                                    if .restored_note != "" {
                                         col {
-                                            scroll-anchor: p.key
-                                            style: "items-stretch gap-0"
+                                            style: "px-4 py-2 rounded-lg bg-primary/10 text-sm text-foreground"
+                                            text .restored_note {}
+                                        }
+                                    }
+                                    if .paragraphs.len() == 0 {
+                                        text "（本章无内容）" { style: .body_style }
+                                    } else {
+                                        for p in .paragraphs {
                                             col {
-                                                onclick: .TapParagraph(p.idx)
-                                                // 当前段标记类：字面量嵌套三元栅格
-                                                //（style 三元分支只吃字符串字面量
-                                                //——model 引用分支被 vue codegen
-                                                //静默发空串，T-03 实测；语义与
-                                                //para_marked_cls/para_idle_cls 逐字等价）
-                                                style: if p.idx == .cur_paragraph {
-                                                        if .theme == "sepia" {
-                                                            "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#eadfbd] border-primary para-marked"
-                                                        } else {
-                                                            if .theme == "dark" {
-                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#2a3140] border-primary para-marked"
-                                                            } else {
-                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-primary/10 border-primary para-marked"
-                                                            }
-                                                        }
-                                                    } else {
-                                                        if .theme == "sepia" {
-                                                            "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#eadfbd]"
-                                                        } else {
-                                                            if .theme == "dark" {
-                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#2a3140]"
-                                                            } else {
-                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-muted"
-                                                            }
-                                                        }
-                                                    }
-                                                row {
-                                                    style: "items-center gap-2"
-                                                    text f"¶${p.idx}" { style: "text-[11px] text-muted-foreground font-mono shrink-0" }
-                                                    if p.mark_n > 0 {
-                                                        text f"✎ ${p.mark_n}" { style: "text-xs text-primary font-mono shrink-0" }
-                                                    }
-                                                    if p.mark_bad > 0 {
-                                                        text "需重定位" { style: "text-xs text-destructive shrink-0" }
-                                                    }
-                                                }
-                                                // T-02 三态正卫栅格：图片就绪 /
-                                                // 诚实错误（拒绝码+路径可见）/
-                                                // 正文文本。点段=记位置行为不变。
-                                                if p.kind == "img" {
-                                                    image (src: p.img_uri, alt: "插图", fit: "contain") {
-                                                        style: "max-w-full rounded-lg border border-border my-2"
-                                                    }
-                                                }
-                                                if p.kind == "imgerr" {
-                                                    col {
-                                                        style: "items-start gap-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40"
-                                                        text "⚠ 插图不可用" { style: "text-sm text-destructive" }
-                                                        text p.img_err { style: "text-xs text-destructive/80 font-mono" }
-                                                        text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
-                                                    }
-                                                }
-                                                if p.kind == "imgerr" {
-                                                    col {
-                                                        style: "items-start gap-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40"
-                                                        text "⚠ 插图不可用" { style: "text-sm text-destructive" }
-                                                        text p.img_err { style: "text-xs text-destructive/80 font-mono" }
-                                                        text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
-                                                    }
-                                                }
-                                                if p.kind == "text" {
-                                                    text p.text { style: .body_style }
-                                                }
-                                            }
-                                            // READER-010 T-04：图片移出可点击 col
-                                            //（兄弟面——点击只开查看浮层，不触发
-                                            // TapParagraph 位置记录）。
-                                            if p.kind == "img" {
+                                                scroll-anchor: p.key
+                                                style: "items-stretch gap-0"
                                                 col {
-                                                    onclick: .OpenViewer(p.idx)
-                                                    style: "items-center gap-1 my-2 px-3 cursor-pointer"
-                                                    image (src: p.img_uri, alt: "插图（点击查看）", fit: "contain") {
-                                                        style: "max-w-full max-h-[60vh] rounded-lg border border-border"
+                                                    onclick: .TapParagraph(p.idx)
+                                                    // 当前段标记类：字面量嵌套三元栅格
+                                                    //（style 三元分支只吃字符串字面量
+                                                    //——model 引用分支被 vue codegen
+                                                    //静默发空串，T-03 实测；语义与
+                                                    //para_marked_cls/para_idle_cls 逐字等价）
+                                                    style: if p.idx == .cur_paragraph {
+                                                            if .theme == "sepia" {
+                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#eadfbd] border-primary para-marked"
+                                                            } else {
+                                                                if .theme == "dark" {
+                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#2a3140] border-primary para-marked"
+                                                                } else {
+                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-primary/10 border-primary para-marked"
+                                                                }
+                                                            }
+                                                        } else {
+                                                            if .theme == "sepia" {
+                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#eadfbd]"
+                                                            } else {
+                                                                if .theme == "dark" {
+                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#2a3140]"
+                                                                } else {
+                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-muted"
+                                                                }
+                                                            }
+                                                        }
+                                                    row {
+                                                        style: "items-center gap-2"
+                                                        text f"¶${p.idx}" { style: "text-[11px] text-muted-foreground font-mono shrink-0" }
+                                                        if p.mark_n > 0 {
+                                                            text f"✎ ${p.mark_n}" { style: "text-xs text-primary font-mono shrink-0" }
+                                                        }
+                                                        if p.mark_bad > 0 {
+                                                            text "需重定位" { style: "text-xs text-destructive shrink-0" }
+                                                        }
                                                     }
-                                                    text "点击查看 / 保存" { style: "text-xs text-muted-foreground/70" }
+                                                    // T-02 三态正卫栅格：图片就绪 /
+                                                    // 诚实错误（拒绝码+路径可见）/
+                                                    // 正文文本。点段=记位置行为不变。
+                                                    if p.kind == "img" {
+                                                        image (src: p.img_uri, alt: "插图", fit: "contain") {
+                                                            style: "max-w-full rounded-lg border border-border my-2"
+                                                        }
+                                                    }
+                                                    if p.kind == "imgerr" {
+                                                        col {
+                                                            style: "items-start gap-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40"
+                                                            text "⚠ 插图不可用" { style: "text-sm text-destructive" }
+                                                            text p.img_err { style: "text-xs text-destructive/80 font-mono" }
+                                                            text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
+                                                        }
+                                                    }
+                                                    if p.kind == "imgerr" {
+                                                        col {
+                                                            style: "items-start gap-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40"
+                                                            text "⚠ 插图不可用" { style: "text-sm text-destructive" }
+                                                            text p.img_err { style: "text-xs text-destructive/80 font-mono" }
+                                                            text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
+                                                        }
+                                                    }
+                                                    if p.kind == "text" {
+                                                        text p.text { style: .body_style }
+                                                    }
                                                 }
-                                            }
-                                            // T-03：链接 chips（可点击 col 之外的
-                                            // 兄弟面——不冒泡触发 TapParagraph；
-                                            // 无效目标点击给诚实提示不跳转）
-                                            if p.lk_n > 0 {
-                                                row {
-                                                    style: "flex-wrap gap-1 px-3 py-1"
-                                                    for lk in p.lks {
-                                                        button {
-                                                            onclick: .JumpLink(lk.lch, lk.lpara)
-                                                            style: "px-2 py-0.5 text-xs bg-primary/10 text-primary rounded border border-primary/30 hover:bg-primary/20 transition-colors"
-                                                            text f"↗ ${lk.lbl}" {}
+                                                // READER-010 T-04：图片移出可点击 col
+                                                //（兄弟面——点击只开查看浮层，不触发
+                                                // TapParagraph 位置记录）。
+                                                if p.kind == "img" {
+                                                    col {
+                                                        onclick: .OpenViewer(p.idx)
+                                                        style: "items-center gap-1 my-2 px-3 cursor-pointer"
+                                                        image (src: p.img_uri, alt: "插图（点击查看）", fit: "contain") {
+                                                            style: "max-w-full max-h-[60vh] rounded-lg border border-border"
+                                                        }
+                                                        text "点击查看 / 保存" { style: "text-xs text-muted-foreground/70" }
+                                                    }
+                                                }
+                                                // T-03：链接 chips（可点击 col 之外的
+                                                // 兄弟面——不冒泡触发 TapParagraph；
+                                                // 无效目标点击给诚实提示不跳转）
+                                                if p.lk_n > 0 {
+                                                    row {
+                                                        style: "flex-wrap gap-1 px-3 py-1"
+                                                        for lk in p.lks {
+                                                            button {
+                                                                onclick: .JumpLink(lk.lch, lk.lpara)
+                                                                style: "px-2 py-0.5 text-xs bg-primary/10 text-primary rounded border border-primary/30 hover:bg-primary/20 transition-colors"
+                                                                text f"↗ ${lk.lbl}" {}
+                                                            }
                                                         }
                                                     }
                                                 }
-                                            }
-                                            // 当前段注释动作行（＋ 注释入口；
-                                            // 不改变点段=记位置的既有行为）
-                                            if p.idx == .cur_paragraph {
-                                                if .is_real {
-                                                    row {
-                                                        style: "gap-2 px-3 py-1"
-                                                        button {
-                                                            onclick: .OpenAnnDialog(p.idx)
-                                                            style: "px-2 py-1 text-xs bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors"
-                                                            text "＋ 注释/书签" {}
+                                                // 当前段注释动作行（＋ 注释入口；
+                                                // 不改变点段=记位置的既有行为）
+                                                if p.idx == .cur_paragraph {
+                                                    if .is_real {
+                                                        row {
+                                                            style: "gap-2 px-3 py-1"
+                                                            button {
+                                                                onclick: .OpenAnnDialog(p.idx)
+                                                                style: "px-2 py-1 text-xs bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors"
+                                                                text "＋ 注释/书签" {}
+                                                            }
                                                         }
                                                     }
                                                 }
                                             }
                                         }
                                     }
+                                } else {
+                                    text .chapter_body { style: .body_style }
                                 }
-                            } else {
-                                text .chapter_body { style: .body_style }
                             }
-                        }
-                    } else {
-                        col {
-                            style: "items-center justify-center py-20 text-muted-foreground"
-                            text "正在打开…" {}
+                        } else {
+                            col {
+                                style: "items-center justify-center py-20 text-muted-foreground"
+                                text "正在打开…" {}
+                            }
                         }
                     }
                 }
@@ -2185,6 +2185,9 @@ widget reading_page {
                         let surface = json.parse(library_json_input(Http.get("/api/reader/pdf/surface?session_id=" + pdfsid)))
                         if surface.ok {
                             .surface_url = "" + surface.url
+                            if .chapter_num > 0 {
+                                .surface_url = .surface_url + "&page=" + .chapter_num.to_string()
+                            }
                             let result str = mountProductEngine(pdfsid, .route_id, pdfhash).wait
                             .surface_failed = result != "ok"
                             .engine_note = result
@@ -2357,26 +2360,16 @@ widget reading_page {
                 // 会话/装载失败诚实提示，不冒充已装载。
                 if .is_epub {
                     .loaded = true
-                    let sid str = "r7-" + Time.now_ms().to_string()
-                    // T-04：记录会话 id（目录/设置/分页滚动命令的宿主侧手柄）
-                    .epub_sid = sid
-                    // 先取书目记录的真实 source_hash（探针里已有），再一次
-                    // 建会话——"pending" 占位必被服务端拒（hash 核验），
-                    // 属无效调用，不发起。
-                    let bprobe = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id)))
-                    var shash str = ""
-                    if bprobe != null {
-                        var bh str = ""
-                        try {
-                            bh = "" + bprobe.source_hash
-                        } catch {
-                            bh = ""
-                        }
-                        if bh != "" {
-                            shash = bh
-                            let sess2 = json.parse(library_json_input(Http.post_json("/api/reader/session", json.from_value({ session_id: sid, book_id: .route_id, source_hash: shash, engine: "foliate-js@3d794195" }))))
-                        }
+                    // The server allocates a unique session even when the AV clock is zero.
+                    let shash str = "" + probe.source_hash
+                    let opened = json.parse(library_json_input(Http.post_json("/api/reader/epub/open", json.from_value({ book_id: .route_id, source_hash: shash }))))
+                    if opened == null || !opened.ok {
+                        .surface_failed = true
+                        .engine_note = "无法打开此版本的 EPUB"
+                        return
                     }
+                    let sid str = "" + opened.session_id
+                    .epub_sid = sid
                     // READER-011 T-02：冷启动重放本书标注 overlay（登记面为空，
                     // 全量登记；须在服务端会话建立之后——早于建会话即被
                     // rejected_no_session；adapter 就绪后按命令队列落墨）。
@@ -2385,7 +2378,7 @@ widget reading_page {
                         .anns = enrich_ann(ar0, .chapter_body, .chapter_num)
                     } catch { }
                     .AnnRedraw()
-                    var sres = json.parse(library_json_input(Http.get("/api/reader/surface-url")))
+                    let sres = opened
                     var surl str = ""
                     if sres != null {
                         var vok = sres.ok

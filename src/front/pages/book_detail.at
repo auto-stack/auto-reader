@@ -414,7 +414,11 @@ widget book_detail {
             .src_title = pv.src_title
             .src_author = pv.src_author
             .real_format = pv.format
-            .progress_label = f"共 ${pv.chapter_count} 章 · ${pv.format}"
+            if .real_format == "pdf" {
+                .progress_label = f"共 ${pv.chapter_count} 页 · PDF"
+            } else {
+                .progress_label = f"共 ${pv.chapter_count} 章 · ${pv.format}"
+            }
             try {
                 let tv = json.parse(unwrap_resp(Http.get("/api/library/books/" + .route_id + "/toc")))
                 .chapters = tv
@@ -432,7 +436,11 @@ widget book_detail {
             } catch {
                 let ig = 0
             }
-            router.push("/book/" + .route_id + "/chapter/1")
+            if .real_format == "pdf" {
+                router.push("/book/" + .route_id + "/chapter/0")
+            } else {
+                router.push("/book/" + .route_id + "/chapter/1")
+            }
         }
         .OpenChapter(n int) -> {
             try {
