@@ -1,9 +1,9 @@
 ---
 plan_id: READER-014
-status: executing
+status: execution_done
 feature_name: AutoDown 书包、章节通读与卡片阅读
 plan_revision: 2
-current_step: 3
+current_step: 5
 total_steps: 5
 ---
 
@@ -55,3 +55,21 @@ total_steps: 5
 
 - 82367c2 修复跨段卡返回首段和无锚卡入库。用相同输入先在旧版复现 F-01、F-02，修后独立复演通过。3e64d8f 补充解析器、修订和定位规范。工具 79bb6e3a6，准备 gen-vue 157.123 s、开发服务 7.572 s、开发 UI 16.152 s。r2-api.exe SHA-256 bd848253c23c93f8729639406818c1ccd10f973fe1775d21544dad2ed29df274。r2-api-tests.xml 16/16，32.356 s，最慢史记 4.055 s。r2-web-tests.xml 5/5，26.198 s，学而 5.773 s、长恨歌 5.440 s、管晏列传 6.095 s、选句 3.561 s、行宮跨段 5.231 s。早期首屏超时 60.35/22.34 s 保留。原始解析器双端复核 8.378 s。原生回原文手动重放总计 74.609 s，含宿主 72.973 s，p0003 → p0002，未作短时通过。
 - F-03 在 3e64d8f 实际过滤器中没有 .ad，上传测试代理未保留二进制类型。绕过筛选再现书名含 file: 前缀和回执误报。a150018 修复并于 9d32d22 补实测。gen-vue 187.567 s，开发 API 12.846 s，Vite 16.511 s。r3-api.exe c4601139ce80cdf02dcfa8eda3f51447285375cfb3f4598f37e0f054ea9c6bdb。test_choose_and_read_single_ad 从空库选择唐诗 001.ad，核对书名 001、来源、原件和学习卡进度。首次 6.612 s 在进入阅读超时，调整 Windows 静态文件传输后 5.584 s 通过。见 plan-014/r3-old-chooser.xml、r3-old-response.log、r3-chooser-v2.xml。第一轮整组 16 项 API 行为成立但唐诗、红楼超 10 s，浏览器多项首屏超时，保留失败。等待复测和独立复审。
+
+### 2026-12-20 · 第三轮实施冻结
+
+**stage: work · r2 · execution_done · 5/5。** 实施位 codex/reader-014-dev，冻结提交 9d32d22a20a0aca069cf4e582a60ce52986e42dd。产品 a150018704dba6da2d3a53785a8d9590e2b72b63，规格增量 3e64d8f。已交独立评审。依赖 AutoDown 087、AutoUI 216 候选与 Notes 既有接口，验证所用工具和指纹见上文与评审。OS 组合版本未改动。
+
+| 任务 | 判据和证据 | 结果 |
+|---|---|---|
+| T-01 | 双端对拍 1,605 个单元、8,946 张卡。坏引用和合法修正独立对照 0.696 s | 一致 |
+| T-02 | 12 包逐本核对、重复、旧入口、不可读章、两种无锚卡及选取真实单章、书名与原字节 | 通过 |
+| T-03 | Vue 和原生《管晏列传》《学而》《长恨歌》，核对诗行、段、原书标题。另验旧入口 | 通过 |
+| T-04 | 同段五卡、跨段首锚和候选、短诗、跳过非学习单元。原生《行宮》由后段回 p0002 | 通过 |
+| T-05 | 保存、重启、旧版定位与注释、改题和修订、原生手动实读。原生宿主编译耗时单列。旧格式在下述联合构件核对 | 通过 |
+
+开发环境的分项验证记录位于 D:/autostack/plan-artifacts/plan-014。各项计时含对应启动及清理，发现与清理未单独计时。第一轮整组失败保留，分项复跑无跳过。本轮未启动跨项目统一回归。
+
+- tests/product/test_autodown_reader.py，r3-api-tests.xml，16 项、63.894 s。重开与定位 0.521，异常书包和旧格式 0.267，按 lunyu、mengzi、zhuangzi、shijing、shishuo、shiji、zuozhuan、tangshi、honglou、sanguo、shuihu、xiyou 顺序为 0.809、0.631、0.661、4.869、1.544、6.546、5.276、12.087、17.918、3.502、5.116、3.322 s。旧修订 0.300，无锚连续卡 0.431 s。独立评审员复测两项超限原例，唐诗 5.662 s、红楼 5.326 s，含导入准备各 5.978、5.596 s。
+- tests/product/test_autodown_browser.py，保留整组 64.874 s 中 4 项失败、190.410 s 中 5 项失败及首轮学而 41.507 s。逐项有效结果如下。学而 5.855 s、史记 6.487 s、选句 4.830 s 分别见 r3-release-lunyu-2.xml、r3-release-shiji.xml、r3-release-selected.xml。唐诗 8.681 s 见 r3-web-tests.xml，F-01 7.745 s 见 r3-web-repeat.xml，F-03 5.584 s 见 r3-chooser-v2.xml。独立真实文件选择复验 5.854 s，含导入 6.340 s。
+- AutoUI 1ee09f867 的 plan216_reader_browser.py。Reader d19b9b3 + a150018 以独立联合源码生成四页 184.997015 s，dev API 27.412559 s，Vite 29.291064 s。API SHA-256 f93a1adfbffbea9f76a85366cce430dfe4ed69f93b9cadcdb2993335f63573bb，前端清单 b345010abfd881da03471d8f34ba5be04a44047936a8c069e18776fabc957e86。见 plan-012/reader-check/compat3-txt.log、compat3-md.log 和 compatprobe-epub.log。每次经真实文件选择、原字节核对，读两次正文并两次返回书架。TXT 6.552936 s、MD 6.024022 s、EPUB 6.583309 s。EPUB 两个独立会话，早期 51.388223、6.474455 和 7.423668 s 超时保留。按实际页面来源等候精确 API 响应后，仅加请求、响应、页面错误观察。此记录只证明联合版兼容，不代表 012 或 216 正式交付。
