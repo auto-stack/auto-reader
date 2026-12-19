@@ -18,7 +18,8 @@ from urllib.parse import urlsplit, parse_qs
 from playwright.sync_api import sync_playwright, expect
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pdf_workspace import NOTES_HASH, TEXT, reader, sha, notes_main, check_workspace, check_scan
+from pdf_workspace import (NOTES_HASH, TEXT, reader, sha, notes_main, check_workspace,
+                           check_scan, import_pdf, compact, denied, state, RANGE)
 
 
 def product(ctx, base, args):
@@ -102,6 +103,44 @@ def open_pdf(ctx, base, args, title):
     return frame
 
 
+def two_tabs(args, work):
+    """Two copies of one book must have independent workers and file grants."""
+    with reader(args.binary, work) as (base, call), sync_playwright() as pw, pw.chromium.launch(
+            executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server',
+            '--disable-background-networking', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']) as browser:
+        book, seed = import_pdf(call, TEXT)
+        assert call('/api/reader/pdf/close', session_id=seed['session_id'])['ok']
+        ctx = browser.new_context(viewport=dict(width=1152, height=780))
+        ctx.set_default_timeout(3500)
+        first = product(ctx, base, args)
+        other = ctx.new_page()
+        other.on('pageerror', lambda e: args.errors.append(e.message))
+        other.goto(first.url, wait_until='domcontentloaded')
+        for tab in (first, other):
+            tab.get_by_text(book['title'], exact=True).last.click()
+        a, b = frame_of(first), frame_of(other)
+        old, live = [parse_qs(urlsplit(frame.url).query)['session'][0] for frame in (a, b)]
+        assert old != live and len(first.workers) == len(other.workers) == 1
+        with first.workers[0].expect_event('close', timeout=2000):
+            first.get_by_text('← 书架', exact=True).click()
+        first.get_by_text('导入书籍', exact=True).first.wait_for()
+        assert not call('/api/reader/pdf/surface?session_id='+old)['ok']
+        denied(base + f"/api/reader/pdf/{old}/{book['book_id']}/file")
+        stale = dict(seed, session_id=old)
+        assert not call(RANGE, **stale, op='position', input=compact(state(stale)))['ok']
+        assert call('/api/reader/pdf/surface?session_id='+live)['ok']
+        b.locator('#next').click()
+        b.locator('body[data-page="2"]').wait_for()
+        assert not first.workers and len(other.workers) == 1
+        other.close(run_before_unload=True)
+        deadline = time.monotonic() + 1
+        while call('/api/reader/pdf/surface?session_id='+live)['ok']:
+            assert time.monotonic() < deadline, 'second tab did not release its file'
+            first.wait_for_timeout(20)
+        ctx.close()
+        print('D-04 Vue: two tabs, return to library, stale events rejected and final tab closed')
+
+
 def routes(args, work):
     with reader(args.binary, work) as (base, call), sync_playwright() as pw, pw.chromium.launch(
             executable_path=args.chrome, args=['--disable-gpu','--no-proxy-server','--disable-background-networking',
@@ -151,7 +190,7 @@ def routes(args, work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('case', choices=['web-routes','web-notes','web-controls','web-scan'])
+    parser.add_argument('case', choices=['web-routes','web-notes','web-controls','web-scan','web-lifetime'])
     parser.add_argument('binary',type=Path)
     parser.add_argument('sha256')
     for option in ('ui','chrome','notes','notes-ui','out-dir'):
@@ -173,6 +212,8 @@ def main():
                 check_workspace(args,Path(temp),open_pdf)
             elif args.case == 'web-scan':
                 check_scan(args,Path(temp),open_pdf)
+            elif args.case == 'web-lifetime':
+                two_tabs(args, Path(temp))
             else:
                 notes_main(args,Path(temp),open_pdf)
         assert not args.errors,args.errors
