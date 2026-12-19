@@ -3589,6 +3589,11 @@ pub fn locator_verify_core(book_id str, locator_raw str) str {
     } catch {
         return "rejected_bad_locator: parse"
     }
+    // The VM reported missing context as a relocation failure. In Rust a
+    // missing object would fail earlier while serializing its child fields.
+    if parsed.kind == "epub_range" && parsed.context == null {
+        return "needs_relocate: context.before mismatch at claimed occurrence (may point at another occurrence)"
+    }
     let canonical str = locator_emit(parsed)
     if canonical == "" {
         return "rejected_bad_locator: canonical rebuild failed"
@@ -3779,6 +3784,8 @@ fn legacy_ctx_hit(body str, quote str, want_b str, want_a str, mode int) int {
         // 退出、pos 停在 0——before 恒空，after = substr(nl, ≤64)；k≥2 与修正后
         // 相同。创建路径已修正，这里必须显式还原 k=1 旧形态才能认出存量记录。
         var w str = nth_occurrence_window(body, quote, k)
+        var vm_after str = ""
+        var has_vm_window bool = false
         if k == 1 {
             var lalen int = hl - nl
             if lalen < 0 {
@@ -3790,6 +3797,15 @@ fn legacy_ctx_hit(body str, quote str, want_b str, want_a str, mode int) int {
             var lafter str = ""
             if lalen > 0 {
                 lafter = body.substr(nl, lalen)
+                // PLAN-995 VM substr rounded both UTF-8 bounds down. The
+                // Rust host rounds the start up. Taking the complete prefix
+                // recovers the old start without changing the end offset.
+                let prefix str = body.substr(0, nl)
+                let vm_start int = prefix.len()
+                if vm_start < nl {
+                    vm_after = body.substr(vm_start, nl + lalen - vm_start)
+                    has_vm_window = true
+                }
             }
             w = "{\"before\":\"\",\"after\":\""
             w = w + json_escape(lafter)
@@ -3816,7 +3832,7 @@ fn legacy_ctx_hit(body str, quote str, want_b str, want_a str, mode int) int {
                 var oka bool = true
                 if mode == 0 || mode == 2 {
                     if wa != want_a {
-                        oka = false
+                        oka = has_vm_window && vm_after == want_a
                     }
                 }
                 if okb {

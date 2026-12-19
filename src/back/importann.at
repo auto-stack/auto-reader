@@ -365,7 +365,9 @@ pub fn import_annotations_json(book_id str, payload str, on_conflict str) str {
     } catch {
         parsed = false
     }
-    if !parsed {
+    // The Rust JSON reader returns null on a parse failure. Only literal
+    // JSON null is a valid (but unsupported) document in that case.
+    if !parsed || (doc == null && payload.trim() != "null") {
         return im_err("import payload unparseable (truncated or not JSON)")
     }
     let head_raw str = im_header(doc)
