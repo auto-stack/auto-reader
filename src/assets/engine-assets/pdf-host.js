@@ -17,7 +17,8 @@ const status = text => { $('footer').textContent = $('footer').title = text }
 const pressed = (id, state) => $(id).setAttribute('aria-pressed', String(state))
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 const cancelled = () => new DOMException('操作已取消', 'AbortError')
-let loading, pdf, pdfjs, session, labels, current, active, selected, pending, match
+let loading, pdf, pdfjs, session, labels, current, preview, selected, pending, match
+let saved = new Map(), highlightEpoch = 0, importIntent
 let visible = [], renders = new Set(), layers = new Set()
 let epoch = 0, sideEpoch = 0, searchEpoch = 0, notesEpoch = 0
 let spread = false, bookmarks = [], revision = 0, writing = Promise.resolve()
@@ -34,6 +35,11 @@ const messages = {
     locator_limit: '选区过长，请缩小选区',
     page_write_failed: '进度写入失败，已保留原文件',
     active_content: '不支持含脚本或活动操作的 PDF',
+    book_mismatch: '文件不属于本书',
+    invalid_payload: '无法读取导出文件，请核对路径与 JSON 格式',
+    too_many_entries: '每次最多回导 200 条笔记',
+    permission_denied: '没有操作这些笔记的权限',
+    notes_unreachable: '无法连接笔记服务',
 }
 function report(err) {
     if (signal.aborted || ['RenderingCancelledException', 'AbortError'].includes(err.name)) return
@@ -65,7 +71,12 @@ async function request(url, body) {
     // The generated service serializes str. Proxied Notes may wrap once more.
     for (let i = 0; i < 2 && typeof value === 'string'; i++) value = JSON.parse(value)
     if (!value || typeof value !== 'object') throw Error('服务响应无效')
-    if (value.ok === false) throw Error(value.err_code || value.error || value.message)
+    if (value.ok === false) {
+        // The import service can commit valid rows and reject others.
+        if (url === 'library/import-shared-file' && value.err_code === 'shared_import_incomplete'
+            && Array.isArray(value.items)) return value
+        throw Error(value.err_code || value.error || value.message)
+    }
     return value
 }
 function authority(op, input = '') {
@@ -153,8 +164,7 @@ function proposal() {
         prefix: [...text.slice(0, a)].slice(-12).join(''), suffix: [...text.slice(b)].slice(0, 12).join(''),
         quote, occurrence }
 }
-function restore(anchor, name) {
-    CSS.highlights.delete(name)
+function textRange(anchor) {
     if (!anchor) return
     const page = visible.find(p => p.number === anchor.page_index + 1)
     if (!page) return
@@ -172,10 +182,34 @@ function restore(anchor, name) {
     if (!page.nodes.includes(range.startContainer) || !page.nodes.includes(range.endContainer) ||
         range.toString() !== anchor.quote || page.rotation !== anchor.rotation)
         throw Error('文本层与原件不符')
-    CSS.highlights.set(name, new Highlight(range))
+    return range
+}
+function center(range) {
     const rect = range.getBoundingClientRect(), scroller = main.getBoundingClientRect()
     main.scrollBy(rect.left - scroller.left + rect.width / 2 - main.clientWidth / 2,
         rect.top - scroller.top - main.clientHeight / 2)
+}
+function restore(anchor, name) {
+    CSS.highlights.delete(name)
+    const range = textRange(anchor)
+    if (!range) return
+    CSS.highlights.set(name, new Highlight(range))
+    center(range)
+}
+function drawSaved() {
+    const highlights = new Highlight()
+    for (const [id, anchor] of saved) {
+        try {
+            const range = textRange(anchor)
+            if (range) highlights.add(range)
+            else saved.delete(id)
+        } catch (err) {
+            saved.delete(id)
+            report(err)
+        }
+    }
+    if (highlights.size) CSS.highlights.set('reader-note', highlights)
+    else CSS.highlights.delete('reader-note')
 }
 
 function cancelRender() {
@@ -259,6 +293,7 @@ async function show(number, save = true) {
         throw err
     }
     if (signal.aborted) return
+    const changedPages = visible.length !== next.length || visible.some((p, i) => p.number !== next[i].number)
     $('#sheets').replaceChildren(...next.map(p => p.article))
     release(visible)
     visible = next
@@ -279,7 +314,9 @@ async function show(number, save = true) {
     main.setAttribute('aria-busy', 'false')
     main.scrollTo(0, 0)
     updateMark()
-    restore(active, 'reader-note')
+    drawSaved()
+    if (changedPages) refreshHighlights()
+    restore(preview, 'reader-preview')
     restore(match, 'reader-match')
     status(current.text.trim() ? '选择正文可复制或批注' : '图像页 · 无可选文本')
     if (stateDamaged) status(messages.invalid_page_state)
@@ -438,6 +475,8 @@ const editorBusy = busy => {
 }
 function dismiss() {
     notesEpoch++
+    preview = null
+    CSS.highlights.delete('reader-preview')
     $('aside').hidden = true
     $('section').hidden = true
     $('textarea').value = ''
@@ -447,6 +486,7 @@ function dismiss() {
 }
 function editor(draft) {
     pending = draft
+    $('#exchange').hidden = true
     $('nav').replaceChildren()
     $('aside').hidden = false
     $('section').hidden = false
@@ -466,8 +506,9 @@ async function edit() {
     const id = epoch, token = ++notesEpoch
     const result = await authority('resolve', JSON.stringify(selected))
     if (id !== epoch || token !== notesEpoch) return
-    active = JSON.parse(result.value).range.selection
-    restore(active, 'reader-note')
+    preview = JSON.parse(result.value).range.selection
+    restore(preview, 'reader-preview')
+    getSelection().removeAllRanges()
     editor({ locator: result.value, chapter: result.chapter, quote: result.quote,
         operation_id: crypto.randomUUID(), book_id: session.book_id })
 }
@@ -506,23 +547,77 @@ async function verifySource(draft) {
         draft.book_id !== session.book_id) throw Error('笔记来源不符')
     return JSON.parse(result.value).range.selection
 }
-async function loadNote(note_id) {
-    const { note } = await request('fp/note/get', { note_id })
+function noteSource(note, note_id) {
     const source = note.source
     if (note.note_id !== note_id || source.book_id !== 'book:' + session.book_id ||
         source.source_hash !== session.source_hash || source.locator.kind !== 'pdf_text' ||
         source.locator.v !== 1) throw Error('笔记版本或来源不符')
-    return { note_id, revision: note.revision, book_id: session.book_id, text: note.body,
-        operation_id: crypto.randomUUID(), quote: source.quote, chapter: source.chapter,
+    return { book_id: session.book_id, quote: source.quote, chapter: source.chapter,
         locator: source.locator.value }
+}
+async function loadNote(note_id) {
+    const { note } = await request('fp/note/get', { note_id })
+    return { ...noteSource(note, note_id), note_id, revision: note.revision,
+        text: note.body, operation_id: crypto.randomUUID() }
+}
+async function notePage(cursor) {
+    const { items } = await request('fp/note/list', { book_id: 'book:' + session.book_id, cursor, limit: 50 })
+    if (!Array.isArray(items)) throw Error('笔记列表无效')
+    return items
+}
+// Retain only the verified anchors on visible pages. Never move the viewport
+// to a background result or let a late response resurrect a removed note.
+async function refreshHighlights() {
+    const token = ++highlightEpoch
+    const pages = new Set(visible.filter(p => p.text.trim()).map(p => p.number))
+    if (!pages.size) return
+    const next = new Map()
+    let cursor = 0
+    try {
+        for (;;) {
+            const items = await notePage(cursor)
+            if (token !== highlightEpoch) return
+            for (const item of items) {
+                if (!pages.has(item.source?.chapter)) continue
+                try {
+                    const anchor = await verifySource(noteSource(item, item.note_id))
+                    next.set(item.note_id, anchor)
+                } catch (err) {
+                    if (token === highlightEpoch) report(err)
+                }
+                if (token !== highlightEpoch) return
+            }
+            if (items.length < 50) break
+            if (!(items.at(-1).seq > cursor)) throw Error('笔记列表游标无效')
+            cursor = items.at(-1).seq
+        }
+        saved = next
+        drawSaved()
+        $('#notes').title = '本书笔记'
+    } catch (err) {
+        // Reading also works without Notes. The panel reports the full error
+        // on demand, without obscuring page or selection feedback at startup.
+        if (token === highlightEpoch) $('#notes').title = messages[err.message] || '暂时无法加载本书笔记'
+    }
 }
 async function recall(draft, editing, token) {
     const anchor = await verifySource(draft)
     if (token !== notesEpoch) return
-    active = anchor
     clearMatches()
     dismiss()
+    const visit = notesEpoch
     await show(draft.chapter)
+    if (visit !== notesEpoch) return
+    const range = textRange(anchor)
+    if (!range) return
+    if (draft.stored) {
+        preview = anchor
+        CSS.highlights.set('reader-preview', new Highlight(range))
+    } else {
+        saved.set(draft.note_id, anchor)
+        drawSaved()
+    }
+    center(range)
     status(draft.text || draft.quote)
     if (editing) editor(draft)
 }
@@ -535,6 +630,7 @@ async function submit(remove = false) {
         const anchor = await verifySource(draft)
         let committed = false
         const { operation_id, note_id } = draft
+        let savedId = note_id
         if (draft.sent) {
             const receipt = await request('fp/note/receipt', { operation_id })
             committed = receipt.status === 'committed'
@@ -561,11 +657,14 @@ async function submit(remove = false) {
                 : await request('fp/note/capture', { ...ids, book_id: draft.book_id, quote: draft.quote,
                     chapter: draft.chapter, locator: draft.locator, text: draft.text, para_ch: 0, para_pi: 0 })
             if (!result.ok || (!draft.remove && !result.note?.note_id)) throw Error('未取得笔记回执')
+            if (!draft.remove) savedId = result.note.note_id
         }
         await forget(draft)
-        active = draft.remove ? null : anchor
         dismiss()
-        restore(active, 'reader-note')
+        if (draft.remove) saved.delete(note_id)
+        else if (savedId) saved.set(savedId, anchor)
+        drawSaved()
+        refreshHighlights()
         status(draft.remove ? '已移至回收站' : '已保存')
     } catch (err) {
         if (pending) {
@@ -583,6 +682,7 @@ async function list() {
     nav.replaceChildren()
     $('h2').textContent = '本书笔记'
     $('aside').hidden = false
+    $('#exchange').hidden = false
     $('#feedback').textContent = ''
     for (const key of Object.keys(localStorage).filter(k => k.startsWith(draftPrefix()))) {
         button(nav, '恢复未确认的批注', async () => {
@@ -595,7 +695,7 @@ async function list() {
         })
     }
     async function more(cursor) {
-        const { items } = await request('fp/note/list', { book_id: 'book:' + session.book_id, cursor, limit: 50 })
+        const items = await notePage(cursor)
         if (token !== notesEpoch) return
         for (const row of items) {
             const group = el('div')
@@ -616,6 +716,64 @@ async function list() {
     await more(0)
 }
 
+const receiptLabels = new Map([
+    ['committed', '已写入'], ['duplicate', '内容相同'], ['conflict', '冲突，已跳过'],
+    ['invalid', '来源或内容无效'], ['permission_denied', '没有权限'], ['trashed', '已在回收站'],
+])
+async function transfer(importing) {
+    const summary = $('#transferStatus'), receipts = $('#receipts'), input = $('#importPath')
+    const path = input.value.trim(), on_conflict = $('#conflict').value, book_id = session.book_id
+    if (importing && !path) {
+        summary.textContent = '请先填写导出文件路径'
+        input.focus()
+        return
+    }
+    if (importing && on_conflict === 'replace' && !confirm('以文件中的内容替换本书有冲突的共享笔记？')) return
+    const controls = document.querySelectorAll('#exchange button, #exchange input, #exchange select')
+    for (const node of controls) node.disabled = true
+    receipts.replaceChildren()
+    summary.textContent = importing ? '正在回导…' : '正在导出…'
+    try {
+        if (!importing) {
+            const result = await request('library/export-v2', { book_id, format: 'json' })
+            if (result.shared_notes_status === 'none') summary.textContent = '本书暂无共享笔记'
+            else if (result.shared_notes_status === 'unauthorized') summary.textContent = '没有导出本书笔记的权限'
+            else if (result.shared_notes_status !== 'ok' || !result.path) summary.textContent = '未能导出共享笔记，请检查笔记服务'
+            else {
+                input.value = result.path
+                importIntent = null
+                summary.textContent = '已导出 ' + result.shared_count + ' 条共享笔记，路径见上方'
+            }
+            return
+        }
+        // Keep the operation id for a retry after a lost reply.
+        if (importIntent?.path !== path || importIntent.on_conflict !== on_conflict)
+            importIntent = { book_id, path, on_conflict, operation_id: crypto.randomUUID() }
+        const result = await request('library/import-shared-file',
+            { ...importIntent, attempt_id: crypto.randomUUID() })
+        if (!Array.isArray(result.items)) throw Error('未收到回导结果')
+        importIntent = null
+        summary.textContent = result.items.length
+            ? '共 ' + result.items.length + ' 条，写入 ' + result.committed + ' 条'
+            : '文件中没有共享笔记'
+        for (const item of result.items) {
+            const label = receiptLabels.get(item.status) || item.status
+            const row = el('li', (item.note_id || '未知笔记') + ' · ' + label)
+            if (!['duplicate', 'committed'].includes(item.status)) {
+                row.className = 'problem'
+                if (item.detail) row.append(' · ' + item.detail)
+            }
+            receipts.append(row)
+        }
+        refreshHighlights()
+        if (!$('aside').hidden && !pending) await list().catch(report)
+    } catch (err) {
+        summary.textContent = messages[err.message] || ('操作未完成 · ' + err.message)
+    } finally {
+        for (const node of controls) node.disabled = false
+    }
+}
+
 function controls() {
     listen('#prev', 'click', () => turn(-1))
     listen('#next', 'click', () => turn(1))
@@ -628,6 +786,8 @@ function controls() {
     })
     listen('#save', 'click', edit)
     listen('#notes', 'click', list)
+    listen('#exportJson', 'click', () => transfer(false))
+    listen('#importJson', 'click', () => transfer(true))
     listen('#close', 'click', () => closeEditor(false))
     listen('#discard', 'click', () => closeEditor(true))
     listen('#submit', 'click', () => submit())
@@ -764,6 +924,8 @@ function dispose() {
     ++sideEpoch
     ++searchEpoch
     ++notesEpoch
+    ++highlightEpoch
+    saved.clear()
     ready = false
     clearInterval(heartbeat)
     clearTimeout(searchTimer)

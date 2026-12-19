@@ -83,6 +83,21 @@
       <button id="delete" hidden>移至回收站</button>
     </div>
   </section>
+  <details id="exchange" hidden>
+    <summary>导出与回导</summary>
+    <button id="exportJson">导出 JSON</button>
+    <label for="importPath">Reader 导出文件路径</label>
+    <input id="importPath" placeholder="粘贴本书的 JSON 文件路径" autocomplete="off" spellcheck="false">
+    <div class="actions">
+      <select id="conflict" aria-label="笔记内容冲突时">
+        <option value="skip">跳过冲突</option>
+        <option value="replace">替换冲突</option>
+      </select>
+      <button id="importJson">回导 JSON</button>
+    </div>
+    <div id="transferStatus" role="status"></div>
+    <ul id="receipts" aria-label="逐条回导结果"></ul>
+  </details>
   <nav aria-label="本书笔记"></nav>
   <div id="feedback" role="status"></div>
 </aside>
