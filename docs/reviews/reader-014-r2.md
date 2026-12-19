@@ -63,3 +63,39 @@
 ### 文档和交接
 
 本轮冻结范围为本地书包导入、章卡阅读、AutoDown 定位与旧修订回访。现有 [书库合同](../specs/reader/real-library.md) 和 [注释合同](../specs/reader/reading-annotations.md) 需有可追溯的现行增量，特别是入口、修订身份和 `autodown_anchor`。当前变更集未包含正式设计增量，主计划负责人另行交接。未批准覆盖现有 EPUB 或 Notes 合同。尚待实施方修复 F-01 与 F-02、补回归和文档证据、按新提交复审，随后才可进行集成和归档。
+
+## 第二次终审 · 2026-12-20
+
+**READER-014 r2 · review_scope = final · verdict = needs_fix**。独立复审人、技能、工作树、分支、基线和合同摘要沿用第一轮。进场和落笔前检出干净，`reviewed_commit = 3e64d8fdd4fe41f2e2079f48675048851ac8c6a7`，产品修复 `82367c21dacdd3b27988f43962ce6521d6c4f17b`。本次仅追加评审记录。主计划 §9 由主持人维护。
+
+### 修复复验与新增问题
+
+- **F-01 已关闭。** `AdRead` 依当前卡 ID 取首锚，重置选区再保存。旧版 `r2-base-web.xml` 4.991 秒重现 p0003 与 p0002 不符。新用例 `test_return_to_first_anchor_after_later_selection` 等待实际进度响应，验证卡内双击 p0003、返回 p0002、清空引文、刷新恢复与“通读”入口。独立回放使用原《行宮》源文件、原首章元数据及仅保留首章的临时目录，实施记录另覆盖整本。
+- **F-02 已关闭。** `ad_index` 将提前返回移至目标、区间、锚点检查之后，验证模式只略过 JSON 装配。旧版 `r2-old-api.xml` 1.399 秒重现错误 ok。独立重跑 `test_all_contiguous_cards_are_checked_before_publication`，无锚首卡及后卡经目录、清单、单章均拒绝，报出对应卡 ID，保留原书库；合法书包和单章重启可读。
+- **F-03 阻断 T-02 的 Web 选择入口。** 空书库点“导入书籍”，从 Playwright `expect_file_chooser` 取文件控件的 `accept`。受审构建实际值为 `.txt,.md,.markdown,.epub`，缺少已承诺的 `.ad`。[Web 端口](../../src/front/file_host.ts) 第 32 行和生成的 `r2-web/assets/file_host.js` 第 182 行一致。[原生选择器](../../src/front/pages/bookshelf.at) 的扩展名已含 ad，仅改该列表不会改变 Web。强制传入 `books/tangshi/chapters/001.ad` 时还观察到 HTTP 415 和重试 409，[测试代理](../../tests/product/test_autodown_browser.py) 把二进制请求的 Content-Type 固定改成 JSON，不能用此现象推断正式服务拒绝二进制。关闭条件为 Web 书籍选择器列出 .ad 并保留旧格式，代理保留真实上传类型，选中该源文件后核实真实受管单章、打开原文及卡片。避免扩大成允许上传 book.json 或改变封面、字体的筛选规则。
+
+**连续两次未通过的原因。** 首轮用书架内已由 API 导入的图书检查阅读器。第二轮修复了章卡校验和返回位置，但同一批测试仍跳过文件选择器。主计划 §9 需记录这一盲点。补测应从用户实际点击的入口开始，分别验证选择、上传、建档和读取，保留前两项反例。
+
+### 合同与证据
+
+- T-01 与依赖。复核 13 个已改动源文件与构建区一致，[规格](../specs/reader/autodown-reading.md) 的五个解析器及组件 SHA-256 全部匹配。AutoDown、AutoUI 和内容仓的锁定版本沿用第一轮。查阅 `verify-book-reading.mjs` 的逐章、逐卡、非学习内容及诊断断言。`r2-engine.log` 复跑全部十二种，计数与首轮相同，内部 7.784 秒，外层 8.378 秒。
+- T-02 至 T-05。F-03 以外的导入、双端原有通读、卡片、批注和跨版对照沿用首轮及本轮复测。新原生 AdRead 集成的证据在本次落笔时尚待交接。旧格式引用 `plan-216/v3-joint-{txt,md}.log` 和 `v3-joint-third-epub.log`（012 的 48118fa 加 014 的 e61fa63），分别 5.241、3.775、8.050 秒。已查脚本对原字节、两次详情进入、文本锚、Foliate 真实正文与两个不同会话的断言。保留早前 EPUB 30.611、28.564 秒失败。014 的产品修复仅影响 AutoDown 专用 Rust 索引和 AdRead，旧格式路径未变；新联合版本由主持人另验。
+- 规格增量固定于 `docs/specs/reader/autodown-reading.md`（本机字节 SHA-256 `7922a6fdca06d4e3f963cd107d8720b594e9bacc3b4646c04d3ace1e6f5631ab`）及 `real-library.md`、`reading-annotations.md` 两处入口，补充既有合同，未覆盖原格式。文中 Web 选择器承诺待 F-03 闭环，合并方再确认发布状态和索引。
+
+### 计时与工件身份
+
+本轮定向回放，复用 dev `r2-api.exe`（SHA-256 `bd848253c23c93f8729639406818c1ccd10f973fe1775d21544dad2ed29df274`）与 `r2-web/assets/reading_page.js`（`0b83612984004561c8cff8c86191107637e8b2cbde69c5622e1b4cd034a877e2`）。未构建、无联合执行、无等待。表中用例主体含已有辅助函数内部启动与清理，独立临时目录清理另计。秒数分项单独取近似值。
+
+| 本轮定向范围 | 结果 | 导入 | 准备 | 主体 | 外层清理 | 总计 |
+|---|---|---:|---:|---:|---:|---:|
+| F-01 单章 Web 回放 | 1 通过 | 0.373 | 0.023 | 6.977 | 0.007 | 7.381 |
+| F-02 API 重跑 | 1 通过 | 0.153 | 0.001 | 0.443 | 0.004 | 0.602 |
+| F-03 Web 选择器及上传观察 | 1 确认遗漏 | 0.401 | 0.625 | 1.616 | 0.096 | 2.738 |
+| 合同、规格链接、源码、依赖和 XML | 1 通过 | 未分计 | 0 | 未分计 | 未分计 | 0.090 |
+
+复用实施结果，准备耗时为生成 157.123 秒、API 7.572 秒、Vue 16.152 秒。模块未单报发现与清理，JUnit 单例包含 setup、call、teardown。旧构建与修复构建均有一次到站超时，分别为 `r2-old-web.xml` 60.363 秒、`r2-web-anchor.xml` 22.345 秒，未到达产品断言，保留失败和 `r2-web-diag.xml` 5.807 秒的诊断记录。
+
+| 复用模块 | 逐例秒数 | 合计 |
+|---|---|---|
+| `r2-api-tests.xml` | restart 0.694，invalid 0.489，pilot 依次 lunyu 1.107、mengzi 0.864、zhuangzi 1.348、shijing 3.659、shishuo 1.146、shiji 4.055、zuozhuan 3.400、tangshi 3.459、honglou 3.073、sanguo 2.403、shuihu 3.443、xiyou 2.489，new_revision 0.230，F-02 0.433 | 16/16，跳过 0，32.356 |
+| `r2-web-tests.xml` | read_cards 的 lunyu 5.773、tangshi 5.440、shiji 6.095，selected_sentence_annotation 3.561，F-01 5.231 | 5/5，跳过 0，26.198 |
