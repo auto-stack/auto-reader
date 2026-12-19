@@ -238,7 +238,10 @@
     "pdfjs/standard_fonts/LiberationSans-Italic.ttf": "832b4406dbef23628800d3aaad21048534ac84d7e3ad955be83b8172ed8ef512",
     "pdfjs/standard_fonts/LiberationSans-Regular.ttf": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f",
     "pdfjs/text_layer_builder.css": "2be9205c98964559f0fb63bac692d002171cee13b1c0da38f7e7ef1966c622b5",
-    "reader-landscape.png": "471b1b8e046c0d4582da3acabd056e15d8f7f7280b900e112bb4d73dfab611a9"
+    "reader-landscape.png": "471b1b8e046c0d4582da3acabd056e15d8f7f7280b900e112bb4d73dfab611a9",
+    "reader-pine.png": "fb03b1ba2e9a0302159233d671fbcc41e731d09980bee19c09b46dbd945f94c8",
+    "reader-plum.png": "c9eeb6a64eb2687eec7d9bfba54fdda691ac5180574305ea22bb215cfd6940ba",
+    "reader-river.png": "828d4d51b40a315155f0f741d3689b0c4443aa5fead171624424ef26d62c48af"
   },
   "pdfjs": {
     "package": "pdfjs-dist@6.2.108",

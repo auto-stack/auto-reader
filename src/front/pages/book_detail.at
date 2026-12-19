@@ -45,7 +45,6 @@ widget book_detail {
         var picker_open bool = false
         var cover_updating bool = false
         var cover_picker_filters = [{id: "images", label: "图片", extensions: ["png", "jpg", "jpeg", "webp"]}]
-        var book_id int = 0
         var route_id str = ""
         var is_real bool = false
         var has_book bool = false
@@ -59,6 +58,7 @@ widget book_detail {
         var eff_title str = ""
         var eff_author str = ""
         var cover_uri str = ""
+        var jacket_uri str = ""
         var status str = "unread"
         var tags = []
         var member_line str = ""
@@ -78,11 +78,11 @@ widget book_detail {
 
     view {
         col {
-            style: "p-6 md:p-10 gap-6 max-w-4xl mx-auto w-full"
+            style: "p-4 md:p-9 gap-6 max-w-5xl mx-auto w-full"
             button {
                 onclick: .Back
                 style: "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit shrink-0"
-                text "← 书库" {}
+                text "← 我的书架" {}
             }
             if .loaded {
                 if .has_book == false {
@@ -106,18 +106,23 @@ widget book_detail {
                                 }
                             }
                             row {
-                                style: "gap-6 items-start"
+                                style: "gap-7 items-start flex-wrap"
                                 col {
                                     style: "gap-2 shrink-0"
                                     col {
-                                        style: "h-64 w-44 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 items-center justify-center relative overflow-hidden shadow-md"
+                                        style: "h-64 w-44 rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-md"
                                         if .cover_uri != "" {
                                             img {
                                                 src: .cover_uri
                                                 style: "w-44 h-64 object-cover"
                                             }
                                         } else {
-                                            text .cover_glyph { style: "text-6xl text-white/85 font-bold" }
+                                            img {
+                                                src: .jacket_uri
+                                                fit: "cover"
+                                                style: "absolute inset-0 w-full h-full object-cover"
+                                            }
+                                            text .eff_title { style: "relative font-serif text-xl font-semibold px-3 py-2 max-w-[85%] truncate bg-background/95 text-foreground rounded-sm" }
                                         }
                                     }
                                     row {
@@ -142,7 +147,7 @@ widget book_detail {
                                     style: "gap-3 flex-1 min-w-0"
                                     row {
                                         style: "items-center gap-3"
-                                        text .eff_title { style: "text-2xl font-bold text-foreground" }
+                                        text .eff_title { style: "font-serif text-3xl font-bold tracking-wide text-foreground" }
                                         col {
                                             style: "px-2 py-0.5 rounded bg-primary/15 text-primary text-xs"
                                             text .real_format {}
@@ -283,7 +288,7 @@ widget book_detail {
                             style: "gap-6"
                             col {
                                 style: "gap-2"
-                                text .eff_title { style: "text-2xl font-bold text-foreground" }
+                                text .eff_title { style: "font-serif text-3xl font-bold tracking-wide text-foreground" }
                                 text .eff_author { style: "text-muted-foreground" }
                                 text .chapters_label { style: "text-xs text-muted-foreground" }
                             }
@@ -306,7 +311,7 @@ widget book_detail {
                     style: "absolute inset-0 bg-black/50 z-50 items-center justify-center p-4"
                     onclick: .CancelEdit
                     col {
-                        style: "w-full max-w-md p-6 gap-4 bg-card rounded-xl shadow-lg border border-border"
+                        style: "w-full max-w-md max-h-full overflow-y-auto p-6 gap-4 bg-card rounded-xl shadow-lg border border-border"
                         text "编辑元数据" { style: "text-lg font-semibold text-foreground" }
                         col {
                             style: "gap-1.5"
@@ -353,7 +358,6 @@ widget book_detail {
     on {
         .Init -> {
             .route_id = router.param("id")
-            .book_id = router.param("id").to_int()
             store.Invalidate()
             var br str = ""
             try {
@@ -382,7 +386,7 @@ widget book_detail {
             if probe == null {
                 .is_real = false
                 try {
-                    let dv = json.parse(unwrap_resp(Http.get("/api/books/" + .book_id.to_string())))
+                    let dv = json.parse(unwrap_resp(Http.get("/api/books/" + .route_id)))
                     .eff_title = "" + dv.title
                     .eff_author = "" + dv.author
                     .chapters_label = f"共 ${dv.chapter_count} 章"
@@ -401,6 +405,7 @@ widget book_detail {
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -490,6 +495,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -590,6 +596,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -643,6 +650,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -692,6 +700,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -728,6 +737,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -776,6 +786,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -813,6 +824,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line
@@ -846,6 +858,7 @@ var br str = ""
             .cover_glyph = "" + pv.initial
             .eff_author = pv.eff_author
             .cover_uri = pv.cover_uri
+            .jacket_uri = pv.jacket_uri
             .status = pv.status
             .tags = pv.tags
             .member_line = pv.member_line

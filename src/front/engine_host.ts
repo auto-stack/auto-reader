@@ -1,3 +1,30 @@
+// The original Vue renderer exposes the declared id directly. In the
+// checked renderer we enqueue before returning from Init. Time out stale requests without delaying Init.
+export async function mountProductEngine(
+  sessionId: string,
+  bookId: string,
+  sourceHash: string,
+): Promise<string> {
+  if (!sessionId || !bookId || !sourceHash) return 'invalid-session'
+  const request = { sessionId, bookId, sourceHash }
+  const id = sessionId.startsWith('pdf-') ? 'pdf-engine-host' : 'epub-engine-host'
+  const existing = document.getElementById(id)
+  if (existing && !existing.hasAttribute('data-auto-doc-lifecycle')) return attach(existing, request)
+  pending.set(sessionId, request)
+  window.setTimeout(() => {
+    if (pending.get(sessionId) !== request) return
+    const legacy = document.getElementById(id)
+    if (legacy && !legacy.hasAttribute('data-auto-doc-lifecycle')) {
+      void attach(legacy, request)
+      return
+    }
+    pending.delete(sessionId)
+    if (sessionId.startsWith('pdf-')) closePdf(sessionId)
+    console.error('Reader: document surface did not mount')
+  }, 1200)
+  return 'ok'
+}
+
 // Vue only. A checked route publishes its DOM after Init returns. Bind the
 // adapter to the session in the surface URL, never the last opened book.
 type RequestInfoForBook = { sessionId: string; bookId: string; sourceHash: string }
@@ -88,31 +115,3 @@ document.addEventListener('auto-doc-surface-unmounted', event => {
 window.addEventListener('pagehide', event => {
   if (!event.persisted) for (const host of active.keys()) release(host)
 })
-
-// The original Vue renderer exposes the declared id directly. In the
-// checked renderer we enqueue before returning from Init. An absent host
-// is a visible error after the deadline, never a five-second Init wait.
-export async function mountProductEngine(
-  sessionId: string,
-  bookId: string,
-  sourceHash: string,
-): Promise<string> {
-  if (!sessionId || !bookId || !sourceHash) return 'invalid-session'
-  const request = { sessionId, bookId, sourceHash }
-  const id = sessionId.startsWith('pdf-') ? 'pdf-engine-host' : 'epub-engine-host'
-  const existing = document.getElementById(id)
-  if (existing && !existing.hasAttribute('data-auto-tag')) return attach(existing, request)
-  pending.set(sessionId, request)
-  window.setTimeout(() => {
-    if (pending.get(sessionId) !== request) return
-    const legacy = document.getElementById(id)
-    if (legacy && !legacy.hasAttribute('data-auto-tag')) {
-      void attach(legacy, request)
-      return
-    }
-    pending.delete(sessionId)
-    if (sessionId.startsWith('pdf-')) closePdf(sessionId)
-    console.error('Reader: document surface did not mount')
-  }, 1200)
-  return 'ok'
-}

@@ -2,8 +2,7 @@
 // PLAN-684 F-5：字号 + 行距真实写入 storage，由 reading.at 读取生效；
 // 去掉指向不存在 theme-toggle 的误导文案。
 use stylekit.styles: caption_text
-style settings_label = "text-sm font-semibold text-foreground"
-style sub_text = "text-sm text-muted-foreground"
+style settings_label = "text-base font-semibold text-foreground"
 
 widget settings {
     msg { Init, SetFont(str), SetLineHeight(str) }
@@ -15,11 +14,11 @@ widget settings {
 
     view {
         col {
-            style: "p-6 md:p-10 gap-6 max-w-3xl mx-auto w-full"
+            style: "p-5 md:p-10 gap-7 max-w-3xl mx-auto w-full"
 
             col {
-                h1 "Settings" { style: "text-2xl md:text-3xl font-bold text-foreground" }
-                text "Customize your reading experience" { style: "text-sm text-muted-foreground mt-1" }
+                h1 "偏好设置" { style: "text-2xl md:text-3xl font-serif font-bold tracking-wide text-foreground" }
+                text "调整正文字号和行距，预览会随选择更新。" { style: "text-sm text-muted-foreground mt-1" }
             }
 
             col {
@@ -28,8 +27,8 @@ widget settings {
                 // Font size
                 col {
                     style: "gap-3"
-                    text "Font Size" { style: settings_label }
-                    text "Applies to the reading view body text." { style: caption_text }
+                    text "正文字号" { style: settings_label }
+                    text "用于文本和 Markdown 阅读。" { style: caption_text }
                     row {
                         style: "gap-2"
                         button {
@@ -39,7 +38,7 @@ widget settings {
                             } else {
                                 "border border-border text-foreground hover:bg-accent"
                             }]
-                            text "A  Small" {}
+                            text "小号" {}
                         }
                         button {
                             onclick: .SetFont("medium")
@@ -48,7 +47,7 @@ widget settings {
                             } else {
                                 "border border-border text-foreground hover:bg-accent"
                             }]
-                            text "A  Medium" {}
+                            text "中号" {}
                         }
                         button {
                             onclick: .SetFont("large")
@@ -57,7 +56,7 @@ widget settings {
                             } else {
                                 "border border-border text-foreground hover:bg-accent"
                             }]
-                            text "A  Large" {}
+                            text "大号" {}
                         }
                     }
                 }
@@ -65,8 +64,8 @@ widget settings {
                 // Line height
                 col {
                     style: "gap-3"
-                    text "Line Spacing" { style: settings_label }
-                    text "Compact fits more text; comfortable is easier on long sessions." { style: caption_text }
+                    text "行间距" { style: settings_label }
+                    text "紧凑模式可在一屏显示更多内容。" { style: caption_text }
                     row {
                         style: "gap-2"
                         button {
@@ -76,7 +75,7 @@ widget settings {
                             } else {
                                 "border border-border text-foreground hover:bg-accent"
                             }]
-                            text "Compact" {}
+                            text "紧凑" {}
                         }
                         button {
                             onclick: .SetLineHeight("comfy")
@@ -85,31 +84,26 @@ widget settings {
                             } else {
                                 "border border-border text-foreground hover:bg-accent"
                             }]
-                            text "Comfortable" {}
+                            text "舒适" {}
                         }
                     }
                 }
 
-                // Theme
                 col {
-                    style: "gap-3"
-                    text "Theme" { style: settings_label }
-                    text "AutoRead follows the app theme (light/dark). Reading view uses the same background." { style: caption_text }
-                    row {
-                        style: "gap-2 items-center"
-                        text "☀️" { style: "text-xl" }
-                        text "Light" { style: sub_text }
-                        text "⇄" { style: "text-muted-foreground mx-2" }
-                        text "🌙" { style: "text-xl" }
-                        text "Dark" { style: sub_text }
+                    style: "p-6 gap-4 bg-muted/40 border border-border rounded-lg"
+                    text "排版预览" { style: caption_text }
+                    text "山居秋暝" { style: "text-xl font-serif tracking-wide font-semibold text-foreground" }
+                    text "空山新雨后，天气晚来秋。明月松间照，清泉石上流。竹喧归浣女，莲动下渔舟。随意春芳歇，王孙自可留。" {
+                        style: ["text-foreground font-serif", if .font_size == "small" { "text-sm" } else {
+                            if .font_size == "large" { "text-lg" } else { "text-base" }
+                        }, if .line_height == "compact" { "leading-snug" } else { "leading-loose" }]
                     }
+                    text "王维 · 唐" { style: caption_text }
                 }
-
-                // About
                 col {
-                    style: "gap-2 p-4 bg-card border border-border rounded-xl"
-                    text "About" { style: settings_label }
-                    text "AutoRead — a multi-page e-book reader built with AutoUI: routes, a rust backend, and reading preferences that stick." { style: "text-xs text-muted-foreground leading-relaxed" }
+                    style: "gap-2 pt-5 border-t border-border"
+                    text "外观" { style: settings_label }
+                    text "界面跟随系统主题。阅读时可在排版中单独设置纸张颜色。" { style: caption_text }
                 }
             }
         }

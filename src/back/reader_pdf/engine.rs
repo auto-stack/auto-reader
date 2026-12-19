@@ -7,7 +7,7 @@ use hayro_interpret::{
     hayro_cmap::BfString,
     hayro_syntax::{
         LoadPdfError, Pdf,
-        object::{Name, Object},
+        object::{Array, MaybeRef, Name, Object, Stream},
         page::Rotation,
     },
     interpret_page,
@@ -194,51 +194,101 @@ fn load(bytes: Vec<u8>) -> Result<Pdf, &'static str> {
     Ok(pdf)
 }
 
+// Visit each indirect object once via the xref. Walk inline dictionaries and
+// arrays as well: a catalog OpenAction or a link action need not have an ID.
+// Never follow parent references back into the page tree.
+fn check_object(item: Object<'_>, depth: usize, budget: &mut usize) -> Result<(), &'static str> {
+    if depth > 32 || *budget == 0 {
+        return Err("object_limit");
+    }
+    *budget -= 1;
+    let dict = match &item {
+        Object::Dict(dict) => dict,
+        Object::Stream(stream) => stream.dict(),
+        Object::Array(array) => {
+            for child in array.raw_iter() {
+                if let MaybeRef::NotRef(value) = child {
+                    check_object(value, depth + 1, budget)?;
+                }
+            }
+            return Ok(());
+        }
+        _ => return Ok(()),
+    };
+    if dict.contains_key(b"JS")
+        || dict.contains_key(b"JavaScript")
+        || dict.contains_key(b"AA")
+        || dict.contains_key(b"EmbeddedFiles")
+        || dict.get::<Name>(b"S").is_some_and(|name| {
+            matches!(
+                name.as_str(),
+                "JavaScript"
+                    | "Launch"
+                    | "SubmitForm"
+                    | "ImportData"
+                    | "GoToR"
+                    | "GoToE"
+                    | "Rendition"
+            )
+        })
+    {
+        return Err("active_content");
+    }
+    if dict
+        .get::<Name>(b"Subtype")
+        .is_some_and(|n| n.as_str() == "Image")
+    {
+        let w = dict.get::<u32>(b"Width").ok_or("invalid_image")?;
+        let h = dict.get::<u32>(b"Height").ok_or("invalid_image")?;
+        if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 16_777_216 {
+            return Err("image_limit");
+        }
+    }
+    for (_, child) in dict.entries() {
+        if let MaybeRef::NotRef(value) = child {
+            check_object(value, depth + 1, budget)?;
+        }
+    }
+    Ok(())
+}
+
 // Called before the managed copy or the catalog entry is created. The host
 // never mounts an annotation layer or executes an action from the document.
 fn check_document(pdf: &Pdf) -> Result<(), &'static str> {
     if pdf.len() > 100_000 {
         return Err("object_limit");
     }
+    let mut budget = 500_000;
     for item in pdf.objects() {
-        let dict = match &item {
-            Object::Dict(dict) => dict,
-            Object::Stream(stream) => stream.dict(),
-            _ => continue,
-        };
-        if dict.contains_key(b"JS")
-            || dict.contains_key(b"JavaScript")
-            || dict.contains_key(b"AA")
-            || dict.contains_key(b"EmbeddedFiles")
-            || dict.get::<Name>(b"S").is_some_and(|name| {
-                matches!(
-                    name.as_str(),
-                    "JavaScript" | "Launch" | "SubmitForm" | "ImportData" | "GoToR"
-                )
-            })
-        {
-            return Err("active_content");
-        }
-        if dict
-            .get::<Name>(b"Subtype")
-            .is_some_and(|n| n.as_str() == "Image")
-        {
-            let w = dict.get::<u32>(b"Width").ok_or("invalid_image")?;
-            let h = dict.get::<u32>(b"Height").ok_or("invalid_image")?;
-            if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 16_777_216 {
-                return Err("image_limit");
-            }
-        }
+        check_object(item, 0, &mut budget)?;
     }
     let mut total = 0usize;
     for page in pdf.pages().iter() {
-        // A blank page has no Contents. A declared stream must be readable.
-        if page.raw().contains_key(b"Contents") {
-            let content = page.page_stream().ok_or("invalid_page")?;
-            total += content.len();
-            if content.len() > MAX_PAGE_STREAM || total > MAX_STREAM_TOTAL {
+        // An intentional blank page omits Contents. Never silently discard a
+        // malformed or missing member of a multi-stream page.
+        let mut on_page = 0usize;
+        let mut read = |stream: Stream<'_>| {
+            let size = stream.decoded().map_err(|_| "invalid_page")?.len();
+            total += size;
+            on_page += size;
+            if on_page > MAX_PAGE_STREAM || total > MAX_STREAM_TOTAL {
                 return Err("stream_limit");
             }
+            Ok(())
+        };
+        if let Some(stream) = page.raw().get::<Stream>(b"Contents") {
+            read(stream)?;
+        } else if let Some(array) = page.raw().get::<Array>(b"Contents") {
+            let mut count = 0;
+            for stream in array.iter::<Stream>() {
+                read(stream)?;
+                count += 1;
+            }
+            if count != array.raw_iter().count() {
+                return Err("invalid_page");
+            }
+        } else if page.raw().contains_key(b"Contents") {
+            return Err("invalid_page");
         }
     }
     Ok(())

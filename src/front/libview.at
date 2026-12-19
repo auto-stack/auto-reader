@@ -237,6 +237,18 @@ pub fn json_str_text(s str) str {
     return json.stringify(s, null, 0)
 }
 
+/// Art belongs to the presentation only. It never overwrites an imported
+/// cover or changes a book's metadata, hash or export.
+fn default_jacket(title str, kind str) str {
+    if kind == "pdf" { return "/api/reader/asset/reader-pine.png" }
+    if kind == "md" { return "/api/reader/asset/reader-plum.png" }
+    if kind == "txt" { return "/api/reader/asset/reader-river.png" }
+    let category int = title.len() % 3
+    if category == 0 { return "/api/reader/asset/reader-pine.png" }
+    if category == 1 { return "/api/reader/asset/reader-river.png" }
+    return "/api/reader/asset/reader-plum.png"
+}
+
 /// First complete Unicode symbol for the generated cover, including UTF-16
 /// surrogate pairs in Vue and UTF-8 scalar strings in the native runtime.
 pub fn cover_initial(s str) str {
@@ -628,6 +640,7 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
     out = out + h
     out = out + ",\"initial\":"
     out = out + json_str_text(cover_initial(et))
+    out = out + ",\"jacket_uri\":" + json_str_text(default_jacket(et, fmt))
     out = out + ",\"eff_title\":"
     out = out + json_str_text(et)
     out = out + ",\"eff_author\":"
@@ -752,6 +765,7 @@ pub fn build_view_cache(books_resp str, catalog_resp str) str {
                 var card str = "{\"book_id\":" + json_str_text(bid)
                 card = card + ",\"initial\":"
                 card = card + json_str_text(cover_initial(title))
+                card = card + ",\"jacket_uri\":" + json_str_text(default_jacket(title, fmt))
                 card = card + ",\"title\":" + json_str_text(title)
                 card = card + ",\"author\":" + json_str_text(author)
                 card = card + ",\"format\":" + json_str_text(fmt)

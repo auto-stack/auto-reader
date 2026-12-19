@@ -76,7 +76,8 @@ def main():
     pins, pdfjs = pinned_assets()
     # Read all inputs before overwriting anything, including in-place runs.
     files = {name: (PRODUCT / name).read_bytes() for name in pins}
-    for name in ("native-host.html", "pdf-host.html", "pdf-host.js", "pdf-host.css", "reader-landscape.png"):
+    for name in ("native-host.html", "pdf-host.html", "pdf-host.js", "pdf-host.css", "reader-landscape.png",
+                 "reader-pine.png", "reader-river.png", "reader-plum.png"):
         files[name] = (PRODUCT / name).read_bytes()
     adapter = Path(args.adapter) if args.adapter else PRODUCT / "engine-adapter.js"
     files["engine-adapter.js"] = adapter.read_bytes()

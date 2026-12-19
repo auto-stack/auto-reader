@@ -377,11 +377,11 @@ fn body_style_of(font str, line str) str {
     if font == "large" {
         size_cls = "text-lg"
     }
-    var lead_cls str = "leading-relaxed"
+    var lead_cls str = "leading-loose"
     if line == "compact" {
         lead_cls = "leading-snug"
     }
-    return "text-foreground " + size_cls + " " + lead_cls
+    return "font-serif " + size_cls + " " + lead_cls
 }
 
 /// READER-002：阅读列宽（宽窄布局）。缺省 medium=max-w-2xl（001 原状）。
@@ -759,46 +759,49 @@ widget reading_page {
 
     view {
         col {
-            style: "h-full min-h-screen bg-background relative overflow-hidden"
+            style: "h-full min-h-0 w-full flex-1 bg-background relative overflow-hidden"
 
             // Top bar: back / chapter title / TOC toggle
             row {
-                style: "h-14 border-b border-border bg-card items-center px-4 gap-3 shrink-0"
+                style: "min-h-14 border-b border-border bg-card items-center px-3 md:px-5 py-2 gap-1 md:gap-2 shrink-0 flex-wrap"
                 button {
                     onclick: .Back
                     style: "p-2 hover:bg-accent rounded-lg transition-colors shrink-0"
                     if .is_pdf { text "← 书架" { style: "text-sm font-medium" } } else { text "← 返回" { style: "text-sm font-medium" } }
                 }
                 if .loaded {
-                    text .chapter_title { style: "font-medium text-foreground flex-1 truncate" }
+                    text .chapter_title { style: "font-semibold font-serif text-base text-foreground flex-1 min-w-0 truncate" }
                 } else {
-                    text "Loading…" { style: "font-medium text-muted-foreground flex-1 truncate" }
+                    text "正在打开…" { style: "font-medium text-muted-foreground flex-1 truncate" }
                 }
                 if !.is_pdf {
                     button {
                         onclick: .ToggleSearch
-                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                        text "🔍 搜索" {}
+                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        icon (name: "search", size: 16)
+                        text "搜索" {}
                     }
                     button {
                         onclick: .ToggleAnns
-                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                        text "✎ 注释" {}
+                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        icon (name: "pen-line", size: 16)
+                        text "注释" {}
                     }
                     button {
                         onclick: .ToggleFp
-                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                        text "共同笔记" {}
+                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        text "共享笔记" {}
                     }
                     button {
                         onclick: .ToggleStyle
-                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         text "Aa" {}
                     }
                     button {
                         onclick: .ToggleToc
-                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                        text "☰ Contents" {}
+                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        icon (name: "list", size: 16)
+                        text "目录" {}
                     }
                     button {
                         onclick: .ToggleHelp
@@ -811,10 +814,10 @@ widget reading_page {
             // ── FeaturePack 共享笔记抽屉（READER-013 T-02）──────────────
             if .fp_show {
                 col {
-                    style: "absolute right-0 top-14 bottom-0 w-96 bg-card border-l border-border z-40 overflow-y-auto p-4 gap-3"
+                    style: "absolute right-0 top-14 bottom-0 w-96 max-w-full bg-card border-l border-border z-40 overflow-y-auto p-4 gap-3"
                     row {
                         style: "items-center justify-between w-auto"
-                        text "共享笔记（Notes FeaturePack）" { style: "text-sm font-semibold" }
+                        text "共享笔记" { style: "text-sm font-semibold" }
                         button {
                             onclick: .ToggleFp
                             text "×" { style: "text-sm" }
@@ -955,8 +958,8 @@ widget reading_page {
                 // TOC drawer — absolute 贴容器左，关闭时不占位
                 if .show_toc {
                     col {
-                        style: "absolute inset-y-0 left-0 z-30 w-64 border-r border-border bg-card p-3 gap-1 overflow-y-auto shadow-lg"
-                        text "Contents" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1 shrink-0" }
+                        style: "absolute inset-y-0 left-0 z-30 w-72 max-w-full border-r border-border bg-card p-4 gap-1 overflow-y-auto shadow-md"
+                        text "章节目录" { style: "font-serif text-lg font-semibold text-foreground border-b border-border px-2 pb-3 mb-2 shrink-0" }
                         for ch in .chapters {
                             row {
                                 onclick: .SelectChapter(ch.number)
@@ -974,8 +977,8 @@ widget reading_page {
                 // 搜索抽屉（READER-002 T-01）— absolute 贴容器右
                 if .show_search {
                     col {
-                        style: "absolute inset-y-0 right-0 z-30 w-80 border-l border-border bg-card p-3 gap-2 overflow-y-auto shadow-lg"
-                        text "本书内搜索" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1 shrink-0" }
+                        style: "absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-border bg-card p-4 gap-3 overflow-y-auto shadow-md"
+                        text "本书内搜索" { style: "font-serif text-lg font-semibold text-foreground border-b border-border px-2 pb-3 mb-2 shrink-0" }
                         input {
                             value: .search_q
                             oninput: .SearchInput
@@ -1056,8 +1059,8 @@ widget reading_page {
                 // 注释抽屉（READER-002 T-03/T-05）— absolute 贴容器右
                 if .show_anns {
                     col {
-                        style: "absolute inset-y-0 right-0 z-30 w-80 border-l border-border bg-card p-3 gap-2 overflow-y-auto shadow-lg"
-                        text "注释与书签" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide px-2 py-1 shrink-0" }
+                        style: "absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-border bg-card p-4 gap-3 overflow-y-auto shadow-md"
+                        text "注释与书签" { style: "font-serif text-lg font-semibold text-foreground border-b border-border px-2 pb-3 mb-2 shrink-0" }
                         if .ann_note != "" {
                             text .ann_note { style: "text-xs text-muted-foreground px-2" }
                         }
@@ -1178,7 +1181,7 @@ widget reading_page {
                 // 具名「不适用面」——面板可用，正文应用走引擎重排面）。
                 if .show_style {
                     col {
-                        style: "absolute inset-y-0 right-0 z-30 w-80 border-l border-border bg-card p-3 gap-2 overflow-y-auto shadow-lg"
+                        style: "absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-border bg-card p-4 gap-3 overflow-y-auto shadow-md"
                         row {
                             style: "items-center gap-2 px-2"
                             text "排版" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
@@ -1619,7 +1622,7 @@ widget reading_page {
                 // 帮助抽屉（READER-010 T-04：实际可达通道清单——不虚标未绑定键）
                 if .show_help {
                     col {
-                        style: "absolute inset-y-0 right-0 z-30 w-80 border-l border-border bg-card p-3 gap-2 overflow-y-auto shadow-lg"
+                        style: "absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-border bg-card p-4 gap-3 overflow-y-auto shadow-md"
                         row {
                             style: "items-center gap-2 px-2"
                             text "快捷键与控制" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
@@ -1762,7 +1765,7 @@ widget reading_page {
                             if .surface_url != "" {
                                 doc-surface (url: .surface_url, height: 640) {
                                     id: "epub-engine-host"
-                                    style: "w-full h-full border border-border rounded-md bg-white overflow-hidden"
+                                    style: "w-full h-full min-h-0 overflow-hidden"
                                 }
                             } else {
                                 col {
@@ -1777,7 +1780,7 @@ widget reading_page {
                     } else {
                         col {
                             style: "items-center justify-center py-20 text-muted-foreground"
-                            text "Loading…" {}
+                            text "正在打开…" {}
                         }
                     }
                 }
@@ -1789,11 +1792,11 @@ widget reading_page {
                 // 注：EPUB 走上方 doc-surface 分支（互斥 if——vue codegen 对
                 // `} else {` 借用原块闭合会生成无条件渲染的 else div，T-03
                 // 遗留；双 if 语义等价且双轨同源）。
-                scroll-pane (controller: .rsc, anchor-target: .scroll_target, anchor-revision: .scroll_request.to_string(), style: f"flex-1 min-h-0 w-full ${.theme_body_cls}") {
+                scroll-pane (controller: .rsc, anchor-target: .scroll_target, anchor-revision: .scroll_request.to_string(), style: f"flex-1 min-h-0 w-full flex flex-col justify-start overflow-y-auto ${.theme_body_cls}") {
                     if .loaded {
                         col {
-                            style: f"${.layout_col_cls} mx-auto px-6 py-10 gap-6"
-                            h1 .chapter_title { style: "text-2xl font-bold text-foreground" }
+                            style: f"${.layout_col_cls} w-full mx-auto px-6 py-10 gap-3 shrink-0"
+                            h1 .chapter_title { style: "font-serif text-2xl md:text-3xl font-semibold text-center tracking-wide pb-5 border-b border-border" }
                             if .is_real {
                                 if .restored_note != "" {
                                     col {
@@ -1838,7 +1841,7 @@ widget reading_page {
                                                     }
                                                 row {
                                                     style: "items-center gap-2"
-                                                    text f"¶${p.idx}" { style: "text-xs text-muted-foreground/60 font-mono shrink-0" }
+                                                    text f"¶${p.idx}" { style: "text-[11px] text-muted-foreground font-mono shrink-0" }
                                                     if p.mark_n > 0 {
                                                         text f"✎ ${p.mark_n}" { style: "text-xs text-primary font-mono shrink-0" }
                                                     }
@@ -1926,7 +1929,7 @@ widget reading_page {
                     } else {
                         col {
                             style: "items-center justify-center py-20 text-muted-foreground"
-                            text "Loading…" {}
+                            text "正在打开…" {}
                         }
                     }
                 }
@@ -2112,12 +2115,12 @@ widget reading_page {
             if !.is_pdf {
                 // Bottom bar: prev / progress / next
                 row {
-                    style: "h-14 border-t border-border bg-card items-center px-4 gap-4 shrink-0"
+                    style: "h-14 border-t border-border bg-card items-center px-4 gap-3 shrink-0"
                     button {
                         onclick: .PrevChapter
                         style: page_btn
                         disabled: .chapter_num <= 1
-                        text "← Prev" {}
+                        text "← 上一章" {}
                     }
                     col {
                         style: "flex-1 gap-1"
@@ -2127,8 +2130,8 @@ widget reading_page {
                             style: "w-full"
                         }
                         row {
-                            style: "justify-between text-xs text-muted-foreground"
-                            text f"Chapter ${.chapter_num} of ${.chapter_count}" {}
+                            style: "w-full justify-between text-xs text-muted-foreground"
+                            text f"第 ${.chapter_num} / ${.chapter_count} 章" {}
                             text .progress_label {}
                         }
                     }
@@ -2136,7 +2139,7 @@ widget reading_page {
                         onclick: .NextChapter
                         style: page_btn
                         disabled: .chapter_num >= .chapter_count
-                        text "Next →" {}
+                        text "下一章 →" {}
                     }
                 }
             }
@@ -2475,8 +2478,8 @@ widget reading_page {
                     .chapter_title = "" + demo_chapter.title
                     .chapter_body = "" + demo_chapter.body
                 }
-                .chapters = Http.get_json("/api/books/" + .book_id.to_string() + "/chapters")
-                let book = Http.get_json("/api/books/" + .book_id.to_string())
+                .chapters = json.parse(library_json_input(Http.get("/api/books/" + .book_id.to_string() + "/chapters")))
+                let book = json.parse(library_json_input(Http.get("/api/books/" + .book_id.to_string())))
                 if book != null {
                     .chapter_count = book.chapter_count
                 }

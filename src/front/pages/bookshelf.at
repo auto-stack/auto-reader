@@ -146,17 +146,23 @@ widget bookshelf {
 
     view {
         col {
-            style: "p-6 md:p-8 gap-5 max-w-6xl mx-auto w-full"
+            style: "px-4 py-6 md:px-8 md:py-9 lg:px-12 gap-5 max-w-7xl mx-auto w-full min-w-0"
 
             // ── 头部：标题 + 计数 ──
             row {
-                style: "items-center justify-between gap-4 shrink-0"
+                style: "items-center justify-between gap-4 flex-wrap shrink-0 border-b border-border pb-5"
                 col {
-                    h1 "书库" { style: "text-2xl md:text-3xl font-bold text-foreground" }
-                    text f"共 ${.store.lib_total} 本 · 匹配 ${.store.visible_n} 本" { style: "text-sm text-muted-foreground mt-1" }
+                    h1 "我的书架" { style: "font-serif text-2xl md:text-3xl font-bold tracking-wide text-foreground" }
+                    if .store.lib_total > 0 {
+                        if .store.visible_n == .store.lib_total {
+                            text f"共 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground mt-1" }
+                        } else {
+                            text f"匹配 ${.store.visible_n} 本 · 全部 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground mt-1" }
+                        }
+                    }
                 }
                 row {
-                    style: "items-center gap-2 shrink-0"
+                    style: "items-center gap-2 flex-wrap shrink-0"
                     if .is_importing {
                         button {
                             onclick: .CancelImport
@@ -167,6 +173,7 @@ widget bookshelf {
                         button {
                             onclick: .PickFiles
                             style: "inline-flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors whitespace-nowrap"
+                            icon (name: "import", size: 16)
                             text "导入书籍" {}
                         }
                     }
@@ -178,7 +185,7 @@ widget bookshelf {
                     button {
                         onclick: .ShowAdd
                         style: "px-3 py-2 border border-border rounded-lg text-sm text-muted-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                        text "＋ Demo 书" {}
+                        text "添加示例" {}
                     }
                 }
             }
@@ -190,84 +197,98 @@ widget bookshelf {
                 }
             }
 
-            // ── 工具行：搜索/排序/筛选/视图 ──
-            row {
-                style: "items-center gap-2 flex-wrap shrink-0"
-                input {
-                    disabled: .store.loading
-                    value: .store.query
-                    oninput: .QueryChanged
-                    placeholder: "搜索书籍…（题名/作者/标签）"
-                    style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary min-w-56 flex-1 max-w-md"
-                }
-                button {
-                    onclick: .CycleSort
-                    style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                    if .store.sort_by == "recent" { text "排序：最近阅读" {} } else {
-                        if .store.sort_by == "imported" { text "排序：导入顺序" {} } else { text "排序：题名" {} }
+            if .store.lib_total > 0 {
+                // ── 工具行：搜索/排序/筛选/视图 ──
+                row {
+                    style: "items-center gap-2 flex-wrap shrink-0"
+                    input {
+                        disabled: .store.loading
+                        value: .store.query
+                        oninput: .QueryChanged
+                        placeholder: "搜索书名、作者或标签"
+                        style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary w-full min-w-0 sm:min-w-48 sm:flex-1 max-w-md"
                     }
-                }
-                button {
-                    onclick: .ToggleAsc
-                    style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                    if .store.sort_asc {
-                        text "↑ 升" {}
-                    } else {
-                        text "↓ 降" {}
+                    button {
+                        onclick: .CycleSort
+                        style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+                        if .store.sort_by == "recent" { text "排序：最近阅读" {} } else {
+                            if .store.sort_by == "imported" { text "排序：导入顺序" {} } else { text "排序：题名" {} }
+                        }
                     }
-                }
-                button {
-                    onclick: .CycleStatus
-                    style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                    if .store.fstatus == "unread" { text "状态：未读" {} } else {
-                        if .store.fstatus == "reading" { text "状态：在读" {} } else {
-                            if .store.fstatus == "finished" { text "状态：已读" {} } else { text "状态：全部" {} }
+                    button {
+                        onclick: .ToggleAsc
+                        style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+                        if .store.sort_asc {
+                            text "↑ 升" {}
+                        } else {
+                            text "↓ 降" {}
+                        }
+                    }
+                    button {
+                        onclick: .CycleStatus
+                        style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+                        if .store.fstatus == "unread" { text "状态：未读" {} } else {
+                            if .store.fstatus == "reading" { text "状态：在读" {} } else {
+                                if .store.fstatus == "finished" { text "状态：已读" {} } else { text "状态：全部" {} }
+                            }
+                        }
+                    }
+                    button {
+                        onclick: .CycleFormat
+                        style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+                        if .store.fformat == "all" { text "全部格式" {} } else {
+                            text .store.fformat { style: "uppercase" }
+                        }
+                    }
+                    button {
+                        onclick: .ToggleSelectMode
+                        style: "px-3 py-2 border border-border rounded-lg text-sm transition-colors whitespace-nowrap text-foreground hover:bg-accent"
+                        if .select_mode {
+                            text "退出选择" {}
+                        } else {
+                            text "选择" {}
+                        }
+                    }
+                    row {
+                        style: "items-center gap-1 ml-auto"
+                        button {
+                            onclick: .ViewGrid
+                            style: if .store.view_mode == "grid" {
+                                "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm bg-accent text-accent-foreground"
+                            } else {
+                                "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-muted-foreground hover:bg-accent"
+                            }
+                            icon (name: "layout-grid", size: 16)
+                            text "网格" {}
+                        }
+                        button {
+                            onclick: .ViewList
+                            style: if .store.view_mode == "list" {
+                                "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm bg-accent text-accent-foreground"
+                            } else {
+                                "inline-flex items-center gap-1.5 px-3 py-2 rounded-md text-sm text-muted-foreground hover:bg-accent"
+                            }
+                            icon (name: "list", size: 16)
+                            text "列表" {}
                         }
                     }
                 }
-                button {
-                    onclick: .CycleFormat
-                    style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                    text f"格式：${.store.fformat}" {}
-                }
-                button {
-                    onclick: .ToggleSelectMode
-                    style: "px-3 py-2 border border-border rounded-lg text-sm transition-colors whitespace-nowrap text-foreground hover:bg-accent"
-                    if .select_mode {
-                        text "退出选择" {}
-                    } else {
-                        text "选择" {}
-                    }
-                }
-                row {
-                    style: "items-center gap-1 ml-auto"
-                    button {
-                        onclick: .ViewGrid
-                        style: "px-3 py-2 rounded-lg text-sm transition-colors whitespace-nowrap border border-border text-foreground hover:bg-accent"
-                        text "⊞ 网格" {}
-                    }
-                    button {
-                        onclick: .ViewList
-                        style: "px-3 py-2 rounded-lg text-sm transition-colors whitespace-nowrap border border-border text-foreground hover:bg-accent"
-                        text "☰ 列表" {}
-                    }
-                }
-            }
 
-            if .store.cache_ready {
-                row {
-                    style: "items-center gap-2 flex-wrap shrink-0 text-sm"
-                    text "分组：" { style: "text-muted-foreground" }
-                    button {
-                        onclick: .FilterGroup("")
-                        style: if .store.fgroup == "" { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
-                        text "全部分组" {}
-                    }
-                    for group in .store.groups {
+                if .store.cache_ready && .store.groups.len() > 0 {
+                    row {
+                        style: "items-center gap-2 flex-wrap shrink-0 text-sm"
+                        text "分组：" { style: "text-muted-foreground" }
                         button {
-                            onclick: .FilterGroup(group.group_id)
-                            style: if .store.fgroup == group.group_id { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
-                            text group.name {}
+                            onclick: .FilterGroup("")
+                            style: if .store.fgroup == "" { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                            text "全部分组" {}
+                        }
+                        for group in .store.groups {
+                            button {
+                                onclick: .FilterGroup(group.group_id)
+                                style: if .store.fgroup == group.group_id { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                                text group.name {}
+                            }
                         }
                     }
                 }
@@ -291,7 +312,7 @@ widget bookshelf {
             if .store.prefs_err != "" {
                 text .store.prefs_err { style: "text-sm text-destructive" }
             }
-            if .store.cache_ready {
+            if .store.cache_ready && .store.page_count > 1 {
                 row {
                     style: "items-center gap-3 shrink-0 text-sm text-muted-foreground"
                     button {
@@ -406,10 +427,24 @@ widget bookshelf {
             // ── 空库 hero（真实空库） ──
             if .store.lib_total == 0 && .store.cache_ready {
                 col {
-                    style: "items-center justify-center py-24 gap-3 text-muted-foreground"
-                    text "📚" { style: "text-5xl opacity-40" }
-                    text "开启你的书库" { style: "text-xl font-medium text-foreground" }
-                    text "点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB / PDF）" { style: "text-sm" }
+                    style: "relative overflow-hidden rounded-lg items-center justify-center py-16 md:py-28 gap-4 bg-muted"
+                    img {
+                        src: "/api/reader/asset/reader-landscape.png"
+                        fit: "cover"
+                        style: "absolute inset-0 w-full h-full object-cover opacity-90 dark:opacity-20"
+                    }
+                    col {
+                        style: "relative items-center gap-3 px-4 text-center"
+                        text "开启你的书库" { style: "font-serif text-2xl md:text-3xl tracking-wide font-semibold text-foreground" }
+                        text "从本地导入第一本书" { style: "text-sm text-foreground" }
+                        button {
+                            onclick: .PickFiles
+                            disabled: .is_importing
+                            style: "inline-flex gap-2 items-center px-6 py-2.5 mt-2 bg-primary text-primary-foreground rounded-md font-medium text-sm hover:bg-primary/90"
+                            icon (name: "folder-open", size: 17)
+                            text "选择文件" {}
+                        }
+                    }
                 }
             }
 
@@ -433,25 +468,31 @@ widget bookshelf {
                 if .store.view_mode == "grid" {
                     grid {
                         cols: 3
-                        gap: 16
+                        style: "grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5"
+                        gap: 24
                         for book in .store.visible {
                             col {
                                 id: book.book_id
                                 key: book.book_id
-                                onclick: .CardClick(book.book_id, book.selected)
-                                style: "cursor-pointer group"
+                                style: "group min-w-0"
                                 col {
-                                    style: "h-52 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
+                                    onclick: .CardClick(book.book_id, book.selected)
+                                    style: "cursor-pointer aspect-[3/4] rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
                                     if book.cover_uri != "" {
                                         img {
                                             src: book.cover_uri
                                             style: "w-full h-full object-cover"
                                         }
                                     } else {
-                                        text book.initial { style: "text-4xl text-white/85 font-bold" }
+                                        img {
+                                            src: book.jacket_uri
+                                            fit: "cover"
+                                            style: "absolute inset-0 w-full h-full object-cover"
+                                        }
+                                        text book.title { style: "relative text-xl font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
                                     }
                                     col {
-                                        style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
+                                        style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-xs uppercase"
                                         text book.format {}
                                     }
                                     if .select_mode {
@@ -469,17 +510,28 @@ widget bookshelf {
                                     }
                                     if book.status != "" {
                                         col {
-                                            style: "absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
+                                            style: "absolute top-2 right-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-xs"
                                             if book.status == "unread" { text "未读" {} }
                                             if book.status == "reading" { text "在读" {} }
                                             if book.status == "finished" { text "已读" {} }
                                         }
                                     }
                                 }
-                                col {
-                                    style: "p-2 gap-0.5"
-                                    text book.title { style: "font-medium text-foreground truncate" }
-                                    text book.author { style: "text-sm text-muted-foreground truncate" }
+                                row {
+                                    style: "items-center gap-2 py-2"
+                                    col {
+                                        onclick: .CardClick(book.book_id, book.selected)
+                                        style: "min-w-0 flex-1 gap-1 cursor-pointer"
+                                        text book.title { style: "font-semibold text-foreground truncate" }
+                                        text book.author { style: "text-sm text-muted-foreground truncate" }
+                                    }
+                                    if !.select_mode {
+                                        button {
+                                            onclick: .OpenBook(book.book_id)
+                                            style: "px-2 py-2 rounded-md text-xs text-muted-foreground hover:bg-accent"
+                                            text "详情" {}
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -496,22 +548,22 @@ widget bookshelf {
                             row {
                                 id: book.book_id
                                 key: book.book_id
-                                onclick: .CardClick(book.book_id, book.selected)
-                                style: "cursor-pointer items-center gap-4 p-3 rounded-xl border border-border hover:bg-accent/50 transition-colors"
+                                style: "items-center gap-3 px-2 py-3 border-b border-border hover:bg-accent/50 transition-colors"
                                 col {
-                                    style: "h-14 w-11 rounded-md bg-gradient-to-br from-emerald-400 to-teal-500 items-center justify-center overflow-hidden shrink-0"
+                                    style: "h-14 w-11 rounded-sm bg-muted items-center justify-center overflow-hidden shrink-0"
                                     if book.cover_uri != "" {
                                         img {
                                             src: book.cover_uri
                                             style: "w-full h-full object-cover"
                                         }
                                     } else {
-                                        text book.initial { style: "text-lg text-white/85 font-bold" }
+                                        img { src: book.jacket_uri, fit: "cover", style: "w-full h-full object-cover" }
                                     }
                                 }
                                 col {
-                                    style: "flex-1 min-w-0 gap-0.5"
-                                    text book.title { style: "font-medium text-foreground truncate" }
+                                    onclick: .CardClick(book.book_id, book.selected)
+                                    style: "flex-1 min-w-0 gap-0.5 cursor-pointer"
+                                    text book.title { style: "font-semibold text-foreground truncate" }
                                     text book.author { style: "text-sm text-muted-foreground truncate" }
                                 }
                                 if .select_mode {
@@ -521,7 +573,14 @@ widget bookshelf {
                                         text "○" { style: "text-muted-foreground" }
                                     }
                                 }
-                                text book.format { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" }
+                                if !.select_mode {
+                                    button {
+                                        onclick: .OpenBook(book.book_id)
+                                        style: "px-2 py-2 rounded-md text-xs text-muted-foreground hover:bg-accent"
+                                        text "详情" {}
+                                    }
+                                }
+                                text book.format { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs uppercase" }
                                 if book.status != "" {
                                     if book.status == "unread" { text "未读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
                                     if book.status == "reading" { text "在读" { style: "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs" } }
@@ -536,26 +595,26 @@ widget bookshelf {
             // ── Demo 书（显式次要入口） ──
             if .store.books.len() > 0 {
                 col {
-                    style: "gap-3 mt-6"
-                    text "Demo 书（示例数据，非真实书库）" { style: "text-sm font-medium text-muted-foreground" }
+                    style: "gap-4 mt-8 border-t border-border pt-6"
+                    text "示例阅读" { style: "text-sm font-medium text-muted-foreground" }
                     grid {
                         cols: 3
                         gap: 12
                         for book in .store.books {
                             col {
                                 onclick: .OpenDemo(book.id)
-                                style: "cursor-pointer group"
+                                style: "cursor-pointer group min-w-0"
                                 col {
-                                    style: "h-28 rounded-lg bg-gradient-to-br from-slate-400 to-slate-600 items-center justify-center relative overflow-hidden"
-                                    text "📖" { style: "text-3xl text-white/70" }
+                                    style: "h-24 rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden"
+                                    icon (name: "book-open", size: 24, style: "text-muted-foreground")
                                     col {
                                         style: "absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-black/40 text-white text-xs"
-                                        text "Demo" {}
+                                        text "示例" {}
                                     }
                                 }
                                 col {
-                                    style: "p-2 gap-0.5"
-                                    text book.title { style: "text-sm font-medium text-foreground truncate" }
+                                    style: "py-2 gap-1"
+                                    text book.title { style: "text-sm font-semibold text-foreground truncate" }
                                     text book.author { style: "text-xs text-muted-foreground truncate" }
                                 }
                             }
@@ -567,10 +626,10 @@ widget bookshelf {
             // ── 路径导入对话框（vm 单文件显式路径 / 粘贴路径备用面） ──
             if .show_import {
                 col {
-                    style: "absolute inset-0 bg-black/50 z-50 items-center justify-center p-4"
+                    style: "absolute inset-0 bg-black/40 z-50 items-center justify-center p-4"
                     onclick: .CloseImport
                     col {
-                        style: "w-full max-w-md p-6 gap-4 bg-card rounded-xl shadow-lg border border-border"
+                        style: "w-full max-w-md max-h-full overflow-y-auto p-6 gap-5 bg-card rounded-xl shadow-lg border border-border"
                         text "路径导入真实书" { style: "text-lg font-semibold text-foreground" }
                         col {
                             style: "gap-1.5"
@@ -629,10 +688,10 @@ widget bookshelf {
             // ── Demo 书对话框 ──
             if .show_add {
                 col {
-                    style: "absolute inset-0 bg-black/50 z-50 items-center justify-center p-4"
+                    style: "absolute inset-0 bg-black/40 z-50 items-center justify-center p-4"
                     onclick: .CloseAdd
                     col {
-                        style: "w-full max-w-md p-6 gap-4 bg-card rounded-xl shadow-lg border border-border"
+                        style: "w-full max-w-md max-h-full overflow-y-auto p-6 gap-5 bg-card rounded-xl shadow-lg border border-border"
                         text "Add a Book (Demo)" { style: "text-lg font-semibold text-foreground" }
                         col {
                             style: "gap-1.5"
@@ -682,7 +741,7 @@ widget bookshelf {
             .import_result = ""
         }
         .OpenBook(book_id str) -> {
-            router.push("/book/" + book_id + "/chapter/1")
+            router.push("/book/" + book_id)
         }
         .OpenDemo(id int) -> {
             router.push("/book/" + id.to_string() + "/chapter/1")
