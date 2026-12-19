@@ -3,6 +3,7 @@ the static directory emitted by Vite. READER_TEST_API and READER_BOOKS are
 the same as for test_autodown_reader.py. The tests never compile or download."""
 import os
 import re
+import urllib.error
 import urllib.request
 from contextlib import contextmanager
 from functools import partial
@@ -27,9 +28,10 @@ def reader(api):
         protocol_version = "HTTP/1.1"
 
         def copyfile(self, source, outputfile):
-            # Send the complete, unminified checked bundle. Large JS modules
-            # otherwise take hundreds of tiny writes on Windows.
-            self.connection.sendfile(source)
+            # Windows socket.sendfile falls back to 8 KiB writes. Stream the
+            # same unminified modules in larger blocks on every platform.
+            while chunk := source.read(512 * 1024):
+                outputfile.write(chunk)
 
         def log_message(self, *_):
             pass
@@ -45,11 +47,17 @@ def reader(api):
 
         def proxy(self):
             length = int(self.headers.get("Content-Length", "0"))
+            content_type = self.headers.get("Content-Type", "application/json")
             req = urllib.request.Request(api + self.path, self.rfile.read(length) if length else None,
-                                         headers={"Content-Type": "application/json"},
-                                         method=self.command)
+                                         headers={"Content-Type": content_type}, method=self.command)
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-            with opener.open(req, timeout=3) as response:
+            try:
+                response = opener.open(req, timeout=3)
+            except urllib.error.HTTPError as error:
+                # Forward failed upload receipts too. A dropped connection
+                # would entice the browser to retry an already consumed ticket.
+                response = error
+            with response:
                 body = response.read()
                 self.send_response(response.status)
                 self.send_header("Content-Type", response.headers["Content-Type"])
@@ -197,3 +205,41 @@ def test_return_to_first_anchor_after_later_selection(tmp_path):
             save(page.get_by_text("卡片", exact=True).click, "p0002", "tangshi-001-s001")
             save(page.get_by_text("通读", exact=True).click, "p0002", "")
             expect(book).to_contain_text("元稹")
+
+
+def test_choose_and_read_single_ad(tmp_path):
+    """F-03. Select a real chapter in the browser, including its byte upload."""
+    source = Path(os.environ["READER_BOOKS"]) / "books/tangshi/chapters/001.ad"
+    data = tmp_path / "data"
+    with service(data) as api, reader(api) as (page, site):
+        page.goto(site, wait_until="domcontentloaded")
+        with page.expect_file_chooser() as picker:
+            page.get_by_text("导入书籍", exact=True).first.click()
+        formats = set(picker.value.element.get_attribute("accept").split(","))
+        assert {".ad", ".txt", ".md", ".markdown", ".epub"} <= formats
+        assert ".json" not in formats
+        with page.expect_response("**/api/library/import-upload") as receipt:
+            with page.expect_response(re.compile(r"/api/library/uploads/[a-f0-9-]+$")) as upload:
+                picker.value.set_files(source)
+        assert upload.value.ok and receipt.value.ok
+        assert upload.value.request.headers["content-type"] == "application/octet-stream"
+        expect(page.get_by_text("001.ad：已导入", exact=True)).to_be_visible(timeout=1500)
+
+        row, = request(api, "books")["books"]
+        assert row["title"] == "001" and row["original_path"] == "file:001.ad"
+        assert row["format"] == "ad" and row["chapter_count"] == 1
+        managed = Path(row["managed_path"]).resolve(strict=True)
+        assert managed.is_relative_to(data.resolve()) and managed.name == "book.json"
+        assert (managed.parent / "1.ad").read_bytes() == source.read_bytes()
+        page.get_by_text(row["title"], exact=True).first.click()
+        book = page.locator(".autodown-book")
+        expect(book).to_contain_text("元稹", timeout=3200)
+        assert "寥落古行宮" in book.inner_text() and "::card" not in book.inner_text()
+        with page.expect_response("**/api/library/progress-v2") as saved:
+            page.get_by_text("卡片", exact=True).click()
+        assert saved.value.ok
+        expect(book.locator("h2")).to_have_text("行宮", timeout=1300)
+        expect(book.locator("p")).to_have_count(2)
+        assert "元稹" not in book.inner_text() and "閒坐說玄宗" in book.inner_text()
+        position = request(api, f"progress?book_id={row['book_id']}")["locator"]["range"]["start"]
+        assert position == {"target_id": "p0002", "card_id": "tangshi-001-s001"}
