@@ -1,17 +1,17 @@
 # Reader、Notes 与 FeaturePack 实施顺序
 
-核对日期为 2026-12-13。Reader 主检出基线为 `c300573`，Notes 为 `70cc028`，OS 为 `8822483`。交付状态取自各计划的合入回执。计数滞后、经裁定跳过或转交的用例单独列出。旧的[影响核对](05-notes-featurepack-plan-impact.md)保留 11 月 10 日的规划背景。
+2026-12-20 更新。交付以实际合入回执为准。历史计数滞后、跳过或转交的用例单独列出。[设计稿与插画](reader-ui/README.md)覆盖四条产品路由和阅读工具。
 
 ## 当前顺序
 
 | 顺序 | 工作 | 状态及下一项可验结果 |
 |---|---|---|
-| 1 | [READER-012 PDF 阅读与定位](../plans/012-pdf-product-reading-and-page-locators.md) | executing r2，0/8。实施分支 d3f9d57 已在自制样本上接通受管导入、原件复算、共享笔记与桌面冷回访。默认关闭 PDF，桌面超时和关窗会话残留待处理。 |
-| 2 | [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) → 012 T-00 → T-01 | 216 执行中 2/5，等 1350 受检绑定后恢复其余三页与 Web 端口，再在产品中复验选区、缩放、保存和冷恢复，核清桌面退出状态和时限。之后冻结格式、预算、坐标和来源版本。 |
+| 1 | [READER-012 PDF 阅读与定位](../plans/012-pdf-product-reading-and-page-locators.md) | 执行中。真实桌面与 Vue 从书架进入 PDF。Notes 主界面改文后重开回同原文。返回撤销会话已验证，桌面时限未过。 |
+| 2 | [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) → 012 T-00 → T-01 | 候选已生成四个路由并接通真实 Web 选择。验证预构建、冷启动和上游实际交付，再冻结格式与预算。 |
 | 3 | 012 T-02 → T-05 | 受管导入与离线资源 → 固定版式工作区 → 文本标注、扫描页书签和跨应用回访 → 双端新旧用例及规范。T-06 独立复审后才进入 T-07 交付。 |
-| 可独立准备 | READER-014 AutoDown 书包、通读与卡片 | 本地未提交草案 r2，0/5。先复核十二本书和两端解析结果，再接导入、目录、通读、切卡与定位。和 012 共享的书库、导入及定位入口需交叉回归。 |
+| 并行 | [READER-014 AutoDown 书包、通读与卡片](../plans/014-autodown-books-and-card-reading.md) | 两轮复审发现的跨段回访、缺失锚点与浏览器文件筛选已修，验证中。 |
 
-**012 的实际前置**　[PLAN-1335 交付](../../../auto-lang/docs/reports/1335-web-checked-rust-provider-delivery.md)的 use.rs 入口仍有限制。现有 AutoWeb rust_sidecar 已能随生成服务装配 Hayro，Reader 从受管原件重算定位。AutoUI 216 实施分支 1fef4fac 已恢复设置页，书架、详情和阅读页仍拒绝 use.web。先由 [AutoLang PLAN-1350](../../../auto-lang/docs/plans/1350-checked-vue-web-function-bindings.md) 核实受检函数和异步返回，再由 AutoUI 216 接入。AutoUI 负责端口绑定、路由作用域与宿主，Reader 负责真实业务复验。
+**012 的实际前置**　AutoWeb rust_sidecar 装配 Hayro，Reader 从受管原件重算定位。AutoUI 216 候选负责端口、路由、预构建与文档宿主。Reader 负责从书架到真实原文的双端业务复验。
 
 **Notes 证据边界**　OS-067 固定发布件 `f57d004d…` 已实际保存、更新和冷读回本轮 372 字节的 PDF 文字定位样本。后续 PDF 探针已用真实选区保存并通过服务 API 修改正文，桌面重开保留 note_id 和原文范围。服务接受不透明来源，Reader 负责解释和拒绝伪造。不能据此推定完整版本分派、NOTES-008 扩展、Notes 主界面编辑或双端 D-05 已通过。
 

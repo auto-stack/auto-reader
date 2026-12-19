@@ -1,6 +1,8 @@
 # AutoReader 产品规划与执行入口
 
-更新于 2026-12-13。当前执行 READER-012 T-00。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
+更新于 2026-12-20。优先推进 READER-012，READER-014 并行验收。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
+
+- [新版界面设计与插画](design/reader-ui/README.md)
 
 - [产品总设计（coverage v8）](design/01-product-design.md)
 - [里程碑路线与后继工作包](roadmap-v0.6.md)
@@ -26,9 +28,9 @@
 | [009 交付与导入收口](plans/archived/009-workspace-delivery-and-import-seams-closure.md) | 已归档，r4 交付 ffde2bf。头部 r3、3/8 滞后，转交项见 §12.2 |
 | [010 排版与阅读控制](plans/archived/010-reading-typography-and-controls-parity.md) | 已归档，r2、8/8，交付 9e89fce |
 | [011 标注笔记本](plans/archived/011-annotations-notebook-and-interoperability.md) | 已交付归档（2026-11-29，main ebd62c8）：范围样式/笔记本/检索/三格式导出与本应用JSON回导，共享域走Notes；draft 期差量见[独立补丁回执](plans/evidence/011/README.md) |
-| [012 PDF正式阅读](plans/012-pdf-product-reading-and-page-locators.md) | executing r2、0/8。T-00 已接通原件复算和桌面样本回访，Vue 设置页已恢复，待 AutoLang 1350 → AutoUI 216、桌面时限与清理及双端产品复验 |
+| [012 PDF正式阅读](plans/012-pdf-product-reading-and-page-locators.md) | executing r2、0/8。候选双端能从 Notes 冷回访原句。待桌面限时、AutoUI 216 交付、全套验收。 |
 | [013 Notes FeaturePack宿主](plans/archived/013-notes-featurepack-host.md) | 已归档，r5 交付 5a6415a。头部 4/8，T-08 按有边界的证据关闭 |
-| 014 AutoDown 书包与卡片 | 本地草案 r2、0/5。AutoDown 087 已交付，Reader 尚未接入 |
+| [014 AutoDown 书包与卡片](plans/014-autodown-books-and-card-reading.md) | executing r2、3/5。十二部书对拍、通读与切卡已验证，文件选择修复待复审。 |
 
 ## 工作约定
 

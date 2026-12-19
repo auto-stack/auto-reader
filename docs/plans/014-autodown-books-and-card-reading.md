@@ -3,7 +3,7 @@ plan_id: READER-014
 status: executing
 feature_name: AutoDown 书包、章节通读与卡片阅读
 plan_revision: 2
-current_step: 2
+current_step: 3
 total_steps: 5
 ---
 
@@ -11,7 +11,7 @@ total_steps: 5
 
 读者从本地书库打开一部经典，按原书目录通读，在当前段切换到学习卡，退出后再回到原文位置。首轮用《管晏列传》《学而》和《长恨歌》做双端实读，交付时覆盖全部十二种。
 
-**输入合同**：[AutoDown 书籍源格式 v1](../../auto-reader-books/docs/design/13-autodown-book-format.md) · [十二本真实书包](../../auto-reader-books/books/README.md)。当前检出中内容仓位于 `auto-reader/auto-reader-books`，构建和测试允许显式传入其目录。正式解析器属于相邻的 `../auto-down` 仓库。运行时接入正在独立工作树实施，验收使用真实内容仓。
+**输入合同**：[AutoDown 书籍源格式 v1](../../auto-reader-books/docs/design/13-autodown-book-format.md) · [十二本真实书包](../../auto-reader-books/books/README.md)。当前检出中内容仓位于 `auto-reader/auto-reader-books`，构建和测试允许显式传入其目录。正式解析器属于相邻的 `../auto-down` 仓库。使用独立工作树接入真实内容仓。证据见第 9 节。
 
 **引擎交付与现状。** auto-down 的 PLAN-087（`docs/plans/archived/087-autodown-book-reading-profile.md`）负责书籍语法、章与卡投影、持久锚点和 Vue／原生只读组件协议。现有 Reader 打开 TXT／MD 时在 `reading_page.at` 的 `scroll-pane` 中显示段落，EPUB 在 `doc-surface` 中使用 Foliate。Web 选择器只列 TXT、MD 和 EPUB，当前手动路径的 `.ad` 会被 `format_of` 识别为 TXT。本计划为 `.ad` 和书包增加专用入口，并在阅读页消费 AutoDown 的 `autodown` 只读组件。既有 Demo 的 `autodown { content: … }` 可作为最小挂载参照。
 
@@ -47,3 +47,11 @@ total_steps: 5
 ### 2026-12-20 · 第一次独立复审
 
 **stage: review · final · needs_fix**，reviewed_commit 941ddaa，复审记录 1c5303a（014 工作树 docs/reviews/reader-014-r2.md）。保留 T-01 和 T-03 的实测，重开 T-02、T-04，T-05 要求修复后回归。F-01 在跨段卡内选中后段再回原文，仍停在后段。F-02 未提供首段锚的卡会先导入成功，打开时章节为空。两例均交实施树修复。联合候选 ui-combined + joint-db44f838-back.exe 已另做两轮旧书打开，TXT 5.241 s，MD 3.775 s，EPUB 8.050 s，先前的两次 EPUB 超时 30.611 和 28.564 s 保留。
+
+
+### 2026-12-20 · 第二次独立复审及文件选择回归
+
+**stage: review · r2 · final · needs_fix**。复审提交 59c13f8，审查对象 3e64d8f。T-01、03、04 成立。T-02 的入库路径和 T-05 的最终回归仍待核对。上一轮以 API 预置书架，遗漏了从文件对话框开始的真实上传。
+
+- 82367c2 修复跨段卡返回首段和无锚卡入库。用相同输入先在旧版复现 F-01、F-02，修后独立复演通过。3e64d8f 补充解析器、修订和定位规范。工具 79bb6e3a6，准备 gen-vue 157.123 s、开发服务 7.572 s、开发 UI 16.152 s。r2-api.exe SHA-256 bd848253c23c93f8729639406818c1ccd10f973fe1775d21544dad2ed29df274。r2-api-tests.xml 16/16，32.356 s，最慢史记 4.055 s。r2-web-tests.xml 5/5，26.198 s，学而 5.773 s、长恨歌 5.440 s、管晏列传 6.095 s、选句 3.561 s、行宮跨段 5.231 s。早期首屏超时 60.35/22.34 s 保留。原始解析器双端复核 8.378 s。原生回原文手动重放总计 74.609 s，含宿主 72.973 s，p0003 → p0002，未作短时通过。
+- F-03 在 3e64d8f 实际过滤器中没有 .ad，上传测试代理未保留二进制类型。绕过筛选再现书名含 file: 前缀和回执误报。a150018 修复并于 9d32d22 补实测。gen-vue 187.567 s，开发 API 12.846 s，Vite 16.511 s。r3-api.exe c4601139ce80cdf02dcfa8eda3f51447285375cfb3f4598f37e0f054ea9c6bdb。test_choose_and_read_single_ad 从空库选择唐诗 001.ad，核对书名 001、来源、原件和学习卡进度。首次 6.612 s 在进入阅读超时，调整 Windows 静态文件传输后 5.584 s 通过。见 plan-014/r3-old-chooser.xml、r3-old-response.log、r3-chooser-v2.xml。第一轮整组 16 项 API 行为成立但唐诗、红楼超 10 s，浏览器多项首屏超时，保留失败。等待复测和独立复审。
