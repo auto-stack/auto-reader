@@ -147,6 +147,7 @@ pub fn format_of(path str) str {
         let c str = name.substr(i, 1)
         if c == "." {
             let e str = name.substr(i + 1, name.len() - i - 1).lower()
+            if e == "ad" { return "ad" }
             if e == "md" || e == "markdown" {
                 return "md"
             }

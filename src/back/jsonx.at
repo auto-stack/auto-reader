@@ -1088,6 +1088,8 @@ fn valid_loc_plain(t str, start int, end int, mode str) str {
     var seen_href int = 0
     var seen_name int = 0
     var seen_rev int = 0
+    var seen_target int = 0
+    var seen_card int = 0
     var seen_cfi int = 0
     var seen_before int = 0
     var seen_after int = 0
@@ -1164,6 +1166,15 @@ fn valid_loc_plain(t str, start int, end int, mode str) str {
                 return "locator engine revision must be non-empty"
             }
         }
+        if mode == "adpoint" {
+            if value_kind(t, j) != "str" { return "AutoDown target and card must be strings" }
+            if key == "target_id" && seen_target == 0 {
+                seen_target = 1
+            } else {
+                if key != "card_id" || seen_card == 1 { return "invalid AutoDown point" }
+                seen_card = 1
+            }
+        }
         if key == "cfi" {
             seen_cfi = 1
             if value_kind(t, j) != "str" {
@@ -1235,6 +1246,7 @@ fn valid_loc_plain(t str, start int, end int, mode str) str {
             return "locator engine missing revision"
         }
     }
+    if mode == "adpoint" && (seen_target == 0 || seen_card == 0) { return "incomplete AutoDown point" }
     if mode == "cfipoint" {
         if seen_cfi == 0 {
             return "locator range point missing cfi"
@@ -1291,6 +1303,9 @@ pub fn valid_ann_locator(t str, start int, end int) str {
     var seen_hash int = 0
     var seen_resource int = 0
     var seen_engine int = 0
+    var empty_quote bool = false
+    var ad_kind bool = false
+    var ad_point bool = false
     var seen_range int = 0
     var seen_quote int = 0
     var seen_context int = 0
@@ -1367,7 +1382,8 @@ pub fn valid_ann_locator(t str, start int, end int) str {
                 return "locator kind must be a string"
             }
             let kv str = unquote(t.substr(j, ve - j))
-            if kv != "epub_range" {
+            if kv == "autodown_anchor" { ad_kind = true }
+            if kv != "epub_range" && !ad_kind {
                 if kv != "legacy_paragraph" {
                     return "locator kind invalid"
                 }
@@ -1468,8 +1484,14 @@ pub fn valid_ann_locator(t str, start int, end int) str {
                     return "locator range bad value"
                 }
                 if k2name == "start" {
+                    if saw_start == 1 { return "duplicate range start" }
                     saw_start = 1
-                    let serr str = valid_loc_subobj(t, k2, k2v, "cfipoint")
+                    var point_mode str = "cfipoint"
+                    if t.substr(k2, k2v - k2).contains("\"target_id\"") {
+                        ad_point = true
+                        point_mode = "adpoint"
+                    }
+                    let serr str = valid_loc_subobj(t, k2, k2v, point_mode)
                     if serr != "" {
                         return serr
                     }
@@ -1496,7 +1518,7 @@ pub fn valid_ann_locator(t str, start int, end int) str {
                 return "locator quote must be a string"
             }
             if ve - j - 2 < 1 {
-                return "locator quote must be non-empty"
+                empty_quote = true
             }
             if ve - j - 2 > 8192 {
                 return "locator quote too long (<=8192)"
@@ -1557,6 +1579,8 @@ pub fn valid_ann_locator(t str, start int, end int) str {
     if seen_engine == 0 {
         return "locator missing engine"
     }
+    if empty_quote && !ad_kind { return "locator quote must be non-empty" }
+    if ad_kind != ad_point { return "locator point does not match kind" }
     if seen_range == 0 {
         return "locator missing range"
     }
@@ -2965,8 +2989,8 @@ fn valid_catalog_prefs(t str, start int, end int) str {
                             if ff != "all" {
                                 if ff != "epub" {
                                     if ff != "txt" {
-                                        if ff != "md" {
-                                            return "catalog prefs filter_format must be all|epub|txt|md"
+                                        if ff != "md" && ff != "ad" {
+                                            return "catalog prefs filter_format must be all|epub|txt|md|ad"
                                         }
                                     }
                                 }

@@ -4,6 +4,8 @@
 
 PDF 试验增量见文末 READER-012 SD-03 提案。下列旧本地注释模型不用于保存 PDF 共享正文。
 
+AutoDown 的段与句群定位、卡片选文及跨修订回访见 [READER-014 阅读规格](autodown-reading.md)。
+
 ## 注释锚模型（格式无关）
 
 - 注释记录：`annotation_id`（服务端 `str.uuid()` 分配，创建后不变）、`kind`（bookmark|highlight|comment）、`chapter_number`、`para_idx`（原行号口径，与前端 split_paragraphs 同式：空行占位不产段）、`quote`（锚段 trim 后行文本的**逐字子串**）、`occurrence`（段内第几次出现，1-based 重叠计数）、`comment`（≤2000）、`tags`（≤10×≤32 非空串）、`created_at`/`updated_at`（epoch 秒，服务端 `time.now_sec()`）。

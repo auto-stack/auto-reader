@@ -9,6 +9,8 @@ T-22 终审 pass，F-12 混排视口恢复与 10MiB 成功导入两项显式未�
 下述 TXT、Markdown 与 EPUB 规则保留。PDF 的受管导入、页索引与状态文件见本文
 READER-012 SD-02 提案和 [PDF 阅读规范](pdf-reading.md)，目前须显式开启试验。
 
+AutoDown 书包、单章导入、修订身份及目录规则见 [READER-014 阅读规格](autodown-reading.md)。
+
 ## 1. 模块与职责
 
 | 模块 | 职责 | 边界 |

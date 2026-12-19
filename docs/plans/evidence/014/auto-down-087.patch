@@ -1,0 +1,68 @@
+diff --git a/docs/plans/.next-id b/docs/plans/.next-id
+--- a/docs/plans/.next-id
++++ b/docs/plans/.next-id
+@@ -1 +1 @@
+-87
++88
+diff --git a/docs/plans/087-autodown-book-reading-profile.md b/docs/plans/087-autodown-book-reading-profile.md
+new file mode 100644
+--- /dev/null
++++ b/docs/plans/087-autodown-book-reading-profile.md
+@@ -0,0 +1,38 @@
++---
++plan_id: PLAN-087
++status: drafting
++feature_name: autodown-book-reading-profile
++plan_revision: 1
++current_step: 0
++total_steps: 5
++depends_on: []
++affects: [auto-down, auto-reader]
++---
++
++# PLAN-087 · AutoDown 书籍解析、卡片与只读组件
++
++## 交付与消费者
++
++让同一章 AutoDown 正文能够整章通读、按卡选读、按稳定 ID 回到原段或句群。AutoDown 负责语法、解析索引、源稿回写及可嵌入的只读组件。AutoReader 的 READER-014 负责书包导入、目录、阅读进度、批注和视图切换。校订历史与拆并映射由内容仓维护，解析器保留作者 ID 并提供缺失或歧义诊断。
++
++格式基准为 auto-reader-books 提交 `f972adf` 的 `docs/design/13-autodown-book-format.md`，书包修订为 `pilot-03`、格式标识为 `autodown-reading/1`。测试接受内容仓路径作为参数，随引擎保留最小测试夹具。该计划可与 PLAN-082 的 Auto 模板／Typst 原型并行实施；PLAN-084 选用真实书稿时可消费同一文档模型。
++
++## 当前代码与接入点
++
++以 auto-down 的 `autodown/packages/engine` 为根。Auto 源 `auto/parser/markdown_parser.at` 中的 `parse_blocks`、`extractAnchorBlock` 和 `applyAnchorsDeep` 已能将段尾 ID 写入块。`auto/parser/serializer.at` 有对应的锚点序列化。新增书籍语义应复用 `block_model.at` 与现有生成流程，对 TypeScript 和 Rust/VM 交付相同的锚点及卡片结果。
++
++现有 AutoUI 只读入口是 `autodown { content: … }`，可从 `autodown/demo/auto/src/front/app.at` 对照运行。Vue 的 `src/render/MarkdownRender.vue` 当前先执行 `stripAnchorTokens` 再调用 `parseDocument`。阅读模式必须在移除可见标记前采集持久 ID，并让组件提供按 ID 定位与选区回传；仅隐藏标记无法满足批注回访。
++
++## 实施步骤
++
++| 步骤 | 交付内容 | 可运行的验收 |
++|---|---|---|
++| T-01 固定真实输入与公共结果 | 冻结章结果所需字段：有序正文块、目标 ID 与类型、按声明顺序的卡及范围、带位置的诊断。定义章／卡投影、目标解析和选区到源锚的接口。既有 Markdown 的调用方式保持兼容 | 在 Web 和原生分别运行普通段锚读写基线；建立《管晏列传》《学而》《行宮》《长恨歌》的输入与期望结果 |
++| T-02 扩展块与行内语法 | 识别顶层 `::card cid 卡题`、显式 `::card ^cid ^first..^last 卡题` 及单锚形式。空行保持自然段。支持 `[句群]{^sid}`、行内样式和合法转义。连续卡在下一卡、原书标题或文件末结束 | 围栏、缩进、引用、列表和行内代码中的示例维持字面意义；真实卡题不进入目录；普通横线不结束连续卡 |
++| T-03 全章解析、输出与校订 | 章结束时统一解析前向和后向引用、允许卡与卡选文重叠；诊断重名、空卡、悬空、倒序及无效嵌套。提供源稿序列化、无标记 Markdown 导出及按卡取文。对齐 TS 与 Rust 输出 | 整章导出保留原段形和空行；改字、前插段、改卡题后持久 ID 仍相同。诊断定位到章、行及目标；流式输入完成前允许引用待解析 |
++| T-04 接入既有只读组件 | 通过 AutoUI 的 `autodown` 在 Vue 与原生 VM 消费书籍章／卡投影。暴露目标跳转与选区事件，单独返回卡 ID、段或句群 ID、选文和上下文。确定已有组件可复用的属性及须新增的协议 | 双端从整章打开《学而》第三卡，仅显示“巧言令色”该则，回访仍在同一自然段；《管晏列传》的跨段卡可跳到第二段，导出的 Markdown 与参照一致 |
++| T-05 全库回归与 Reader 交接 | 固定解析器、只读组件与原生消费入口的版本或提交，提供可重复运行的样章入口和全库对拍命令。输出兼容性与两端验证记录 | 全部 1,594 章、11 份卷首的 Markdown 与基准逐字节相同；8,946 张卡的有序 ID、题及正文一致。段 ID 共 26,796 个、句群 ID 3,697 个；19 项非学习材料可通读。在两端验证 T-04 后由 READER-014 验证真实书架至正文的全链路 |
++
++首批夹具包括 `shiji/chapters/062.ad` 的跨段故事、`lunyu/chapters/001.ad` 的首段五卡、`tangshi/chapters/001.ad` 的作者与短诗、`tangshi/chapters/250.ad` 的长诗五卡，以及 `shiji/chapters/016.ad` 和 `043.ad` 的表略与缺卷。每章旁的同名 Markdown 可作独立对照。
++
++READER-014 的书包导入/目录可与 T-01～T-03 并行，Reader 的正式通读、卡片和批注回访消费 T-04 的组件合同。当前状态为计划草案。
+diff --git a/docs/plans/README.md b/docs/plans/README.md
+--- a/docs/plans/README.md
++++ b/docs/plans/README.md
+@@ -16,10 +16,14 @@
+ 
+ 推荐顺序：082 → 原型评估 → 083 → 084/085 → 086。082 的实际输出若不理想，可先修改设计、API 和后续计划，不机械推进整条路线。
+ 
++## 书籍解析与只读组件
++
++[087 AutoDown 书籍解析、卡片与只读组件](087-autodown-book-reading-profile.md) 对接 auto-reader 的 READER-014。它交付连续卡、显式选段、章内锚点解析、双端阅读组件与全库回归。082 的原型可独立推进，084 使用真实书籍时复用本合同。
++
+ ## 编号与状态
+ 
+ - 本仓归档计划最高为 081；本次分配 082–086，检查当前计划文件和已登记 worktree 的计划目录后未发现冲突。
+-- 当前无计划分配脚本，新增 `.next-id` 记为 87，表示下一个候选编号。取号时必须复核当前/归档文件与在途任务，不能覆盖同名计划。
++- 书籍路线分配 087，当前 `.next-id` 为 88。取号时必须复核当前/归档文件与在途任务，不能覆盖同名计划。
+ - 082–086 是 auto-down 的本地计划编号，不等同于其他仓的同号计划。
+ - `drafting` 不是已实现、已验证或已合入；执行时再创建对应隔离工作树，记录实际基面、依赖和验证结果。
+ - 继续使用文档维护计划与规范；历史 `.autoos/specs.json` 只读，不为本路线恢复手写账本或缓存索引。

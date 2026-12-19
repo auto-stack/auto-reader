@@ -2,6 +2,9 @@ name: "book-reader"
 version: "1.0.0"
 scene: "ui"
 render: "vue"
+npm_deps: {
+    "@autodown/engine": "file:../auto-down/autodown/packages/engine"
+}
 title: "Book Reader"
 title_zh: "图书阅读器"
 # PLAN-956：默认 Vue + 原生 Rust API；VM 保留为显式对拍/诊断入口。
@@ -42,6 +45,6 @@ dep notesfp {
 
 # READER-012 受管 PDF 字形核验。声明、实现和版本与原件探针共用。
 rust_sidecar {
-    modules: ["reader_pdf:src/back/reader_pdf/engine.rs"]
-    deps: ["hayro-interpret:=0.7.0", "kurbo:=0.13.1", "sha2:=0.10.9"]
+    modules: ["reader_pdf:src/back/reader_pdf/engine.rs", "reader_autodown:src/back/reader_autodown/engine.rs"]
+    deps: ["hayro-interpret:=0.7.0", "kurbo:=0.13.1", "sha2:=0.10.9", "autodown-core:path:../../../auto-down/autodown/packages/engine/rust"]
 }

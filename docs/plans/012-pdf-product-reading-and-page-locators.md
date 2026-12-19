@@ -4,7 +4,7 @@ status: executing
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
-updated_at: 2026-12-13
+updated_at: 2026-12-20
 plan_revision: 2
 current_step: 0
 total_steps: 8
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 当前 executing/r2，0/8。AV、ACE/Native 和 A2R 的书架到 EPUB 正文前置已有产品证据。T-00 已通过正式后端的同源离线 PDF 资源验证、浏览器和原生表面样本验证。已分项验证离线重建、原件范围复算和 Notes 来源冷读回。浏览器串联超过单例时限，正式服务装配外部解析依赖、受管导入及双端回访待闭合。双端基线和依赖见第 9 节。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 执行中 r2。候选版已经从书架打开 PDF，在 Notes 主界面修改笔记，重启后回到同页同一句的第二处，返回书架会撤销文档访问。桌面完整用例仍超时，AutoUI 216 的预构建路径待验证。产品默认关闭 PDF。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -313,6 +313,64 @@ T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入�
 两份自制 PDF 在实施分支以二进制固定。文本原件 SHA-256 `524bad59a3efc2ccb842067a1406bf73ba2031a38674841605f4b77ae75db4bd`，扫描件 `025a3bf766b4aca17f66bb73080536f0f7fa2925019d8ec18eff5266429d65b9`。按原件绘制顺序检查文本、出现序、上下文、旋转及首末字形基线坐标。独立 MuPDF 对照取未旋转 x=42、283.893 与 y=118、153，再应用旋转。该证据仅覆盖这两个样本。真实阅读序、多字符字形、完整高亮区域、复杂版式、限额及解码隔离仍待实测。样本文件及页数上限仅用于探针。
 
 本轮为定向检查，未启动统一回归，无统一队列等待。未单列的发现、清理时间均包含在对应脚本计时中。临时材料在 `D:/autostack/plan-artifacts/plan-012/t00-1213/`，服务、进程与临时数据仅操作自有实例。下一步在空闲环境重测浏览器全程和释放，待受检装配前置交付后接正式产品。正式导入、书目和会话核验、跨应用主 UI、双端冷恢复及 D-01～05 全套未通过，T-01 未启动。无独立复审、合入或发布结论。
+
+### 2026-12-13 · T-00 生成服务与 PDF 宿主页实测
+
+**executing r2，0/8。** 实施树合入主线 c300573 后，`1ef4f23` 接通原件核验与书目会话，`8073e56` 接通阅读表面与 Notes。业务代码仅在 codex/reader-012-dev。主线尚未开放 PDF，测试仅用自制样本和隔离书库，显式设置 `AUTO_READER_PDF_PROBE=1`。暂用 1 MiB、5 页和单页选区，不能作为 T-01 产品限额或对外开放依据。
+
+**前置判断更新。** 1335 的 use.rs 仍不接收本例的依赖。现有 AutoWeb 的另一条入口已可用。单独写 use auto.reader_pdf 或 use reader_pdf 首报 Module not found；在 src/back/reader_pdf/mod.at 显式声明接口，pac.at 以 rust_sidecar 注册同名 Rust 模块及精确依赖，.at 以借用字符串调用后，完整服务成功生成和编译。Reader 的 pdf.at 从书目取得固定原件路径、校验会话与 SHA-256。Rust 仅从该文件解析字形和页坐标，返回结构化字符串。Notes 捕获和共享回导分支再次从原件核验。未改他仓、生成 Rust 或 OS pin。尚未证明打包、缓存失效和不同前端宿主均会选择相同实现。
+
+**准备与复现。** 见实施分支 tests/probe/pdf_authority/README.md、service.py、surface.py。生成使用既有定向工具 scoped_generate_reader-service-final.exe（SHA-256 `e645e84328c321b7f8c842f2f757d4fe744307753af773f52d615ce0aa581ab5`），入口为 auto_web::generate_api(project, "rust")。设置 AUTO_LANG_ROOT、AUTO_WEB_ROOT 指向主检出，复制 pac.at、src/back 到自有隔离目录。首次控制构建从生成目录运行触发全量重编，停止自有构建后改从外层指定 manifest，离线 -j 2 完成，耗时 222 s。完整应用首次编译拒绝三个 JSON 布尔转换与两处借用类型。修正 .at 后首测会话遇到 try 内 return 引发的无条件 book parse 拒绝，0.793036 s、1.698575 s；改用书目层已规范化的记录，初版通过 1.217788 s。AV 的前端时间戳实测为 0，后续改由后端 UUID 分配独立会话。
+
+最终生成 173.300 s，单独 cargo build --offline -j 2 增量 36.93 s。生成 sidecar 实现与源 SHA-256 同为 `0b32bd2179eaac2cba196c1f7d2a07928585bcaff2246ae47856ea546f403cd8`，生成工作区锁文件 `e782d4f7b21f1ebf856f70f7643ef35ad891cc5aa72c114bc1e7839f6a5f888c`，Reader 服务 `9577b421b0de0977c825d68c72e415af1d8d60e7d87e62ab70f91ea140b34909`。本轮为定向检查，未跑统一回归，未排统一队列。材料在 D:/autostack/plan-artifacts/plan-012/continue-012/。
+
+| 实测入口 | 结果及证据边界 |
+|---|---|
+| 原件、打包 | 命令行与生成服务共用同一源文件。verify.py 用预构建二进制 a2b8a793… 核 4 个范围、17 条拒绝及合法复验，2.258409 s。prepare_product_assets.py 纳入 PDF 的 HTML、JS、CSS，235 个文件逐个 SHA-256 匹配，0.061994 s。 |
+| service.py | 0.877883 s 通过。合法文本与扫描件导入、错书/会话/引擎、受管路径、旧原件 URL 拒绝、文件超限、重复句、错页/版本/原文/出现序/几何、扫描件无文本、服务重启、换版拒绝并还原、双会话独立关闭与旧会话拒读。另 compat.py 验开关默认关闭、EPUB 同库读回、去重和物理页序，1.044705 s。 |
+| surface.py | Chromium headless shell 1248，实际宿主页拖选第 2 处、点击保存、独立 Notes 服务读回和 API 修改，重启两服务后用新会话缩放 150% 并从笔记回访。n-1 revision 2、相同来源、文本层索引 2、高亮宽 381.65 px，扫描页有蓝色像素且无文本入口。最终含清理 7.151425 s 通过。首次解析 Notes 转发层错误 9.041 s；修正后功能命中但清理超时 25.954 s；最终二进制前两次首屏超时 23.363346 s、25.196190 s，失败均保留。不代表已稳定达标。 |
+| 桌面首开 | 首次 80.644 s 暴露前端时间戳为 0，改后端分配 UUID。第二次 106.567 s 窗口结束过早，第三次 123.692 s 已有 URL 但 362 帧未挂载 WebView。§2 工作树 d3f9d579ff632b04fd7ef2974759bb348b45b3dc 给阅读列补 w-full 后，python -B native4.py native4 配合 watch.py native4，132.416888 s。隔离库先通过 HTTP 导入，AV 脚本派发书架 CardClick，WebView2 用鼠标拖选第 2 处重复句并点击提交。真实 Notes 查询仅有 n-1、revision 1，正文 Desktop test。 |
+| 桌面冷恢复 | 原进程退出，python -B cold.py native5 配合 watchcold.py native5，109.294618 s。重启两服务，从 Notes API 改正文为 Desktop cold，开新窗口、独立 WebView2 目录和新会话。150% 点击笔记回访，页标签 Sample-5、高亮文本层索引 2、宽 369.932312 px。比对 native4、native5 的 saved.json，仍只有 n-1，revision 2，source 完全相同，物理页 0、字节 [50,79)、出现序 2、首末点 [100000,283333] 与 [675936,283333]。native5/restored.png 的 SHA-256 为 ad46ad9612f777084ba0db69cb43f887ca6efd35792186d1f32d3b8fa9c334a3。 |
+| Vue 产品 | 运行 vue.py，在隔离副本执行 auto run -r vue --server vm -B 17927 -F 17926，仅观察 ACE Vue 生成结果。书架、详情、阅读页均拒 use.web，设置页报 BooksStore has no checked widget consumer。gen/front/vue/src/pages/ace-route-error-{0..3}.vue 全为诊断页。36.048 s 在依赖安装期间停止自有进程。该旧命令不证明 VM 服务可用。 |
+
+桌面入口为 AUTO_UI_ENGINE=ace、AUTO_UI_BACK_TOPOLOGY=service，auto-ui-tool --internal-vm-exec-ace src/front/app.at。工具 SHA-256 为 1cd45d0571e8eced87fc5da728b79563781d63f6a7fbf54c395e0f2b6bff622e。以上桌面计时包含启动及等待帧，超过 10 s，不能计作时限通过。退出后 native4/library/sessions.json 仍有两个 PDF 会话。服务显式关闭已验证，宿主退出清理和跨进程失效未闭合。API 改文与 Notes 主界面改文分开记账。
+
+**stage: work · READER-012 r2 · outcome: blocked · T-00 / AC-01。** 原件提取与保存链在有限样本上可行。当前前置为 [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md)（起草提交 7eaa00c2，独立实施与验收）。先取得该仓可重建交付，在现行 Vue 产品入口复验四条路由，复跑真实选择与冷回访，处理桌面关窗残留和时限，核齐参考状态后再进入 T-01。Reader 继续负责服务会话、格式和定位协议。未冻结产品预算，未完成双端 D-01～05、旧格式回归、独立复审或合入。
+
+### 2026-12-13 · T-00 前置更新
+
+[AutoUI PLAN-216 §9](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 已执行 2/5，实施提交 7922a19a、1fef4fac，计划回执 98a6dde3。复建基线确认四个错误页。修复共享 Store 作用域、字符串处理器、浏览器偏好存储与文本 GET 后，定向路由回归 7/7。Reader d3f9d57 重新生成 Vue，设置页使用真实 Reader 服务，点击大字号和紧凑行距，独立读回并刷新仍选中，1.799637 s。书架、详情、阅读页仍为 use.web 诊断页，构建成功不能替代产品验收。
+
+下一项为 [AutoLang PLAN-1350](../../../auto-lang/docs/plans/1350-checked-vue-web-function-bindings.md) r1 草案（6f313aeb2e，0/5），核实受检 Web 函数和异步返回，随后 AutoUI 216 T-02 接入文件与文档端口。应用层继续保留 012 r2、0/8 和全部原有验收，未合入框架或 Reader 实施代码。
+
+### 2026-12-20 · T-00 继续执行
+
+AutoLang [1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-function-bindings.md) 已合入。AutoUI [216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 的 82c3869a 已消费该接口。沿用 codex/reader-012-dev，受管 PDF 试验继续限制在隔离数据内。书籍详情改用已声明的标题和作者字段，导入响应复用受限的 JSON 解包。四条 Vue 路由首次都生成了实际页面模块，尚须实际交互验证。与 014 分开实施，设计稿与界面范围见[阅读界面](../design/reader-ui/README.md)。
+
+### 2026-12-20 · 受管 PDF 与完整 Reader 路由
+
+**stage: work · r2 · executing · T-00，继续保留显式开关。** 主计划由主检出记账。D:/autostack/.wt/reader-012/auto-reader（codex/reader-012-dev）从 d3f9d57 继续。实现 75bf037、101e678、7b54ae1、91b6a68、dfc4202、75df674、39d3fad、0d55417、48118fa，测试 92a11c3。54e41da 为候选规范，不表示交付。AutoUI 受检生成器采用 b0825d14d 和后续 79bb6e3a6，后者保留 service 回环后端与当前页面操作。相关分支尚未正式交付。D:/autostack/plan-artifacts/plan-012/reader-check 为本轮诊断目录。
+
+- 后端仅从 .at 和 pac.at 生成，普通 debug 离线构建。初次受其他工作树已失效的 sccache 临时路径影响，33.50 s 后失败。后续进程局部停用 wrapper。第一轮重建 311.90 s 暴露 String 与借用不兼容，修复在 101e678。第二轮受管样本后端 821a78ee…，服务校验 1.044431 s，独立阅读面回访 4.113179 s。Notes f57d004d 不支持扩展导入与删除，完整链改用本地 debug a6ed3caf…，权限和旧服务边界另测。
+- 阅读页按书型分发。连续重开 EPUB 曾在同秒取到旧会话。保留旧接口，用新建会话的 UUID 直接生成原件 URL。首次表达式生成 Rust 的 E0600 已通过 39d3fad 修正。ui-v5 搭配 fresh-d4c076fd-back.exe（05a9b53c…），两次从文件选择进正文再返回，EPUB 2.445 s、TXT 2.208 s、MD 2.261 s，PDF 关闭时拒绝且无残留。脚本和日志见 plan-216/v3-5-*.log。
+- 前置构建 ui-v4 为 7.537 s，Reader API b7ece725… 为 12.382 s。由 tests/product/prepare_reader_ui.mjs 在隔离目录生成开发包。tests/product/verify_pdf_product.py 的 web-routes 覆盖空库、真实导入、详情、阅读、退出撤销会话、设置刷新，5.050140 s。web-notes 由完整 Vue 书架打开，真实拖选第二处，经 Notes 主界面编辑，重启前后同 note_id、revision 1→2、原文索引 2、高亮 381.65 px，7.221120 s。D-01 补测 0.849541 s。
+- AV 实际窗通过 AUTO_UI_ENGINE=ace、AUTO_UI_BACK_TOPOLOGY=service、AUTO_HTTP_BASE 指向隔离服务。原默认缓存容量已满，独立 AUTO_AV_CACHE_DIR 后 av6 首开 35.198 s 可见自制原文，150% 缩放成功，进程耗时 36.323 s；av7 新书 ID 重放仍 35.909 s。不能计入 10 s 时限通过。原生框架暂不支持 flex-wrap。正在核对退出、跨进程回访和运行时编译。D-01～05 和旧格式双端全套、独立终审、交付未完成。
+- 012 与 014 隔离合并试验 48118fa + e61fa63，四条真实路由齐备，gen-vue 120.438 s，后端 15.092 s。修齐 AutoDown 源码与前端依赖后 Vite 开发准备 17.517 s。合并候选单独实测《学而》6.15 s。PDF 路由行为成立但一次含清理 28.894 s，超时保留。未以试验树覆盖任一实施分支。
+
+### 2026-12-20 · 真实双端回访与第二轮联合候选
+
+**work · r2 · T-00 尚未关闭。** 在 012 的 54e41da 和 014 的 3e64d8f 上联合验证，复测隔离于两个实施位之外。D:/autostack/plan-artifacts/plan-012/reader-check 下的 joint2、ui-combined2 和 combined2-*.log 对应本轮。工具 79bb6e3a6，四页生成 205.288103 s，dev API 63.935949 s，Vite 25.829229 s。joint2-e15528e1-back.exe SHA-256 569cd62c0a209b6382d28c85596086faaaeb3158b9f574a5a08721248c3986a9，前端 manifest 3155a8b2a96f6c6d3bbd3f865e9e11e4635df0a247f967e1069eece0d96d4ea0。静态引擎由实施树实际提供。以下均为独立定向运行，含启动和清理，未分计发现与清理，未启动统一回归。
+
+| 路径与用例 | 实际判据 | 秒数与结果 |
+|---|---|---|
+| tests/pdf_workspace.py D-01、D-03 | 离线资源、坏文件、页数预算、伪造定位、旋转、状态恢复 | 0.931422、1.003120 通过 |
+| D-02、D-02-scan | 目录、双页、书签、窄屏夜览、扫描页重启 | 4.445602、2.919304 通过 |
+| D-04、D-04-formats | 两窗及会话、worker 退出和迟到写入，四格式正文和去重 | 2.044037、0.360183 通过 |
+| D-05 | 丢回包、并发编辑后保留草稿、导出回导和删除 | 修改前 8.439399 失败，丢草稿。3bc19df 只在来源、版本和快照成功后替换编辑器内容。复测 5.201424 通过 |
+| D-05-main | Notes 主界面修改同一笔记、冷重启、原文第二处 | 6.422197 通过 |
+| tests/product/verify_pdf_product.py web-routes、web-notes | 真实上传、书架、详情、阅读、返回撤销及设置。另一用例经 Notes 主界面回访 | 6.740786 通过。后者 12.212853 超时，重试 12.600175 等待正文超时 |
+| tests/native/pdf_revisit.py 原生双启动 | 真实 AV、独立 WebView2、Notes 主界面、相同引用第二处 150% 和两个窗口离开后旧会话拒绝访问 | 定帧返回 101.351594 失败。de38397ce 在外部观测后再执行 Back。首次 47.932685，二次 22.012214。合计 73.092265 s，两个窗口均正常退出，n-1 revision 1 → 2，索引 2、369.93 px。仍不满足 10 s。见 bound4.log、bound4/notes-main/receipt.json |
+| AutoUI 201637d20 预构建 | 独立生成书架和真实导入 UUID 的章节 0，首次运行缺预构建 provider | 准备 100.779598 s，缺 provider 18.344121 s 失败。切换为校验工具链身份及只读预编译路由 |
 
 ## 10. 待澄清事项
 
