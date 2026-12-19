@@ -99,3 +99,77 @@
 |---|---|---|
 | `r2-api-tests.xml` | restart 0.694，invalid 0.489，pilot 依次 lunyu 1.107、mengzi 0.864、zhuangzi 1.348、shijing 3.659、shishuo 1.146、shiji 4.055、zuozhuan 3.400、tangshi 3.459、honglou 3.073、sanguo 2.403、shuihu 3.443、xiyou 2.489，new_revision 0.230，F-02 0.433 | 16/16，跳过 0，32.356 |
 | `r2-web-tests.xml` | read_cards 的 lunyu 5.773、tangshi 5.440、shiji 6.095，selected_sentence_annotation 3.561，F-01 5.231 | 5/5，跳过 0，26.198 |
+
+## 第三次终审 · 2026-12-20
+
+| 字段 | 核验结果 |
+|---|---|
+| 合同与结论 | READER-014 r2 · `review_scope = final` · **pass**。三项问题均关闭，T-01 至 T-05 可交合并方收尾 |
+| 审查人 | Codex 独立复审上下文 `/root/review014`，沿用第一轮技能与证据目录。主持人负责主检出 §9 和归档 |
+| 工作树 | `D:/autostack/.wt/reader-014/auto-reader` · `codex/reader-014-dev`，基线 `6222c1e73d254ed0137c9066b4f72e33013eadec`，进场和写入前均核对干净状态 |
+| reviewed_commit | `9d32d22a20a0aca069cf4e582a60ce52986e42dd`，产品提交 `a150018704dba6da2d3a53785a8d9590e2b72b63`。独立报告提交仅更新本文件 |
+| 合同校验 | 主检出正文改写了工作树状态及第 9 节引导语。按首轮方法计算的正文 SHA-256 为 `bc7a51eabbe4d7745d6b885017e57dd1b02637b87c689658dd7218e0a48b89d2`。与 `491d296` 的五条 T 任务逐字一致，取各行并用 LF 拼接的 SHA-256 为 `e4cd94435568c3cd8d28763158539a81dd06fccf2c4eb46a0a5ad7f0a2b2dcd9` |
+
+本轮交接时主计划仍将 T-02 和 T-05 列为待核。以下结果补齐真实入口、原生返回、超时用例重测与旧格式联合验证，完成度据此核为 5/5。
+
+### F-03 关闭证据
+
+旧版 `r3-old-chooser.xml` 用 4.514 秒重现书籍选择器漏列 .ad。`r3-old-response.log` 透传二进制后返回 201 和 200，后端已有书目，浏览器仍显示空库并报 `dynamic value does not match object,dyn`，标题为 `file:001`。
+
+修复后的 [Web 端口](../../src/front/file_host.ts) 仅扩展书籍筛选，保留 TXT、MD、Markdown、EPUB，不开放清单上传。[书架](../../src/front/pages/bookshelf.at) 在解析前解开字符串回执，也保留原生可直接解析的对象文本。[书包导入](../../src/back/bookpack.at) 只在生成单章标题时移除上传来源的 `file:` 前缀。[浏览器回归](../../tests/product/test_autodown_browser.py) 保留请求媒体类型及错误状态，继续传输完整未压缩界面。文件读取分块调整不改变测试输入。
+
+测试从空书库点击“导入书籍”，用真实系统文件选择事件选取 `books/tangshi/chapters/001.ad`，观察到 `application/octet-stream`，上传和建档均成功。书架回显“001.ad：已导入”，标题为 001，来源为 `file:001.ad`，受管 `1.ad` 与源文件逐字节一致。点开后有元稹和诗文，切卡后无作者，卡题《行宮》、两行选文及 `p0002 / tangshi-001-s001` 进度成立。
+
+**身份边界。** 独立直连 API 上传 `行宮.章一.AD`，核对标题“行宮.章一”、完整来源、受管字节、同名重复上传及同名路径导入复用、重启后读取。上传 `book.json` 得到 `unsupported`。另一次探针预期同样字节改名 001.ad 仍复用，实际得到 `edition_conflict`。按[单章和修订规格](../specs/reader/autodown-reading.md)，文件名决定单章标题，改名改变受管清单摘要，属于同修订不同受管内容。重放时分别核对同名复用和改名冲突，未将不同清单的合并作为新验收条件。
+
+### 逐项结论
+
+| 项目 | 正式验收依据 |
+|---|---|
+| T-01 | 复核规格所列 5 项依赖摘要及三仓版本，与上轮一致。沿用 `r2-engine.log` 全量对拍。上轮落笔后另用同版 Web parser 与 Rust debug `book_reading.exe --batch` 检验 `::card ^bad ^nowhere Begin`，两端均报 `5:unknown-target:nowhere`，指向已有 `^para` 则均无诊断。用时 0.696 秒，含准备 0.062 秒 |
+| T-02 | F-02 连续卡首尾校验和首次加载共用受检索引。12 本、1,605 份源文、重复与重启、旧包、缺卷、无效输入及 F-03 的真实选择入口均已核对 |
+| T-03 | 书架至阅读器、段落连贯、作者与卷首沿用前两轮证据。新阅读页产物和上一轮逐字节一致。旧格式同时检查下述联合入口 |
+| T-04 | 《学而》前五卡与候选、《长恨歌》五卡、《行宮》一卡、史记跨段及非学习内容均有投影和实测对照。F-01 的原生 `r2-native/{receipt,evidence}.json` 显示预置后段 p0003 与卡号，实际由书架进入后执行 AdRead，服务回读 p0002 与空卡，退出 0，无页面错误。手动集成总计 74.609 秒，含启动 1.628 秒和宿主 72.973 秒，独立于 pytest 短用例 |
+| T-05 | 复核 API 重启、失效进度拒写、版本迁移与拆段拒绝，Web 选区批注、重载与卡定位。原生重启复用首轮同一书 ID 的两次运行。未将原生状态日志表述为截图级验收 |
+
+### 复审与实施计时
+
+本轮无新构建和统一测试批次，按提交复用开发工件。生成 187.567 秒，API dev 构建 12.846 秒，Vue 静态目录准备 16.511 秒。14 个已改动源码文件与生成区逐字节一致，核对源码、工件、原生记录和 XML 用时 0.166 秒，任务原文及联合入口对照 0.060 秒。pytest 只调用生成完毕的服务与页面，未见缓存未命中时触发构建。
+
+| 已核工件 | SHA-256 |
+|---|---|
+| `r3-api.exe` | `c4601139ce80cdf02dcfa8eda3f51447285375cfb3f4598f37e0f054ea9c6bdb` |
+| `r3-web/assets/file_host.js` | `39646796b896fbb03139a1ef3ea32989a2e510c8a84f07705eced8dcef8d6f1f` |
+| `r3-web/assets/bookshelf.js` | `9fb4967db46190689ad6c45eb553fe2698532198148efd0061c6a56b9fb5757f` |
+| `r3-web/assets/reading_page.js` | `0b83612984004561c8cff8c86191107637e8b2cbde69c5622e1b4cd034a877e2` |
+
+`r3-api-tests.xml` 的 16 项功能断言通过，跳过 0，总计 63.894 秒。restart 0.521，invalid 0.267，pilot 各本 lunyu 0.809、mengzi 0.631、zhuangzi 0.661、shijing 4.869、shishuo 1.544、shiji 6.546、zuozhuan 5.276、tangshi **12.087**、honglou **17.918**、sanguo 3.502、shuihu 5.116、xiyou 3.322，new_revision 0.300，F-02 0.431。粗体两项原计时超限，和实施方错开浏览器任务后直接调用原 `test_pilot(tmp_path, work)`，保留全书输入与所有断言。每项独立服务和临时库，不缩小规模。
+
+| 本次独立复验 | 导入及校验 | 主体含服务和临时目录准备 | 外层清理 | 用例 / 含导入总秒数 |
+|---|---:|---:|---:|---:|
+| test_pilot[tangshi] | 0.316 | 5.631 | 0.031 | 5.662 / 5.978，通过 |
+| test_pilot[honglou] | 0.270 | 5.314 | 0.012 | 5.326 / 5.596，通过 |
+| 中文文件名与重启探针 | 0.210 | 0.611 | 0.004 | 0.615 / 0.825，通过。先前改名预期与实际不符的探针未分计 |
+| test_choose_and_read_single_ad | 0.486 | 5.852 | 0.002 | 5.854 / 6.340，通过 |
+
+浏览器复用实施方记录，均绑定相同提交及工件，按用例核验。每项通过依据列于表末。两次整组运行分别 64.874 秒（2 通过、4 失败）、190.410 秒（1 通过、5 失败），均未跳过用例。保留共机编译和多个浏览器并行期间的超时。观察到首次加载、打开阅读页、等待点击等处超时，负载降低后按原用例复测。未调整断言、等待阈值、源文或运行配置。单项合格并不保证高负载下整批稳定。
+
+| test_autodown_browser.py 用例 | r3-web-tests.xml 秒 | r3-web-repeat.xml 秒 | 合格证据与秒数 |
+|---|---:|---:|---|
+| test_read_cards[lunyu] | 7.210 失败 | 40.130 失败 | r3-release-lunyu-2.xml 5.855，另一次 r3-release-lunyu.xml 41.507 失败 |
+| test_read_cards[tangshi] | 8.681 通过 | 18.033 失败 | r3-web-tests.xml 8.681 |
+| test_read_cards[shiji] | 10.468 失败 | 46.534 失败 | r3-release-shiji.xml 6.487 |
+| test_selected_sentence_annotation | 21.163 失败 | 29.038 失败 | r3-release-selected.xml 4.830 |
+| test_return_to_first_anchor_after_later_selection | 9.931 失败 | 7.745 通过 | r3-web-repeat.xml 7.745 |
+| test_choose_and_read_single_ad | 6.671 通过 | 48.173 失败 | r3-chooser-v2.xml 5.584，另有本轮独立复验。r3-chooser.xml 6.612 进入阅读超时 |
+
+表中 `r3-release-*` 为定向日志文件名，复测使用同一 dev 服务。以上 XML 计时含 setup、call、teardown，模块发现及清理未分计。独立复审等待与实施方 Web 复测错开，未单独使用计时器记录等待，未将等待计入用例时间。
+
+### 兼容性与收尾
+
+复核 `D:/autostack/plan-artifacts/plan-012/reader-check` 的联合候选 joint3（012 d19b9b3 与 014 a150018）。联合后端 SHA-256 `f93a1adfbffbea9f76a85366cce430dfe4ed69f93b9cadcdb2993335f63573bb`，UI 清单 `b345010abfd881da03471d8f34ba5be04a44047936a8c069e18776fabc957e86`。检查全部 69 项 UI 资产、脚本身份与两项摘要用时 0.111 秒。版本 `1ee09f867` 的 AutoUI 测试脚本按页面代理地址等待 EPUB 响应，`compat-debug.py` 相比原脚本只增加请求、响应和报错日志，沿用相同断言及超时。
+
+- `compat3-txt.log` 6.553 秒、`compat3-md.log` 6.024 秒，真实上传后核对字节、两次进详情、继续阅读、文本锚与返回。
+- `compatprobe-epub.log` 6.583 秒。两次打开均获 HTTP 200，会话 ID 不同，文档与会话参数匹配，Foliate 显示原文，退出后清除旧视图。早期等待错误端口的 51.388、6.474 秒及改为页面端口后 7.424 秒的超时均保留，仅采用完成断言的记录。
+
+本轮冻结[阅读规格](../specs/reader/autodown-reading.md)及其在[真实书库](../specs/reader/real-library.md)和[本地注释](../specs/reader/reading-annotations.md)中的入口，内容与第二轮相同，文件选择器的实现差异已关闭。保留现有 EPUB、Notes 合同，未提交额外规格清单或路线图变更。合并方负责核对最终树与受检交付的对应关系、发布规格、更新主计划及归档链接，并按授权处理工作树。
