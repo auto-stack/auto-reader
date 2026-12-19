@@ -20,8 +20,8 @@ from surface import open_surface, pair
 from playwright.sync_api import expect, sync_playwright
 
 RANGE = '/api/reader/pdf/range'
-# The earlier T-00 Notes build predates /fp/v1/import and /fp/v1/delete.
-NOTES_HASH = 'a6ed3cafaa52ff2d874f530c2b8a446e85ae9d3e9e6a7beddbb19c58411988d7'
+# Isolated development build from auto-notes 70cc02828ca74af1d766de7926e2365cb973ef29.
+NOTES_HASH = '2feb2c0be72cc8b044c8716cd21d7571a07de2a91888c03e010ddad9c547bbbd'
 NOTES_UI = {
     'index.html': 'df8576d3f0e60af3cbc922f348268aefc4864ecd5aeeac38d0a279b81597055f',
     'assets/index.js': '6fa090d4d9f67664d9df0fcc78b259c7a24da2d5b5db61392a67621e613cb9d9',
