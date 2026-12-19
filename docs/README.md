@@ -2,7 +2,7 @@
 
 更新于 2026-12-20。优先推进 READER-012，READER-014 已归档。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
 
-- [新版界面设计与插画](design/reader-ui/README.md)
+- [离线图册 · 7 张设计稿与 22 张实机截图](design/reader-ui/index.html) · [界面设计与插画](design/reader-ui/README.md)
 
 - [产品总设计（coverage v8）](design/01-product-design.md)
 - [里程碑路线与后继工作包](roadmap-v0.6.md)

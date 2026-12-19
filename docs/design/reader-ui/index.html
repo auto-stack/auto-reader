@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AutoReader · 阅读界面图册</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#203c36;background:#f6f5ef;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,main,footer{max-width:1480px;width:92%;margin:auto}header{padding:36px 0 18px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:13px}.mark{width:40px;height:40px;padding:9px;border-radius:12px;background:#135a50;color:white}
+h1,h2{font-family:Georgia,"Songti SC",SimSun,serif;font-weight:600;margin:0}
+h1{font-size:26px}h1 span{font-size:15px;margin-left:14px;border-left:1px solid #b8c4ba;padding-left:14px;font-weight:400}
+button,a{font:inherit;color:inherit;cursor:pointer}button{border:1px solid #cfd7d0;border-radius:12px;padding:6px 14px;background:transparent;white-space:nowrap}
+button:hover{background:#e0e8e1}button[aria-pressed=true]{background:#15584f;border-color:#15584f;color:white}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #d9ded7}
+nav button{padding:5px 12px;font-size:14px;border-color:transparent;border-radius:8px}
+#labels{padding:21px 0 13px;display:flex;align-items:end;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h2{font-size:26px;line-height:1.35}p{margin:5px 0 0;color:#536962;font-size:14px}
+.controls{display:flex;align-items:center;gap:12px;font:14px system-ui;font-variant-numeric:tabular-nums}.controls button{font-size:20px;padding:3px 13px}
+#full{display:grid;place-items:center;padding:22px;background:#e4eae3;border-radius:14px;min-height:310px}
+#focus{max-width:100%;max-height:74vh;display:block;border-radius:5px;box-shadow:0 6px 24px #15352c1b}
+#thumbs{display:flex;gap:10px;overflow:auto;padding:18px 2px;scrollbar-width:thin}
+#thumbs button{padding:5px;border-radius:9px;background:transparent;color:inherit;min-width:112px;font-size:12px}
+#thumbs img{display:block;object-fit:contain;height:56px;width:100%;margin-bottom:5px;border-radius:3px}
+#thumbs button[aria-pressed=true]{border:2px solid #12584c;padding:4px;background:#e0ebe2}
+footer{font-size:13px;color:#5c716b;padding:0 0 32px}a:focus-visible,button:focus-visible{outline:3px solid #ba7326;outline-offset:2px}
+@media(max-width:640px){header{padding:22px 0 12px}h1{font-size:23px}nav{flex-wrap:nowrap;overflow:auto}#full{padding:9px;min-height:180px}#focus{max-height:62vh}h2{font-size:23px}#labels{padding-top:14px}}
+</style>
+<header>
+<div class="brand"><svg class="mark" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M12 6C9 3 5 3 1 4v15c4-1 8-1 11 2 3-3 7-3 11-2V4c-4-1-8-1-11 2v15"/></svg><h1>AutoReader<span>阅读界面图册</span></h1></div>
+<div class="controls"><button id="product">实机截图</button><button id="design">设计稿</button></div>
+</header>
+<main>
+<nav aria-label="界面类别" id="sections"></nav>
+<div id="labels"><div aria-live="polite"><h2 id="title"></h2><p id="desc"></p></div>
+<div class="controls"><button id="prev" aria-label="上一张">←</button><span id="position"></span><button id="next" aria-label="下一张">→</button></div></div>
+<a id="full" target="_blank" rel="noopener" aria-label="打开原图"><img id="focus" alt=""></a>
+<div id="thumbs" aria-label="选择图片"></div>
+</main>
+<footer>选择图片可查看原尺寸。键盘左右键可翻页。实机图来自联合开发版的隔离书库，设计稿中的文字和数量仅供排版参考。<a href="README.md">设计说明</a></footer>
+<script>
+const groups=[
+ ['书架','01-library','封面、书名与来源，结合搜索和筛选浏览书库。',[['library','我的书架'],['list','列表浏览'],['selection','批量选择']]],
+ ['书籍与导入','02-library-states','从空书架开始导入，进入详情查看目录、修改信息。',[['empty','空书架'],['detail','书籍详情'],['detail-mobile','窄屏长书名']]],
+ ['正文','03-reading','按各格式保留阅读入口与章节位置。',[['epub','EPUB'],['text','纯文本'],['markdown','Markdown']]],
+ ['排版与笔记','04-tools','调整字号和行间距。批注示例展示了跨应用编辑后回到第二处同文的过程。',[['preferences','偏好设置'],['note','选择原文'],['return','冷启动回访']]],
+ ['PDF','05-pdf','对照缩略图、双页布局、同页多条高亮与扫描页书签。',[['pdf','固定版式'],['pdf-spread','双页阅读'],['pdf-highlights','同页两处高亮'],['pdf-scan','扫描页书签']]],
+ ['古籍与卡片','06-classics','从《论语》目录进入《学而》，按原文通读或逐卡阅读。',[['classics','章节通读'],['toc','原书目录'],['cards','学习卡']]],
+ ['窄屏与夜读','07-night','窄屏书架与卡片宽 375 像素。深色 PDF 在 360 像素宽度下放大至 200%。',[['shelf-mobile','窄屏书架'],['cards-mobile','窄屏卡片'],['pdf-narrow','深色文档']]]
+]
+const el=id=>document.getElementById(id)
+const buttons=(where,items,active,select)=>{const root=el(where);root.replaceChildren();items.forEach(([label,url],i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',i===active);if(url){const p=new Image();p.alt='';p.src=url;b.append(p)}b.append(label);b.onclick=()=>select(i);root.append(b)})}
+let group=0,index=0,art=false
+const screens=groups.flatMap(([name,board,desc,items],g)=>items.map(([file,label])=>[label,'screens/'+file+'.png',g]))
+const boards=groups.map(([name,file],i)=>[name,file+'.png',i])
+function show(g,mode,which){
+ group=g;art=mode;const set=art?boards:screens;index=which??set.findIndex(item=>item[2]===group)
+ const [label,url]=set[index];el('title').textContent=(art?'设计稿 · ':'')+label
+ el('desc').textContent=art?'用内置生图工具生成的视觉参考。切换到实机截图可查看当前实现。':groups[g][2]
+ el('full').href=url;el('focus').src=url;el('focus').alt=label;el('position').textContent=(index+1)+' / '+set.length
+ for(const [id,pressed] of [['product',!art],['design',art]])el(id).setAttribute('aria-pressed',pressed)
+ buttons('sections',groups.map(([name])=>[name]),g,i=>show(i,art))
+ const subset=art?boards:set.filter(s=>s[2]===g)
+ buttons('thumbs',subset,subset.indexOf(set[index]),i=>show(subset[i][2],art,set.indexOf(subset[i])))
+ for(const id of ['sections','thumbs']){const root=el(id),b=root.querySelector('[aria-pressed=true]');root.scrollLeft=b.offsetLeft-root.offsetLeft-(root.clientWidth-b.offsetWidth)/2}
+}
+function move(delta){const items=art?boards:screens;const n=(index+delta+items.length)%items.length;show(items[n][2],art,n)}
+el('product').onclick=()=>show(group,false);el('design').onclick=()=>show(group,true)
+el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1)
+document.addEventListener('keydown',e=>{if(e.altKey||e.metaKey||e.ctrlKey)return;if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)})
+show(0,false)
+</script>
+</html>
