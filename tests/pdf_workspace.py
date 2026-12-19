@@ -586,8 +586,11 @@ def notes_main(args, work, mount_reader=None):
                 assert confirmed['body'] == edited and confirmed['revision'] == 2 and confirmed['source'] == source
                 app.screenshot(path=evidence / 'notes-save.png')
             except Exception:
-                print('Notes UI:', app.locator('body').inner_text()[:500])
-                app.screenshot(path=evidence / 'notes-failure.png')
+                try:
+                    print('Notes UI:', app.locator('body').inner_text()[:500])
+                    app.screenshot(path=evidence / 'notes-failure.png')
+                except Exception as capture_error:
+                    print('Could not capture Notes error screen:', capture_error)
                 raise
             if hasattr(args, 'native_reader'):
                 args.native_reader.finish()

@@ -7,11 +7,10 @@ import argparse
 import json
 import os
 from pathlib import Path
-import tempfile
 import time
 
 from playwright.sync_api import sync_playwright
-from pdf_revisit import NativeReader
+from pdf_revisit import NativeReader, desktop_workspace
 from pdf_workspace import ASSETS, ENGINE, SCAN, TEXT, compact, import_pdf, reader, sha
 
 
@@ -105,8 +104,14 @@ def text_controls(page, position, out):
         return [r.toString(), a.dataset.number, rect.width, rect.height]
     }""")
     assert hit[:2] == ['Repeated PDF', '2'] and hit[3] > hit[2] > 0, hit
-    left, right = [item.bounding_box() for item in page.locator('article').all()]
-    main = page.locator('main').bounding_box()
+    # Automatic fitting may replace both articles. Compare a single frame.
+    main, left, right = page.wait_for_function("""() => {
+        const panel = document.querySelector('main')
+        const articles = [...panel.querySelectorAll('article')]
+        if (panel.getAttribute('aria-busy') === 'true' || articles.length !== 2) return false
+        const boxes = [panel, ...articles].map(el => el.getBoundingClientRect().toJSON())
+        return boxes.every(b => b.width && b.height) && boxes
+    }""").json_value()
     assert main['x'] <= left['x'] and left['x'] + left['width'] < right['x']
     assert right['x'] + right['width'] <= main['x'] + main['width']
     assert left['height'] > left['width'] and right['width'] > right['height']
@@ -229,21 +234,8 @@ def main():
         raise SystemExit('PREP_MISSING: prepared desktop provider')
     args.out_dir.mkdir(parents=True, exist_ok=True)
     try:
-        tmp = tempfile.TemporaryDirectory(dir=args.out_dir)
-        try:
-            evidence = run(args, Path(tmp.name))
-        finally:
-            # WebView2 may hold a profile handle briefly after AV exits.
-            # Cleanup is mandatory and included in the same wall-clock limit.
-            deadline = time.monotonic() + 1
-            while True:
-                try:
-                    tmp.cleanup()
-                    break
-                except OSError as exc:
-                    if getattr(exc, 'winerror', None) not in (32, 145) or time.monotonic() >= deadline:
-                        raise
-                    time.sleep(.05)
+        with desktop_workspace(args.out_dir, start) as work:
+            evidence = run(args, work)
         evidence.update(case=args.case, reader=args.binary_sha, tool=args.tool_sha,
                         routes=args.routes_sha, original=sha(args.source), assets=sha(ASSETS / 'manifest.json'))
         (args.out_dir / 'controls.json').write_text(compact(evidence), encoding='utf8')

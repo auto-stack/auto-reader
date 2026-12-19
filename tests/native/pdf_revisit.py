@@ -2,6 +2,7 @@
 Both launches require prepared routes. No application state is injected into
 the view. All inputs are owned temporary book and Notes data.
 """
+from contextlib import contextmanager
 import argparse
 import json
 import os
@@ -16,6 +17,24 @@ from urllib.request import urlopen
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from pdf_workspace import ENGINE, NOTES_HASH, TEXT, compact, import_pdf, notes_main, reader, sha
+
+
+@contextmanager
+def desktop_workspace(parent, started):
+    """Wait for WebView2 to release only our own profile, within the case budget."""
+    tmp = tempfile.TemporaryDirectory(dir=parent)
+    try:
+        yield Path(tmp.name)
+    finally:
+        while True:
+            try:
+                tmp.cleanup()
+                break
+            except OSError as exc:
+                left = started + 10 - time.perf_counter()
+                if getattr(exc, 'winerror', None) not in (32, 145) or left <= 0:
+                    raise
+                time.sleep(min(.05, left))
 
 
 class NativeReader:
@@ -79,7 +98,7 @@ class NativeReader:
                    AUTO_READER_DATA=str(work/'library'), AUTO_READER_PDF_PROBE='1',
                    AUTO_UI_INSTANCES='1', AUTO_UI_SCRIPT='5:clickpagemsg:0:CardClick,6:await-page:0:Back',
                    WEBVIEW2_USER_DATA_FOLDER=str(work/f'webview-{self.number}'),
-                   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port} --remote-debugging-address=127.0.0.1')
+                   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=f'--remote-debugging-port={port} --remote-debugging-address=127.0.0.1 --no-proxy-server --disable-background-networking --disable-component-update --disable-sync')
         with (self.args.out_dir/f'desktop-{self.number}.log').open('wb') as log:
             self.proc = subprocess.Popen([self.args.tool,'--internal-vm-exec-ace','src/front/app.at'],
                                          cwd=self.args.project, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
@@ -165,7 +184,7 @@ def main():
     args.native_reader=NativeReader(args)
     print('Identities checked', time.perf_counter() - started,flush=True)
     try:
-        with tempfile.TemporaryDirectory(dir=args.out_dir) as tmp:
+        with desktop_workspace(args.out_dir, started) as tmp:
             try:
                 notes_main(args, Path(tmp))
             finally:
