@@ -157,8 +157,11 @@ pub fn sh_book_notes_json(book_id str) str {
                 var tags_j str = json.encode(sh_tags_json(it.tags))
                 var src_j str = json.encode(sh_source_json(it.source))
                 if Env.get("READER_TEST_EXPORT_FAULT") == "handle" {
-                    tags_j = json.encode("" + it.tags)
-                    src_j = json.encode("" + it.source)
+                    // Rust renders structured dynamic values as valid JSON.
+                    // Reproduce the legacy VM's numeric handle strings
+                    // explicitly so both hosts exercise the read-back guard.
+                    tags_j = json.encode("12345")
+                    src_j = json.encode("67890")
                 }
                 o = o + ",\"tags_json\":" + tags_j
                 o = o + ",\"revision\":" + ("" + it.revision)
