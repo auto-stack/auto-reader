@@ -387,7 +387,7 @@ fn body_style_of(font str, line str) str {
     if line == "compact" {
         lead_cls = "leading-snug"
     }
-    return "font-serif " + size_cls + " " + lead_cls
+    return "font-serif text-left min-w-0 break-words " + size_cls + " " + lead_cls
 }
 
 /// READER-002：阅读列宽（宽窄布局）。缺省 medium=max-w-2xl（001 原状）。
@@ -803,40 +803,43 @@ widget reading_page {
                     text "正在打开…" { style: "font-medium text-muted-foreground flex-1 truncate" }
                 }
                 if !.is_pdf {
-                    button {
-                        onclick: .ToggleSearch
-                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
-                        icon (name: "search", size: 16)
-                        text "搜索" {}
-                    }
-                    button {
-                        onclick: .ToggleAnns
-                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
-                        icon (name: "pen-line", size: 16)
-                        text "注释" {}
-                    }
-                    button {
-                        onclick: .ToggleFp
-                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
-                        text "共享笔记" {}
-                    }
-                    if !.is_ad {
+                    row {
+                        style: "items-center justify-between w-full md:w-auto gap-0 md:gap-2 flex-wrap"
                         button {
-                            onclick: .ToggleStyle
-                            style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
-                            text "Aa" {}
+                            onclick: .ToggleSearch
+                            style: "inline-flex items-center gap-1 px-1 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                            icon (name: "search", size: 16)
+                            text "搜索" {}
                         }
-                    }
-                    button {
-                        onclick: .ToggleToc
-                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
-                        icon (name: "list", size: 16)
-                        text "目录" {}
-                    }
-                    button {
-                        onclick: .ToggleHelp
-                        style: "px-2 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                        text "？" {}
+                        button {
+                            onclick: .ToggleAnns
+                            style: "inline-flex items-center gap-1 px-1 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                            icon (name: "pen-line", size: 16)
+                            text "注释" {}
+                        }
+                        button {
+                            onclick: .ToggleFp
+                            style: "inline-flex items-center gap-1 px-1 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                            text "共享笔记" {}
+                        }
+                        if !.is_ad {
+                            button {
+                                onclick: .ToggleStyle
+                                style: "inline-flex items-center gap-1 px-1 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                                text "Aa" {}
+                            }
+                        }
+                        button {
+                            onclick: .ToggleToc
+                            style: "inline-flex items-center gap-1 px-1 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                            icon (name: "list", size: 16)
+                            text "目录" {}
+                        }
+                        button {
+                            onclick: .ToggleHelp
+                            style: "px-2 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                            text "？" {}
+                        }
                     }
                 }
             }
@@ -2088,7 +2091,7 @@ widget reading_page {
                                                         }
                                                     }
                                                     if p.kind == "text" {
-                                                        text p.text { style: .body_style }
+                                                        text p.text { style: f"flex-1 ${.body_style}" }
                                                     }
                                                 }
                                                 // READER-010 T-04：图片移出可点击 col

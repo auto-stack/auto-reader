@@ -244,7 +244,7 @@ fn default_jacket(bid str, kind str) str {
     // Use the random part of the persistent book id. The leading UUID
     // digits can coincide for every book imported during the same minute.
     var sample str = ""
-    if bid.len() > 10 { sample = bid.substr(9, 1) }
+    if bid.len() > 10 { sample = bid.substr(bid.len() - 1, 1) }
     let digits str = "0123456789abcdef"
     let category int = digits.find(sample) % 3
     if category == 0 { return "/api/reader/asset/reader-pine.png" }
