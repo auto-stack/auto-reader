@@ -452,8 +452,8 @@ fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
     if fformat != "all" {
         if fformat != "epub" {
             if fformat != "txt" {
-                if fformat != "md" {
-                    return "filter_format 必须 all|epub|txt|md"
+                if fformat != "md" && fformat != "pdf" {
+                    return "filter_format 必须 all|epub|pdf|txt|md"
                 }
             }
         }

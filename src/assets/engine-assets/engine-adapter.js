@@ -985,5 +985,5 @@ export async function mountProbe(opts) {
     window.__reader.pollCommands = pollCommands
     const cmdTimer = setInterval(pollCommands, 1200)
     window.__reader.cmdTimer = cmdTimer
-    return { view, book, loadMs }
+    return { view, book, loadMs, cmdTimer }
 }

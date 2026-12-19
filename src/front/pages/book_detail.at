@@ -6,7 +6,7 @@ use store: BooksStore
 // 视图条件只用字段比较（VM 轨视图方法调用恒假——notes_store 在册实测）；
 // 归属展示 = member_line 预计算文本 + 每组「切换归属」按钮（handler 按
 // group_ids 判向）。widget 内局部 fn 不支持——纯计算全部下沉 libview。
-use libview: esc_json, reload_detail
+use libview: esc_json, reload_detail, unwrap_resp
 // READER-008 T-03/T-04：真实文件选择端口（封面替换用；分轨见 ports/file_host.*.at）。
 use.web pickCoverFile from "src/front/ports/file_host.at"
 use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
@@ -48,7 +48,6 @@ widget book_detail {
         var book_id int = 0
         var route_id str = ""
         var is_real bool = false
-        var book = null
         var has_book bool = false
         var chapters = []
         var loaded bool = false
@@ -284,8 +283,8 @@ widget book_detail {
                             style: "gap-6"
                             col {
                                 style: "gap-2"
-                                text .book.title { style: "text-2xl font-bold text-foreground" }
-                                text .book.author { style: "text-muted-foreground" }
+                                text .eff_title { style: "text-2xl font-bold text-foreground" }
+                                text .eff_author { style: "text-muted-foreground" }
                                 text .chapters_label { style: "text-xs text-muted-foreground" }
                             }
                             col {
@@ -358,13 +357,13 @@ widget book_detail {
             store.Invalidate()
             var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -383,8 +382,9 @@ widget book_detail {
             if probe == null {
                 .is_real = false
                 try {
-                    let dv = json.parse(Http.get_json("/api/books/" + .book_id.to_string()))
-                    .book = dv
+                    let dv = json.parse(unwrap_resp(Http.get("/api/books/" + .book_id.to_string())))
+                    .eff_title = "" + dv.title
+                    .eff_author = "" + dv.author
                     .chapters_label = f"共 ${dv.chapter_count} 章"
                     .has_book = true
                     .chapters = dv.chapters
@@ -395,7 +395,6 @@ widget book_detail {
                 return
             }
             .is_real = true
-            .book = probe
             .has_book = true
             let pv = json.parse(reload_detail(br, cr, .route_id))
             .eff_title = pv.eff_title
@@ -412,7 +411,7 @@ widget book_detail {
             .real_format = pv.format
             .progress_label = f"共 ${pv.chapter_count} 章 · ${pv.format}"
             try {
-                let tv = json.parse(Http.get_json("/api/library/books/" + .route_id + "/toc"))
+                let tv = json.parse(unwrap_resp(Http.get("/api/library/books/" + .route_id + "/toc")))
                 .chapters = tv
             } catch {
                 .chapters = []
@@ -476,13 +475,13 @@ widget book_detail {
             }
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -576,13 +575,13 @@ var br str = ""
             if count == 0 { .op_result = "已取消图片选择" }
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -629,13 +628,13 @@ var br str = ""
             }
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -678,13 +677,13 @@ var br str = ""
             .new_tag = ""
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -714,13 +713,13 @@ var br str = ""
             }
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -762,13 +761,13 @@ var br str = ""
             }
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -799,13 +798,13 @@ var br str = ""
             .new_group = ""
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }
@@ -832,13 +831,13 @@ var br str = ""
             }
 var br str = ""
             try {
-                br = Http.get_json("/api/library/books/" + .route_id)
+                br = unwrap_resp(Http.get("/api/library/books/" + .route_id))
             } catch {
                 br = ""
             }
             var cr str = "{}"
             try {
-                cr = Http.get_json("/api/library/catalog")
+                cr = unwrap_resp(Http.get("/api/library/catalog"))
             } catch {
                 cr = "{}"
             }

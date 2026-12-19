@@ -8,7 +8,7 @@
 // 多选/批操作条与分组管理 = T-05/T-04（store 端点已备）。
 use store: BooksStore
 use fmt: pct1
-use libview: esc_json
+use libview: esc_json, unwrap_resp
 // READER-008 T-03：真实文件选择端口（vue=web picker 多选；vm=FileDialog
 // 多文件——同端口分轨实现，见 ports/file_host.*.at）。
 use.web pickLocalFiles from "src/front/ports/file_host.at"
@@ -50,6 +50,9 @@ fn format_next(v str) str {
         return "epub"
     }
     if v == "epub" {
+        return "pdf"
+    }
+    if v == "pdf" {
         return "txt"
     }
     if v == "txt" {
@@ -114,7 +117,7 @@ widget bookshelf {
 
     model {
         var picker_open bool = false
-        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub"]}]
+        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub", "pdf"]}]
         var show_add bool = false
         var new_title str = ""
         var new_author str = ""
@@ -406,7 +409,7 @@ widget bookshelf {
                     style: "items-center justify-center py-24 gap-3 text-muted-foreground"
                     text "📚" { style: "text-5xl opacity-40" }
                     text "开启你的书库" { style: "text-xl font-medium text-foreground" }
-                    text "点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB）" { style: "text-sm" }
+                    text "点击「导入书籍」从电脑中选择（TXT / Markdown / EPUB / PDF）" { style: "text-sm" }
                 }
             }
 
@@ -571,7 +574,7 @@ widget bookshelf {
                         text "路径导入真实书" { style: "text-lg font-semibold text-foreground" }
                         col {
                             style: "gap-1.5"
-                            text "文件路径（TXT / Markdown / EPUB）" { style: "text-sm font-medium text-foreground" }
+                            text "文件路径（TXT / Markdown / EPUB / PDF）" { style: "text-sm font-medium text-foreground" }
                             input {
                                 value: .import_path
                                 oninput: .PathChanged
@@ -837,7 +840,7 @@ widget bookshelf {
                         if .batch_cancel { cancelled = cancelled + 1 } else {
                             try {
                                 let response = Http.delete("/api/library/books/" + bid)
-                                let result = json.parse(response)
+                                let result = json.parse(unwrap_resp(response))
                                 if result.ok == true { good = good + 1 } else {
                                     failed = failed + 1
                                     failure_text = "" + result.message
@@ -955,7 +958,7 @@ widget bookshelf {
                     } else {
                         try {
                             if path != "" {
-                                response = Http.post("/api/library/import", json.from_value({ path: path, author: "", force: false }))
+                                response = Http.post_json("/api/library/import", json.from_value({ path: path, author: "", force: false }))
                             } else {
                                 if local_id != "" {
                                     let transferred str = transferLocalFile(local_id, "book").wait
@@ -966,7 +969,7 @@ widget bookshelf {
                                             Http.post("/api/library/uploads/cancel", json.from_value({ handle: handle }))
                                             label = "已取消"
                                         } else {
-                                            response = Http.post("/api/library/import-upload", json.from_value({ handle: handle, author: "", force: false }))
+                                            response = Http.post_json("/api/library/import-upload", json.from_value({ handle: handle, author: "", force: false }))
                                         }
                                     } else {
                                         label = "" + transfer.message
@@ -976,7 +979,7 @@ widget bookshelf {
                                 }
                             }
                             if response != "" {
-                                let result = json.parse(response)
+                                let result = json.parse(unwrap_resp(response))
                                 let code str = "" + result.code
                                 if code == "ok" {
                                     label = "已导入"

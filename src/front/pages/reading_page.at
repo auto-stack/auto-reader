@@ -567,6 +567,7 @@ widget reading_page {
         // 非 EPUB 真实书保持既有 scroll-pane 文本行形态）
         var is_epub bool = false
         var is_pdf bool = false
+        var pdf_sid str = ""
         var surface_url str = ""
         var surface_failed bool = false
         var engine_note str = ""
@@ -766,42 +767,44 @@ widget reading_page {
                 button {
                     onclick: .Back
                     style: "p-2 hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "←" { style: "text-lg text-foreground" }
+                    if .is_pdf { text "← 书架" { style: "text-sm font-medium" } } else { text "← 返回" { style: "text-sm font-medium" } }
                 }
                 if .loaded {
                     text .chapter_title { style: "font-medium text-foreground flex-1 truncate" }
                 } else {
                     text "Loading…" { style: "font-medium text-muted-foreground flex-1 truncate" }
                 }
-                button {
-                    onclick: .ToggleSearch
-                    style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "🔍 搜索" {}
-                }
-                button {
-                    onclick: .ToggleAnns
-                    style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "✎ 注释" {}
-                }
-                button {
-                    onclick: .ToggleFp
-                    style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "共同笔记" {}
-                }
-                button {
-                    onclick: .ToggleStyle
-                    style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "Aa" {}
-                }
-                button {
-                    onclick: .ToggleToc
-                    style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "☰ Contents" {}
-                }
-                button {
-                    onclick: .ToggleHelp
-                    style: "px-2 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
-                    text "？" {}
+                if !.is_pdf {
+                    button {
+                        onclick: .ToggleSearch
+                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        text "🔍 搜索" {}
+                    }
+                    button {
+                        onclick: .ToggleAnns
+                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        text "✎ 注释" {}
+                    }
+                    button {
+                        onclick: .ToggleFp
+                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        text "共同笔记" {}
+                    }
+                    button {
+                        onclick: .ToggleStyle
+                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        text "Aa" {}
+                    }
+                    button {
+                        onclick: .ToggleToc
+                        style: "px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        text "☰ Contents" {}
+                    }
+                    button {
+                        onclick: .ToggleHelp
+                        style: "px-2 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors shrink-0"
+                        text "？" {}
+                    }
                 }
             }
 
@@ -1728,7 +1731,7 @@ widget reading_page {
                         if .surface_url != "" {
                             doc-surface (url: .surface_url, height: 640) {
                                 id: "pdf-engine-host"
-                                style: "w-full h-full border border-border rounded-md overflow-hidden"
+                                style: "w-full h-full min-h-0 overflow-hidden"
                             }
                         } else {
                             text "PDF 表面尚未就绪" { style: "text-sm text-muted-foreground" }
@@ -2106,33 +2109,35 @@ widget reading_page {
                 }
             }
 
-            // Bottom bar: prev / progress / next
-            row {
-                style: "h-14 border-t border-border bg-card items-center px-4 gap-4 shrink-0"
-                button {
-                    onclick: .PrevChapter
-                    style: page_btn
-                    disabled: .chapter_num <= 1
-                    text "← Prev" {}
-                }
-                col {
-                    style: "flex-1 gap-1"
-                    progress {
-                        value: .progress_pct
-                        max: 100
-                        style: "w-full"
+            if !.is_pdf {
+                // Bottom bar: prev / progress / next
+                row {
+                    style: "h-14 border-t border-border bg-card items-center px-4 gap-4 shrink-0"
+                    button {
+                        onclick: .PrevChapter
+                        style: page_btn
+                        disabled: .chapter_num <= 1
+                        text "← Prev" {}
                     }
-                    row {
-                        style: "justify-between text-xs text-muted-foreground"
-                        text f"Chapter ${.chapter_num} of ${.chapter_count}" {}
-                        text .progress_label {}
+                    col {
+                        style: "flex-1 gap-1"
+                        progress {
+                            value: .progress_pct
+                            max: 100
+                            style: "w-full"
+                        }
+                        row {
+                            style: "justify-between text-xs text-muted-foreground"
+                            text f"Chapter ${.chapter_num} of ${.chapter_count}" {}
+                            text .progress_label {}
+                        }
                     }
-                }
-                button {
-                    onclick: .NextChapter
-                    style: page_btn
-                    disabled: .chapter_num >= .chapter_count
-                    text "Next →" {}
+                    button {
+                        onclick: .NextChapter
+                        style: page_btn
+                        disabled: .chapter_num >= .chapter_count
+                        text "Next →" {}
+                    }
                 }
             }
         }
@@ -2164,6 +2169,26 @@ widget reading_page {
                     pfmt = ""
                 }
                 .is_pdf = pfmt == "pdf"
+                if .is_pdf {
+                    .chapter_title = "" + probe.title
+                    .loaded = true
+                    let pdfhash str = "" + probe.source_hash
+                    let created = json.parse(library_json_input(Http.post_json("/api/reader/pdf/open", json.from_value({ book_id: .route_id, source_hash: pdfhash }))))
+                    .surface_failed = true
+                    .engine_note = "PDF 会话建立失败"
+                    if created.ok {
+                        let pdfsid str = "" + created.session_id
+                        .pdf_sid = pdfsid
+                        let surface = json.parse(library_json_input(Http.get("/api/reader/pdf/surface?session_id=" + pdfsid)))
+                        if surface.ok {
+                            .surface_url = "" + surface.url
+                            let result str = mountProductEngine(pdfsid, .route_id, pdfhash).wait
+                            .surface_failed = result != "ok"
+                            .engine_note = result
+                        }
+                    }
+                    return
+                }
                 .is_epub = pfmt == "epub"
             }
             if .is_real {
@@ -2323,23 +2348,6 @@ widget reading_page {
                     .progress_pct = pct_of(.chapter_num, total)
                 }
                 .progress_label = pct1(.progress_pct) + "%"
-                if .is_pdf {
-                    let pdfbook = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id)))
-                    let pdfhash str = "" + pdfbook.source_hash
-                    let created = json.parse(library_json_input(Http.post_json("/api/reader/pdf/open", json.from_value({ book_id: .route_id, source_hash: pdfhash }))))
-                    .surface_failed = true
-                    .engine_note = "PDF 会话建立失败"
-                    if created.ok {
-                        let pdfsid str = "" + created.session_id
-                        let surface = json.parse(library_json_input(Http.get("/api/reader/pdf/surface?session_id=" + pdfsid)))
-                        if surface.ok {
-                            .surface_url = "" + surface.url
-                            let result str = mountProductEngine(pdfsid, .route_id, pdfhash).wait
-                            .surface_failed = result != "ok"
-                            .engine_note = result
-                        }
-                    }
-                }
                 // READER-007 T-03：正式 EPUB 引擎表面自动装载——建立产品会话
                 // 后取 surface-url 并写入 model（VM 轨 doc-surface 组件消费；
                 // vue 轨经 mountProductEngine 页面自身装载），不靠驱动注入。
@@ -2557,7 +2565,19 @@ widget reading_page {
                 store.SetProgress(.book_id, .progress_pct)
             }
         }
-        .Back -> { router.push("/book/" + .route_id) }
+        .Back -> {
+            if .is_pdf {
+                if .pdf_sid != "" {
+                    try {
+                        Http.post_json("/api/reader/pdf/close", json.from_value({ session_id: .pdf_sid }))
+                    } catch { }
+                    .pdf_sid = ""
+                }
+                router.push("/")
+                return
+            }
+            router.push("/book/" + .route_id)
+        }
         .ToggleToc -> { .show_toc = !.show_toc }
         .SelectChapter(n int) -> {
             .show_toc = false
