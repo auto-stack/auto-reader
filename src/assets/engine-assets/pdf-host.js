@@ -133,6 +133,13 @@ function persist(change) {
     return writing
 }
 
+function modeHint() {
+    if (stateDamaged) return status(messages.invalid_page_state)
+    if (!current) return
+    if (main.classList.contains('pan')) return status('拖动页面浏览')
+    status(visible.some(p => p.text.trim()) ? '选择正文可复制或批注' : '图像页 · 无可选文本')
+}
+
 // PDF.js exposes UTF-16 spans. The native parser verifies UTF-8 offsets,
 // surrounding glyphs, occurrence and geometry against the managed original.
 function proposal() {
@@ -318,8 +325,7 @@ async function show(number, save = true) {
     if (changedPages) refreshHighlights()
     restore(preview, 'reader-preview')
     restore(match, 'reader-match')
-    status(current.text.trim() ? '选择正文可复制或批注' : '图像页 · 无可选文本')
-    if (stateDamaged) status(messages.invalid_page_state)
+    modeHint()
     document.body.dataset.page = number
     if (!$('#library').hidden) sidebar().catch(report)
     if (save) await persist()
@@ -838,7 +844,7 @@ function controls() {
         const pan = main.classList.toggle('pan')
         pressed('#hand', pan)
         getSelection().removeAllRanges()
-        status(pan ? '拖动页面浏览' : '已切换为文本选择')
+        modeHint()
     })
     listen(main, 'pointerdown', e => {
         if (main.classList.contains('pan')) main.setPointerCapture(e.pointerId)

@@ -246,11 +246,13 @@ def check_workspace(args, work, mount_reader=None):
         window.mouse.move(100, y - 40, steps=5)
         window.mouse.up()
         assert p.locator('main').evaluate('n => n.scrollLeft') > 0
+        expect(p.locator('footer')).to_have_text('拖动页面浏览')
         assert p.evaluate('document.body.scrollWidth <= innerWidth')
         if mount_reader:
             assert window.evaluate('document.body.scrollWidth <= innerWidth')
             window.screenshot(path=args.out_dir/'pdf-narrow.png')
         p.locator('#hand').click()
+        expect(p.locator('footer')).to_have_text('选择正文可复制或批注')
         p.locator('#spread').click()
         p.locator('article[data-number="2"]').wait_for(state='detached')
         p.locator('#page').fill('2')

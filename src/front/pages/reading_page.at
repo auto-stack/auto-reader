@@ -820,10 +820,12 @@ widget reading_page {
                         style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         text "共享笔记" {}
                     }
-                    button {
-                        onclick: .ToggleStyle
-                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
-                        text "Aa" {}
+                    if !.is_ad {
+                        button {
+                            onclick: .ToggleStyle
+                            style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                            text "Aa" {}
+                        }
                     }
                     button {
                         onclick: .ToggleToc
@@ -1229,7 +1231,7 @@ widget reading_page {
                     }
                 }
                 // EPUB 的重排参数由引擎应用，TXT/MD 的字号与行距由正文容器应用。
-                if .show_style && !.is_pdf {
+                if .show_style && !.is_pdf && !.is_ad {
                     col {
                         style: "absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-border bg-card p-4 gap-3 overflow-y-auto shadow-md"
                         if .is_epub {
@@ -2023,7 +2025,7 @@ widget reading_page {
                     scroll-pane (controller: .rsc, anchor-target: .scroll_target, anchor-revision: .scroll_request.to_string(), style: f"flex-1 min-h-0 w-full flex flex-col justify-start overflow-y-auto ${.theme_body_cls}") {
                         if .loaded {
                             col {
-                                style: f"${.layout_col_cls} w-full mx-auto px-6 py-10 gap-3 shrink-0"
+                                style: f"${.layout_col_cls} w-full mx-auto px-3 md:px-6 py-8 gap-1 shrink-0"
                                 h1 .chapter_title { style: "font-serif text-2xl md:text-3xl font-semibold text-center tracking-wide pb-5 border-b border-border" }
                                 if .is_real {
                                     if .restored_note != "" {
@@ -2039,7 +2041,7 @@ widget reading_page {
                                             col {
                                                 scroll-anchor: p.key
                                                 style: "items-stretch gap-0"
-                                                col {
+                                                row {
                                                     onclick: .TapParagraph(p.idx)
                                                     // 当前段标记类：字面量嵌套三元栅格
                                                     //（style 三元分支只吃字符串字面量
@@ -2048,49 +2050,33 @@ widget reading_page {
                                                     //para_marked_cls/para_idle_cls 逐字等价）
                                                     style: if p.idx == .cur_paragraph {
                                                             if .theme == "sepia" {
-                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#eadfbd] border-primary para-marked"
+                                                                "items-start gap-3 px-2 py-1.5 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#eadfbd] border-primary para-marked"
                                                             } else {
                                                                 if .theme == "dark" {
-                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#2a3140] border-primary para-marked"
+                                                                    "items-start gap-3 px-2 py-1.5 rounded-lg cursor-pointer transition-colors border-l-4 bg-[#2a3140] border-primary para-marked"
                                                                 } else {
-                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 bg-primary/10 border-primary para-marked"
+                                                                    "items-start gap-3 px-2 py-1.5 rounded-lg cursor-pointer transition-colors border-l-4 bg-primary/10 border-primary para-marked"
                                                                 }
                                                             }
                                                         } else {
                                                             if .theme == "sepia" {
-                                                                "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#eadfbd]"
+                                                                "items-start gap-3 px-2 py-1.5 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#eadfbd]"
                                                             } else {
                                                                 if .theme == "dark" {
-                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#2a3140]"
+                                                                    "items-start gap-3 px-2 py-1.5 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-[#2a3140]"
                                                                 } else {
-                                                                    "px-3 py-2 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-muted"
+                                                                    "items-start gap-3 px-2 py-1.5 rounded-lg cursor-pointer transition-colors border-l-4 border-transparent hover:bg-muted"
                                                                 }
                                                             }
                                                         }
-                                                    row {
-                                                        style: "items-center gap-2"
+                                                    col {
+                                                        style: "w-10 items-end shrink-0 gap-1 pt-1.5"
                                                         text f"¶${p.idx}" { style: "text-[11px] text-muted-foreground font-mono shrink-0" }
                                                         if p.mark_n > 0 {
                                                             text f"✎ ${p.mark_n}" { style: "text-xs text-primary font-mono shrink-0" }
                                                         }
                                                         if p.mark_bad > 0 {
-                                                            text "需重定位" { style: "text-xs text-destructive shrink-0" }
-                                                        }
-                                                    }
-                                                    // T-02 三态正卫栅格：图片就绪 /
-                                                    // 诚实错误（拒绝码+路径可见）/
-                                                    // 正文文本。点段=记位置行为不变。
-                                                    if p.kind == "img" {
-                                                        image (src: p.img_uri, alt: "插图", fit: "contain") {
-                                                            style: "max-w-full rounded-lg border border-border my-2"
-                                                        }
-                                                    }
-                                                    if p.kind == "imgerr" {
-                                                        col {
-                                                            style: "items-start gap-1 my-2 px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40"
-                                                            text "⚠ 插图不可用" { style: "text-sm text-destructive" }
-                                                            text p.img_err { style: "text-xs text-destructive/80 font-mono" }
-                                                            text p.text { style: "text-xs text-muted-foreground/60 font-mono" }
+                                                            text "需重定位" { style: "text-xs text-destructive text-right" }
                                                         }
                                                     }
                                                     if p.kind == "imgerr" {
@@ -2353,15 +2339,19 @@ widget reading_page {
                     }
                     col {
                         style: "flex-1 min-w-0 gap-1.5"
-                        progress {
-                            value: .progress_pct
-                            max: 100
-                            style: "w-full h-1 rounded-full overflow-hidden accent-primary [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-bar]:bg-border"
+                        if .chapter_count > 1 {
+                            progress {
+                                value: .progress_pct
+                                max: 100
+                                style: "w-full h-1 rounded-full overflow-hidden accent-primary [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-bar]:bg-border"
+                            }
                         }
                         row {
                             style: "w-full gap-2 items-center justify-between text-xs tabular-nums text-muted-foreground"
                             text f"第 ${.chapter_num} / ${.chapter_count} 章" {}
-                            text .progress_label { style: "ml-auto" }
+                            if .chapter_count > 1 {
+                                text f"章节进度 ${.progress_label}" { style: "ml-auto" }
+                            }
                         }
                     }
                     button {
@@ -3375,6 +3365,7 @@ widget reading_page {
             }
         }
         .ToggleStyle -> {
+            if .is_ad || .is_pdf { return }
             .show_style = !.show_style
             .show_search = false
             .show_anns = false
