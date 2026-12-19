@@ -35,7 +35,12 @@ def save(frame, index):
 
 
 def check_ranges(frame):
-    frame.wait_for_function("CSS.highlights.get('reader-note')?.size === 2", timeout=2000)
+    # The host disallows eval. Poll the two real highlighted ranges directly.
+    deadline = time.monotonic() + 2
+    while frame.evaluate("() => CSS.highlights.get('reader-note')?.size") != 2:
+        if time.monotonic() >= deadline:
+            raise AssertionError('Expected both saved ranges in the PDF text layer')
+        frame.wait_for_timeout(20)
     ranges = frame.evaluate("""() => {
         const spans = [...document.querySelectorAll('article .textLayer span')]
         return [...CSS.highlights.get('reader-note')].map(r =>

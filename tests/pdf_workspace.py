@@ -5,6 +5,7 @@ the actual PDF host, not the enclosing Vue or AV route. Neither an independent
 Notes UI edit nor full product acceptance is implied by these checks.
 """
 import argparse
+from contextlib import ExitStack
 import json
 from pathlib import Path
 import secrets
@@ -458,13 +459,24 @@ def notes_main(args, work, mount_reader=None):
     edited = '笔记主界面改文 · PDF second occurrence'
     evidence = args.out_dir / 'notes-main'
     evidence.mkdir(exist_ok=True)
-    with sync_playwright() as pw, pw.chromium.launch(
-        executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server', '--disable-background-networking',
-        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']) as browser:
+    # Start the real application as soon as the services are live. The
+    # independent Notes browser can initialize alongside it. Close both
+    # services before opening the new library process for the cold visit.
+    with ExitStack() as resources:
+        first = resources.enter_context(ExitStack())
+        origin, fp = first.enter_context(launch(
+            args.notes, work, '/api/health', NOTES_DATA_DIR=str(notes_dir),
+            NOTES_TEST_MODE='1', NOTES_FP_POLICY=str(policy), AUTO_ALLOW_PARTIAL_DB='1'))
+        reader_base, call = first.enter_context(reader(
+            args.binary, work, **{'015_NOTES_DAEMON': origin, 'NOTES_FP_CRED': cred}))
+        if hasattr(args, 'native_reader'):
+            args.native_reader.begin(work, reader_base, call)
+        pw = resources.enter_context(sync_playwright())
+        browser = resources.enter_context(pw.chromium.launch(
+            executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server', '--disable-background-networking',
+            '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']))
         ctx = browser.new_context(viewport=dict(width=1320, height=810))
-        with launch(args.notes, work, '/api/health', NOTES_DATA_DIR=str(notes_dir),
-                    NOTES_TEST_MODE='1', NOTES_FP_POLICY=str(policy), AUTO_ALLOW_PARTIAL_DB='1') as (origin, fp), \
-                reader(args.binary, work, **{'015_NOTES_DAEMON': origin, 'NOTES_FP_CRED': cred}) as (reader_base, call):
+        with first.pop_all():
             session = reopen(call, initial)
             if mount_reader:
                 page = mount_reader(ctx, reader_base, args, book['title'])

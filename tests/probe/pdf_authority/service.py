@@ -51,6 +51,11 @@ def launch(binary, work, health, **options):
             deadline = time.monotonic() + 3
             while True:
                 try:
+                    # Windows can retry an early loopback SYN for half a
+                    # second while the server is already ready. Probe the
+                    # listener briefly, then require the real health reply.
+                    with socket.create_connection(("127.0.0.1", port), timeout=.015):
+                        pass
                     call(health)
                     break
                 except OSError:

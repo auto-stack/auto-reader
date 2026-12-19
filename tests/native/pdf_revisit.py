@@ -23,6 +23,7 @@ class NativeReader:
         self.args = args
         self.proc = None
         self.number = 0
+        self.start = time.perf_counter()
 
     def open_fixture(self, work):
         # A route is compiled for a specific book UUID. The dev build stores
@@ -57,8 +58,9 @@ class NativeReader:
             assert call('/api/reader/session', **session, engine=ENGINE)['error'] == 'session_already_bound'
         return book, session
 
-    def __call__(self, pw, work, base, call):
+    def begin(self, work, base, call):
         self.number += 1
+        print('Opening Reader',self.number, time.perf_counter() - self.start, flush=True)
         self.started = time.perf_counter()
         self.call = call
         self.session = None
@@ -81,7 +83,13 @@ class NativeReader:
         with (self.args.out_dir/f'desktop-{self.number}.log').open('wb') as log:
             self.proc = subprocess.Popen([self.args.tool,'--internal-vm-exec-ace','src/front/app.at'],
                                          cwd=self.args.project, env=env, stdin=subprocess.PIPE, stdout=log, stderr=log)
-        endpoint = f'http://127.0.0.1:{port}'
+        self.endpoint = f'http://127.0.0.1:{port}'
+
+    def __call__(self, pw, work, base, call):
+        if self.proc is None:
+            self.begin(work, base, call)
+        assert self.call is call
+        endpoint = self.endpoint
         while self.proc.poll() is None and time.perf_counter()-self.started < 145:
             try:
                 with urlopen(endpoint+'/json/list',timeout=.5) as response:
@@ -117,6 +125,7 @@ class NativeReader:
     def finish(self):
         # A scripted Back at a fixed frame can race the external Notes editor.
         # Signal it only after observing the expected selection or revisit.
+        print('Leaving Reader',self.number,time.perf_counter() - self.start,flush=True)
         self.proc.stdin.write(b'Back\n')
         self.proc.stdin.close()
         self.proc.wait(timeout=110)
@@ -154,12 +163,14 @@ def main():
     if not os.environ.get('ACE_NODE_DESKTOP_PREPARED_RUSTC') or not os.environ.get('ACE_NODE_DESKTOP_ROOT'):
         raise SystemExit('PREP_MISSING: supply the verified desktop provider and compiler identity')
     args.native_reader=NativeReader(args)
+    print('Identities checked', time.perf_counter() - started,flush=True)
     try:
         with tempfile.TemporaryDirectory(dir=args.out_dir) as tmp:
             try:
                 notes_main(args, Path(tmp))
             finally:
                 args.native_reader.stop()
+                print('Service and browser cleanup', time.perf_counter() - started,flush=True)
     finally:
         elapsed=time.perf_counter()-started
         print('desktop cold revisit total (s)', elapsed,flush=True)
