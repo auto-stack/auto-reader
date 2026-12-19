@@ -1,62 +1,150 @@
-// Both the desktop doc-surface and the Web frame load this module directly.
-// No note body, file path or caller-provided hash is accepted from the URL.
+// The AV doc-surface and Vue frame share this same-origin host. Only an
+// opaque lease is read from the URL. Files and notes are resolved by Reader.
 const $ = selector => document.querySelector(selector)
-const status = text => { $('footer').textContent = text }
-const signal = new AbortController()
+const el = (tag, text) => {
+    const node = document.createElement(tag)
+    if (text != null) node.textContent = text
+    return node
+}
+const main = $('main')
+const controller = new AbortController()
+const { signal } = controller
 const sid = new URL(location.href).searchParams.get('session')
 const assets = new URL('../pdf-assets/', import.meta.url).href
-const bytes = text => new TextEncoder().encode(text).length
-let loading, pdf, pdfjs, session, labels, render, current, selected, active, pending
-let epoch = 0
+const encoder = new TextEncoder()
+const bytes = text => encoder.encode(text).length
+const status = text => { $('footer').textContent = $('footer').title = text }
+const pressed = (id, state) => $(id).setAttribute('aria-pressed', String(state))
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
+const cancelled = () => new DOMException('操作已取消', 'AbortError')
+let loading, pdf, pdfjs, session, labels, current, active, selected, pending, match
+let visible = [], renders = new Set(), layers = new Set()
+let epoch = 0, sideEpoch = 0, searchEpoch = 0, notesEpoch = 0
+let spread = false, bookmarks = [], revision = 0, writing = Promise.resolve()
+let heartbeat, resizeTimer, searchTimer, thumbnailTask, cleanupTimer
+let results = [], resultIndex = 0, clipped = false, tab = 'thumbs'
+let ready = false, stateDamaged = false, observedSize = ''
 
+const messages = {
+    stale_position: '另一窗口已更新进度，请重试',
+    invalid_page_state: '原有进度损坏，已保留原文件',
+    wrong_session_or_source: '会话失效或原件已改变，请重新打开本书',
+    revision_conflict: '笔记已在另一窗口更新。请复制草稿后重新打开笔记',
+    quote_range: '选区与原件不符，请缩小选区',
+    locator_limit: '选区过长，请缩小选区',
+    page_write_failed: '进度写入失败，已保留原文件',
+    active_content: '不支持含脚本或活动操作的 PDF',
+}
+function report(err) {
+    if (signal.aborted || ['RenderingCancelledException', 'AbortError'].includes(err.name)) return
+    const message = messages[err.message] || ('无法完成操作 · ' + err.message)
+    status(message)
+    if (!$('aside').hidden) $('#feedback').textContent = message
+}
+function listen(target, event, fn) {
+    const node = typeof target === 'string' ? $(target) : target
+    node.addEventListener(event, async e => {
+        try { await fn(e) } catch (err) { report(err) }
+    }, { signal })
+}
+function button(parent, text, fn) {
+    const b = el('button', text)
+    // Detached panel rows must be collectible even during a long session.
+    b.onclick = async e => { try { await fn(e) } catch (err) { report(err) } }
+    parent.append(b)
+    return b
+}
 async function request(url, body) {
     const response = await fetch('/api/' + url, {
-        signal: signal.signal,
+        signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]), cache: 'no-store',
         ...(body && { method: 'POST', body: JSON.stringify(body),
             headers: { 'Content-Type': 'application/json' } }),
     })
     if (!response.ok) throw Error('HTTP ' + response.status)
-    const raw = await response.json()
-    let value = typeof raw === 'string' && raw ? JSON.parse(raw) : raw
-    // Reader forwards the Notes API envelope as a serialized string.
-    if (url.startsWith('fp/') && typeof value === 'string') value = JSON.parse(value)
-    if (value?.ok === false) throw Error(value.err_code || value.error || value.message)
+    let value = await response.json()
+    // The generated service serializes str. Proxied Notes may wrap once more.
+    for (let i = 0; i < 2 && typeof value === 'string'; i++) value = JSON.parse(value)
+    if (!value || typeof value !== 'object') throw Error('服务响应无效')
+    if (value.ok === false) throw Error(value.err_code || value.error || value.message)
     return value
 }
-
-function listen(selector, event, fn) {
-    $(selector).addEventListener(event, async e => {
-        try { await fn(e) } catch (err) { report(err) }
-    }, { signal: signal.signal })
-}
-
-function report(err) {
-    if (!signal.signal.aborted && err.name !== 'RenderingCancelledException')
-        status('无法完成操作 · ' + err.message)
-}
-
-function authority(op, input) {
+function authority(op, input = '') {
     return request('reader/pdf/range', { session_id: sid, book_id: session.book_id,
         source_hash: session.source_hash, op, input })
 }
+async function resume() {
+    const result = await authority('resume')
+    revision = result.revision
+    const page = result.found ? JSON.parse(result.value) : null
+    bookmarks = page?.bookmarks || []
+    return page
+}
+function updateMark() {
+    const marked = bookmarks.includes(current.number - 1)
+    $('#mark').title = marked ? '移除页书签' : '添加页书签'
+    $('#mark').setAttribute('aria-label', $('#mark').title)
+    pressed('#mark', marked)
+}
+function persist(change) {
+    if (!current || stateDamaged) return
+    const page = { kind: 'pdf_page', version: 1, engine: session.engine,
+        book_id: session.book_id, source_hash: session.source_hash,
+        page_index: current.number - 1, rotation: current.rotation, spread, zoom: $('#zoom').value }
+    // Serialize this view's writes. On a revision conflict refresh marks and
+    // replay just this intent, not a stale array from an earlier window.
+    writing = writing.then(async () => {
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const next = new Set(bookmarks)
+            if (change) {
+                if (change.add) next.add(page.page_index)
+                else next.delete(page.page_index)
+            }
+            const sorted = Array.from(next).sort((a, b) => a - b)
+            try {
+                const ack = await authority('position', JSON.stringify({
+                    ...page, bookmarks: sorted, revision: revision + 1,
+                }))
+                revision = ack.revision
+                bookmarks = sorted
+                updateMark()
+                if (change) {
+                    status(change.add ? '已添加页书签' : '已移除页书签')
+                    if (!$('#library').hidden && tab === 'marks') await sidebar()
+                }
+                return
+            } catch (err) {
+                if (attempt === 2 || !['stale_position', 'state_busy'].includes(err.message)) throw err
+                await sleep(35 * (attempt + 1))
+                await resume()
+            }
+        }
+    }).catch(report)
+    return writing
+}
 
-// Offset conversion never uses the first text match. Use the actual PDF.js
-// span endpoints and the same UTF-8 glyph boundaries as the native parser.
+// PDF.js exposes UTF-16 spans. The native parser verifies UTF-8 offsets,
+// surrounding glyphs, occurrence and geometry against the managed original.
 function proposal() {
     const sel = getSelection()
-    if (!sel.rangeCount || sel.isCollapsed || !current) return
+    if (!sel.rangeCount || sel.isCollapsed || !current || main.classList.contains('pan')) return
     const range = sel.getRangeAt(0)
-    const { nodes, text, number, rotation } = current
+    const page = visible.find(p => p.nodes.includes(range.startContainer))
+    if (!page) return
+    const { nodes, text, number, rotation } = page
     const offset = (node, i) => {
         const idx = nodes.indexOf(node)
         return idx < 0 ? -1 : nodes.slice(0, idx).reduce((n, t) => n + t.length, i)
     }
     const a = offset(range.startContainer, range.startOffset)
     const b = offset(range.endContainer, range.endOffset)
+    if (b < 0) { status('批注仅支持单页选区'); return }
     if (a < 0 || b <= a) return
     const quote = text.slice(a, b)
     if (!quote.trim() || quote !== quote.trim() || bytes(quote) > 256 ||
-        sel.toString().replaceAll('\n', '') !== quote) return
+        sel.toString().replaceAll('\n', '') !== quote) {
+        status('请选择单页正文，去除首尾空白，最长 256 字节')
+        return
+    }
     let occurrence = 1
     for (let i = text.indexOf(quote); i >= 0 && i < a; i = text.indexOf(quote, i + 1))
         occurrence++
@@ -65,198 +153,642 @@ function proposal() {
         prefix: [...text.slice(0, a)].slice(-12).join(''), suffix: [...text.slice(b)].slice(0, 12).join(''),
         quote, occurrence }
 }
-
-function restore() {
-    CSS.highlights.delete('reader-note')
-    if (!active || active.page_index !== current.number - 1) return
-    const { text, nodes } = current
+function restore(anchor, name) {
+    CSS.highlights.delete(name)
+    if (!anchor) return
+    const page = visible.find(p => p.number === anchor.page_index + 1)
+    if (!page) return
     const range = new Range()
     let pos = 0
-    for (const node of nodes) {
+    for (const node of page.nodes) {
         let index = 0
         for (const ch of node.data) {
-            if (pos === active.start) range.setStart(node, index)
+            if (pos === anchor.start) range.setStart(node, index)
             pos += bytes(ch)
             index += ch.length
-            if (pos === active.end) range.setEnd(node, index)
+            if (pos === anchor.end) range.setEnd(node, index)
         }
     }
-    if (!nodes.includes(range.startContainer) || !nodes.includes(range.endContainer))
-        throw Error('文本范围无法还原')
-    const start = text.slice(0, nodes.slice(0, nodes.indexOf(range.startContainer))
-        .reduce((n, t) => n + t.length, range.startOffset))
-    if (range.toString() !== active.quote || bytes(start) !== active.start ||
-        current.rotation !== active.rotation) throw Error('文本层与原件不符')
-    CSS.highlights.set('reader-note', new Highlight(range))
-    const rect = range.getBoundingClientRect()
-    const main = $('main')
-    main.scrollBy(rect.left - main.clientWidth / 2, rect.top - main.clientHeight / 2)
+    if (!page.nodes.includes(range.startContainer) || !page.nodes.includes(range.endContainer) ||
+        range.toString() !== anchor.quote || page.rotation !== anchor.rotation)
+        throw Error('文本层与原件不符')
+    CSS.highlights.set(name, new Highlight(range))
+    const rect = range.getBoundingClientRect(), scroller = main.getBoundingClientRect()
+    main.scrollBy(rect.left - scroller.left + rect.width / 2 - main.clientWidth / 2,
+        rect.top - scroller.top - main.clientHeight / 2)
 }
 
-async function show(number) {
-    if (!Number.isInteger(number) || number < 1 || number > pdf.numPages) throw Error('页码越界')
-    const id = ++epoch
-    render?.cancel()
-    $('#save').disabled = true
-    selected = null
-    status('正在排版…')
+function cancelRender() {
+    for (const render of renders) render.cancel()
+    for (const layer of layers) layer.cancel()
+}
+function release(pages) {
+    for (const item of pages) {
+        item.canvas.width = item.canvas.height = 0
+        item.page.cleanup()
+    }
+}
+async function sheet(number, id, paired) {
     const page = await pdf.getPage(number)
-    if (id !== epoch) return
+    if (id !== epoch) throw cancelled()
     const base = page.getViewport({ scale: 1 })
-    const width = ($('main').clientWidth - 30) / base.width
-    const height = ($('main').clientHeight - 30) / base.height
+    const width = Math.max(32, main.clientWidth - 36 - (paired ? 14 : 0)) / (paired ? 2 : 1) / base.width
+    const height = Math.max(32, main.clientHeight - 36) / base.height
     const zoom = $('#zoom').value
     const scale = zoom === 'fit' ? Math.min(width, height) : zoom === 'width' ? width : +zoom
     const viewport = page.getViewport({ scale })
-    if (scale <= 0 || viewport.width * viewport.height > 16777216) throw Error('页面超出显示预算')
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.ceil(viewport.width)
-    canvas.height = Math.ceil(viewport.height)
-    const layer = document.createElement('div')
+    const canvas = el('canvas'), layer = el('div'), article = el('article')
+    const w = Math.ceil(viewport.width), h = Math.ceil(viewport.height)
+    if (!(scale > 0) || !Number.isFinite(w * h) || w * h > 16777216 || Math.max(w, h) > 8192)
+        throw Error('超出显示预算，请切换到适页')
+    canvas.width = w
+    canvas.height = h
     layer.className = 'textLayer'
     layer.style.setProperty('--total-scale-factor', scale * page.userUnit)
     layer.style.setProperty('--scale-round-x', '1px')
     layer.style.setProperty('--scale-round-y', '1px')
-    render = page.render({ canvasContext: canvas.getContext('2d'), viewport,
+    article.append(canvas, layer)
+    article.dataset.number = number
+    article.setAttribute('aria-label', pageTitle(number))
+    const render = page.render({ canvasContext: canvas.getContext('2d'), viewport,
         annotationMode: pdfjs.AnnotationMode.DISABLE })
-    await render.promise
-    if (id !== epoch) return
+    renders.add(render)
+    try { await render.promise } finally { renders.delete(render) }
+    if (id !== epoch) throw cancelled()
     const content = await page.getTextContent({ disableNormalization: true })
-    if (id !== epoch) return
-    $('article').replaceChildren(canvas, layer)
-    await new pdfjs.TextLayer({ textContentSource: content, container: layer, viewport }).render()
-    if (id !== epoch) return
+    if (id !== epoch) throw cancelled()
+    const textLayer = new pdfjs.TextLayer({ textContentSource: content, container: layer, viewport })
+    layers.add(textLayer)
+    try { await textLayer.render() } finally { layers.delete(textLayer) }
+    if (id !== epoch) throw cancelled()
     const nodes = [...layer.querySelectorAll('span')].map(s => s.firstChild).filter(n => n?.nodeType === 3)
-    const text = nodes.map(t => t.data).join('')
-    current = { number, nodes, text, rotation: page.rotate }
+    return { number, nodes, text: nodes.map(t => t.data).join(''), rotation: page.rotate, article, canvas, page }
+}
+function pageTitle(n) {
+    const label = labels?.[n - 1]
+    return label && label !== String(n) ? '第 ' + n + ' 页 · ' + label : '第 ' + n + ' 页'
+}
+async function show(number, save = true) {
+    if (!Number.isInteger(number) || number < 1 || number > pdf.numPages) {
+        $('#page').value = current?.number || 1
+        throw Error('页码须在 1 至 ' + pdf.numPages + ' 之间')
+    }
+    const id = ++epoch
+    const paired = spread && number < pdf.numPages
+    cancelRender()
+    thumbnailTask?.cancel()
+    selected = null
+    $('#save').disabled = true
+    main.setAttribute('aria-busy', 'true')
+    status('正在排版…')
+    const next = []
+    try {
+        next.push(await sheet(number, id, paired))
+        if (paired) next.push(await sheet(number + 1, id, true))
+        if (id !== epoch) throw cancelled()
+    } catch (err) {
+        release(next)
+        if (id !== epoch || signal.aborted) return
+        main.setAttribute('aria-busy', 'false')
+        if (current) {
+            $('#page').value = current.number
+            $('#zoom').value = current.zoom
+            spread = current.spread
+            pressed('#spread', spread)
+        }
+        throw err
+    }
+    if (signal.aborted) return
+    $('#sheets').replaceChildren(...next.map(p => p.article))
+    release(visible)
+    visible = next
+    current = visible[0]
+    current.zoom = $('#zoom').value
+    current.spread = spread
     $('#page').value = number
     $('#page').max = pdf.numPages
-    $('#label').textContent = '/ ' + pdf.numPages + (labels ? ' · ' + labels[number - 1] : '')
+    $('#label').textContent = '/ ' + pdf.numPages
+    $('#pageLabel').textContent = labels?.[number - 1] || ''
     $('#prev').disabled = number === 1
-    $('#next').disabled = number === pdf.numPages
-    $('main').scrollTo(0, 0)
-    $('#save').hidden = !text
-    restore()
-    status(text ? '选择正文可复制或批注' : '图像页 · 无可选文本')
+    $('#next').disabled = number + visible.length > pdf.numPages
+    $('#save').hidden = visible.every(item => !item.text.trim())
+    $('#find').hidden = pdf.numPages === 1 && $('#save').hidden
+    $('#mark').disabled = stateDamaged
+    $('progress').value = (number + visible.length - 1) / pdf.numPages
+    $('#percent').textContent = Math.round($('progress').value * 100) + '%'
+    main.setAttribute('aria-busy', 'false')
+    main.scrollTo(0, 0)
+    updateMark()
+    restore(active, 'reader-note')
+    restore(match, 'reader-match')
+    status(current.text.trim() ? '选择正文可复制或批注' : '图像页 · 无可选文本')
+    if (stateDamaged) status(messages.invalid_page_state)
     document.body.dataset.page = number
+    if (!$('#library').hidden) sidebar().catch(report)
+    if (save) await persist()
+}
+async function turn(delta) {
+    if (!current) return
+    const number = current.number + (spread ? 2 : 1) * delta
+    if (number <= pdf.numPages) await show(Math.max(1, number))
+}
+function hideRail() {
+    sideEpoch++
+    thumbnailTask?.cancel()
+    $('#library').hidden = true
+    $('#rail').replaceChildren()
+    pressed('#contents', false)
+}
+function jump(number) {
+    if (innerWidth <= 880) hideRail()
+    return show(number)
+}
+async function sidebar(offset = Math.floor((current.number - 1) / 8) * 8) {
+    const id = ++sideEpoch
+    thumbnailTask?.cancel()
+    const rail = $('#rail')
+    rail.replaceChildren()
+    pressed('#contents', true)
+    $('#library').hidden = false
+    for (const name of ['thumbs', 'outline', 'marks']) pressed('#' + name, tab === name)
+    if (tab === 'marks') {
+        for (const n of bookmarks) button(rail, pageTitle(n + 1), () => jump(n + 1))
+        if (!bookmarks.length) rail.textContent = '点击工具栏的书签图标，保存当前页。'
+        return
+    }
+    if (tab === 'outline') {
+        const outline = await pdf.getOutline()
+        if (id !== sideEpoch) return
+        const append = (items, depth) => {
+            for (const item of items || []) {
+                // Named and explicit in-document destinations only. No URL,
+                // script, embedded file or external action reaches a link.
+                const b = button(rail, item.title || '无标题', async () => {
+                    const dest = typeof item.dest === 'string' ? await pdf.getDestination(item.dest) : item.dest
+                    if (!Array.isArray(dest)) throw Error('此目录项没有可用的页位置')
+                    const index = Number.isInteger(dest[0]) ? dest[0] : await pdf.getPageIndex(dest[0])
+                    if (id === sideEpoch) await jump(index + 1)
+                })
+                b.disabled = !item.dest
+                b.style.paddingInlineStart = (8 + depth * 12) + 'px'
+                if (depth < 12) append(item.items, depth + 1)
+            }
+        }
+        append(outline, 0)
+        if (!rail.childElementCount) rail.textContent = '此 PDF 没有内置目录。可通过缩略图跳页。'
+        return
+    }
+    // Eight actual, reduced canvases at most. Drop previous pages on paging.
+    if (offset) button(rail, '↑ 上一组', () => sidebar(offset - 8))
+    for (let n = offset + 1; n <= Math.min(offset + 8, pdf.numPages); n++) {
+        const page = await pdf.getPage(n)
+        if (id !== sideEpoch || signal.aborted) return
+        const base = page.getViewport({ scale: 1 })
+        const viewport = page.getViewport({ scale: Math.min(108 / base.width, 132 / base.height) })
+        const canvas = el('canvas')
+        canvas.width = Math.ceil(viewport.width)
+        canvas.height = Math.ceil(viewport.height)
+        const task = page.render({ canvasContext: canvas.getContext('2d'), viewport,
+            annotationMode: pdfjs.AnnotationMode.DISABLE })
+        thumbnailTask = task
+        try { await task.promise } finally {
+            if (thumbnailTask === task) thumbnailTask = null
+            if (!visible.some(p => p.number === n)) page.cleanup()
+        }
+        if (id !== sideEpoch || signal.aborted) return
+        const b = button(rail, String(n), () => jump(n))
+        b.className = 'thumb'
+        b.setAttribute('aria-label', pageTitle(n))
+        if (n === current.number) b.setAttribute('aria-current', 'page')
+        b.prepend(canvas)
+    }
+    if (offset + 8 < pdf.numPages) button(rail, '↓ 下一组', () => sidebar(offset + 8))
+    rail.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
 }
 
-async function edit() {
-    if (!selected || pending) return
-    const id = epoch
-    const result = await authority('resolve', JSON.stringify(selected))
-    if (id !== epoch) return
-    pending = { locator: result.value, chapter: result.chapter, quote: result.quote,
-        operation_id: crypto.randomUUID(), book_id: session.book_id, para_ch: 0, para_pi: 0 }
-    $('section').hidden = false
-    $('nav').replaceChildren()
-    $('blockquote').textContent = result.quote
-    $('aside').hidden = false
-    $('textarea').focus()
+function clearMatches() {
+    searchEpoch++
+    clearTimeout(searchTimer)
+    results = []
+    match = null
+    clipped = false
+    $('#matches').textContent = ''
+    $('#up').disabled = $('#down').disabled = true
+    CSS.highlights.delete('reader-match')
+}
+function searchBar(open) {
+    if ($('#find').hidden) return
+    pressed('#find', open)
+    $('#search').hidden = !open
+    if (open) $('#query').focus()
+    else {
+        clearMatches()
+        $('#query').value = ''
+        main.focus()
+    }
+}
+async function gotoHit(index) {
+    if (!results.length) return
+    resultIndex = (index + results.length) % results.length
+    match = results[resultIndex]
+    $('#matches').textContent = (resultIndex + 1) + '/' + results.length + (clipped ? '+' : '')
+    if (visible.some(p => p.number === match.page_index + 1)) restore(match, 'reader-match')
+    else await show(match.page_index + 1)
+}
+async function search() {
+    clearMatches()
+    const term = $('#query').value.trim()
+    if (!term) return
+    const id = searchEpoch, begin = performance.now()
+    $('#matches').textContent = '查找中…'
+    let hasText = false
+    const pattern = new RegExp(term.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&'), 'giu')
+    for (let n = 1; n <= pdf.numPages; n++) {
+        const page = await pdf.getPage(n)
+        if (id !== searchEpoch || signal.aborted) return
+        const content = await page.getTextContent({ disableNormalization: true })
+        if (!visible.some(p => p.number === n)) page.cleanup()
+        if (id !== searchEpoch || signal.aborted) return
+        const text = content.items.map(item => item.str || '').join('')
+        if (text.trim()) hasText = true
+        if (bytes(text) > 65536) throw Error('本页文本超过检索上限')
+        for (const hit of text.matchAll(pattern)) {
+            if (results.length >= 200) { clipped = true; break }
+            const start = bytes(text.slice(0, hit.index))
+            results.push({ page_index: n - 1, rotation: page.rotate,
+                start, end: start + bytes(hit[0]), quote: hit[0] })
+        }
+        if (clipped || performance.now() - begin > 6000) { clipped = true; break }
+    }
+    if (clipped) status('已达检索上限，仅显示部分结果')
+    if (!results.length) {
+        $('#matches').textContent = clipped ? '未完成' : hasText ? '无结果' : '无文本'
+        return
+    }
+    $('#up').disabled = $('#down').disabled = results.length < 2
+    await gotoHit(0)
 }
 
+// Each intent keeps the same operation_id through transport failures. Only
+// the key is stored in this WebView; draft text goes to Reader's FP slots.
+const draftPrefix = () => 'fpdraft|local|reader|pdf:' + session.book_id + '|'
+const editorBusy = busy => {
+    for (const id of ['#close', '#submit', '#discard', '#delete']) $(id).disabled = busy
+    $('textarea').readOnly = busy || pending?.sent || false
+}
 function dismiss() {
+    notesEpoch++
     $('aside').hidden = true
     $('section').hidden = true
     $('textarea').value = ''
-    $('textarea').readOnly = false
+    $('#feedback').textContent = ''
     pending = null
+    editorBusy(false)
 }
-
-async function submit() {
-    if (!pending || $('#submit').disabled) return
-    $('#close').disabled = true
-    pending.text ??= $('textarea').value
-    $('textarea').readOnly = true
-    $('#submit').disabled = true
+function editor(draft) {
+    pending = draft
+    $('nav').replaceChildren()
+    $('aside').hidden = false
+    $('section').hidden = false
+    $('#feedback').textContent = ''
+    $('h2').textContent = '笔记'
+    $('#excerptPage').textContent = '第 ' + draft.chapter + ' 页'
+    $('blockquote').textContent = draft.quote
+    $('textarea').value = draft.text || ''
+    $('#delete').hidden = !draft.note_id || draft.sent
+    $('#discard').hidden = !draft.stored
+    $('#submit').textContent = draft.sent ? '核对并重试' : '保存批注'
+    editorBusy(false)
+    $('textarea').focus()
+}
+async function edit() {
+    if (!selected || pending) return
+    const id = epoch, token = ++notesEpoch
+    const result = await authority('resolve', JSON.stringify(selected))
+    if (id !== epoch || token !== notesEpoch) return
+    active = JSON.parse(result.value).range.selection
+    restore(active, 'reader-note')
+    editor({ locator: result.value, chapter: result.chapter, quote: result.quote,
+        operation_id: crypto.randomUUID(), book_id: session.book_id })
+}
+async function checkpoint(draft) {
+    const draft_key = draftPrefix() + draft.operation_id
+    const text = JSON.stringify(draft)
+    await request('fp/draft/put', { draft_key, text,
+        state: draft.sent ? 'saving' : 'dirty', op: draft.operation_id,
+        base_rev: draft.revision || 0, input_ver: 1 })
+    localStorage.setItem(draft_key, '1')
+    draft.stored = true
+}
+async function forget(draft) {
+    const draft_key = draftPrefix() + draft.operation_id
+    await request('fp/draft/delete', { draft_key })
+    localStorage.removeItem(draft_key)
+}
+async function closeEditor(discard) {
+    if ($('#close').disabled) return
+    if (!pending) { dismiss(); return }
+    const draft = pending
+    editorBusy(true)
     try {
-        const result = await request('fp/note/capture', { ...pending, attempt_id: crypto.randomUUID() })
-        if (!result?.note?.note_id) throw Error('未取得笔记回执')
-        active = JSON.parse(pending.locator).range.selection
+        if (discard) {
+            await forget(draft)
+        } else if (!draft.sent && $('textarea').value !== (draft.text || '')) {
+            draft.text = $('textarea').value
+            await checkpoint(draft)
+        }
         dismiss()
-        restore()
-        status('已保存 · ' + result.note.note_id)
-    } finally {
-        $('#submit').disabled = false
-        $('#close').disabled = false
-    }
+    } finally { editorBusy(false) }
 }
-
+async function verifySource(draft) {
+    const result = await authority('verify', draft.locator)
+    if (result.quote !== draft.quote || result.chapter !== draft.chapter ||
+        draft.book_id !== session.book_id) throw Error('笔记来源不符')
+    return JSON.parse(result.value).range.selection
+}
+async function loadNote(note_id) {
+    const { note } = await request('fp/note/get', { note_id })
+    const source = note.source
+    if (note.note_id !== note_id || source.book_id !== 'book:' + session.book_id ||
+        source.source_hash !== session.source_hash || source.locator.kind !== 'pdf_text' ||
+        source.locator.v !== 1) throw Error('笔记版本或来源不符')
+    return { note_id, revision: note.revision, book_id: session.book_id, text: note.body,
+        operation_id: crypto.randomUUID(), quote: source.quote, chapter: source.chapter,
+        locator: source.locator.value }
+}
+async function recall(draft, editing, token) {
+    const anchor = await verifySource(draft)
+    if (token !== notesEpoch) return
+    active = anchor
+    clearMatches()
+    dismiss()
+    await show(draft.chapter)
+    status(draft.text || draft.quote)
+    if (editing) editor(draft)
+}
+async function submit(remove = false) {
+    if (!pending || $('#submit').disabled) return
+    if (remove && !confirm('将这条笔记移至回收站？')) return
+    const draft = pending
+    editorBusy(true)
+    try {
+        const anchor = await verifySource(draft)
+        let committed = false
+        const { operation_id, note_id } = draft
+        if (draft.sent) {
+            const receipt = await request('fp/note/receipt', { operation_id })
+            committed = receipt.status === 'committed'
+        } else {
+            draft.text = $('textarea').value
+            draft.remove = remove
+        }
+        if (!committed) {
+            if (note_id) {
+                const existing = await loadNote(note_id)
+                if (existing.locator !== draft.locator) throw Error('笔记来源已改变')
+                if (existing.revision !== draft.revision) throw Error('revision_conflict')
+            }
+            draft.sent = true
+            await checkpoint(draft)
+            const ids = { attempt_id: crypto.randomUUID(), operation_id }
+            const mutation = { ...ids, note_id, expected_revision: draft.revision }
+            const result = note_id
+                ? draft.remove ? await request('fp/note/delete', mutation)
+                    : await request('fp/note/update', { ...mutation, text: draft.text })
+                : await request('fp/note/capture', { ...ids, book_id: draft.book_id, quote: draft.quote,
+                    chapter: draft.chapter, locator: draft.locator, text: draft.text, para_ch: 0, para_pi: 0 })
+            if (!result.ok || (!draft.remove && !result.note?.note_id)) throw Error('未取得笔记回执')
+        }
+        await forget(draft)
+        active = draft.remove ? null : anchor
+        dismiss()
+        restore(active, 'reader-note')
+        status(draft.remove ? '已移至回收站' : '已保存')
+    } catch (err) {
+        if (pending) {
+            $('#discard').hidden = !draft.stored
+            $('#delete').hidden = draft.sent || !draft.note_id
+            if (draft.sent) $('#submit').textContent = '核对并重试'
+        }
+        throw err
+    } finally { editorBusy(false) }
+}
 async function list() {
     if (pending) return
-    const result = await request('fp/note/list', { book_id: 'book:' + session.book_id, cursor: 0, limit: 50 })
+    const token = ++notesEpoch
     const nav = $('nav')
     nav.replaceChildren()
-    for (const row of result.items) {
-        const button = document.createElement('button')
-        button.textContent = row.body || row.source?.quote || row.note_id
-        button.onclick = async () => {
-            try {
-                const { note } = await request('fp/note/get', { note_id: row.note_id })
-                if (note.source.locator.kind !== 'pdf_text') throw Error('定位类型不符')
-                const verified = await authority('verify', note.source.locator.value)
-                if (verified.quote !== note.source.quote || verified.chapter !== note.source.chapter)
-                    throw Error('笔记来源不符')
-                active = JSON.parse(verified.value).range.selection
-                dismiss()
-                await show(verified.chapter)
-                status(note.body || verified.quote)
-            } catch (err) { report(err) }
-        }
-        nav.append(button)
-    }
-    if (!nav.childElementCount) nav.textContent = '本书暂无笔记'
+    $('h2').textContent = '本书笔记'
     $('aside').hidden = false
+    $('#feedback').textContent = ''
+    for (const key of Object.keys(localStorage).filter(k => k.startsWith(draftPrefix()))) {
+        button(nav, '恢复未确认的批注', async () => {
+            const slot = await request('fp/draft/get', { draft_key: key })
+            if (!slot.found) { localStorage.removeItem(key); throw Error('已清除的草稿') }
+            const draft = JSON.parse(slot.text)
+            if (draftPrefix() + draft.operation_id !== key) throw Error('草稿来源不符')
+            draft.stored = true
+            await recall(draft, true, token)
+        })
+    }
+    async function more(cursor) {
+        const { items } = await request('fp/note/list', { book_id: 'book:' + session.book_id, cursor, limit: 50 })
+        if (token !== notesEpoch) return
+        for (const row of items) {
+            const group = el('div')
+            group.className = 'row'
+            const open = async edit => recall(await loadNote(row.note_id), edit, token)
+            button(group, row.body || row.source?.quote || row.note_id, () => open(false))
+            button(group, '编辑', () => open(true))
+            nav.append(group)
+        }
+        if (items.length === 50 && items.at(-1).seq !== cursor) {
+            button(nav, '更多笔记', async e => {
+                e.currentTarget.remove()
+                await more(items.at(-1).seq)
+            })
+        }
+        if (!nav.childElementCount) nav.textContent = '本书暂无笔记'
+    }
+    await more(0)
 }
 
-async function start() {
+function controls() {
+    listen('#prev', 'click', () => turn(-1))
+    listen('#next', 'click', () => turn(1))
+    listen('#page', 'change', e => show(e.target.valueAsNumber))
+    listen('#zoom', 'change', () => show(current.number))
+    listen('#spread', 'click', () => {
+        spread = !spread
+        pressed('#spread', spread)
+        return show(current.number)
+    })
+    listen('#save', 'click', edit)
+    listen('#notes', 'click', list)
+    listen('#close', 'click', () => closeEditor(false))
+    listen('#discard', 'click', () => closeEditor(true))
+    listen('#submit', 'click', () => submit())
+    listen('#delete', 'click', () => submit(true))
+    listen('#mark', 'click', async () => {
+        $('#mark').disabled = true
+        try { await persist({ add: !bookmarks.includes(current.number - 1) }) }
+        finally { $('#mark').disabled = stateDamaged }
+    })
+    listen('#contents', 'click', () => $('#library').hidden ? sidebar() : hideRail())
+    listen('#hide', 'click', hideRail)
+    for (const name of ['thumbs', 'outline', 'marks']) {
+        listen('#' + name, 'click', () => { tab = name; return sidebar() })
+    }
+    listen('#find', 'click', () => searchBar($('#search').hidden))
+    listen('#endSearch', 'click', () => searchBar(false))
+    listen('#up', 'click', () => gotoHit(resultIndex - 1))
+    listen('#down', 'click', () => gotoHit(resultIndex + 1))
+    listen('#query', 'input', () => {
+        clearMatches()
+        searchTimer = setTimeout(() => search().catch(report), 240)
+    })
+    listen('#query', 'keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) {
+            e.preventDefault()
+            return results.length ? gotoHit(resultIndex + (e.shiftKey ? -1 : 1)) : search()
+        }
+    })
+    listen(document, 'keydown', e => {
+        if (e.isComposing) return
+        if (e.key === 'Escape') {
+            if (!$('aside').hidden) return closeEditor(false)
+            if (!$('#search').hidden) return searchBar(false)
+            if (!$('#library').hidden) return hideRail()
+        }
+        if (e.target.matches('textarea,input,select')) return
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('#find').hidden) {
+            e.preventDefault()
+            return searchBar(true)
+        }
+        if (e.ctrlKey || e.metaKey || e.altKey) return
+        if (['ArrowLeft', 'PageUp', 'ArrowRight', 'PageDown'].includes(e.key)) {
+            e.preventDefault()
+            return turn(['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 1)
+        }
+    })
+    listen('#hand', 'click', () => {
+        const pan = main.classList.toggle('pan')
+        pressed('#hand', pan)
+        getSelection().removeAllRanges()
+        status(pan ? '拖动页面浏览' : '已切换为文本选择')
+    })
+    listen(main, 'pointerdown', e => {
+        if (main.classList.contains('pan')) main.setPointerCapture(e.pointerId)
+    })
+    listen(main, 'pointermove', e => {
+        if (main.hasPointerCapture(e.pointerId)) main.scrollBy(-e.movementX, -e.movementY)
+    })
+    listen(main, 'wheel', e => {
+        if (!e.ctrlKey || !e.deltaY) return
+        e.preventDefault()
+        const zoom = $('#zoom')
+        const options = Array.from(zoom.options).slice(2).map(o => +o.value)
+        const scale = current.canvas.width / current.page.getViewport({ scale: 1 }).width
+        const candidate = e.deltaY < 0 ? options.find(n => n > scale + .01)
+            : options.reverse().find(n => n < scale - .01)
+        if (candidate) {
+            zoom.value = String(candidate)
+            return show(current.number)
+        }
+    })
+    listen(document, 'selectionchange', () => {
+        selected = proposal()
+        $('#save').disabled = !selected
+    })
+}
+const resize = new ResizeObserver(() => {
+    const size = main.clientWidth + 'x' + main.clientHeight
+    if (observedSize === size) return
+    observedSize = size
+    if (!ready || !['width', 'fit'].includes($('#zoom').value)) return
+    clearTimeout(resizeTimer)
+    resizeTimer = setTimeout(() => {
+        if (main.getAttribute('aria-busy') !== 'true') show(current.number, false).catch(report)
+    }, 120)
+})
+async function lease() {
     const result = await request('reader/session?session_id=' + encodeURIComponent(sid))
-    session = result.session
-    if (!result.found || session.engine !== 'pdfjs@6.2.108') throw Error('会话失效')
+    if (!result.found || result.session.engine !== 'pdfjs@6.2.108' || result.session.session_id !== sid)
+        throw Error('wrong_session_or_source')
+    return result.session
+}
+async function start() {
+    session = await lease()
     pdfjs = await import('../pdf-assets/pdf.min.mjs')
     pdfjs.GlobalWorkerOptions.workerSrc = assets + 'pdf.worker.min.mjs'
     const url = new URL('../pdf/' + sid + '/' + session.book_id + '/file', import.meta.url)
-    if (signal.signal.aborted) return
+    if (signal.aborted) return
     loading = pdfjs.getDocument({ url: url.href, wasmUrl: assets, cMapUrl: assets + 'cmaps/',
         standardFontDataUrl: assets + 'standard_fonts/', iccUrl: assets + 'iccs/',
-        isEvalSupported: false, stopAtErrors: true, maxImageSize: 16777216 })
+        isEvalSupported: false, stopAtErrors: true, maxImageSize: 16777216, enableXfa: false })
+    loading.onPassword = () => fatal(Error('不支持加密 PDF'))
     pdf = await loading.promise
     labels = await pdf.getPageLabels()
-    listen('#prev', 'click', () => show(current.number - 1))
-    listen('#next', 'click', () => show(current.number + 1))
-    listen('#page', 'change', e => show(e.target.valueAsNumber))
-    listen('#zoom', 'change', () => show(current.number))
-    listen('#save', 'click', edit)
-    listen('#notes', 'click', list)
-    listen('#close', 'click', dismiss)
-    listen('#submit', 'click', submit)
-    listen('#hand', 'click', () => {
-        const pan = $('main').classList.toggle('pan')
-        $('#hand').setAttribute('aria-pressed', String(pan))
-        getSelection().removeAllRanges()
-    })
-    listen('main', 'pointerdown', e => {
-        if ($('main').classList.contains('pan')) $('main').setPointerCapture(e.pointerId)
-    })
-    listen('main', 'pointermove', e => {
-        if ($('main').hasPointerCapture(e.pointerId)) $('main').scrollBy(-e.movementX, -e.movementY)
-    })
-    document.addEventListener('selectionchange', () => {
-        selected = proposal()
-        $('#save').disabled = !selected
-    }, { signal: signal.signal })
-    await show(1)
+    let page
+    try { page = await resume() }
+    catch (err) {
+        // Preserve the malformed sidecar; a later zoom must not overwrite it.
+        stateDamaged = true
+        report(err)
+    }
+    if (signal.aborted) return
+    if (page) {
+        $('#zoom').value = page.zoom
+        spread = page.spread
+        pressed('#spread', spread)
+    }
+    if (innerWidth >= 1100) $('#library').hidden = false
+    if (innerWidth >= 1180) $('#search').hidden = false
+    controls()
+    await show(page ? page.page_index + 1 : 1, false)
+    if ($('#find').hidden) $('#search').hidden = true
+    clearTimeout(cleanupTimer)
+    ready = true
+    observedSize = main.clientWidth + 'x' + main.clientHeight
+    resize.observe(main)
+    heartbeat = setInterval(() => lease().catch(fatal), 45000)
 }
-
-window.addEventListener('pagehide', () => {
-    epoch++
-    signal.abort()
-    render?.cancel()
-    loading?.destroy()
-    if (session?.engine === 'pdfjs@6.2.108') {
+function dispose() {
+    if (signal.aborted) return
+    ++epoch
+    ++sideEpoch
+    ++searchEpoch
+    ++notesEpoch
+    ready = false
+    clearInterval(heartbeat)
+    clearTimeout(searchTimer)
+    clearTimeout(resizeTimer)
+    clearTimeout(cleanupTimer)
+    controller.abort()
+    resize.disconnect()
+    thumbnailTask?.cancel()
+    cancelRender()
+    release(visible)
+    visible = []
+    $('#sheets').replaceChildren()
+    $('#rail').replaceChildren()
+    CSS.highlights?.clear()
+    loading?.destroy().catch(() => {})
+    if (sid?.startsWith('pdf-')) {
         fetch('/api/reader/pdf/close', { method: 'POST', keepalive: true,
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ session_id: sid }) }).catch(() => {})
     }
-}, { once: true })
-start().catch(report)
+}
+function fatal(err) {
+    if (signal.aborted) return
+    report(err)
+    $('#problem').textContent = $('footer').textContent
+    $('#problem').hidden = false
+    $('#library').hidden = $('aside').hidden = $('#search').hidden = true
+    for (const el of document.querySelectorAll('header button, header input, header select')) el.disabled = true
+    dispose()
+}
+window.addEventListener('pagehide', dispose, { once: true })
+cleanupTimer = setTimeout(() => fatal(Error('装载 PDF 超时，请重新打开')), 8000)
+start().catch(fatal)
