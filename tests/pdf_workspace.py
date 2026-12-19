@@ -263,6 +263,7 @@ def check_workspace(args, work, mount_reader=None):
         p.locator('#mark[aria-pressed=false]').wait_for()
         saved = json.loads(call(RANGE, **session, op='resume', input='')['value'])
         assert saved['bookmarks'] == [] and saved['page_index'] == 1 and saved['rotation'] == 90
+        ctx.close()
         assert not errors, errors
         print('D-02: outline, thumbnails, bookmark, spread geometry, rotated search, narrow/dark pan and jump')
 

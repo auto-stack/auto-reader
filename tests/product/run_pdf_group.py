@@ -95,7 +95,8 @@ def main():
                                   cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
         seconds = perf_counter() - start
         ok = (proc.returncode == 0 and seconds <= 10
-              and log.read_bytes().splitlines()[-1:] == [b"PASS"])
+              and log.read_bytes().splitlines()[-1:] == [b"PASS"]
+              and b"Traceback (most recent call last)" not in log.read_bytes())
         row = dict(case=case, status="PASS" if ok else "FAIL", seconds=seconds,
                    exit=proc.returncode, command=cmd, script=script, log=digest(log))
         result["cases"].append(row)
