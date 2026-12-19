@@ -2491,7 +2491,7 @@ pub fn epub_open_url(book_id str, source_hash str) str {
     let sid str = "r7-" + str.uuid()
     let response str = reader_session_put(sid, book_id, source_hash, "foliate-js@3d794195")
     let saved = json.parse(response)
-    if !saved.ok { return response }
+    if saved.ok != true { return response }
     let url str = surface_base() + "/api/reader/asset/native-host.html?doc=" + book_id + "&session=" + sid + "&hash=" + source_hash
     return "{\"ok\":true,\"session_id\":\"" + sid + "\",\"url\":\"" + json_escape(url) + "\"}"
 }
