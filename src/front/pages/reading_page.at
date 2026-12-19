@@ -356,17 +356,22 @@ fn real_payload(rid str, ch int, para int, ph str, font str, line str, lay str, 
     return payload
 }
 
-fn fill_pref(cur str, key str, def str) str {
-    if cur != def {
-        return cur
-    }
+fn text_default(key str, fallback str) str {
     let v = storage.get(key)
     if v != nil {
         if v != "" {
             return v
         }
     }
-    return cur
+    return fallback
+}
+
+// EPUB 的行距、段距和缩进用整数保存，最后一位是十分位。
+fn format_tenths(units int) str {
+    let digits str = units.to_string()
+    if units < 10 { return "0." + digits }
+    let split_at int = digits.len() - 1
+    return digits.substr(0, split_at) + "." + digits.substr(split_at, 1)
 }
 
 fn body_style_of(font str, line str) str {
@@ -557,7 +562,7 @@ fn slice_effective(raw str) str {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore }
+    msg { Init, Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore }
 
     model {
         var book_id int = 0
@@ -637,7 +642,7 @@ widget reading_page {
         var ann_style str = "highlight"
         var ann_color str = "yellow"
         var ann_color_input str = ""
-        var ann_drawn List = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>|<style_kind>|<style_hex>"
+        var ann_drawn []str = []   // 已向引擎登记 overlay 的 "<annotation_id>|<cfi>|<style_kind>|<style_hex>"
         var ann_ch int = 0
         var ann_pi int = -1
         var ann_quote str = ""
@@ -755,6 +760,12 @@ widget reading_page {
         var img_z int = 0
         var img_z_label str = "适屏"
         var img_note str = ""
+    }
+
+    computed {
+        line_height_value => format_tenths(.pp_line_height)
+        para_margin_value => format_tenths(.pp_para_margin)
+        text_indent_value => format_tenths(.pp_text_indent)
     }
 
     view {
@@ -1176,386 +1187,449 @@ widget reading_page {
                         }
                     }
                 }
-                // 排版抽屉（READER-010 T-03 重构：字体/段落/版面三面板 +
-                // 作用域 + 分面板重置；阅读主题沿阅读态；TXT/MD 数值面为
-                // 具名「不适用面」——面板可用，正文应用走引擎重排面）。
-                if .show_style {
+                // EPUB 的重排参数由引擎应用，TXT/MD 的字号与行距由正文容器应用。
+                if .show_style && !.is_pdf {
                     col {
                         style: "absolute inset-y-0 right-0 z-30 w-80 max-w-full border-l border-border bg-card p-4 gap-3 overflow-y-auto shadow-md"
-                        row {
-                            style: "items-center gap-2 px-2"
-                            text "排版" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
-                            button {
-                                onclick: .PrefScope("book")
-                                style: if .pref_scope == "book" {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "本书覆盖" {}
-                            }
-                            button {
-                                onclick: .PrefScope("global")
-                                style: if .pref_scope == "global" {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "全局默认" {}
-                            }
-                        }
-                        if .pref_note != "" {
-                            text .pref_note { style: "text-xs text-muted-foreground px-2" }
-                        }
-                        // ── 字体面板 ──
-                        text "字体" { style: "text-sm font-semibold text-foreground px-2" }
-                        row {
-                            style: "gap-2 px-2"
-                            button {
-                                onclick: .PrefEnum("font_family", "serif")
-                                style: if .pf_font_family == "serif" {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "衬线" {}
-                            }
-                            button {
-                                onclick: .PrefEnum("font_family", "sans")
-                                style: if .pf_font_family == "sans" {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "无衬线" {}
-                            }
-                            button {
-                                onclick: .PrefEnum("font_family", "mono")
-                                style: if .pf_font_family == "mono" {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "等宽" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("font_size", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"字号 ${.pf_font_size}px" { style: "text-xs text-foreground w-20" }
-                            button {
-                                onclick: .PrefInt("font_size", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefInt("min_font_size", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"最小 ${.pf_min_font_size}" { style: "text-xs text-foreground w-16" }
-                            button {
-                                onclick: .PrefInt("min_font_size", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("font_weight", -100)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"字重 ${.pf_font_weight}" { style: "text-xs text-foreground w-20" }
-                            button {
-                                onclick: .PrefInt("font_weight", 100)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefToggle("override_font")
-                                style: if .pf_override_font {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "覆盖出版方字体" {}
-                            }
-                        }
-                        // 受管字体（本地 TTF/OTF）：导入 + 选择 + 移除
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefFontImport
-                                disabled: .font_busy
-                                style: "px-2 py-1 text-xs bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors"
-                                text "导入字体（TTF/OTF）" {}
-                            }
-                            button {
-                                onclick: .PrefReset("font")
-                                style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
-                                text "重置字体面板" {}
-                            }
-                        }
-                        for ft in .fonts_list {
+                        if .is_epub {
                             row {
-                                style: "items-center gap-2 px-2 py-1 rounded hover:bg-accent"
+                                style: "items-center gap-2 px-2"
+                                text "排版" { style: "text-xs font-semibold text-muted-foreground uppercase tracking-wide flex-1" }
                                 button {
-                                    onclick: .FontPick(ft.font_id)
-                                    style: if .pf_font_family == "custom:" + ft.font_id {
-                                            "px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate bg-primary/15 text-primary"
+                                    onclick: .PrefScope("book")
+                                    style: if .pref_scope == "book" {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
                                         } else {
-                                            "px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate text-foreground hover:bg-accent"
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
                                         }
-                                    text ft.name { style: "truncate" }
+                                    text "本书覆盖" {}
                                 }
                                 button {
-                                    onclick: .FontRemove(ft.font_id)
-                                    style: "px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 rounded shrink-0"
-                                    text "移除" {}
+                                    onclick: .PrefScope("global")
+                                    style: if .pref_scope == "global" {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "全局默认" {}
+                                }
+                            }
+                            if .pref_note != "" {
+                                text .pref_note { style: "text-xs text-muted-foreground px-2" }
+                            }
+                            // ── 字体面板 ──
+                            text "字体" { style: "text-sm font-semibold text-foreground px-2" }
+                            row {
+                                style: "gap-2 px-2"
+                                button {
+                                    onclick: .PrefEnum("font_family", "serif")
+                                    style: if .pf_font_family == "serif" {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "衬线" {}
+                                }
+                                button {
+                                    onclick: .PrefEnum("font_family", "sans")
+                                    style: if .pf_font_family == "sans" {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "无衬线" {}
+                                }
+                                button {
+                                    onclick: .PrefEnum("font_family", "mono")
+                                    style: if .pf_font_family == "mono" {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "等宽" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("font_size", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"字号 ${.pf_font_size}px" { style: "text-xs text-foreground w-20" }
+                                button {
+                                    onclick: .PrefInt("font_size", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefInt("min_font_size", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"最小 ${.pf_min_font_size}" { style: "text-xs text-foreground w-16" }
+                                button {
+                                    onclick: .PrefInt("min_font_size", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("font_weight", -100)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"字重 ${.pf_font_weight}" { style: "text-xs text-foreground w-20" }
+                                button {
+                                    onclick: .PrefInt("font_weight", 100)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefToggle("override_font")
+                                    style: if .pf_override_font {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "覆盖出版方字体" {}
+                                }
+                            }
+                            // 受管字体（本地 TTF/OTF）：导入 + 选择 + 移除
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefFontImport
+                                    disabled: .font_busy
+                                    style: "px-2 py-1 text-xs bg-primary/10 text-primary rounded hover:bg-primary/20 transition-colors"
+                                    text "导入字体（TTF/OTF）" {}
+                                }
+                                button {
+                                    onclick: .PrefReset("font")
+                                    style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
+                                    text "重置字体面板" {}
+                                }
+                            }
+                            for ft in .fonts_list {
+                                row {
+                                    style: "items-center gap-2 px-2 py-1 rounded hover:bg-accent"
+                                    button {
+                                        onclick: .FontPick(ft.font_id)
+                                        style: if .pf_font_family == "custom:" + ft.font_id {
+                                                "px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate bg-primary/15 text-primary"
+                                            } else {
+                                                "px-2 py-0.5 text-xs rounded transition-colors flex-1 text-left truncate text-foreground hover:bg-accent"
+                                            }
+                                        text ft.name { style: "truncate" }
+                                    }
+                                    button {
+                                        onclick: .FontRemove(ft.font_id)
+                                        style: "px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/10 rounded shrink-0"
+                                        text "移除" {}
+                                    }
+                                }
+                            }
+                            // CJK 槽（自定义 CJK 字体选择）
+                            text f"CJK 槽：${.pf_cjk_font}" { style: "text-xs text-muted-foreground px-2" }
+                            // ── 段落面板 ──
+                            text "段落" { style: "text-sm font-semibold text-foreground px-2" }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("line_height", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"行距 ${.line_height_value}" { style: "text-xs text-foreground w-16" }
+                                button {
+                                    onclick: .PrefInt("line_height", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefInt("para_margin", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"段距 ${.para_margin_value}em" { style: "text-xs text-foreground w-20" }
+                                button {
+                                    onclick: .PrefInt("para_margin", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("letter_spacing", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"字距 ${.pp_letter_spacing}px" { style: "text-xs text-foreground w-16" }
+                                button {
+                                    onclick: .PrefInt("letter_spacing", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefInt("word_spacing", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"词距 ${.pp_word_spacing}px" { style: "text-xs text-foreground w-16" }
+                                button {
+                                    onclick: .PrefInt("word_spacing", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("text_indent", -1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"缩进 ${.text_indent_value}em" { style: "text-xs text-foreground w-20" }
+                                button {
+                                    onclick: .PrefInt("text_indent", 1)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefToggle("justify")
+                                    style: if .pp_justify {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "两端对齐" {}
+                                }
+                                button {
+                                    onclick: .PrefToggle("hyphenation")
+                                    style: if .pp_hyphenation {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "连字符" {}
+                                }
+                                button {
+                                    onclick: .PrefReset("paragraph")
+                                    style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
+                                    text "重置" {}
+                                }
+                            }
+                            // ── 版面面板 ──
+                            text "版面" { style: "text-sm font-semibold text-foreground px-2" }
+                            row {
+                                style: "gap-2 px-2"
+                                button {
+                                    onclick: .PrefEnum("columns", "1")
+                                    style: if .pl_columns == 1 {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "1 栏" {}
+                                }
+                                button {
+                                    onclick: .PrefEnum("columns", "2")
+                                    style: if .pl_columns == 2 {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "2 栏" {}
+                                }
+                                button {
+                                    onclick: .PrefEnum("columns", "4")
+                                    style: if .pl_columns == 4 {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "4 栏" {}
+                                }
+                                button {
+                                    onclick: .PrefEnum("flow", "paged")
+                                    style: if .pl_flow == "paged" {
+                                            "px-2 py-1.5 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1.5 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "分页" {}
+                                }
+                                button {
+                                    onclick: .PrefEnum("flow", "scrolled")
+                                    style: if .pl_flow == "scrolled" {
+                                            "px-2 py-1.5 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1.5 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "滚动" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("margin_top", -4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"上边距 ${.pl_margin_top}" { style: "text-xs text-foreground w-14" }
+                                button {
+                                    onclick: .PrefInt("margin_top", 4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefInt("margin_bottom", -4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"下 ${.pl_margin_bottom}" { style: "text-xs text-foreground w-10" }
+                                button {
+                                    onclick: .PrefInt("margin_bottom", 4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("margin_left", -4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"左边距 ${.pl_margin_left}" { style: "text-xs text-foreground w-14" }
+                                button {
+                                    onclick: .PrefInt("margin_left", 4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefInt("margin_right", -4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"右 ${.pl_margin_right}" { style: "text-xs text-foreground w-10" }
+                                button {
+                                    onclick: .PrefInt("margin_right", 4)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefInt("column_gap", -8)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"栏距 ${.pl_column_gap}px" { style: "text-xs text-foreground w-16" }
+                                button {
+                                    onclick: .PrefInt("column_gap", 8)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                                button {
+                                    onclick: .PrefInt("inline_size", -16)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "−" {}
+                                }
+                                text f"行宽 ${.pl_inline_size}" { style: "text-xs text-foreground w-14" }
+                                button {
+                                    onclick: .PrefInt("inline_size", 16)
+                                    style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
+                                    text "＋" {}
+                                }
+                            }
+                            row {
+                                style: "items-center gap-2 px-2"
+                                button {
+                                    onclick: .PrefToggle("override_layout")
+                                    style: if .pl_override_layout {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "覆盖出版方排版" {}
+                                }
+                                button {
+                                    onclick: .PrefReset("page")
+                                    style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
+                                    text "重置版面面板" {}
                                 }
                             }
                         }
-                        // CJK 槽（自定义 CJK 字体选择）
-                        text f"CJK 槽：${.pf_cjk_font}" { style: "text-xs text-muted-foreground px-2" }
-                        // ── 段落面板 ──
-                        text "段落" { style: "text-sm font-semibold text-foreground px-2" }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("line_height", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
+                        if !.is_epub {
+                            row {
+                                style: "items-center justify-between px-2 pb-3 border-b border-border shrink-0"
+                                text "排版" { style: "font-serif text-lg font-semibold text-foreground" }
+                                button {
+                                    onclick: .ToggleStyle
+                                    style: "px-2 py-1 rounded-md text-sm text-muted-foreground hover:bg-accent"
+                                    text "关闭" {}
+                                }
                             }
-                            text f"行距 1.${.pp_line_height}" { style: "text-xs text-foreground w-16" }
-                            button {
-                                onclick: .PrefInt("line_height", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
+                            text "正文字号" { style: "text-sm font-medium text-foreground px-2" }
+                            row {
+                                style: "gap-2 px-2 flex-wrap shrink-0"
+                                button {
+                                    onclick: .SetFontSize("small")
+                                    style: if .font_size == "small" {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "小号" {}
+                                }
+                                button {
+                                    onclick: .SetFontSize("medium")
+                                    style: if .font_size == "medium" {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "中号" {}
+                                }
+                                button {
+                                    onclick: .SetFontSize("large")
+                                    style: if .font_size == "large" {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "大号" {}
+                                }
                             }
-                            button {
-                                onclick: .PrefInt("para_margin", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"段距 0.${.pp_para_margin}em" { style: "text-xs text-foreground w-20" }
-                            button {
-                                onclick: .PrefInt("para_margin", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("letter_spacing", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"字距 ${.pp_letter_spacing}px" { style: "text-xs text-foreground w-16" }
-                            button {
-                                onclick: .PrefInt("letter_spacing", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefInt("word_spacing", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"词距 ${.pp_word_spacing}px" { style: "text-xs text-foreground w-16" }
-                            button {
-                                onclick: .PrefInt("word_spacing", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("text_indent", -1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"缩进 0.${.pp_text_indent}em" { style: "text-xs text-foreground w-20" }
-                            button {
-                                onclick: .PrefInt("text_indent", 1)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefToggle("justify")
-                                style: if .pp_justify {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "两端对齐" {}
-                            }
-                            button {
-                                onclick: .PrefToggle("hyphenation")
-                                style: if .pp_hyphenation {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "连字符" {}
-                            }
-                            button {
-                                onclick: .PrefReset("paragraph")
-                                style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
-                                text "重置" {}
+                            text "行间距" { style: "text-sm font-medium text-foreground px-2" }
+                            row {
+                                style: "gap-2 px-2 flex-wrap shrink-0"
+                                button {
+                                    onclick: .SetLineHeight("compact")
+                                    style: if .line_height == "compact" {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "紧凑" {}
+                                }
+                                button {
+                                    onclick: .SetLineHeight("comfy")
+                                    style: if .line_height == "comfy" {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                        }
+                                    text "舒适" {}
+                                }
                             }
                         }
-                        // ── 版面面板 ──
-                        text "版面" { style: "text-sm font-semibold text-foreground px-2" }
-                        row {
-                            style: "gap-2 px-2"
-                            button {
-                                onclick: .PrefEnum("columns", "1")
-                                style: if .pl_columns == 1 {
-                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "1 栏" {}
-                            }
-                            button {
-                                onclick: .PrefEnum("columns", "2")
-                                style: if .pl_columns == 2 {
-                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "2 栏" {}
-                            }
-                            button {
-                                onclick: .PrefEnum("columns", "4")
-                                style: if .pl_columns == 4 {
-                                        "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "4 栏" {}
-                            }
-                            button {
-                                onclick: .PrefEnum("flow", "paged")
-                                style: if .pl_flow == "paged" {
-                                        "px-2 py-1.5 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1.5 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "分页" {}
-                            }
-                            button {
-                                onclick: .PrefEnum("flow", "scrolled")
-                                style: if .pl_flow == "scrolled" {
-                                        "px-2 py-1.5 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1.5 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "滚动" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("margin_top", -4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"上边距 ${.pl_margin_top}" { style: "text-xs text-foreground w-14" }
-                            button {
-                                onclick: .PrefInt("margin_top", 4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefInt("margin_bottom", -4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"下 ${.pl_margin_bottom}" { style: "text-xs text-foreground w-10" }
-                            button {
-                                onclick: .PrefInt("margin_bottom", 4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("margin_left", -4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"左边距 ${.pl_margin_left}" { style: "text-xs text-foreground w-14" }
-                            button {
-                                onclick: .PrefInt("margin_left", 4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefInt("margin_right", -4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"右 ${.pl_margin_right}" { style: "text-xs text-foreground w-10" }
-                            button {
-                                onclick: .PrefInt("margin_right", 4)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefInt("column_gap", -8)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"栏距 ${.pl_column_gap}px" { style: "text-xs text-foreground w-16" }
-                            button {
-                                onclick: .PrefInt("column_gap", 8)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                            button {
-                                onclick: .PrefInt("inline_size", -16)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "−" {}
-                            }
-                            text f"行宽 ${.pl_inline_size}" { style: "text-xs text-foreground w-14" }
-                            button {
-                                onclick: .PrefInt("inline_size", 16)
-                                style: "px-2 py-1 text-sm rounded border border-border hover:bg-accent"
-                                text "＋" {}
-                            }
-                        }
-                        row {
-                            style: "items-center gap-2 px-2"
-                            button {
-                                onclick: .PrefToggle("override_layout")
-                                style: if .pl_override_layout {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors bg-primary text-primary-foreground"
-                                    } else {
-                                        "px-2 py-1 text-xs rounded-lg transition-colors text-foreground hover:bg-accent"
-                                    }
-                                text "覆盖出版方排版" {}
-                            }
-                            button {
-                                onclick: .PrefReset("page")
-                                style: "px-2 py-1 text-xs text-muted-foreground hover:bg-accent rounded transition-colors"
-                                text "重置版面面板" {}
-                            }
-                        }
-                        // ── 旧面（TXT/MD 沿用：栏宽 class 枚举 + 阅读主题）──
-                        text "栏宽（文本书面）" { style: "text-sm text-foreground px-2" }
+                        text "栏宽" { style: "text-sm font-medium text-foreground px-2" }
                         row {
                             style: "gap-2 px-2"
                             button {
@@ -1586,7 +1660,7 @@ widget reading_page {
                                 text "宽" {}
                             }
                         }
-                        text "阅读主题" { style: "text-sm text-foreground px-2" }
+                        text "纸张颜色" { style: "text-sm font-medium text-foreground px-2" }
                         row {
                             style: "gap-2 px-2"
                             button {
@@ -2197,6 +2271,9 @@ widget reading_page {
                 }
                 .is_epub = pfmt == "epub"
             }
+            // 先取默认值，再读书级进度。显式中号、舒适也应优先于新默认值。
+            .font_size = text_default("br-font-size", "medium")
+            .line_height = text_default("br-line-height", "comfy")
             if .is_real {
                 // F-05 修复：章节号一律以路由为准（显式入口不被旧状态
                 // 覆盖）；旧状态只提供排版设置与段级恢复判定。
@@ -2482,10 +2559,6 @@ widget reading_page {
                 }
                 .progress_label = pct1(.progress_pct) + "%"
             }
-            // 排版偏好合成下沉文件级 fn（等价语义）；VM 轨大 handler 内联
-            // storage 尾段触发降档投毒（N-r8-2a），此重构为其绕避之一
-            .font_size = fill_pref(.font_size, "br-font-size", "medium")
-            .line_height = fill_pref(.line_height, "br-line-height", "comfy")
             .body_style = body_style_of(.font_size, .line_height)
             // auto-os/PLAN-059 T-03：阅读配色接入（经 READER-007 正式引擎
             // 端口）。优先级 = 显式书级选择（reading-state/选择器）> 应用模式
@@ -2919,7 +2992,9 @@ widget reading_page {
             .show_style = !.show_style
             .show_search = false
             .show_anns = false
-            .PrefFontLoad()
+            if .show_style && .is_epub {
+                .PrefFontLoad()
+            }
         }
         // 排版偏好：立即生效 + 随阅读状态持久化（layout/theme 可选键，
         // 与 001 的 font/line 同一保存面；失败诚实提示，不假保存）。
@@ -2940,20 +3015,7 @@ widget reading_page {
                     Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: .layout, theme: "", flow_mode: "" }))
                 }
             }
-            if .is_real {
-                let ph str = para_hash(.cur_para_text)
-                let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
-                var save_ok bool = false
-                try {
-                    let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
-                    if resp.find("\"ok\":true") >= 0 {
-                        save_ok = true
-                    }
-                } catch { }
-                if !save_ok {
-                    .restored_note = "排版保存失败：后端未确认，请重试"
-                }
-            }
+            .SaveReadingStyle()
         }
         .SetTheme(t str) -> {
             if t == "light" {
@@ -2976,20 +3038,7 @@ widget reading_page {
                     Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: "", layout: "", theme: .theme, flow_mode: "" }))
                 }
             }
-            if .is_real {
-                let ph str = para_hash(.cur_para_text)
-                let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
-                var save_ok bool = false
-                try {
-                    let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
-                    if resp.find("\"ok\":true") >= 0 {
-                        save_ok = true
-                    }
-                } catch { }
-                if !save_ok {
-                    .restored_note = "排版保存失败：后端未确认，请重试"
-                }
-            }
+            .SaveReadingStyle()
         }
         // T-04：字号切换（EPUB 引擎表面经命令通道；TXT/MD 走既有 body_style）
         .SetFontSize(f str) -> {
@@ -3009,6 +3058,16 @@ widget reading_page {
                     Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "settings", index: 0, font_size: .font_size, layout: "", theme: "", flow_mode: "" }))
                 }
             }
+            .SaveReadingStyle()
+        }
+        .SetLineHeight(lh str) -> {
+            if lh != "compact" && lh != "comfy" { return }
+            .line_height = lh
+            .body_style = body_style_of(.font_size, .line_height)
+            storage.set("br-line-height", .line_height)
+            .SaveReadingStyle()
+        }
+        .SaveReadingStyle -> {
             if .is_real {
                 let ph str = para_hash(.cur_para_text)
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
@@ -3271,7 +3330,7 @@ widget reading_page {
         .AnnRedraw -> {
             if .is_epub {
                 if .epub_sid != "" {
-                    var keep List = []
+                    var keep []str = []
                     var i int = 0
                     while i < .anns.len() {
                         let a = .anns[i]
