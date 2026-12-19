@@ -6,7 +6,7 @@
 
 本里程碑目标是复刻 Readest 的大多数已发布能力及主要界面。功能覆盖、界面交互和平台实证分别验收，不能以引擎能显示正文、换一套颜色或完成若干计划代替产品覆盖。
 
-**当前推进 READER-012 的 T-00。** Reader 核实受管原件和页定位，Notes 保存共享正文与来源。009、010、011、013 已按各自范围交付。设计分工见[FeaturePack 影响核对](design/05-notes-featurepack-plan-impact.md)。
+**READER-012 已核实可行性，当前核对 T-01 前置。** Reader 核实受管原件和页定位，Notes 保存共享正文与来源。009、010、011、013 已按各自范围交付。设计分工见[FeaturePack 影响核对](design/05-notes-featurepack-plan-impact.md)。
 
 [执行顺序与状态表](design/06-reader-notes-execution-sequence.md)列出交付提交、历史限制和当前前置。[READER-014](reports/reader-014-autodown.md) 已交付本地书包、通读和学习卡。
 
@@ -34,7 +34,7 @@
 | [009 交付与导入接缝收口](plans/archived/009-workspace-delivery-and-import-seams-closure.md) | 两端真多选/EPUB与封面字节保真、1000 metadata、W-01～12完整视觉/任务和独立复审；Spec与交付事实一致 | 已交付 ffde2bf，转交项见 §12.2 |
 | [010 排版、图片与阅读控制](plans/archived/010-reading-typography-and-controls-parity.md) | 字体/数值排版/1-2-4栏/出版方样式、全局与书级偏好、图片查看保存及常用控制；重排保持原文 | 已交付 9e89fce |
 | [011 标注、笔记本与互操作](plans/archived/011-annotations-notebook-and-interoperability.md) | range样式、本书笔记视图与旧本地兼容；共享编辑/正文/revision/查询/回导走Notes，保原功能目标 | 已交付 ebd62c8，依赖 NOTES-008 8a6b623 |
-| [012 PDF正式阅读与页定位](plans/012-pdf-product-reading-and-page-locators.md) | PDF离线依赖、缩略图/目录/缩放/单双页、文本选择搜索标注、页书签/typed locator与冷恢复 | 执行中 r2，0/8，先完成 T-00，再冻结 T-01 |
+| [012 PDF正式阅读与页定位](plans/012-pdf-product-reading-and-page-locators.md) | PDF离线依赖、缩略图/目录/缩放/单双页、文本选择搜索标注、页书签/typed locator与冷恢复 | 执行中 r2，1/8，等待框架交付及服务与授权核对 |
 | [013 EPUB共享笔记首包](plans/archived/013-notes-featurepack-host.md) | 新共享笔记捕获、同组件编辑、按书分页、基础高亮/精确回访、草稿/回执 | 已交付 5a6415a，OS-067 按 013 T-08 证据边界联合收口 |
 | [014 书包与学习卡](plans/archived/014-autodown-books-and-card-reading.md) | 十二部经典、通读、章卡切换、原文定位和修订回访 | 已交付 cbd2f57，r2、5/5。见[独立复审](reviews/reader-014-r2.md) |
 
@@ -55,7 +55,7 @@
 
 009 按 r4 收口，交付 ffde2bf。传输复验 30/30，合并组合复验仍有 43 项失败记录。按归档 §12.2 查对应责任方和后续实测，不能从归档直接推定原始视觉、性能与输入目标均通过。
 
-012 的 T-00 已经用 AutoWeb rust_sidecar 在生成服务中复算受管 PDF 的页、原文与坐标。从书架进入 PDF，Notes 主界面改文后重开能回到第 2 处同文。两次退出均已撤销会话，桌面耗时仍超限。[AutoUI PLAN-216](../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 的候选工具已生成四个 Vue 路由并接通文档端口。取得交付并通过双端整链验证后再冻结格式、定位与资源限额，保留坏样本、旧格式和 D-05 的 Notes 主界面回访。
+012 的 T-00 已经用 AutoWeb rust_sidecar 在生成服务中复算受管 PDF 的页、原文与坐标。从书架进入 PDF，Notes 主界面改文后重开能回到第 2 处同文。两次退出均已撤销会话，桌面单轮达标，仍有超时。[AutoUI PLAN-216](../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 的候选工具已生成四个 Vue 路由并接通文档端口。取得交付并通过双端整链验证后再冻结格式、定位与资源限额，保留坏样本、旧格式和 D-05 的 Notes 主界面回访。
 
 ## 5. “大多数能力及界面”的里程碑终验
 
