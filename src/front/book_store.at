@@ -239,7 +239,7 @@ store BooksStore {
                     .prefs_pending = false
                     try {
                         let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
-                        let saved_result = json.parse(saved_text)
+                        let saved_result = json.parse(unwrap_resp(saved_text))
                         if saved_result.ok == true {
                             .prefs_err = ""
                             .saved_view_mode = .view_mode
@@ -304,7 +304,7 @@ store BooksStore {
                     .prefs_pending = false
                     try {
                         let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
-                        let saved_result = json.parse(saved_text)
+                        let saved_result = json.parse(unwrap_resp(saved_text))
                         if saved_result.ok == true {
                             .prefs_err = ""
                             .saved_view_mode = .view_mode
@@ -356,7 +356,7 @@ store BooksStore {
                     .prefs_pending = false
                     try {
                         let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
-                        let saved_result = json.parse(saved_text)
+                        let saved_result = json.parse(unwrap_resp(saved_text))
                         if saved_result.ok == true {
                             .prefs_err = ""
                             .saved_view_mode = .view_mode
@@ -421,7 +421,7 @@ store BooksStore {
                     .prefs_pending = false
                     try {
                         let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
-                        let saved_result = json.parse(saved_text)
+                        let saved_result = json.parse(unwrap_resp(saved_text))
                         if saved_result.ok == true {
                             .prefs_err = ""
                             .saved_view_mode = .view_mode
@@ -486,7 +486,7 @@ store BooksStore {
                     .prefs_pending = false
                     try {
                         let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
-                        let saved_result = json.parse(saved_text)
+                        let saved_result = json.parse(unwrap_resp(saved_text))
                         if saved_result.ok == true {
                             .prefs_err = ""
                             .saved_view_mode = .view_mode
@@ -553,7 +553,7 @@ store BooksStore {
                     .prefs_pending = false
                     try {
                         let saved_text = Http.post_json("/api/library/catalog/prefs", json.from_value({ view_mode: .view_mode, sort_by: .sort_by, asc: .sort_asc, filter_status: .fstatus, filter_format: .fformat, filter_group: .fgroup, query: .query }))
-                        let saved_result = json.parse(saved_text)
+                        let saved_result = json.parse(unwrap_resp(saved_text))
                         if saved_result.ok == true {
                             .prefs_err = ""
                             .saved_view_mode = .view_mode

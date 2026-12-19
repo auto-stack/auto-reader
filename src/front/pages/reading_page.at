@@ -805,29 +805,29 @@ widget reading_page {
                 if !.is_pdf {
                     button {
                         onclick: .ToggleSearch
-                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         icon (name: "search", size: 16)
                         text "搜索" {}
                     }
                     button {
                         onclick: .ToggleAnns
-                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         icon (name: "pen-line", size: 16)
                         text "注释" {}
                     }
                     button {
                         onclick: .ToggleFp
-                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         text "共享笔记" {}
                     }
                     button {
                         onclick: .ToggleStyle
-                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         text "Aa" {}
                     }
                     button {
                         onclick: .ToggleToc
-                        style: "inline-flex items-center gap-1 px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
+                        style: "inline-flex items-center gap-1 px-1.5 md:px-2 py-2 text-sm text-foreground hover:bg-accent rounded-md transition-colors shrink-0"
                         icon (name: "list", size: 16)
                         text "目录" {}
                     }
@@ -1848,7 +1848,7 @@ widget reading_page {
                                 col {
                                     style: "flex-1 min-w-0 gap-1"
                                     text f"《${.ad_title}》" { style: "text-sm text-muted-foreground truncate" }
-                                    text .chapter_title { style: "font-serif font-semibold text-3xl text-foreground truncate" }
+                                    text .chapter_title { style: "font-serif font-semibold text-2xl md:text-3xl text-foreground truncate" }
                                 }
                                 row {
                                     style: "rounded-full border border-border p-1 gap-1"
@@ -2344,7 +2344,7 @@ widget reading_page {
             if !.is_pdf {
                 // Bottom bar: prev / progress / next
                 row {
-                    style: "h-14 border-t border-border bg-card items-center px-4 gap-3 shrink-0"
+                    style: "h-14 border-t border-border bg-card items-center px-2 md:px-4 gap-2 md:gap-4 shrink-0"
                     button {
                         onclick: .PrevChapter
                         style: page_btn
@@ -2352,16 +2352,16 @@ widget reading_page {
                         text "← 上一章" {}
                     }
                     col {
-                        style: "flex-1 gap-1"
+                        style: "flex-1 min-w-0 gap-1.5"
                         progress {
                             value: .progress_pct
                             max: 100
-                            style: "w-full"
+                            style: "w-full h-1 rounded-full overflow-hidden accent-primary [&::-webkit-progress-value]:bg-primary [&::-webkit-progress-bar]:bg-border"
                         }
                         row {
-                            style: "w-full justify-between text-xs text-muted-foreground"
+                            style: "w-full gap-2 items-center justify-between text-xs tabular-nums text-muted-foreground"
                             text f"第 ${.chapter_num} / ${.chapter_count} 章" {}
-                            text .progress_label {}
+                            text .progress_label { style: "ml-auto" }
                         }
                     }
                     button {

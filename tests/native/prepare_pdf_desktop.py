@@ -9,11 +9,12 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from pdf_workspace import TEXT, compact, import_pdf, reader, sha
+from pdf_workspace import TEXT, SCAN, compact, import_pdf, reader, sha
 
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--fixture', choices=['text', 'scan'], default='text')
     for name in ('project', 'tool', 'binary', 'cache'):
         cli.add_argument('--' + name, type=Path, required=True)
     args = cli.parse_args()
@@ -24,7 +25,7 @@ def main():
     with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
         folder = Path(tmp)
         with reader(args.binary.resolve(), folder) as (_, call):
-            book, _ = import_pdf(call, TEXT)
+            book, _ = import_pdf(call, SCAN if args.fixture == 'scan' else TEXT)
         catalog = json.loads((folder/'library/library.json').read_bytes())
         assert catalog['books'] == [book]
     env = dict(os.environ, AUTO_AV_CACHE_DIR=str(cache), AUTO_AV_LAZY='0',
