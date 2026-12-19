@@ -2,18 +2,18 @@
 import argparse
 import json
 from pathlib import Path
-import secrets
 import tempfile
 import time
 
 from playwright.sync_api import expect, sync_playwright
 from verify_pdf_product import open_pdf
-from pdf_workspace import ASSETS, NOTES_HASH, QUOTE, TEXT, compact, import_pdf, pair, reader, sha
+from pdf_workspace import offline_browser
+from pdf_workspace import ASSETS, NOTES_HASH, QUOTE, TEXT, book_grant, compact, import_pdf, pair, reader, sha
 
 
 def select_quote(frame, index):
     box = frame.locator('.textLayer span').filter(has_text=QUOTE).nth(index).bounding_box()
-    mouse = frame.page.mouse
+    mouse = getattr(frame, 'page', frame).mouse
     x, y = box['x'], box['y'] + box['height'] / 2
     mouse.move(x + .5, y)
     mouse.down()
@@ -87,15 +87,8 @@ def run(args, work):
     with reader(args.binary, work) as (_, call):
         book, _ = import_pdf(call, TEXT)
     bid = 'book:' + book['book_id']
-    cred = secrets.token_hex(32)
-    policy = work / 'policy.json'
-    (work / 'notes').mkdir()
-    policy.write_text(compact(dict(entries=[dict(
-        cred=cred, principal='reader-012', book_scopes=[bid],
-        operations=['capture', 'read', 'list_by_book', 'receipt', 'import'])])), encoding='utf8')
-    with sync_playwright() as pw, pw.chromium.launch(executable_path=args.chrome, args=[
-            '--disable-gpu', '--no-proxy-server', '--disable-background-networking',
-            '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']) as browser:
+    policy, cred = book_grant(work, book['book_id'])
+    with sync_playwright() as pw, offline_browser(pw, args.chrome) as browser:
         def mount():
             ctx = browser.new_context(viewport=dict(width=1040, height=780))
             return ctx, open_pdf(ctx, base, args, book['title'])

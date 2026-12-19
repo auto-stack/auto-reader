@@ -3,6 +3,7 @@
 import { resolve, relative, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { createHash } from 'node:crypto'
+import { gzipSync, gunzipSync } from 'node:zlib'
 import { readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs'
 
 const [project, output, modules] = process.argv.slice(2)
@@ -31,5 +32,16 @@ function collect(folder) {
   }
 }
 collect(outDir)
+// Preserve dev output byte-for-byte. A compressed representation avoids
+// transferring the large unminified modules for every cold window.
+for (const key of Object.keys(hashes)) {
+  if (!/\.(js|css)$/.test(key)) continue
+  const source = readFileSync(resolve(outDir, key))
+  if (source.length < 32768) continue
+  const packed = gzipSync(source, {level: 3})
+  if (!source.equals(gunzipSync(packed))) throw Error('gzip mismatch: ' + key)
+  writeFileSync(resolve(outDir, key + '.gz'), packed, {flag: 'wx'})
+  hashes[key + '.gz'] = createHash('sha256').update(packed).digest('hex')
+}
 writeFileSync(outDir + '.json', JSON.stringify(hashes, null, 2))
 console.log('development UI preparation (s)', (performance.now() - started) / 1000)

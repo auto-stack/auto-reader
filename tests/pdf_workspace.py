@@ -5,9 +5,11 @@ the actual PDF host, not the enclosing Vue or AV route. Neither an independent
 Notes UI edit nor full product acceptance is implied by these checks.
 """
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import json
 from pathlib import Path
+import os
+import subprocess
 import secrets
 import shutil
 import sys
@@ -16,7 +18,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).parent / 'probe/pdf_authority'))
 from service import ASSETS, ENGINE, QUOTE, SCAN, TEXT, compact, denied, import_pdf, launch, reader, reopen, sha
-from surface import open_surface, pair
+from surface import open_surface
 from playwright.sync_api import expect, sync_playwright
 
 RANGE = '/api/reader/pdf/range'
@@ -27,6 +29,55 @@ NOTES_UI = {
     'assets/index.js': '6fa090d4d9f67664d9df0fcc78b259c7a24da2d5b5db61392a67621e613cb9d9',
     'assets/index.css': '6c6311eb4ccd0f9fe5abf7b850d33e662ae8bf65d78455d33a120405a4854225',
 }
+
+
+@contextmanager
+def offline_browser(pw, chrome):
+    # Match the offline Chromium setup used for the accepted AutoUI port.
+    start = time.perf_counter()
+    browser = pw.chromium.launch(executable_path=chrome, headless=True, args=[
+        '--disable-gpu', '--disable-gpu-shader-disk-cache', '--no-proxy-server',
+        '--disable-background-networking', '--disable-component-update',
+        '--disable-updater-scheduler', '--disable-sync', '--no-first-run',
+        '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'])
+    ready = time.perf_counter()
+    try:
+        yield browser
+    finally:
+        closing = time.perf_counter()
+        browser.close()
+        print('Browser wall (s) launch %.6f active %.6f shutdown %.6f' %
+              (ready-start, closing-ready, time.perf_counter()-closing), flush=True)
+
+
+def book_grant(work, book_id):
+    """Use the OS-104 provider. Never log or persist the temporary credential in results."""
+    program = Path(os.environ.get("READER_NOTES_GRANT", ""))
+    if not program.is_file() or sha(program) != os.environ.get("READER_NOTES_GRANT_SHA256"):
+        raise SystemExit("PREP_STALE: require the source-bound OS Reader grant command")
+    folder = work / "notes-scope"
+    subprocess.run([sys.executable, "-B", str(program), "--out", str(folder),
+                    "grant", "--book-id", book_id], check=True, stdout=subprocess.DEVNULL)
+    policy = folder / "fp-policy.json"
+    entry, = json.loads(policy.read_bytes())["entries"]
+    assert entry["principal"] == "fp-reader"
+    assert entry["book_scopes"] == ["book:" + book_id]
+    expected = {"capture", "read", "list_by_book", "update", "receipt", "import", "delete"}
+    assert len(entry["operations"]) == len(expected) and set(entry["operations"]) == expected
+    assert len(entry["cred"]) == 64
+    return policy, entry["cred"]
+
+
+def notes_service(args, work, policy):
+    return launch(args.notes, work, "/api/health", NOTES_DATA_DIR=str(policy.parent / "data"),
+                  NOTES_TEST_MODE="0", NOTES_FP_POLICY=str(policy), AUTO_ALLOW_PARTIAL_DB="1")
+
+
+@contextmanager
+def pair(args, work, policy, cred):
+    with notes_service(args, work, policy) as (url, fp):
+        with reader(args.binary, work, **{"015_NOTES_DAEMON": url, "NOTES_FP_CRED": cred}) as (base, call):
+            yield base, call, fp
 
 
 def check_assets(args, work):
@@ -196,7 +247,7 @@ def check_workspace(args, work, mount_reader=None):
         custom = work / 'outline.pdf'
         custom.write_bytes(doc.tobytes())
     with reader(args.binary, work) as (base, call), sync_playwright() as pw, \
-            pw.chromium.launch(executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server']) as browser:
+            offline_browser(pw, args.chrome) as browser:
         book, session = import_pdf(call, custom)
         ctx = browser.new_context(viewport={'width': 1360, 'height': 850})
         p = mount_reader(ctx, base, args, book['title']) if mount_reader else open_surface(ctx, call, session)
@@ -269,7 +320,7 @@ def check_workspace(args, work, mount_reader=None):
 
 
 def check_scan(args, work, mount_reader=None):
-    with sync_playwright() as pw, pw.chromium.launch(executable_path=args.chrome, args=['--disable-gpu']) as browser:
+    with sync_playwright() as pw, offline_browser(pw, args.chrome) as browser:
         with reader(args.binary, work) as (base, call):
             book, session = import_pdf(call, SCAN)
             ctx = browser.new_context(viewport=dict(width=480, height=840))
@@ -349,7 +400,7 @@ def check_compatibility(args, work):
 
 def check_lifetime(args, work):
     with reader(args.binary, work) as (base, call), sync_playwright() as pw, \
-            pw.chromium.launch(executable_path=args.chrome, args=['--disable-gpu']) as browser:
+            offline_browser(pw, args.chrome) as browser:
         book, session = import_pdf(call, TEXT)
         second = call('/api/reader/pdf/open', book_id=book['book_id'], source_hash=book['source_hash'])
         ctx = browser.new_context(viewport={'width': 900, 'height': 680})
@@ -374,19 +425,13 @@ def check_lifetime(args, work):
 
 
 def check_notes(args, work):
-    cred = secrets.token_hex(32)
-    policy = work / 'policy.json'
-    (work / 'notes').mkdir()
     with reader(args.binary, work) as (_, call):
         book, session = import_pdf(call, TEXT)
     bid = 'book:' + book['book_id']
-    policy.write_text(compact(dict(entries=[dict(
-        cred=cred, principal='reader-012',
-        operations=['capture', 'read', 'list_by_book', 'update', 'receipt', 'delete', 'restore', 'import'],
-        book_scopes=[bid])])), encoding='utf8')
+    policy, cred = book_grant(work, book['book_id'])
     auth = dict(cred=cred, interface_version='notes.fpack/1')
     with pair(args, work, policy, cred) as (_, call, fp), sync_playwright() as pw, \
-            pw.chromium.launch(executable_path=args.chrome, args=['--disable-gpu']) as browser:
+            offline_browser(pw, args.chrome) as browser:
         ctx = browser.new_context(viewport={'width': 1040, 'height': 720})
         p = open_surface(ctx, call, reopen(call, session))
         errors = []
@@ -498,19 +543,13 @@ def notes_main(args, work, mount_reader=None):
     """Use the actual Notes app and wait for its ordinary PUT /notes/.../result."""
     if not args.notes_ui or any(sha(args.notes_ui / name) != digest for name, digest in NOTES_UI.items()):
         raise SystemExit('PREP_STALE: Notes Vue build')
-    cred = secrets.token_hex(32)
-    policy = work / 'policy.json'
-    notes_dir = work / 'notes'
-    notes_dir.mkdir()
     if hasattr(args, 'native_reader'):
         book, initial = args.native_reader.open_fixture(work)
     else:
         with reader(args.binary, work) as (_, call):
             book, initial = import_pdf(call, TEXT)
     bid = 'book:' + book['book_id']
-    policy.write_text(compact(dict(entries=[dict(
-        cred=cred, principal='reader-012', operations=['capture', 'read', 'list_by_book', 'receipt'],
-        book_scopes=[bid])])), encoding='utf8')
+    policy, cred = book_grant(work, book['book_id'])
     auth = dict(cred=cred, interface_version='notes.fpack/1')
     start_text = 'PDF note from Reader'
     edited = '笔记主界面改文 · PDF second occurrence'
@@ -521,17 +560,13 @@ def notes_main(args, work, mount_reader=None):
     # services before opening the new library process for the cold visit.
     with ExitStack() as resources:
         first = resources.enter_context(ExitStack())
-        origin, fp = first.enter_context(launch(
-            args.notes, work, '/api/health', NOTES_DATA_DIR=str(notes_dir),
-            NOTES_TEST_MODE='1', NOTES_FP_POLICY=str(policy), AUTO_ALLOW_PARTIAL_DB='1'))
+        origin, fp = first.enter_context(notes_service(args, work, policy))
         reader_base, call = first.enter_context(reader(
             args.binary, work, **{'015_NOTES_DAEMON': origin, 'NOTES_FP_CRED': cred}))
         if hasattr(args, 'native_reader'):
             args.native_reader.begin(work, reader_base, call)
         pw = resources.enter_context(sync_playwright())
-        browser = resources.enter_context(pw.chromium.launch(
-            executable_path=args.chrome, args=['--disable-gpu', '--no-proxy-server', '--disable-background-networking',
-            '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']))
+        browser = resources.enter_context(offline_browser(pw, args.chrome))
         ctx = browser.new_context(viewport=dict(width=1320, height=810))
         with first.pop_all():
             session = reopen(call, initial)

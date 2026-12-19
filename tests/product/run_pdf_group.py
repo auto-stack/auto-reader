@@ -1,4 +1,4 @@
-"""Run a complete group of prebuilt 012 development checks, with one receipt per case.
+"""Run one named 012 check, or strictly collect a complete group of bound receipts.
 
 The groups cover existing scripts only. They do not imply upstream delivery,
 legacy regression coverage, visual approval or the plan's independent review.
@@ -6,6 +6,7 @@ legacy regression coverage, visual approval or the plan's independent review.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -17,7 +18,7 @@ GROUPS = {
                 "D-04-formats", "D-05", "D-05-main"),
     "vue": ("web-routes", "web-controls", "web-scan", "web-lifetime", "web-notes",
             "exchange", "highlights"),
-    "vm": ("D-02-text", "D-02-scan", "revisit"),
+    "vm": ("D-02-text", "D-02-scan", "desktop-lifetime", "desktop-exchange", "revisit"),
 }
 
 
@@ -36,6 +37,8 @@ def command(args, case):
                   "--tool", args.tool, "--tool-sha", args.inputs["tool"]["sha256"],
                   "--project", ROOT, "--cache", Path(route["path"]).parent,
                   "--routes-sha", route["sha256"]]
+        if case.startswith("desktop-"):
+            return ["tests/native/pdf_product.py", case, *native, "--notes", args.notes, *out]
         if case == "revisit":
             return ["tests/native/pdf_revisit.py", *native, *notes, *out]
         return ["tests/native/pdf_controls.py", case, *native, *out]
@@ -56,15 +59,27 @@ def complete(profile, rows):
                 and 0 < row["seconds"] <= 10 for row in rows))
 
 
+def passed(log):
+    lines = log.read_bytes().splitlines()
+    return lines[-1:] == [b"PASS"] and lines.count(b"PASS") == 1 and not any(
+        b"Traceback (most recent call last)" in line for line in lines)
+
+
 def main():
+    started = perf_counter()
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--profile", choices=GROUPS, required=True)
     for option in ("inputs", "notes-ui", "out-dir"):
         cli.add_argument("--" + option, type=Path, required=True)
+    mode = cli.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--case", help="one case from the selected profile")
+    mode.add_argument("--collect", action="store_true", help="validate all receipts without running tests")
     args = cli.parse_args()
+    if args.case is not None and args.case not in GROUPS[args.profile]:
+        cli.error("expected one of " + ", ".join(GROUPS[args.profile]))
     groups = {"service": (), "vue": ("ui",), "vm": ("tool", "text", "scan")}
     inputs = json.loads(args.inputs.read_bytes())
-    selected = ("binary", "chrome", "notes", *groups[args.profile])
+    selected = ("binary", "chrome", "notes", "grant", *groups[args.profile])
     args.inputs = {}
     for key in selected:
         entry = inputs[key]
@@ -75,38 +90,62 @@ def main():
         setattr(args, key, path)
     args.notes_ui = args.notes_ui.resolve(strict=True)
     args.out_dir = args.out_dir.resolve()
-    args.out_dir.mkdir(parents=True, exist_ok=False)
-    result = dict(profile=args.profile, inputs=args.inputs, adapter=digest(Path(__file__)),
+    args.out_dir.mkdir(parents=True, exist_ok=True)
+    profiles = GROUPS[args.profile]
+    common = dict(profile=args.profile, inputs=args.inputs, adapter=digest(Path(__file__)),
                   assets=digest(ROOT / "src/assets/engine-assets/manifest.json"),
-                  expected=GROUPS[args.profile], cases=[], status="INCOMPLETE")
-    report = args.out_dir / "report.json"
-
-    def save():
-        report.write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf8")
-
-    save()
-    for case in GROUPS[args.profile]:
+                  helpers={name: digest(ROOT / "tests" / name) for name in (
+                      "pdf_workspace.py", "probe/pdf_authority/service.py",
+                      "probe/pdf_authority/surface.py", "product/verify_pdf_product.py",
+                      "product/pdf_interactions.py", "native/pdf_controls.py",
+                      "native/pdf_revisit.py", "native/pdf_product.py")})
+    receipts = args.out_dir / "receipts"
+    receipts.mkdir(exist_ok=True)
+    if args.case:
+        case = args.case
         cmd = [str(item) for item in command(args, case)]
         log = args.out_dir / (case + ".log")
-        script = digest(ROOT / cmd[0])
-        start = perf_counter()
+        receipt = receipts / (case + ".json")
+        if receipt.exists() or log.exists() or (args.out_dir / case).exists():
+            raise SystemExit("Duplicate case. Preserve the prior attempt and use a new output directory.")
+        env = dict(os.environ, READER_NOTES_GRANT=str(args.grant),
+                   READER_NOTES_GRANT_SHA256=args.inputs["grant"]["sha256"])
         with log.open("xb") as stream:
             proc = subprocess.run([sys.executable, "-X", "utf8", "-B", "-u", *cmd],
-                                  cwd=ROOT, stdout=stream, stderr=subprocess.STDOUT)
-        seconds = perf_counter() - start
-        ok = (proc.returncode == 0 and seconds <= 10
-              and log.read_bytes().splitlines()[-1:] == [b"PASS"]
-              and b"Traceback (most recent call last)" not in log.read_bytes())
-        row = dict(case=case, status="PASS" if ok else "FAIL", seconds=seconds,
-                   exit=proc.returncode, command=cmd, script=script, log=digest(log))
-        result["cases"].append(row)
-        save()
-        print(case, row["status"], f"{seconds:.6f}s", flush=True)
-        if seconds > 10:
-            break  # preserve the failed/partial report, never skip forward to green
-    success = complete(args.profile, result["cases"])
-    result["status"] = "PASS" if success else "FAIL"
-    save()
+                                  cwd=ROOT, env=env, stdout=stream, stderr=subprocess.STDOUT)
+        row = dict(case=case, exit=proc.returncode, command=cmd,
+                   script=digest(ROOT / cmd[0]), log=digest(log))
+        ok = proc.returncode == 0 and passed(log)
+        elapsed = perf_counter() - started
+        row.update(seconds=elapsed, status="PASS" if ok and elapsed <= 10 else "FAIL")
+        with receipt.open("x", encoding="utf8") as stream:
+            json.dump(dict(common=common, result=row), stream, indent=2)
+        print(case, row["status"], f"{elapsed:.6f}s", flush=True)
+        return 0 if row["status"] == "PASS" and perf_counter() - started <= 10 else 1
+
+    rows, problems = [], []
+    extras = {p.name for p in receipts.iterdir()} - {case + ".json" for case in profiles}
+    if extras:
+        problems.append("unexpected receipt: " + ", ".join(sorted(extras)))
+    for case in profiles:
+        path = receipts / (case + ".json")
+        log = args.out_dir / (case + ".log")
+        if not path.is_file() or not log.is_file():
+            problems.append("not run: " + case)
+            continue
+        record = json.loads(path.read_bytes())
+        row = record["result"]
+        cmd = [str(item) for item in command(args, case)]
+        if (record["common"] != common or row["case"] != case or row["command"] != cmd
+                or digest(ROOT / cmd[0]) != row["script"] or digest(log) != row["log"]
+                or not passed(log)):
+            problems.append("failed or stale: " + case)
+        rows.append(row)
+    success = not problems and complete(args.profile, rows)
+    report = dict(**common, expected=profiles, cases=rows, problems=problems,
+                  status="PASS" if success else "FAIL")
+    (args.out_dir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf8")
+    print(args.profile, report["status"], len(rows), "of", len(profiles), problems, flush=True)
     return 0 if success else 1
 
 

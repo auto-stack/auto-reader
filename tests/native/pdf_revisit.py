@@ -121,7 +121,20 @@ class NativeReader:
                 time.sleep(.1)
                 continue
             self.browser = pw.chromium.connect_over_cdp(endpoint, timeout=4000)
-            page, = [p for ctx in self.browser.contexts for p in ctx.pages if p.url in urls]
+            # Target discovery can see the new URL before Playwright has
+            # reported the matching navigation on this particular WebView.
+            deadline = time.monotonic() + 1.5
+            while True:
+                candidates = [p for ctx in self.browser.contexts for p in ctx.pages]
+                matches = [p for p in candidates
+                           if p.url.startswith(base + '/api/reader/asset/pdf-host.html?')]
+                if matches:
+                    page, = matches
+                    break
+                if not candidates or time.monotonic() >= deadline:
+                    raise AssertionError(('unattached native document',
+                                          [urlsplit(p.url).path for p in candidates]))
+                candidates[0].wait_for_timeout(25)
             self.session = parse_qs(urlsplit(page.url).query)['session'][0]
             print('AV attached',self.number,time.perf_counter()-self.started,flush=True)
             page.set_default_timeout(5000)
