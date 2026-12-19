@@ -1,6 +1,6 @@
 # AutoReader 产品规划与执行入口
 
-更新于 2026-12-20。优先推进 READER-012，READER-014 并行验收。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
+更新于 2026-12-20。优先推进 READER-012，READER-014 已归档。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
 
 - [新版界面设计与插画](design/reader-ui/README.md)
 
@@ -30,7 +30,7 @@
 | [011 标注笔记本](plans/archived/011-annotations-notebook-and-interoperability.md) | 已交付归档（2026-11-29，main ebd62c8）：范围样式/笔记本/检索/三格式导出与本应用JSON回导，共享域走Notes；draft 期差量见[独立补丁回执](plans/evidence/011/README.md) |
 | [012 PDF正式阅读](plans/012-pdf-product-reading-and-page-locators.md) | executing r2、0/8。候选双端能从 Notes 冷回访原句。待桌面限时、AutoUI 216 交付、全套验收。 |
 | [013 Notes FeaturePack宿主](plans/archived/013-notes-featurepack-host.md) | 已归档，r5 交付 5a6415a。头部 4/8，T-08 按有边界的证据关闭 |
-| [014 AutoDown 书包与卡片](plans/014-autodown-books-and-card-reading.md) | executing r2、3/5。十二部书对拍、通读与切卡已验证，文件选择修复待复审。 |
+| [014 AutoDown 书包与卡片](plans/archived/014-autodown-books-and-card-reading.md) | 已交付 cbd2f57，r2、5/5。[报告](reports/reader-014-autodown.md) · [复审](reviews/reader-014-r2.md) · [规格](specs/reader/autodown-reading.md)。 |
 
 ## 工作约定
 

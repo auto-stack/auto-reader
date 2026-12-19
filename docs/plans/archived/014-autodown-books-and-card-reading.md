@@ -1,6 +1,9 @@
 ---
 plan_id: READER-014
-status: reviewed
+status: archived
+delivered: true
+delivery_commit: cbd2f57caf4ffe9552237f73b82bfc36ea5786b6
+updated_at: 2026-12-20
 feature_name: AutoDown 书包、章节通读与卡片阅读
 plan_revision: 2
 current_step: 5
@@ -9,11 +12,13 @@ total_steps: 5
 
 # READER-014 · 在 AutoReader 阅读 AutoDown 书籍
 
+**已归档 · 5/5**　[交付报告](../../reports/reader-014-autodown.md) · [第三次终审](../../reviews/reader-014-r2.md) · [阅读规格](../../specs/reader/autodown-reading.md)
+
 读者从本地书库打开一部经典，按原书目录通读，在当前段切换到学习卡，退出后再回到原文位置。首轮用《管晏列传》《学而》和《长恨歌》做双端实读，交付时覆盖全部十二种。
 
-**输入合同**：[AutoDown 书籍源格式 v1](../../auto-reader-books/docs/design/13-autodown-book-format.md) · [十二本真实书包](../../auto-reader-books/books/README.md)。当前检出中内容仓位于 `auto-reader/auto-reader-books`，构建和测试允许显式传入其目录。正式解析器属于相邻的 `../auto-down` 仓库。使用独立工作树接入真实内容仓。证据见第 9 节。
+**输入合同**：[AutoDown 书籍源格式 v1](../../../auto-reader-books/docs/design/13-autodown-book-format.md) · [十二本真实书包](../../../auto-reader-books/books/README.md)。当前检出中内容仓位于 `auto-reader/auto-reader-books`，构建和测试允许显式传入其目录。正式解析器属于相邻的 `../auto-down` 仓库。使用独立工作树接入真实内容仓。证据见第 9 节。
 
-**引擎交付与现状。** auto-down 的 PLAN-087（`docs/plans/archived/087-autodown-book-reading-profile.md`）负责书籍语法、章与卡投影、持久锚点和 Vue／原生只读组件协议。现有 Reader 打开 TXT／MD 时在 `reading_page.at` 的 `scroll-pane` 中显示段落，EPUB 在 `doc-surface` 中使用 Foliate。Web 选择器只列 TXT、MD 和 EPUB，当前手动路径的 `.ad` 会被 `format_of` 识别为 TXT。本计划为 `.ad` 和书包增加专用入口，并在阅读页消费 AutoDown 的 `autodown` 只读组件。既有 Demo 的 `autodown { content: … }` 可作为最小挂载参照。
+**实施前基线。** auto-down 的 PLAN-087（`docs/plans/archived/087-autodown-book-reading-profile.md`）负责书籍语法、章与卡投影、持久锚点和 Vue／原生只读组件协议。现有 Reader 打开 TXT／MD 时在 `reading_page.at` 的 `scroll-pane` 中显示段落，EPUB 在 `doc-surface` 中使用 Foliate。Web 选择器只列 TXT、MD 和 EPUB，当前手动路径的 `.ad` 会被 `format_of` 识别为 TXT。本计划为 `.ad` 和书包增加专用入口，并在阅读页消费 AutoDown 的 `autodown` 只读组件。既有 Demo 的 `autodown { content: … }` 可作为最小挂载参照。
 
 | 步骤 | 改动与依赖 | 验收 |
 |---|---|---|
@@ -25,14 +30,14 @@ total_steps: 5
 
 **实施顺序。** T-01 与 T-02 的书包发现、版本和目录部分可并行。书包发现与目录可在 PLAN-087 期间开发。T-03、T-04 的双端实读依赖 PLAN-087 T-04 的组件交付，正式接入用 T-05 验收过的版本。T-05 的本地进度与查找可提前用夹具开发。共享笔记后续通过 READER-011／013 的 Notes 接缝接入。本批终点是可以在本地真实阅读并稳定回到原文，AI 推送、社区和公开上架另行规划。
 
-[PLAN-087 主检出登记补丁](evidence/014/auto-down-087.patch)包含计划、目录登记和下一个候选号。
+[PLAN-087 主检出登记补丁](../evidence/014/auto-down-087.patch)包含计划、目录登记和下一个候选号。
 
 **首批回归材料。** 内容仓的 `books/shiji/chapters/062.ad` 和 `books/lunyu/chapters/001.ad` 覆盖两类卡声明。`books/tangshi/chapters/001.ad` 与 `250.ad` 覆盖整首和长诗拆段。`books/shiji/chapters/016.ad` 与 `043.ad` 覆盖表略及缺卷。每个源文件旁边都有同名只读 Markdown 供核对。十二本书的预期学习卡数、章数和段锚数见内容仓 `books/index.json`。
 
 
 ## 9. 实施与验收记录
 
-2026-12-20 · r2 · executing · 0/5。用户授权并行推进 012 和 014，分别在独立工作树验证，再核对共用入口。014 工作树为 D:/autostack/.wt/reader-014/auto-reader，分支 codex/reader-014-dev，基线 6222c1e。AutoDown 087 已归档。先核既有解析语义与当前 ACE 渲染器，再按 T-01 至 T-05 逐项实测。[古籍阅读与学习卡界面设计](../design/reader-ui/README.md)。
+2026-12-20 · r2 · executing · 0/5。用户授权并行推进 012 和 014，分别在独立工作树验证，再核对共用入口。014 工作树为 D:/autostack/.wt/reader-014/auto-reader，分支 codex/reader-014-dev，基线 6222c1e。AutoDown 087 已归档。先核既有解析语义与当前 ACE 渲染器，再按 T-01 至 T-05 逐项实测。[古籍阅读与学习卡界面设计](../../design/reader-ui/README.md)。
 
 ### 2026-12-20 · 第一轮实现与复验
 
@@ -77,3 +82,7 @@ total_steps: 5
 ### 2026-12-20 · 第三次独立终审
 
 **stage: review · r2 · final · pass**。reviewed_commit 9d32d22a20a0aca069cf4e582a60ce52986e42dd。评审提交 b2038b8e7e7daf58b271c63d92573b8e465c13b7 只改 docs/reviews/reader-014-r2.md。独立评审人已确认 F-01、F-02、F-03 关闭。已核 16 项 API、6 项 Web 各自合格的计时及原生实际操作回执。相同字节的独立单章改名会改变受管清单，产生 edition_conflict，保留旧书。五项合同、解析器身份、三个规格文件及合并边界保持冻结。
+
+### 2026-12-20 · 主干交付与归档
+
+**stage: merge · r2 · landed · archived**。在独立评审通过后将 6222c1e..b2038b8 变基至主干 2b387f9。git range-diff 的 10 条均为等价补丁。原 9d32d22 对应 e3e64e408f44ddfc58fd434afff1c6aed865023a，复审提交对应 cbd2f57caf4ffe9552237f73b82bfc36ea5786b6。git merge --ff-only 后复查 main 的业务、规格、测试、包描述、vendor 与受审源无差异，未修改 OS 组合。沿用冻结证据。合并阶段仅做文档、等价、链接和工作树核对。未新建用例，未重跑统一回归。

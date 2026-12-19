@@ -1,6 +1,6 @@
 # AutoDown 书包、通读和学习卡
 
-READER-014 r2 · 本地阅读规格候选。本文补充[书库与恢复](real-library.md)和[本地注释](reading-annotations.md)中的 AutoDown 行为。书库格式值为 `ad`，正文协议为 `autodown-reading/1`。TXT、普通 Markdown 和 EPUB 沿用各自的导入器、阅读组件及定位方式。共享笔记遵循[现有 Notes 接口](notes-featurepack-host.md)。
+READER-014 r2 · 本地阅读规格。本文补充[书库与恢复](real-library.md)和[本地注释](reading-annotations.md)中的 AutoDown 行为。书库格式值为 `ad`，正文协议为 `autodown-reading/1`。TXT、普通 Markdown 和 EPUB 沿用各自的导入器、阅读组件及定位方式。共享笔记遵循[现有 Notes 接口](notes-featurepack-host.md)。
 
 ## 导入与身份
 
