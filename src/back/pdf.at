@@ -1,7 +1,8 @@
-// Reader owns identity, storage and session binding. Native code only parses PDF.
-use reader_pdf: pdf_engine
+// Reader owns identity, storage and session binding. The native boundary
+// provides the PDF parser and process-local handles (no persisted tokens).
+use reader_pdf: pdf_engine, pdf_lease
 use pathx: join, mkdirs, json_escape, stem_of, parent
-use library: books_json, book_json, data_dir, record_json, write_library_file, hash_dir_of, reader_session_get
+use library: books_json, book_json, data_dir, record_json, write_library_file, hash_dir_of, reader_session_get, engine_assets_root, write_with_backup
 
 fn pdf_err(code str, msg str) str {
     var m str = "{\"code\":\""
@@ -17,15 +18,39 @@ pub fn pdf_enabled() bool {
     return Env.get("AUTO_READER_PDF_PROBE") == "1"
 }
 
+// A missing worker must fail before registration rather than silently falling
+// back to the main thread. Packaging verifies every digest in manifest.json.
+pub fn pdf_assets_missing() str {
+    let root str = engine_assets_root()
+    let required str = "pdf-host.html|pdf-host.js|pdf-host.css|pdfjs/text_layer_builder.css|pdfjs/pdf.min.mjs|pdfjs/pdf.worker.min.mjs|pdfjs/jbig2.wasm|pdfjs/openjpeg.wasm|pdfjs/qcms_bg.wasm|pdfjs/jbig2_nowasm_fallback.js|pdfjs/openjpeg_nowasm_fallback.js"
+    let files = required.split("|")
+    for f in files {
+        let name str = "" + f
+        let path str = join(root, name)
+        if !fs.exists(path) || fs.is_dir(path) || fs.file_size(path) <= 0 { return name }
+    }
+    if !fs.is_dir(join(root, "pdfjs/cmaps")) { return "pdfjs/cmaps" }
+    if !fs.is_dir(join(root, "pdfjs/standard_fonts")) { return "pdfjs/standard_fonts" }
+    if !fs.is_dir(join(root, "pdfjs/iccs")) { return "pdfjs/iccs" }
+    return ""
+}
+
 pub fn pdf_import(path str, author str, force bool, source_name str, title_hint str) str {
     if !pdf_enabled() {
         return pdf_err("unsupported", "PDF 试验未启用")
     }
+    let missing str = pdf_assets_missing()
+    if missing != "" { return pdf_err("missing_pdf_asset", "缺少离线 PDF 资源 " + missing) }
     let size int = fs.file_size(path)
     let info = json.parse(pdf_engine(path, "", "", "inspect", ""))
     let accepted str = "" + info.ok
     if accepted != "true" {
         let problem str = "" + info.error
+        if problem == "encrypted" { return pdf_err(problem, "不支持受密码或权限保护的 PDF") }
+        if problem == "file_limit" { return pdf_err(problem, "PDF 文件超过 16 MiB") }
+        if problem == "page_limit" { return pdf_err(problem, "PDF 超过 512 页") }
+        if problem == "active_content" { return pdf_err(problem, "不支持含脚本、活动操作或附件的 PDF") }
+        if problem == "invalid_pdf" || problem == "invalid_page" { return pdf_err(problem, "PDF 文件或页面损坏") }
         return pdf_err(problem, "PDF 无法导入：" + problem)
     }
     let source_hash str = "" + info.source_hash
@@ -97,7 +122,7 @@ fn pdf_matches(path str, source str) bool {
         i = i + 1
     }
     if path != join(pdf_dir(source), "original.pdf") { return false }
-    if fs.file_size(path) > 1048576 { return false }
+    if fs.file_size(path) > 16777216 { return false }
     let actual str = "sha256:" + hash.file_sha256(path)
     return actual == source
 }
@@ -107,7 +132,7 @@ fn pdf_call(path str, bid str, source str, op str, input str) str {
     return pdf_engine(path, bid, source, op, input)
 }
 
-fn pdf_original(bid str, source str) str {
+pub fn pdf_original(bid str, source str) str {
     if !pdf_enabled() { return "" }
     let raw str = book_json(bid)
     if raw == "" { return "" }
@@ -149,8 +174,47 @@ pub fn pdf_file(session_id str, bid str) FileResponse {
 pub fn pdf_range(session_id str, bid str, source str, op str, input str) str {
     let path str = pdf_session_path(session_id, bid, source)
     if path == "" { return "{\"ok\":false,\"error\":\"wrong_session_or_source\"}" }
+    if op == "position" || op == "resume" {
+        // Two views may be attached to one book. Serialize the small
+        // read/check/write section and reject a stale view's revision.
+        let key str = "state-" + bid
+        if pdf_lease(key, "open", session_id) == "" { return "{\"ok\":false,\"error\":\"state_busy\"}" }
+        let response str = pdf_position(path, bid, source, op, input)
+        pdf_lease(key, "close", "")
+        return response
+    }
     if op != "resolve" && op != "verify" { return "{\"ok\":false,\"error\":\"mode\"}" }
     return pdf_call(path, bid, source, op, input)
+}
+
+// PDF progress and page bookmarks belong to Reader. The file contains no
+// Notes body or draft. The lease issuer has checked bid as a single segment.
+fn pdf_position(path str, bid str, source str, op str, input str) str {
+    let state_path str = join(parent(path), "pdf-page-" + bid + ".json")
+    var revision int = 0
+    var current str = "{\"ok\":true,\"found\":false,\"revision\":0}"
+    if fs.exists(state_path) {
+        if fs.is_dir(state_path) || fs.file_size(state_path) > 4096 {
+            return "{\"ok\":false,\"error\":\"invalid_page_state\"}"
+        }
+        current = pdf_call(path, bid, source, "page", fs.read_text(state_path))
+        let meta = json.parse(current)
+        let valid str = "" + meta.ok
+        if valid != "true" { return current }
+        revision = meta.revision
+    }
+    if op == "resume" { return current }
+    let next str = pdf_call(path, bid, source, "page", input)
+    let record = json.parse(next)
+    let checked str = "" + record.ok
+    if checked != "true" { return next }
+    let expected int = record.revision
+    if expected - 1 != revision { return "{\"ok\":false,\"error\":\"stale_position\"}" }
+    let canonical str = "" + record.value
+    if write_with_backup(state_path, canonical) != 0 {
+        return "{\"ok\":false,\"error\":\"page_write_failed\"}"
+    }
+    return next
 }
 
 pub fn pdf_source_ok(bid str, source str, locator str, quote str, chapter int) bool {

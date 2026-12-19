@@ -1,2 +1,4 @@
 // Native engine ABI supplied by the rust_sidecar declared in pac.at.
 pub fn pdf_engine(path str, book str, source str, op str, input str) str;
+// Process-bound handles. The .at caller creates the ID and opaque record.
+pub fn pdf_lease(sid str, op str, record str) str;

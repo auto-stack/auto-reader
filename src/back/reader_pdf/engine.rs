@@ -1,20 +1,62 @@
 //! Reader PDF engine boundary. File names, book and source are supplied by
 //! the Reader catalog, never decoded from a locator or request path.
 use hayro_interpret::{
+    BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache,
+    InterpreterSettings, Paint, PathDrawMode, SoftMask, TransformExt,
     font::Glyph,
     hayro_cmap::BfString,
-    hayro_syntax::{page::Rotation, LoadPdfError, Pdf},
-    interpret_page, BlendMode, ClipPath, Context, Device, GlyphDrawMode, Image, InterpreterCache,
-    InterpreterSettings, Paint, PathDrawMode, SoftMask, TransformExt,
+    hayro_syntax::{
+        LoadPdfError, Pdf,
+        object::{Name, Object},
+        page::Rotation,
+    },
+    interpret_page,
 };
 use kurbo::{Affine, BezPath, Point, Rect};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{fs::File, io::Read};
-// Probe bounds, not the eventual product limits.
-pub const MAX_BYTES: u64 = 1024 * 1024;
+use std::{
+    collections::HashMap,
+    fs::File,
+    io::Read,
+    sync::{LazyLock, Mutex},
+    time::{Duration, Instant},
+};
+
+pub const MAX_BYTES: u64 = 16 * 1024 * 1024;
+const MAX_PAGES: usize = 512;
+const MAX_PAGE_STREAM: usize = 4 * 1024 * 1024;
+const MAX_STREAM_TOTAL: usize = 32 * 1024 * 1024;
 const MAX_TEXT: usize = 64 * 1024;
 const VERSION: &str = "hayro-0.7.0/t00.1";
+
+// A closed window cannot always deliver pagehide (WebView2 process kill).
+// Keep only the caller's opaque metadata, never a file, worker or PDF bytes.
+// The store disappears on service exit; an orphan cannot survive a restart.
+type Leases = HashMap<String, (Instant, String)>;
+static LEASES: LazyLock<Mutex<Leases>> = LazyLock::new(Default::default);
+pub fn pdf_lease(sid: &str, op: &str, record: &str) -> String {
+    let Ok(mut leases) = LEASES.lock() else {
+        return String::new();
+    };
+    let now = Instant::now();
+    leases.retain(|_, (last, _)| now.duration_since(*last) < Duration::from_secs(180));
+    match op {
+        "open" if leases.len() < 32 && !leases.contains_key(sid) && !record.is_empty() => {
+            leases.insert(sid.to_owned(), (now, record.to_owned()));
+            record.to_string()
+        }
+        "get" => leases
+            .get_mut(sid)
+            .map(|(last, data)| {
+                *last = now;
+                data.clone()
+            })
+            .unwrap_or_default(),
+        "close" => leases.remove(sid).map(|(_, data)| data).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
 
 #[derive(Deserialize, Serialize, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
@@ -119,14 +161,23 @@ fn load(bytes: Vec<u8>) -> Result<Pdf, &'static str> {
     if bytes.len() > MAX_BYTES as usize {
         return Err("file_limit");
     }
-    if !bytes.starts_with(b"%PDF-") {
+    // The syntax library can repair incomplete xrefs. Reader only registers a
+    // complete publication, so a truncation must fail before that fallback.
+    if !bytes.starts_with(b"%PDF-") || !bytes.trim_ascii_end().ends_with(b"%%EOF") {
         return Err("invalid_pdf");
+    }
+    // Even owner-protected documents may decrypt with an empty user password.
+    // Reject an encryption dictionary before accepting such a document.
+    if bytes.windows(9).any(|s| {
+        s.starts_with(b"/Encrypt") && (s[8].is_ascii_whitespace() || matches!(s[8], b'<' | b'/'))
+    }) {
+        return Err("encrypted");
     }
     let pdf = Pdf::new(bytes).map_err(|err| match err {
         LoadPdfError::Decryption(_) => "encrypted",
         LoadPdfError::Invalid => "invalid_pdf",
     })?;
-    if pdf.pages().len() > 5 {
+    if pdf.pages().len() > MAX_PAGES {
         return Err("page_limit");
     }
     if pdf.pages().is_empty() {
@@ -141,18 +192,71 @@ fn load(bytes: Vec<u8>) -> Result<Pdf, &'static str> {
     Ok(pdf)
 }
 
+// Called before the managed copy or the catalog entry is created. The host
+// never mounts an annotation layer or executes an action from the document.
+fn check_document(pdf: &Pdf) -> Result<(), &'static str> {
+    if pdf.len() > 100_000 {
+        return Err("object_limit");
+    }
+    for item in pdf.objects() {
+        let dict = match &item {
+            Object::Dict(dict) => dict,
+            Object::Stream(stream) => stream.dict(),
+            _ => continue,
+        };
+        if dict.contains_key(b"JS")
+            || dict.contains_key(b"JavaScript")
+            || dict.contains_key(b"AA")
+            || dict.contains_key(b"EmbeddedFiles")
+            || dict.get::<Name>(b"S").is_some_and(|name| {
+                matches!(
+                    name.as_str(),
+                    "JavaScript" | "Launch" | "SubmitForm" | "ImportData" | "GoToR"
+                )
+            })
+        {
+            return Err("active_content");
+        }
+        if dict
+            .get::<Name>(b"Subtype")
+            .is_some_and(|n| n.as_str() == "Image")
+        {
+            let w = dict.get::<u32>(b"Width").ok_or("invalid_image")?;
+            let h = dict.get::<u32>(b"Height").ok_or("invalid_image")?;
+            if w == 0 || h == 0 || u64::from(w) * u64::from(h) > 16_777_216 {
+                return Err("image_limit");
+            }
+        }
+    }
+    let mut total = 0usize;
+    for page in pdf.pages().iter() {
+        // A blank page has no Contents. A declared stream must be readable.
+        if page.raw().contains_key(b"Contents") {
+            let content = page.page_stream().ok_or("invalid_page")?;
+            total += content.len();
+            if content.len() > MAX_PAGE_STREAM || total > MAX_STREAM_TOTAL {
+                return Err("stream_limit");
+            }
+        }
+    }
+    Ok(())
+}
+
+fn degrees(rotation: Rotation) -> u16 {
+    match rotation {
+        Rotation::None => 0,
+        Rotation::Horizontal => 90,
+        Rotation::Flipped => 180,
+        Rotation::FlippedHorizontal => 270,
+    }
+}
+
 fn check_range(
     pdf: &Pdf,
     page: &hayro_interpret::hayro_syntax::page::Page<'_>,
     a: &Selection,
 ) -> Result<Geometry, &'static str> {
-    let rotation = match page.rotation() {
-        Rotation::None => 0,
-        Rotation::Horizontal => 90,
-        Rotation::Flipped => 180,
-        Rotation::FlippedHorizontal => 270,
-    };
-    if rotation != a.rotation {
+    if degrees(page.rotation()) != a.rotation {
         return Err("rotation");
     }
     let (w, h) = page.render_dimensions();
@@ -270,6 +374,65 @@ struct TextAnchor {
     range: Locator,
 }
 
+// A page anchor never claims to be a text range. Its origin is the top left
+// of the physical page after the file's own rotation. Bookmarks are similarly
+// physical page indices, not UI labels that could change between editions.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PageAnchor {
+    kind: String,
+    version: u8,
+    engine: String,
+    book_id: String,
+    source_hash: String,
+    page_index: usize,
+    rotation: u16,
+    zoom: String,
+    spread: bool,
+    bookmarks: Vec<usize>,
+    revision: i32,
+}
+
+fn page_anchor(
+    bytes: Vec<u8>,
+    book: &str,
+    hash: &str,
+    input: &str,
+) -> Result<serde_json::Value, &'static str> {
+    if input.len() > 4096 {
+        return Err("locator_limit");
+    }
+    let a: PageAnchor = serde_json::from_str(input).map_err(|_| "invalid_locator")?;
+    if a.version != 1 || a.kind != "pdf_page" || a.engine != "pdfjs@6.2.108" {
+        return Err("locator_version");
+    }
+    if a.book_id != book || book.is_empty() {
+        return Err("wrong_book");
+    }
+    if a.source_hash != hash || hash != format!("sha256:{:x}", Sha256::digest(&bytes)) {
+        return Err("wrong_source");
+    }
+    let pdf = load(bytes)?;
+    let page = pdf.pages().get(a.page_index).ok_or("wrong_page")?;
+    if degrees(page.rotation()) != a.rotation {
+        return Err("rotation");
+    }
+    if a.revision < 1
+        || !matches!(
+            a.zoom.as_str(),
+            "fit" | "width" | "0.5" | "0.75" | "1" | "1.25" | "1.5" | "2" | "3"
+        )
+        || a.bookmarks.iter().any(|&n| n >= pdf.pages().len())
+        || a.bookmarks.windows(2).any(|pair| pair[0] >= pair[1])
+    {
+        return Err("invalid_page_state");
+    }
+    Ok(
+        serde_json::json!({"ok":true,"found":true,"revision":a.revision,
+        "value":serde_json::to_string(&a).map_err(|_|"serialize")?}),
+    )
+}
+
 fn inspect(
     path: &str,
     book: &str,
@@ -281,9 +444,13 @@ fn inspect(
     if op == "inspect" {
         let source_hash = format!("sha256:{:x}", Sha256::digest(&bytes));
         let pdf = load(bytes)?;
+        check_document(&pdf)?;
         return Ok(
             serde_json::json!({"ok":true,"pages":pdf.pages().len(),"source_hash":source_hash}),
         );
+    }
+    if op == "page" {
+        return page_anchor(bytes, book, hash, input);
     }
     if input.len() > 1024 {
         return Err("locator_limit");

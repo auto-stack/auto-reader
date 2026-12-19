@@ -34,7 +34,8 @@ use auto.json: JsonValue
 
 use pathx: join, basename, stem_of, mkdirs, json_escape, normalize, parent
 use hashx: ph1
-use pdf: pdf_import, pdf_enabled
+use pdf: pdf_import, pdf_enabled, pdf_original, pdf_assets_missing
+use reader_pdf: pdf_lease
 use jsonx: valid_index, valid_state, valid_removed_entry, valid_locator_document
 use importers: parse_book_json, format_of, scan_meta_json
 use epub: epub_import_json, epub_import_named_json, epub_toc_json, epub_chapter_json, epub_img_type_of, epub_href_at
@@ -451,7 +452,7 @@ pub fn toc_json(book_id str) str {
     let fmt str = "" + r.format
     if fmt == "pdf" {
         let count int = r.chapter_count
-        if count < 1 || count > 5 { return "[]" }
+        if count < 1 || count > 512 { return "[]" }
         var pages str = "["
         var page int = 1
         while page <= count {
@@ -758,7 +759,7 @@ pub fn import_book_named_json(path str, author str, force bool, source_name str,
         return epub_import_named_json(p, author, force, source_name)
     }
     if !lower_p.ends_with(".txt") && !lower_p.ends_with(".md") && !lower_p.ends_with(".markdown") {
-        return "{\"code\":\"unsupported\",\"message\":\"仅支持 TXT/Markdown/EPUB\",\"book_id\":\"\",\"existing_id\":\"\"}"
+        return "{\"code\":\"unsupported\",\"message\":\"仅支持 TXT/Markdown/EPUB/PDF\",\"book_id\":\"\",\"existing_id\":\"\"}"
     }
     // 头部 64KB 解码检查（envelope total==-1 = 非法 UTF-8/IO 失败）
     let head_env str = File.read_text_range(p, 0, 65536)
@@ -1983,6 +1984,13 @@ pub fn reader_session_put(session_id str, book_id str, source_hash str, engine s
     if rec_hash != source_hash {
         return "{\"ok\":false,\"error\":\"rejected_bad_document\",\"detail\":\"source_hash mismatch\"}"
     }
+    // Public callers cannot reconstitute a PDF lease with an old identifier.
+    if session_id.starts_with("pdf-") || fmt == "pdf" {
+        if pdf_lease(session_id, "get", "") != "" {
+            return "{\"ok\":false,\"error\":\"session_already_bound\"}"
+        }
+        return "{\"ok\":false,\"error\":\"pdf_open_required\"}"
+    }
     let old str = find_session_json(session_id)
     if old != "" {
         let previous = json.parse(old)
@@ -2008,7 +2016,8 @@ pub fn reader_session_put(session_id str, book_id str, source_hash str, engine s
                 let sessions = parsed.sessions
                 for s in sessions {
                     let sid str = "" + s.session_id
-                    if sid == session_id {
+                    let prior_engine str = "" + s.engine
+                    if sid == session_id || prior_engine == "pdfjs@6.2.108" {
                         continue
                     }
                     if n > 0 {
@@ -2389,7 +2398,8 @@ fn find_session_json(want str) str {
         let sessions = parsed.sessions
         for s in sessions {
             let sid str = "" + s.session_id
-            if sid == want {
+            let engine str = "" + s.engine
+            if sid == want && engine != "pdfjs@6.2.108" {
                 hit = session_reemit(s)
             }
         }
@@ -2404,7 +2414,12 @@ pub fn reader_session_get(session_id str) str {
     if !session_id_ok(session_id) {
         return "{\"found\":false,\"reason\":\"bad session shape\"}"
     }
-    let sj str = find_session_json(session_id)
+    var sj str = ""
+    if session_id.starts_with("pdf-") {
+        sj = pdf_lease(session_id, "get", "")
+    } else {
+        sj = find_session_json(session_id)
+    }
     if sj == "" {
         return "{\"found\":false}"
     }
@@ -2434,38 +2449,34 @@ fn surface_base() str {
 
 // AV can report time zero during replay. Allocate identity at the storage owner.
 pub fn pdf_session_open(book_id str, source_hash str) str {
+    if !session_id_ok(book_id) || pdf_original(book_id, source_hash) == "" {
+        return "{\"ok\":false,\"error\":\"wrong_book_or_source\"}"
+    }
+    let missing str = pdf_assets_missing()
+    if missing != "" {
+        return "{\"ok\":false,\"error\":\"missing_pdf_asset\",\"asset\":\"" + json_escape(missing) + "\"}"
+    }
     let sid str = "pdf-" + str.uuid()
-    return reader_session_put(sid, book_id, source_hash, "pdfjs@6.2.108")
+    let meta str = session_reemit_from(sid, book_id, source_hash, "pdfjs@6.2.108", time.now_sec())
+    if pdf_lease(sid, "open", meta) == "" {
+        return "{\"ok\":false,\"error\":\"session_limit\"}"
+    }
+    return "{\"ok\":true,\"session_id\":\"" + sid + "\"}"
 }
 
 pub fn pdf_session_close(session_id str) str {
-    if !session_id_ok(session_id) { return "{\"ok\":false,\"error\":\"bad_session\"}" }
-    let raw str = find_session_json(session_id)
-    if raw == "" { return "{\"ok\":false,\"error\":\"no_session\"}" }
-    let ss = json.parse(raw)
-    let engine str = "" + ss.engine
-    if engine != "pdfjs@6.2.108" { return "{\"ok\":false,\"error\":\"bad_engine\"}" }
-    let sp str = sessions_path()
-    let records = json.parse(fs.read_text(sp))
-    let sessions = records.sessions
-    var out str = "{\"version\":1,\"sessions\":["
-    var n int = 0
-    for item in sessions {
-        let id str = "" + item.session_id
-        if id != session_id {
-            if n > 0 { out = out + "," }
-            out = out + session_reemit(item)
-            n = n + 1
-        }
+    if !session_id_ok(session_id) || !session_id.starts_with("pdf-") {
+        return "{\"ok\":false,\"error\":\"bad_session\"}"
     }
-    if write_with_backup(sp, out + "]}") != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    // Unmount and pagehide can both arrive. Closing twice is harmless.
+    pdf_lease(session_id, "close", "")
     return "{\"ok\":true}"
 }
 
 // PDF mounts must address the originating session, even for same-second opens.
 pub fn pdf_surface_url(session_id str) str {
-    if !session_id_ok(session_id) { return "{\"ok\":false}" }
-    let raw str = find_session_json(session_id)
+    if !session_id_ok(session_id) || !session_id.starts_with("pdf-") { return "{\"ok\":false}" }
+    let raw str = pdf_lease(session_id, "get", "")
     if raw == "" { return "{\"ok\":false}" }
     let ss = json.parse(raw)
     let engine str = "" + ss.engine
