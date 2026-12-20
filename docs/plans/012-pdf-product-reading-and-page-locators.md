@@ -1,12 +1,12 @@
 ---
 plan_id: READER-012
-status: executing
+status: execution_done
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-12-20
 plan_revision: 2
-current_step: 3
+current_step: 6
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 执行中 r2，3/8。已完成可行性、来源协议和受管导入。AutoUI 216 与 AutoOS 104 已在各自主干交付。候选版本默认开启 PDF，正在复验工作区、标注和跨格式兼容性。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 r2，6/8。工作阶段完成，受管导入、工作区、共享标注和新旧回归已通过，等待独立终审。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -335,17 +335,17 @@ T-00 继续按现有双端与 D-01～05 目标。Reader 负责受管 PDF 导入�
 
 桌面入口为 AUTO_UI_ENGINE=ace、AUTO_UI_BACK_TOPOLOGY=service，auto-ui-tool --internal-vm-exec-ace src/front/app.at。工具 SHA-256 为 1cd45d0571e8eced87fc5da728b79563781d63f6a7fbf54c395e0f2b6bff622e。以上桌面计时包含启动及等待帧，超过 10 s，不能计作时限通过。退出后 native4/library/sessions.json 仍有两个 PDF 会话。服务显式关闭已验证，宿主退出清理和跨进程失效未闭合。API 改文与 Notes 主界面改文分开记账。
 
-**stage: work · READER-012 r2 · outcome: blocked · T-00 / AC-01。** 原件提取与保存链在有限样本上可行。当前前置为 [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md)（起草提交 7eaa00c2，独立实施与验收）。先取得该仓可重建交付，在现行 Vue 产品入口复验四条路由，复跑真实选择与冷回访，处理桌面关窗残留和时限，核齐参考状态后再进入 T-01。Reader 继续负责服务会话、格式和定位协议。未冻结产品预算，未完成双端 D-01～05、旧格式回归、独立复审或合入。
+**stage: work · READER-012 r2 · outcome: blocked · T-00 / AC-01。** 原件提取与保存链在有限样本上可行。当前前置为 [AutoUI PLAN-216](../../../auto-ui/docs/plans/archived/216-reader-ace-vue-routes-and-document-surface.md)（起草提交 7eaa00c2，独立实施与验收）。先取得该仓可重建交付，在现行 Vue 产品入口复验四条路由，复跑真实选择与冷回访，处理桌面关窗残留和时限，核齐参考状态后再进入 T-01。Reader 继续负责服务会话、格式和定位协议。未冻结产品预算，未完成双端 D-01～05、旧格式回归、独立复审或合入。
 
 ### 2026-12-13 · T-00 前置更新
 
-[AutoUI PLAN-216 §9](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 已执行 2/5，实施提交 7922a19a、1fef4fac，计划回执 98a6dde3。复建基线确认四个错误页。修复共享 Store 作用域、字符串处理器、浏览器偏好存储与文本 GET 后，定向路由回归 7/7。Reader d3f9d57 重新生成 Vue，设置页使用真实 Reader 服务，点击大字号和紧凑行距，独立读回并刷新仍选中，1.799637 s。书架、详情、阅读页仍为 use.web 诊断页，构建成功不能替代产品验收。
+[AutoUI PLAN-216 §9](../../../auto-ui/docs/plans/archived/216-reader-ace-vue-routes-and-document-surface.md) 已执行 2/5，实施提交 7922a19a、1fef4fac，计划回执 98a6dde3。复建基线确认四个错误页。修复共享 Store 作用域、字符串处理器、浏览器偏好存储与文本 GET 后，定向路由回归 7/7。Reader d3f9d57 重新生成 Vue，设置页使用真实 Reader 服务，点击大字号和紧凑行距，独立读回并刷新仍选中，1.799637 s。书架、详情、阅读页仍为 use.web 诊断页，构建成功不能替代产品验收。
 
-下一项为 [AutoLang PLAN-1350](../../../auto-lang/docs/plans/1350-checked-vue-web-function-bindings.md) r1 草案（6f313aeb2e，0/5），核实受检 Web 函数和异步返回，随后 AutoUI 216 T-02 接入文件与文档端口。应用层继续保留 012 r2、0/8 和全部原有验收，未合入框架或 Reader 实施代码。
+下一项为 [AutoLang PLAN-1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-function-bindings.md) r1 草案（6f313aeb2e，0/5），核实受检 Web 函数和异步返回，随后 AutoUI 216 T-02 接入文件与文档端口。应用层继续保留 012 r2、0/8 和全部原有验收，未合入框架或 Reader 实施代码。
 
 ### 2026-12-20 · T-00 继续执行
 
-AutoLang [1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-function-bindings.md) 已合入。AutoUI [216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) 的 82c3869a 已消费该接口。沿用 codex/reader-012-dev，受管 PDF 试验继续限制在隔离数据内。书籍详情改用已声明的标题和作者字段，导入响应复用受限的 JSON 解包。四条 Vue 路由首次都生成了实际页面模块，尚须实际交互验证。与 014 分开实施，设计稿与界面范围见[阅读界面](../design/reader-ui/README.md)。
+AutoLang [1350](../../../auto-lang/docs/plans/archive/1350-checked-vue-web-function-bindings.md) 已合入。AutoUI [216](../../../auto-ui/docs/plans/archived/216-reader-ace-vue-routes-and-document-surface.md) 的 82c3869a 已消费该接口。沿用 codex/reader-012-dev，受管 PDF 试验继续限制在隔离数据内。书籍详情改用已声明的标题和作者字段，导入响应复用受限的 JSON 解包。四条 Vue 路由首次都生成了实际页面模块，尚须实际交互验证。与 014 分开实施，设计稿与界面范围见[阅读界面](../design/reader-ui/README.md)。
 
 ### 2026-12-20 · 受管 PDF 与完整 Reader 路由
 
@@ -443,6 +443,14 @@ Reader 主干已交付 014。012 的运行时代码和新版界面保留在 code
 - joint10 对照中原 11 项通过，但追加的满 32 窗读写在 1.007 秒返回 state_busy。0e88ca7 分开会话和状态锁。相同文本另一处的有效页锚替换可在旧版写入。a4ab7b3 将原始来源与已有笔记绑定，拒绝改位置、书名或作者，仍允许同来源改文。
 - joint11 取 a4ab7b3e806e6302545dc63e7f05cab7ce933e11。生成、Rust dev 和 Vue dev 准备分别为 163.228、24.141、17.882 秒，文本与扫描 AV 路由准备为 69.921、62.268 秒。Reader 237a4604787b02cdb78a01eed0b210987847fd125af24f180452dd921a5b59ec。D-01/bytes/leases、D-03、D-04-formats 的外层时间依次为 1.483、1.753、1.481、0.967、0.921 秒。已验证坏页、加密及活动内容、缺资源、字节和页数边界、满载读写及第 33 窗拒绝和释放复用。复测同 ID 三类篡改拒绝和合法改文通过，首次清理超时 3.983 秒，复测含清理 1.571 秒。
 - 旧 API 110 项、EPUB 22 项、N-05 12 项及两项丢回包、8 路导出均在独立隔离环境复核。原有 N-04 旧 VM 跳过不纳入通过数。浏览器和桌面按独立用例记账，未验证的分项与已观察到的超时不计入验收。
+
+### 2026-12-20 · T-03 至 T-05 实施验收
+
+r2，6/8。产品源 c8e60873c9d16d2c5a5dd76c5969a3eb281ccd65，测试补充 55da48ec3c4da536b85109509efd2cd1a460874d。Notes 组件 e49ec762dba30f08221097174d5127ef874fe509。最新独立开发构建 joint14，完整命令、时间、来源及证据边界见[交付报告](../reports/reader-012-pdf.md)。内检完成，等待 T-06 独立复核。
+
+- T-03 已核目录、双页与旋转几何、缩放、手型、明暗窄屏、扫描件书签与能力声明。
+- T-04 已核真实选区、同 ID 共享编辑、草稿冲突、丢回包、来源不可变、JSON 交换与冷开第二处。Reader、Notes 均由真实产品入口操作。网页与桌面 Notes 主界面回访分别为 5.573、8.850 秒，双桌面关闭其中一窗后另一窗仍可阅读。
+- T-05 服务及文档页 11/11、Vue 7/7、VM 5/5。旧 TXT、Markdown、EPUB 两端实测，旧注释和 EPUB 共享链另计。N-04 失联保留原数据，N-05 12/12。旧 VM 历史跳过未计入通过数。真实网页注释抽屉在 joint13 导致正文消失，修复后原节点持续挂接，高亮颜色和几何均可核。保留早期失败，不改日常用例 10 秒限制。
 
 ## 10. 待澄清事项
 
