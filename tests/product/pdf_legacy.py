@@ -68,6 +68,17 @@ def check(args, work):
                     else:
                         raise AssertionError("missing EPUB text in the active host")
                     assert page.locator("foliate-view").count() == 1
+                    # A drawer changes the sibling list around the reader.
+                    # A replacement host with the same id but no live view
+                    # would also stop command polling after this transition.
+                    view = page.locator("#epub-engine-host foliate-view").element_handle()
+                    toggle = page.get_by_role("button", name="注释", exact=True).first
+                    import_path = page.get_by_placeholder("导出文件路径")
+                    for state in ("visible", "hidden"):
+                        toggle.click()
+                        import_path.wait_for(state=state)
+                        assert view.evaluate("""node => node.isConnected &&
+                          node === document.querySelector('#epub-engine-host foliate-view')""")
                     stored = call("/api/reader/session?session_id=" + sid)
                     assert stored["found"] and stored["session"]["book_id"] == bid
                 else:
