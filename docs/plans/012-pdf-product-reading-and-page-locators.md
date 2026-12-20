@@ -1,17 +1,17 @@
 ---
 plan_id: READER-012
-status: execution_done
+status: reviewed
 feature_name: PDF正式阅读、文本标注与页定位
 author: [Codex]
 created_at: 2026-11-05
 updated_at: 2026-12-20
 plan_revision: 2
-current_step: 6
+current_step: 7
 total_steps: 8
 base_branch: main
 base_commit: 3bd4b420317194975b81837a4740bab77abe0345
 depends_on: [READER-011]
-supersedes_spec_components: [docs/specs/reader/real-library.md, docs/specs/reader/reading-annotations.md, docs/specs/reader/readest-interface-parity.md]
+supersedes_spec_components: [docs/specs/reader/real-library.md, docs/specs/reader/reading-annotations.md, docs/specs/reader/readest-interface-parity.md, docs/specs/reader/reading-preferences.md, docs/specs/reader/notes-featurepack-host.md]
 new_spec_components: [docs/specs/reader/pdf-reading.md]
 touched_goals: []
 ---
@@ -20,7 +20,7 @@ touched_goals: []
 
 ## 0. 变更摘要
 
-引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 r2，6/8。工作阶段完成，受管导入、工作区、共享标注和新旧回归已通过，等待独立终审。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
+引入首个正式固定版式格式PDF：受管导入、真实渲染、缩略图/目录、缩放/平移/分页、文本选择搜索标注与可靠页定位。PDF资产和适配器必须完整离线可用，不能以仓内已有foliate-pdf.js或打开外部应用计交付。 r2，7/8。独立终审已通过，等待合入。第 9 节列出分支、实测和未通过项。本期是[Readest里程碑路线](../roadmap-v0.6.md)中的一个工作包，不单独宣称大多数能力/界面已覆盖。
 
 ## 1. 目标
 
@@ -89,7 +89,7 @@ T-04消费011的共享编辑/查询/导入导出适配，按一次意图分配op
 | SD-03 | modify | docs/specs/reader/reading-annotations.md | 段/EPUB locator → PDF格式分派/核验、Notes单源及来源协议、导出回导与Reader无文本页书签 | 使功能/数据与证据一致 | AC-03/05 |
 | SD-04 | modify | docs/specs/reader/readest-interface-parity.md | 重排工作区 → PDF专属参考状态及双端实际验收 | 使功能/数据与证据一致 | AC-01/04/06 |
 
-所有新增Spec/模块/测试路径为提案，T-01冻结并在work沉淀；本轮不写canonical Spec/旧ledger/生成index。设计导航见[后继批次设计](../design/04-readest-follow-on-program.md)，新增功能仅按本期RDT子范围更新矩阵，不把部分包装成整行完整。
+另已核对 [按格式排版](../specs/reader/reading-preferences.md)和 [Notes 组件依赖](../specs/reader/notes-featurepack-host.md)，分别归入 SD-04 与 SD-03。设计导航见[后继批次设计](../design/04-readest-follow-on-program.md)，新增功能仅按本期RDT子范围更新矩阵，不把部分包装成整行完整。
 
 ## 6. 测试设计
 
@@ -451,6 +451,10 @@ r2，6/8。产品源 c8e60873c9d16d2c5a5dd76c5969a3eb281ccd65，测试补充 55d
 - T-03 已核目录、双页与旋转几何、缩放、手型、明暗窄屏、扫描件书签与能力声明。
 - T-04 已核真实选区、同 ID 共享编辑、草稿冲突、丢回包、来源不可变、JSON 交换与冷开第二处。Reader、Notes 均由真实产品入口操作。网页与桌面 Notes 主界面回访分别为 5.573、8.850 秒，双桌面关闭其中一窗后另一窗仍可阅读。
 - T-05 服务及文档页 11/11、Vue 7/7、VM 5/5。旧 TXT、Markdown、EPUB 两端实测，旧注释和 EPUB 共享链另计。N-04 失联保留原数据，N-05 12/12。旧 VM 历史跳过未计入通过数。真实网页注释抽屉在 joint13 导致正文消失，修复后原节点持续挂接，高亮颜色和几何均可核。保留早期失败，不改日常用例 10 秒限制。
+
+### 2026-12-20 · T-06 独立复演
+
+r2，7/8。独立终审结果见[复审记录](../reviews/reader-012-r2.md)。审查对象 27d248bca2d56c8960bf79fe862ee0ae5df31ea8，复演 23 项 PDF、旧格式及共享链。交付前仅同步规范索引及阅读偏好中的状态用语。
 
 ## 10. 待澄清事项
 
