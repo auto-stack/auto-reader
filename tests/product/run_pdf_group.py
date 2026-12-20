@@ -14,7 +14,7 @@ from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[2]
 GROUPS = {
-    "service": ("D-01", "D-01-bytes", "D-02", "D-02-scan", "D-03", "D-04",
+    "service": ("D-01", "D-01-bytes", "D-01-leases", "D-02", "D-02-scan", "D-02-cache", "D-03", "D-04",
                 "D-04-formats", "D-05", "D-05-main"),
     "vue": ("web-routes", "web-controls", "web-scan", "web-lifetime", "web-notes",
             "exchange", "highlights"),

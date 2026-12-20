@@ -366,6 +366,73 @@ def check_scan(args, work, mount_reader=None):
             print('D-02-scan: no OCR, page bookmark and 125% survive cold restart, dark-theme removal')
 
 
+def check_leases(args, work):
+    with reader(args.binary, work) as (base, call):
+        book, first = import_pdf(call, TEXT)
+        identity = dict(book_id=book["book_id"], source_hash=book["source_hash"])
+        sessions = [first["session_id"]]
+        for _ in range(31):
+            response = call("/api/reader/pdf/open", **identity)
+            assert response["ok"], response
+            sessions.append(response["session_id"])
+        assert len(set(sessions)) == 32
+        refused = call("/api/reader/pdf/open", **identity)
+        assert not refused["ok"] and refused["error"] == "session_limit"
+        removed = sessions.pop(0)
+        assert call("/api/reader/pdf/close", session_id=removed)["ok"]
+        denied(base + f"/api/reader/pdf/{removed}/{book['book_id']}/file")
+        fresh = call("/api/reader/pdf/open", **identity)
+        assert fresh["ok"] and fresh["session_id"] not in [removed, *sessions]
+        for sid in [*sessions, fresh["session_id"]]:
+            assert call("/api/reader/pdf/surface?session_id=" + sid)["ok"]
+            assert call("/api/reader/pdf/close", session_id=sid)["ok"]
+            assert not call("/api/reader/session?session_id=" + sid)["found"]
+        print("D-01-leases: 32 distinct sessions, 33rd rejected, grant revoked and slot reused")
+
+
+def check_cache(args, work):
+    import fitz
+    sample = work / "turns.pdf"
+    with fitz.open() as doc:
+        for i in range(24):
+            page = doc.new_page(width=420, height=540)
+            page.insert_text((30, 60), f"Page {i + 1} | Reading sample", fontname="helv")
+        sample.write_bytes(doc.tobytes())
+    with reader(args.binary, work) as (base, call), sync_playwright() as pw, offline_browser(pw, args.chrome) as browser:
+        book, session = import_pdf(call, sample)
+        ctx = browser.new_context(viewport=dict(width=1300, height=790))
+        p = open_surface(ctx, call, session)
+        cdp = ctx.new_cdp_session(p)
+        snapshots = []
+        for n in (1, 9, 17, 24, 1):
+            if snapshots:
+                p.locator("#page").fill(str(n))
+                p.locator("#page").press("Enter")
+                p.locator(f'body[data-page="{n}"]').wait_for()
+            p.locator("#rail .thumb canvas").nth(7).wait_for()
+            p.locator("article .textLayer").filter(has_text=f"Page {n} |").wait_for()
+            counts = p.evaluate("""() => {
+                const sizes = selector => [...document.querySelectorAll(selector)]
+                    .map(c => [c.width, c.height])
+                return {main:sizes('main article canvas'), thumbs:sizes('#rail .thumb canvas')}
+            }""")
+            assert len(p.workers) == 1 and "pdf.worker" in p.workers[0].url
+            assert len(counts["main"]) == 1 and len(counts["thumbs"]) == 8, counts
+            assert all(0 < w <= 108 and 0 < h <= 132 for w,h in counts["thumbs"]), counts
+            counts.update(page=n, workers=len(p.workers), heap=cdp.send("Runtime.getHeapUsage"))
+            snapshots.append(counts)
+        with p.workers[0].expect_event("close", timeout=2000):
+            p.goto("about:blank")
+        deadline = time.monotonic() + 1
+        while call("/api/reader/session?session_id=" + session["session_id"])["found"]:
+            assert time.monotonic() < deadline
+            time.sleep(.02)
+        denied(base + "/api/reader/pdf/" + session["session_id"] + "/" + book["book_id"] + "/file")
+        ctx.close()
+        (args.out_dir / "turns.json").write_text(compact(snapshots), encoding="utf8")
+        print("D-02-cache: 24 pages, 3 groups, one worker, eight thumbnails, cold file grant revoked")
+
+
 def check_compatibility(args, work):
     sys.path.insert(0, str(Path(__file__).parent / 'product'))
     from gen_product_corpus import build_beta, write_epub
@@ -667,7 +734,7 @@ def notes_main(args, work, mount_reader=None):
             cold.close()
 
 
-CHECKS = {'D-01': check_assets, 'D-01-bytes': check_file_budget, 'D-02': check_workspace, 'D-02-scan': check_scan,
+CHECKS = {'D-01': check_assets, 'D-01-leases': check_leases, 'D-02-cache': check_cache, 'D-01-bytes': check_file_budget, 'D-02': check_workspace, 'D-02-scan': check_scan,
           'D-03': check_anchors, 'D-04': check_lifetime, 'D-04-formats': check_compatibility,
           'D-05': check_notes, 'D-05-main': notes_main}
 
@@ -686,7 +753,7 @@ def main():
     try:
         if sha(args.binary) != args.sha256.lower():
             raise SystemExit('PREP_STALE: Reader service')
-        if args.case in ('D-02', 'D-02-scan', 'D-04', 'D-05', 'D-05-main') and not args.chrome:
+        if args.case in ('D-02', 'D-02-scan', 'D-02-cache', 'D-04', 'D-05', 'D-05-main') and not args.chrome:
             raise SystemExit('PREP_MISSING: explicit Chromium executable')
         if args.case.startswith('D-05') and (not args.notes or sha(args.notes) != NOTES_HASH):
             raise SystemExit('PREP_STALE: Notes service')

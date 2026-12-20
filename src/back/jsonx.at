@@ -1176,6 +1176,7 @@ fn valid_loc_plain(t str, start int, end int, mode str) str {
             }
         }
         if key == "cfi" {
+            if seen_cfi == 1 { return "duplicate locator cfi" }
             seen_cfi = 1
             if value_kind(t, j) != "str" {
                 return "locator cfi must be a string"
@@ -1448,6 +1449,7 @@ pub fn valid_ann_locator(t str, start int, end int) str {
             }
             var k2 int = skip_ws(t, ri + 1)
             var saw_start int = 0
+            var saw_end int = 0
             var rguard int = 0
             while k2 < rend {
                 if rguard > 64 {
@@ -1497,6 +1499,8 @@ pub fn valid_ann_locator(t str, start int, end int) str {
                     }
                 } else {
                     if k2name == "end" {
+                        if saw_end == 1 { return "duplicate range end" }
+                        saw_end = 1
                         let eerr2 str = valid_loc_subobj(t, k2, k2v, "cfipoint")
                         if eerr2 != "" {
                             return eerr2

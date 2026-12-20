@@ -213,10 +213,13 @@ pub fn locator_emit(loc JsonValue) str {
         if en != null {
             let endpoint = en.cfi
             if endpoint == null { return "" }
-            let encoded str = json.stringify(endpoint, null, 0)
-            if !encoded.starts_with("\"") { return "" }
+            // jsonx.valid_loc_subobj checks that cfi is a string. The
+            // original engine uses "0" for an end embedded in start.cfi.
+            // cfi_deep_err validates the pairing and both actual positions.
             cfi_end = "" + endpoint
-            if !cfi_end.starts_with("epubcfi(") || !cfi_end.ends_with(")") { return "" }
+            if cfi_end != "0" && cfi_end != "" {
+                if !cfi_end.starts_with("epubcfi(") || !cfi_end.ends_with(")") { return "" }
+            }
         }
     } catch {
         return ""
