@@ -271,6 +271,18 @@ fn sh_check_source(book_id str, src_json str) str {
     let rec = json.parse(book_json(book_id))
     let fmt str = "" + rec.format
     if fmt == "pdf" || lkind == "pdf_text" {
+        if fmt != "pdf" || nkeys != 7 || json.len(loc) != 3 {
+            return "PDF source fields mismatch"
+        }
+        let title str = "" + rec.title
+        var author str = "" + rec.author
+        if author.trim() == "" { author = "未知" }
+        if !sh_is_str(src.title) || !sh_is_str(src.author) || !sh_is_str(src.quote) || !sh_is_str(loc.value) {
+            return "PDF source fields must be strings"
+        }
+        if ("" + src.title) != title || ("" + src.author) != author {
+            return "PDF source title or author mismatch"
+        }
         let page int = src.chapter
         let version int = loc.v
         if version != 1 || lkind != "pdf_text" || !pdf_source_ok(book_id, shash, lvalue, quote, page) {
@@ -609,12 +621,21 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
     }
     let known_str str = "[" + listing.substr(3, listing.len() - 3) + "]"
     let known = json.parse(known_str)
+    let target = json.parse(book_json(book_id))
+    let fmt str = "" + target.format
     var known_ids str = "|"
+    // One ID and its exported source per line. The source is JSON encoded
+    // so a quotation containing a line break cannot delimit another entry.
+    var pdf_sources str = "\n"
     try {
         for kn in known {
             known_ids = known_ids + ("" + kn.note_id) + "|"
+            if fmt == "pdf" {
+                pdf_sources = pdf_sources + ("" + kn.note_id) + "|" + json.encode("" + kn.source) + "\n"
+            }
         }
     } catch {
+        if fmt == "pdf" { return sh_err("invalid_source", "cannot read existing PDF sources") }
         known_ids = "|"
     }
     // 逐条核验（整笔零写入）：任一条不符即拒绝，回执逐条具名。
@@ -711,6 +732,17 @@ pub fn sh_import(book_id str, payload str, on_conflict str, operation_id str, at
         }
         if why == "" {
             why = sh_check_source(book_id, src_str)
+        }
+        if why == "" && fmt == "pdf" {
+            // A different occurrence may also verify against the same PDF.
+            // Replacement may change body and tags, never the saved anchor.
+            src_str = sh_source_json(json.parse(src_str))
+            if known_ids.find("|" + nidc + "|") >= 0 {
+                let binding str = "\n" + nidc + "|" + json.encode(src_str) + "\n"
+                if pdf_sources.find(binding) < 0 {
+                    why = "PDF source differs from existing note"
+                }
+            }
         }
         var body str = ""
         var b_bad bool = false
