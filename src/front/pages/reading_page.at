@@ -988,6 +988,8 @@ widget reading_page {
             }
             // Body: TOC drawer + search/annotations/style drawers + reading column
             row {
+                // 共享抽屉插入同层时保留已挂接的阅读器及其引擎会话。
+                key: "reading-body"
                 style: "flex-1 min-h-0 items-stretch relative overflow-hidden"
                 // TOC drawer — absolute 贴容器左，关闭时不占位
                 if .show_toc {
@@ -1982,6 +1984,8 @@ widget reading_page {
                 if .is_epub {
                     if .loaded {
                         col {
+                            // 避免目录、注释等抽屉复用正文列而卸载 doc-surface。
+                            key: "epub-reading-column"
                             style: "flex-1 min-h-0 w-full relative"
                             row {
                                 style: "items-center gap-2 pb-2"
@@ -5058,7 +5062,7 @@ widget reading_page {
                             .chapter_num = spine1
                             if .epub_sid != "" {
                                 Http.post_json("/api/reader/command", json.from_value({ session_id: .epub_sid, op: "goto", index: spine1 - 1, font_size: "", layout: "", theme: "", flow_mode: "" }))
-                                Http.post_json("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi_val, note_id: nid, color: "", style: "highlight" }))
+                                Http.post_json("/api/reader/command/annotate", json.from_value({ session_id: .epub_sid, op: "annotate", value: cfi_val, note_id: nid, color: "#facc15", style: "highlight" }))
                             }
                             .fp_note = "已回访：来源定位匹配（高亮已挂 note " + nid + "）"
                         } else {
