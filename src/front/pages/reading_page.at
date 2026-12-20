@@ -296,7 +296,8 @@ fn enrich_ann(ann_src str, body str, ch int) List {
             style_hex = "#a78bfa"
         }
         if style_hex == "" {
-            style_hex = style_color
+            // 原始颜色还需写入记录。旧书签空色和自定义色都要保留两份值。
+            style_hex = "" + style_color
         }
         var badv int = 0
         if ach == ch && engine_range == 0 {

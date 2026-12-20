@@ -17,9 +17,10 @@ notes.fpack/1）。
 
 ## 固定包与版本锚
 
-- 消费组件 = NOTES-006 交付 pin（fp_host 3342f3… / fp_editor blob
-  33176a08… / pac+package 锚同 Spec 冻结表）；raw sha256 对行尾敏感，
-  跨检出核对以 **git blob 身份为准**（T-06 实测裁定）。
+- READER-012 使用 auto-notes `e49ec762dba30f08221097174d5127ef874fe509`
+  的 `notesfp` 0.2.1 组件。跨检出按 git blob 核对，`fp_editor.at` 为
+  `2e69ba09`，`fp_host.at` 为 `40f4e6cf`，`pac.at` 和 `package.at` 分别为
+  `3a736388`、`cce8165b`。服务与组件独立定版。
 - 服务发现/授权：生产入口经 OS（pac daemon 声明 `015-notes`；凭据取
   自身受管面，cred 不进页面/日志）。客户端基址键序冻结：
   `015_NOTES_DAEMON` > `NOTES_DAEMON`（测试/独立覆盖）> 缺省
