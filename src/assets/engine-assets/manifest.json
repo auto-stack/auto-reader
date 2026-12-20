@@ -5,7 +5,7 @@
   "files": {
     "LICENSE-construct-style-sheets-polyfill.md": "f0c49d171efb1248a002e9b0cb0a49672945b1820dc86d95ab763d8b5b1e42db",
     "adoptedStyleSheets.js": "bfbc1259349a0a9ca85cc0b5ba7b9d72d7fc7475f85a7cdc064f24b41c8819e0",
-    "engine-adapter.js": "2be476b47d86c501901be2cf1f83c80003616fd626159e2ece19b01f85bfa5fe",
+    "engine-adapter.js": "113adb43078b4f67f737f7617011426865b7c2a717ba2a6b66bf7ea3877779ba",
     "foliate-comic-book.js": "e6902bb03e6b6e0bb1f51154cabef5a3919ce1cf2499e3212503c95a0c19f8ff",
     "foliate-dict.js": "9c5f7d9d87ebec302594178f8960539a4573830f9ef84c8a915f599047dcc4aa",
     "foliate-epub.js": "1e59b578cfae580ce32d1818c69d9f3965c9d71ef0cc2f4c9cf527de2d88de7f",

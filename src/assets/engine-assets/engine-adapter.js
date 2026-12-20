@@ -576,6 +576,7 @@ export async function mountProbe(opts) {
                     schema_version: 1, kind: 'input_probe', session_id: sessionId,
                     book_id: bookId, source_hash: sourceHash, engine: ENGINE_REVISION,
                     resource_href: 'ping', resource_index: index, cfi: '', range_cfi: '',
+                    img_index: 0, alt: '', natural_width: 0, natural_height: 0,
                     text_quote: '', occurrence: 1, context_before: '', context_after: '',
                     seq: (window.__reader.ping = (window.__reader.ping || 0) + 1) + 100000,
                     ts: Math.floor(Date.now() / 1000),

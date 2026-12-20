@@ -604,8 +604,24 @@ def check_notes(args, work):
                         operation_id=secrets.token_hex(16), attempt_id=secrets.token_hex(16))
         result = restore()
         assert result['ok'] and result['items'][0]['status'] in ('duplicate', 'committed'), result
-        row['source'] = compact(dict(source, locator=dict(source['locator'], v=99)))
-        assert not restore()['ok']
+        # A valid range at the other occurrence is still the wrong source
+        # for this note. A replace operation may edit the body, not move it.
+        params['on_conflict'] = 'replace'
+        text = 'AutoReader PDF page 1' + QUOTE * 2 + 'Page 1 has a unique ending.'
+        start = text.index(QUOTE)
+        end = start + len(QUOTE)
+        other_range = dict(json.loads(source['locator']['value'])['range']['selection'],
+                           occurrence=1, start=start, end=end, prefix=text[start-12:start],
+                           suffix=text[end:end+12])
+        resolved = call(RANGE, **reopen(call, session), op='resolve', input=compact(other_range))
+        assert resolved['ok'] and resolved['value'] != source['locator']['value']
+        for forged in (dict(source, locator=dict(source['locator'], value=resolved['value'])),
+                       dict(source, title='Different title'), dict(source, author='Another author'),
+                       dict(source, locator=dict(source['locator'], v=99))):
+            row['source'] = compact(forged)
+            rejected = restore()
+            assert not rejected['ok'], rejected
+            assert fp('/api/fp/v1/get', **auth, note_id=nid)['note'] == note
         unchanged = fp('/api/fp/v1/get', **auth, note_id=nid)['note']
         assert unchanged == note
         p.locator('#notes').click()
