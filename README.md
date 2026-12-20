@@ -12,7 +12,7 @@ follow 宿主；阅读配色经 READER-007 引擎命令端口按"显式书级选
 
 更新：2026-11-03。001真实TXT/Markdown书库与定位已交付；003的最小EPUB数据面已落地；002 r4以本地A（搜索、注释、Markdown导出）收尾；004验收驱动归属迁移已交付；**005 EPUB实际阅读与双端验收已交付归档**——EPUB图片真实显示（应用自有稳定媒体服务 `/api/reader/media/...`，双射扁平名防碰撞、12MiB 提取闸、诚实错误行）、书内链接/脚注/跨章往返（chips + V-20 入 pane 逐字 oracle）、真实 UI 注释/搜索/导出/恢复双端验收（`python tests/basic/verify_standalone.py --profile vue|vm` 聚合门 vue 28/28、vm 27/0，R-01..06 含毁损反例）。原生轨 UI 写传输受两项在册框架缺口阻断（见下 N-005-A-1/A-2），UI 创建/编辑面由 Vue 轨承载；Notes 交接继续留 AutoOS TODO。
 
-**当前进度（2026-12-20）**　[AutoDown 书包与学习卡](docs/reports/reader-014-autodown.md)已在本地主干交付。[PDF 阅读与定位](docs/plans/012-pdf-product-reading-and-page-locators.md)默认开启，可在本地阅读无口令的文本或扫描 PDF。文字批注需配置 Notes，扫描页支持书签，不提供 OCR。打开[离线图册](docs/design/reader-ui/index.html)可对照七组设计稿与候选实机界面，另见[插画和设计说明](docs/design/reader-ui/README.md)。
+**当前进度（2026-12-20）**　[AutoDown 书包与学习卡](docs/reports/reader-014-autodown.md)已在本地主干交付。[PDF 阅读与定位](docs/plans/archived/012-pdf-product-reading-and-page-locators.md)默认开启，可在本地阅读无口令的文本或扫描 PDF。文字批注需配置 Notes，扫描页支持书签，不提供 OCR。打开[离线图册](docs/design/reader-ui/index.html)可对照七组设计稿与实机界面，另见[插画和设计说明](docs/design/reader-ui/README.md)。
 
 [执行顺序与证据边界](docs/design/06-reader-notes-execution-sequence.md) · [里程碑路线](docs/roadmap-v0.6.md) · [批次设计](docs/design/04-readest-follow-on-program.md)
 
@@ -99,7 +99,7 @@ AutoOS 通过 [`apps/auto-reader`](https://github.com/auto-stack/auto-os/tree/ma
 - [009 交付与导入收口](docs/plans/archived/009-workspace-delivery-and-import-seams-closure.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
 - [010 排版与阅读控制](docs/plans/archived/010-reading-typography-and-controls-parity.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
 - [011 标注笔记本](docs/plans/archived/011-annotations-notebook-and-interoperability.md)：已交付归档（2026-11-29，main ebd62c8）；历史状态与FeaturePack修订见[规划入口](docs/README.md)。
-- [012 PDF正式阅读](docs/plans/012-pdf-product-reading-and-page-locators.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
+- [012 PDF正式阅读](docs/plans/archived/012-pdf-product-reading-and-page-locators.md)：[双端验收和已知限制](docs/reports/reader-012-pdf.md)。
 
 Readest 里程碑按功能和主要界面分别验收。PDF 后续还有漫画与更多格式、辅助阅读、书源、备份和同步。各计划的交付记录不能直接换算为覆盖率。
 

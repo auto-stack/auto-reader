@@ -11,7 +11,7 @@
 | 009 | [交付与导入接缝收口](../plans/archived/009-workspace-delivery-and-import-seams-closure.md)：真多选/二进制保真、1000 metadata、W-01～12完整双端、独立复审 | 已按 r4 交付，转交范围见 §12.2 |
 | 010 r2 | [排版/图片/控制](../plans/archived/010-reading-typography-and-controls-parity.md)：原排版范围不变，补已交付共享笔记的重排/焦点/草稿接缝 | 已交付 9e89fce |
 | 011 r4 | [标注/笔记本/互操作](../plans/archived/011-annotations-notebook-and-interoperability.md)：Reader范围样式/本书视图，Notes共享正文/编辑/查询/回导，旧本地兼容 | 已交付归档（2026-11-29）；共享T-03依013/NOTES006/OS067链与NOTES-008扩展交付 |
-| 012 r2 | [PDF正式阅读](../plans/012-pdf-product-reading-and-page-locators.md)：原渲染/页定位范围，PDF共享笔记仍走Notes，D-05跨应用回访 | 011后先核提取与typed PDF来源协议；缺服务支持须Notes/必要OS前置 |
+| 012 r2 | [PDF正式阅读](../plans/archived/012-pdf-product-reading-and-page-locators.md)：原渲染/页定位范围，PDF共享笔记仍走Notes，D-05跨应用回访 | 011后先核提取与typed PDF来源协议；缺服务支持须Notes/必要OS前置 |
 | 013 r5 | [EPUB共享笔记首包](../plans/archived/013-notes-featurepack-host.md)：真实来源/每意图ID/公共草稿/分页、基础高亮与回访 | 已交付 5a6415a，保留 T-08 验收限制 |
 
 当前执行 012 r2 的 T-00，0/8。各批次交付提交与验收边界见[执行汇总](06-reader-notes-execution-sequence.md)。独立复审在同一实施工作树暂停写入后进行。

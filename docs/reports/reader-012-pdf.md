@@ -2,6 +2,8 @@
 
 [PDF 阅读规范](../specs/reader/pdf-reading.md) · [界面对照](../specs/reader/readest-interface-parity.md) · [实机图册](../design/reader-ui/index.html) · [能力矩阵](../research/readest/capability-matrix.md#reader-012-pdf)
 
+**r2 · 8/8**，本地 main 交付 `ff75afa65b01767e6db00f5e1fd45fdcb79a6404`。[归档计划](../plans/archived/012-pdf-product-reading-and-page-locators.md) · [独立终审](../reviews/reader-012-r2.md)
+
 ## 可用范围
 
 从书架导入无口令的文本 PDF 或支持的图像扫描件。Reader 保留原件，用物理页记录进度和书签。读者可在目录与缩略图之间切换、直接跳页、缩放、切换单双页、拖动页面或选择文字。单页文本选区会交给服务从受管原件复算。Notes 保管共享正文和修订，Reader 保存页内位置。可在 Notes 修改后回到同页同句的第二处，支持逐书 JSON 导出和回导。

@@ -6,14 +6,14 @@
 
 | 顺序 | 工作 | 状态及下一项可验结果 |
 |---|---|---|
-| 1 | [READER-012 PDF 阅读与定位](../plans/012-pdf-product-reading-and-page-locators.md) | T-00 已结项，1/8。真实桌面与 Vue 从书架进入 PDF。Notes 主界面改文后重开回同原文。返回撤销会话已验证，桌面单轮达标，仍有超时。 |
-| 2 | [AutoUI PLAN-216](../../../auto-ui/docs/plans/216-reader-ace-vue-routes-and-document-surface.md) → 012 T-01 | 候选已生成四个路由并接通真实 Web 选择。验证预构建、冷启动和上游实际交付，再冻结格式与预算。 |
-| 3 | 012 T-02 → T-05 | 受管导入与离线资源 → 固定版式工作区 → 文本标注、扫描页书签和跨应用回访 → 双端新旧用例及规范。T-06 独立复审后才进入 T-07 交付。 |
+| 已交付 | [READER-012 PDF 阅读与定位](../plans/archived/012-pdf-product-reading-and-page-locators.md) | r2，8/8。双端从书架打开 PDF，Notes 主界面修改后重启恢复原文。[报告](../reports/reader-012-pdf.md) |
+| 已交付 | [AutoUI 216](../../../auto-ui/docs/plans/archived/216-reader-ace-vue-routes-and-document-surface.md) | 四页路由、文档挂载和预构建 |
+| 已交付 | [AutoOS 104](../../../auto-os/docs/plans/archive/104-reader-pdf-notes-dev-service.md) | 本机开发环境按书授予 PDF 来源所需操作 |
 | 已交付 | [READER-014 AutoDown 书包、通读与卡片](../plans/archived/014-autodown-books-and-card-reading.md) | 五项任务完成，交付 cbd2f57。[报告](../reports/reader-014-autodown.md)记录复验与版本边界。 |
 
-**012 的实际前置**　AutoWeb rust_sidecar 装配 Hayro，Reader 从受管原件重算定位。AutoUI 216 候选负责端口、路由、预构建与文档宿主。Reader 负责从书架到真实原文的双端业务复验。
+**012 的实际前置**　AutoWeb rust_sidecar 装配 Hayro，Reader 从受管原件重算定位。AutoUI 216 负责端口、路由、预构建与文档宿主。Reader 负责从书架到真实原文的双端业务复验。
 
-**Notes 证据边界**　OS-067 固定发布件 `f57d004d…` 已实际保存、更新和冷读回本轮 372 字节的 PDF 文字定位样本。后续 PDF 探针已用真实选区保存并通过服务 API 修改正文，桌面重开保留 note_id 和原文范围。服务接受不透明来源，Reader 负责解释和拒绝伪造。不能据此推定完整版本分派、NOTES-008 扩展、Notes 主界面编辑或双端 D-05 已通过。
+**Notes 证据边界**　服务保存不透明来源与正文，Reader 核对页码、文字、坐标和原件。真实双端已复核新修订与同一处原文，开发授权不改变系统默认策略。
 
 **014 的实际前置**　[AutoDown 087](../../../auto-down/docs/plans/archived/087-autodown-book-reading-profile.md)已归档 5/5，AutoDown `7bb7b35`、AutoUI `9bdbbcf8`。交接依据为[书籍解析](../../../auto-down/docs/specs/book-reading.md)和[只读组件](../../../auto-ui/docs/specs/ui/autodown-reading.md)。原有 1,594 章、11 份卷首、8,946 张卡的对拍归框架交付，Reader 已在桌面和 Web 入口实读，见归档回执。
 

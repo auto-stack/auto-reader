@@ -28,7 +28,7 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 
 当前[008](../plans/archived/008-readest-workspace-and-library-parity.md)已在代码/归档落地，但头部archived/9-of-12、同会话T-10与exit3/pending不证明全门完成。W-04仅22条查询/部分导入，W-12仅API变异补录，不能替代原合同完整千条/双端门。009 已按 r4 交付，已转交项见其 §12.2。
 
-[010 排版](../plans/archived/010-reading-typography-and-controls-parity.md)、[011 笔记本](../plans/archived/011-annotations-notebook-and-interoperability.md)和 [013 EPUB 共享笔记](../plans/archived/013-notes-featurepack-host.md)已按各自范围交付。[012 PDF](../plans/012-pdf-product-reading-and-page-locators.md)正在 T-00 验证受管原件、定位与跨应用回访。当前依赖和实测边界见[实施汇总](06-reader-notes-execution-sequence.md)。
+[010 排版](../plans/archived/010-reading-typography-and-controls-parity.md)、[011 笔记本](../plans/archived/011-annotations-notebook-and-interoperability.md)和 [013 EPUB 共享笔记](../plans/archived/013-notes-featurepack-host.md)已按各自范围交付。[012 PDF](../plans/archived/012-pdf-product-reading-and-page-locators.md)已交付受管原件、页定位与跨应用回访。当前依赖和实测边界见[实施汇总](06-reader-notes-execution-sequence.md)。
 
 分工/参考状态与有条件依赖见[04批次设计](04-readest-follow-on-program.md)和[05影响核对](05-notes-featurepack-plan-impact.md)。Readest大多数能力与界面目标、旧数据兼容及双端真实验收不变。CBZ与更多格式、公共查询/翻译/TTS/双书、书源备份和同步仍在里程碑内。
 
