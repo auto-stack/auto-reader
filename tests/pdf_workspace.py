@@ -376,6 +376,15 @@ def check_leases(args, work):
             assert response["ok"], response
             sessions.append(response["session_id"])
         assert len(set(sessions)) == 32
+        # The last admission must not consume the lock needed to read or
+        # save progress in every open window.
+        latest = dict(identity, session_id=sessions[-1])
+        before = call(RANGE, **first, op="resume", input="")
+        assert before["ok"] and not before["found"], before
+        saved = call(RANGE, **latest, op="position", input=compact(state(latest)))
+        assert saved["ok"], saved
+        resumed = call(RANGE, **first, op="resume", input="")
+        assert resumed["ok"] and json.loads(resumed["value"]) == state(latest), resumed
         refused = call("/api/reader/pdf/open", **identity)
         assert not refused["ok"] and refused["error"] == "session_limit"
         removed = sessions.pop(0)

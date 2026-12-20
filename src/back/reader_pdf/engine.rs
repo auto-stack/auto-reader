@@ -35,10 +35,18 @@ const VERSION: &str = "hayro-0.7.0/t00.1";
 // The store disappears on service exit; an orphan cannot survive a restart.
 type Leases = HashMap<String, (Instant, String)>;
 static LEASES: LazyLock<Mutex<Leases>> = LazyLock::new(Default::default);
+// A full set of document sessions must still be able to save bookmarks.
+// The per-book critical sections have an independent, equally bounded pool.
+static STATE_LOCKS: LazyLock<Mutex<Leases>> = LazyLock::new(Default::default);
 pub fn pdf_lease(sid: impl AsRef<str>, op: &str, record: impl AsRef<str>) -> String {
     // The sidecar ABI passes local strings by value and parameters by borrow.
     let (sid, record) = (sid.as_ref(), record.as_ref());
-    let Ok(mut leases) = LEASES.lock() else {
+    let pool = if sid.starts_with("state-") {
+        &STATE_LOCKS
+    } else {
+        &LEASES
+    };
+    let Ok(mut leases) = pool.lock() else {
         return String::new();
     };
     let now = Instant::now();
