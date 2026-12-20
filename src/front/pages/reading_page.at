@@ -256,7 +256,7 @@ fn enrich_ann(ann_src str, body str, ch int) List {
         var style_kind str = "highlight"
         var style_color str = ""
         var style_hex str = ""
-        try {
+        if json.has_key(a, "locator") {
             let loc = a.locator
             if loc != null {
                 if loc.schema == "reader-locator" {
@@ -270,8 +270,8 @@ fn enrich_ann(ann_src str, body str, ch int) List {
                     }
                 }
             }
-        } catch { }
-        try {
+        }
+        if json.has_key(a, "style") {
             let sty = a.style
             if sty != null {
                 let sk_s str = "" + sty.kind
@@ -279,7 +279,7 @@ fn enrich_ann(ann_src str, body str, ch int) List {
                 style_kind = sk_s
                 style_color = sc_s
             }
-        } catch { }
+        }
         if style_color == "red" {
             style_hex = "#f87171"
         }
@@ -2662,14 +2662,7 @@ widget reading_page {
                         if prj != "" {
                             let pr = json.parse(library_json_input(prj))
                             if pr != null {
-                                var has_loc2 bool = false
-                                try {
-                                    let lchk = pr.locator
-                                    has_loc2 = true
-                                } catch {
-                                    has_loc2 = false
-                                }
-                                if has_loc2 {
+                                if json.has_key(pr, "locator") && pr.locator != null {
                                     try {
                                         let rs str = "" + pr.locator.resource.spine_index
                                         rest_ch = rs.to_int()
@@ -2677,7 +2670,7 @@ widget reading_page {
                                         rest_ch = 0
                                     }
                                 }
-                                if rest_ch < 1 {
+                                if rest_ch < 1 && json.has_key(pr, "chapter_number") {
                                     try {
                                         let cs str = "" + pr.chapter_number
                                         rest_ch = cs.to_int()
@@ -3825,19 +3818,13 @@ widget reading_page {
                     }
                     var found bool = false
                     if pj != "" {
-                        // get_json/vue fetch 返回未解一层的包装串（\" 转义形态）
-                        // ——token 用编码无关面（reader-locator 两形态都存在）
+                        // unwrap_resp 已解开传输信封，后续只解析一次对象。
                         if pj.find("reader-locator") >= 0 {
                             found = true
                         }
                     }
                     if found {
-                        var w1 = json.parse(pj)
-                        var t1 str = "" + w1
-                        var w = w1
-                        if t1.substr(0, 1) == "{" {
-                            w = json.parse(t1)
-                        }
+                        let w = json.parse(pj)
                         let lo = w.locator
                         let rs str = "" + lo.resource.spine_index
                         let oi str = "" + lo.occurrence.index
@@ -3881,12 +3868,7 @@ widget reading_page {
                 mhit = true
             }
             if mhit {
-                var w20 = json.parse(resp)
-                var t20 str = "" + w20
-                var w2 = w20
-                if t20.substr(0, 1) == "{" {
-                    w2 = json.parse(t20)
-                }
+                let w2 = json.parse(resp)
                 let spn_s str = "" + w2.spine
                 let spn int = spn_s.to_int()
                 if spn >= 1 {
@@ -3924,14 +3906,11 @@ widget reading_page {
                 } else {
                     var msg2 str = "回访失败"
                     try {
-                        var e10 = json.parse(resp)
-                        var t10 str = "" + e10
-                        var e2 = e10
-                        if t10.substr(0, 1) == "{" {
-                            e2 = json.parse(t10)
-                        }
-                        let rsn str = "" + e2.reason
-                        let msn str = "" + e2.message
+                        let e2 = json.parse(resp)
+                        var rsn str = ""
+                        var msn str = ""
+                        if json.has_key(e2, "reason") { rsn = "" + e2.reason }
+                        if json.has_key(e2, "message") { msn = "" + e2.message }
                         if rsn != "" {
                             msg2 = "needs_relocate：" + rsn
                         } else {
@@ -4043,8 +4022,8 @@ widget reading_page {
                 resp = ""
             }
             try {
-                let w = json.parse(resp)
-                if w.found == true {
+                let w = json.parse(library_json_input(resp))
+                if json.has_key(w, "found") && w.found == true {
                     if ("" + w.text) != "" {
                         .fp_draft = "" + w.text
                         .fp_op_create = "" + w.op
@@ -4109,13 +4088,9 @@ widget reading_page {
             var ec str = ""
             try {
                 // 双层信封（冻结 Notes 服务形态；SelAnnotate 同款解码）
-                var e = json.parse(resp)
-                var t1 str = "" + e
-                if t1.substr(0, 1) == "{" {
-                    e = json.parse(t1)
-                }
+                let e = json.parse(library_json_input(resp))
                 okv = e.ok == true
-                ec = "" + e.err_code
+                if json.has_key(e, "err_code") { ec = "" + e.err_code }
             } catch {
                 okv = false
             }
@@ -4179,11 +4154,7 @@ widget reading_page {
                 var parse_ok bool = false
                 var page_n int = 0
                 try {
-                    var e = json.parse(resp)
-                    var t1 str = "" + e
-                    if t1.substr(0, 1) == "{" {
-                        e = json.parse(t1)
-                    }
+                    let e = json.parse(library_json_input(resp))
                     if e.ok == true {
                         parse_ok = true
                         let page_items = e.items
@@ -4231,11 +4202,7 @@ widget reading_page {
             }
             try {
                 // 双层信封（冻结 Notes 服务形态）
-                var e = json.parse(resp)
-                var t1 str = "" + e
-                if t1.substr(0, 1) == "{" {
-                    e = json.parse(t1)
-                }
+                let e = json.parse(library_json_input(resp))
                 if e.ok == true {
                     .fp_note_id = nid
                     .fp_edit_text = e.note.body
@@ -4258,13 +4225,9 @@ widget reading_page {
                     var squote str = "" + e.note.source.quote
                     var sloc str = "" + e.note.source.locator.value
                     var scfi str = ""
-                    try {
-                        var slv = json.parse(sloc)
-                        let srg = slv.range
-                        let sst = srg.start
-                        scfi = "" + sst.cfi
-                    } catch {
-                        scfi = ""
+                    if e.note.source.locator.kind == "epub_range" {
+                        let slv = json.parse(sloc)
+                        scfi = "" + slv.range.start.cfi
                     }
                     if sbid.substr(0, 5) == "book:" {
                         sbid = sbid.substr(5, sbid.len() - 5)
@@ -4295,9 +4258,11 @@ widget reading_page {
                                         if scfi == "" {
                                             found = true
                                         } else {
-                                            let alj str = "" + a.locator
-                                            if alj.find(scfi) >= 0 {
-                                                found = true
+                                            if json.has_key(a, "locator") {
+                                                let aloc = a.locator
+                                                if aloc != null && aloc.kind == "epub_range" && aloc.range.start.cfi == scfi {
+                                                    found = true
+                                                }
                                             }
                                         }
                                     }
@@ -4319,8 +4284,8 @@ widget reading_page {
                         cresp = ""
                     }
                     try {
-                        let w = json.parse(cresp)
-                        if w.found == true {
+                        let w = json.parse(library_json_input(cresp))
+                        if json.has_key(w, "found") && w.found == true {
                             if ("" + w.text) != "" {
                                 .fp_edit_text = "" + w.text
                                 .fp_op_edit = "" + w.op
@@ -4367,11 +4332,7 @@ widget reading_page {
                                             rresp = ""
                                         }
                                         try {
-                                            var re0 = json.parse(rresp)
-                                            var trs str = "" + re0
-                                            if trs.substr(0, 1) == "{" {
-                                                re0 = json.parse(trs)
-                                            }
+                                            let re0 = json.parse(library_json_input(rresp))
                                             r_ok = re0.ok == true
                                             let rst str = "" + re0.status
                                             if rst == "committed" {
@@ -4533,11 +4494,7 @@ widget reading_page {
                     var okv bool = false
                     var ec str = ""
                     try {
-                        var e = json.parse(resp)
-                        var t1 str = "" + e
-                        if t1.substr(0, 1) == "{" {
-                            e = json.parse(t1)
-                        }
+                        let e = json.parse(library_json_input(resp))
                         okv = e.ok == true
                         ec = "" + e.err_code
                         if okv {
@@ -4585,11 +4542,7 @@ widget reading_page {
                 } else {
                     var okv bool = false
                     try {
-                        var e = json.parse(resp)
-                        var t1 str = "" + e
-                        if t1.substr(0, 1) == "{" {
-                            e = json.parse(t1)
-                        }
+                        let e = json.parse(library_json_input(resp))
                         okv = e.ok == true
                         if okv {
                             let items = e.items
@@ -4644,11 +4597,7 @@ widget reading_page {
                     var okv bool = false
                     var ec str = ""
                     try {
-                        var e = json.parse(resp)
-                        var t1 str = "" + e
-                        if t1.substr(0, 1) == "{" {
-                            e = json.parse(t1)
-                        }
+                        let e = json.parse(library_json_input(resp))
                         okv = e.ok == true
                         ec = "" + e.err_code
                         if okv {
@@ -4693,11 +4642,7 @@ widget reading_page {
                     var okv bool = false
                     var ec str = ""
                     try {
-                        var e = json.parse(resp)
-                        var t1 str = "" + e
-                        if t1.substr(0, 1) == "{" {
-                            e = json.parse(t1)
-                        }
+                        let e = json.parse(library_json_input(resp))
                         okv = e.ok == true
                         ec = "" + e.err_code
                         if okv {
@@ -4740,11 +4685,7 @@ widget reading_page {
                     var okv bool = false
                     var ec str = ""
                     try {
-                        var e = json.parse(resp)
-                        var t1 str = "" + e
-                        if t1.substr(0, 1) == "{" {
-                            e = json.parse(t1)
-                        }
+                        let e = json.parse(library_json_input(resp))
                         okv = e.ok == true
                         ec = "" + e.err_code
                         if okv {
@@ -4816,11 +4757,7 @@ widget reading_page {
                 var have_rev bool = false
                 try {
                     // 双层信封（冻结 Notes 服务形态）
-                    var e = json.parse(resp)
-                    var t1 str = "" + e
-                    if t1.substr(0, 1) == "{" {
-                        e = json.parse(t1)
-                    }
+                    let e = json.parse(library_json_input(resp))
                     okv = e.ok == true
                     conflictv = e.err_code == "revision_conflict"
                     ec = "" + e.err_code
@@ -4860,11 +4797,7 @@ widget reading_page {
                         // 清槽（重开即干净读回服务端，不再投影 Pending）。
                         try {
                             var dresp str = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: s_key }))
-                            var dw = json.parse(dresp)
-                            var dtx str = "" + dw
-                            if dtx.substr(0, 1) == "{" {
-                                dw = json.parse(dtx)
-                            }
+                            let dw = json.parse(library_json_input(dresp))
                             if dw.found == true {
                                 var dcps str = "" + dw.state
                                 var dvs str = "" + dw.input_ver
@@ -4881,11 +4814,10 @@ widget reading_page {
                                         var srv_rev str = ""
                                         var srv_ok bool = false
                                         try {
-                                            let g2 = json.parse(Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid })))
-                                            var t9 str = "" + g2
-                                            if t9.substr(0, 1) == "{" {
-                                                srv_body = "" + json.parse(t9).note.body
-                                                srv_rev = "" + json.parse(t9).note.revision
+                                            let g2 = json.parse(library_json_input(Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid }))))
+                                            if g2.ok == true {
+                                                srv_body = "" + g2.note.body
+                                                srv_rev = "" + g2.note.revision
                                                 srv_ok = true
                                             }
                                         } catch {
@@ -4921,11 +4853,10 @@ widget reading_page {
                         var crev str = ""
                         var cok bool = false
                         try {
-                            let g3 = json.parse(Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid })))
-                            var t5 str = "" + g3
-                            if t5.substr(0, 1) == "{" {
-                                cbody = "" + json.parse(t5).note.body
-                                crev = "" + json.parse(t5).note.revision
+                            let g3 = json.parse(library_json_input(Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid }))))
+                            if g3.ok == true {
+                                cbody = "" + g3.note.body
+                                crev = "" + g3.note.revision
                                 cok = true
                             }
                         } catch {
@@ -4997,11 +4928,7 @@ widget reading_page {
                                     gr = ""
                                 }
                                 try {
-                                    var h = json.parse(gr)
-                                    var t3 str = "" + h
-                                    if t3.substr(0, 1) == "{" {
-                                        h = json.parse(t3)
-                                    }
+                                    let h = json.parse(library_json_input(gr))
                                     .fp_conflict_rev = h.note.revision
                                     .fp_server_body = h.note.body
                                 } catch {
@@ -5051,11 +4978,7 @@ widget reading_page {
             var src_value str = ""
             var src_quote str = ""
             try {
-                var e = json.parse(resp)
-                var t1 str = "" + e
-                if t1.substr(0, 1) == "{" {
-                    e = json.parse(t1)
-                }
+                let e = json.parse(library_json_input(resp))
                 if e.ok == true {
                     let src = e.note.source
                     let loc = src.locator
@@ -5103,7 +5026,7 @@ widget reading_page {
                     // EPUB canonical locator：verify 环核验 → goto + 高亮
                     var vresp str = ""
                     try {
-                        vresp = Http.post_json("/api/library/locator/verify", json.from_value({ book_id: .route_id, locator: src_value }))
+                        vresp = unwrap_resp(Http.post_json("/api/library/locator/verify", json.from_value({ book_id: .route_id, locator: src_value })))
                     } catch {
                         vresp = ""
                     }
@@ -5143,11 +5066,7 @@ widget reading_page {
                     } else {
                         var rsn str = ""
                         try {
-                            var w = json.parse(vresp)
-                            var tw str = "" + w
-                            if tw.substr(0, 1) == "{" {
-                                w = json.parse(tw)
-                            }
+                            let w = json.parse(library_json_input(vresp))
                             rsn = "" + w.reason
                         } catch {
                             rsn = ""
@@ -5865,7 +5784,7 @@ widget reading_page {
             .imp_note = "导入中…"
             var iresp str = ""
             try {
-                iresp = Http.post_json("/api/library/import-annotations-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode }))
+                iresp = unwrap_resp(Http.post_json("/api/library/import-annotations-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode })))
             } catch {
                 iresp = ""
             }
@@ -5875,12 +5794,7 @@ widget reading_page {
                 if iresp.find("\"ok\":true") < 0 {
                     var imsg str = "导入被拒绝（未写入）"
                     try {
-                        var ie0 = json.parse(iresp)
-                        var tie str = "" + ie0
-                        var ie = ie0
-                        if tie.substr(0, 1) == "{" {
-                            ie = json.parse(tie)
-                        }
+                        let ie = json.parse(iresp)
                         imsg = "导入被拒绝（未写入）：" + ie.message
                     } catch {
                         imsg = "导入被拒绝（未写入）"
@@ -5896,11 +5810,7 @@ widget reading_page {
                         iok = false
                     }
                     if iok {
-                        var tiw str = "" + iw0
-                        var iw = iw0
-                        if tiw.substr(0, 1) == "{" {
-                            iw = json.parse(tiw)
-                        }
+                        let iw = iw0
                         var nimp int = iw.imported
                         var ndup int = iw.dups
                         var iconf = iw.conflicts
@@ -5912,7 +5822,7 @@ widget reading_page {
                         var sresp str = ""
                         try {
                             let s_op str = "rdr." + .route_id + ".shared." + ("" + Time.now_ms())
-                            sresp = Http.post_json("/api/library/import-shared-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode, operation_id: s_op, attempt_id: "a1" }))
+                            sresp = unwrap_resp(Http.post_json("/api/library/import-shared-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode, operation_id: s_op, attempt_id: "a1" })))
                         } catch {
                             sresp = ""
                         }
@@ -5933,11 +5843,7 @@ widget reading_page {
                             if !sp_ok {
                                 sfail = " · 共享回导响应无法解析"
                             } else {
-                                var tsw str = "" + sw0
-                                var sw = sw0
-                                if tsw.substr(0, 1) == "{" {
-                                    sw = json.parse(tsw)
-                                }
+                                let sw = sw0
                                 var sok bool = false
                                 try {
                                     sok = sw.ok == true
@@ -5950,7 +5856,7 @@ widget reading_page {
                                 var s_inv int = 0
                                 var s_den int = 0
                                 var have_counts bool = false
-                                try {
+                                if json.has_key(sw, "committed") {
                                     let pc = sw.committed
                                     if pc != null {
                                         s_com = ("" + sw.committed).to_int()
@@ -5960,8 +5866,6 @@ widget reading_page {
                                         s_den = ("" + sw.denied).to_int()
                                         have_counts = true
                                     }
-                                } catch {
-                                    have_counts = false
                                 }
                                 if sok && have_counts {
                                     sfail = " · 共享回导：写入 " + ("" + s_com)
@@ -5981,12 +5885,8 @@ widget reading_page {
                                 } else {
                                     var sec str = ""
                                     var sed str = ""
-                                    try {
-                                        sec = "" + sw.err_code
-                                        sed = "" + sw.err_detail
-                                    } catch {
-                                        sec = ""
-                                    }
+                                    if json.has_key(sw, "err_code") { sec = "" + sw.err_code }
+                                    if json.has_key(sw, "err_detail") { sed = "" + sw.err_detail }
                                     sfail = " · 共享回导失败（未写入共享侧）"
                                     if sec == "notes_unreachable" {
                                         sfail = " · 共享回导失败：Notes 服务不可达（未写入共享侧）"
@@ -6026,7 +5926,7 @@ widget reading_page {
                 expf = "json"
             }
             try {
-                resp = Http.post_json("/api/library/export-v2", json.from_value({ book_id: .route_id, format: expf }))
+                resp = unwrap_resp(Http.post_json("/api/library/export-v2", json.from_value({ book_id: .route_id, format: expf })))
             } catch {
                 resp = ""
             }
@@ -6057,13 +5957,8 @@ widget reading_page {
                         // 共享笔记快照状态如实显示（READER-011 复审 F-07）：
                         // Notes 不可达/未授权不得显示为完整的「已导出」。
                         var sst str = ""
-                        try {
-                            let pst = wrap.shared_notes_status
-                            if pst != null {
-                                sst = "" + pst
-                            }
-                        } catch {
-                            sst = ""
+                        if json.has_key(wrap, "shared_notes_status") {
+                            sst = "" + wrap.shared_notes_status
                         }
                         var snote str = ""
                         if sst == "unavailable" {
