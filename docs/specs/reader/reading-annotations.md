@@ -2,7 +2,7 @@
 
 状态：current-state（阶段A 实际交付面 + 005 r1 真实 UI 验收扩展）。来源：READER-002 r3（phase review PASS on 1ea4dfd，phase merge 沉淀）；READER-005 r1（final review pass，2026-11-01）。B 阶段（Notes 真实交接/离线待发/幂等回执）尚未实现，不在此文档宣称。
 
-PDF 试验增量见文末 READER-012 SD-03 提案。下列旧本地注释模型不用于保存 PDF 共享正文。
+PDF 来源与定位见文末 READER-012 SD-03。下列旧本地注释模型不用于保存 PDF 共享正文。
 
 AutoDown 的段与句群定位、卡片选文及跨修订回访见 [READER-014 阅读规格](autodown-reading.md)。
 
@@ -142,9 +142,9 @@ vm 轨引擎面界面腿为平台边界具名 SKIP）。完整合同见
   0.09s。回导耗时随之为每条一次章内核验；浮条一键创建约 3.4s，余下是引擎侧位次计算。
   整书检索首查（章文本首次装载）与长章读取仍是既有的冷读成本。
 
-## PDF 来源、共享笔记与页书签（READER-012 r2 · SD-03 提案）
+## PDF 来源、共享笔记与页书签（READER-012 r2 · SD-03）
 
-本节对应 AC-03、AC-05，仅适用于服务开启 `AUTO_READER_PDF_PROBE=1` 的试验。
+本节对应 AC-03、AC-05。Reader 默认支持 PDF。服务未配置 Notes 时仍可阅读、搜索、保存页进度与书签，打开书籍不会自动请求未授权的 Notes 列表。
 定位结构和原件复算规则见 [PDF 阅读规范](pdf-reading.md)。旧段落锚、EPUB CFI、
 本地 `annotation_id` 及其导出路径保持原义，不把旧记录自动转换成共享笔记。
 
@@ -196,7 +196,9 @@ Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Read
 
 `POST /api/library/import-shared` 和 `/api/library/import-shared-file` 进入
 [`sh_import`](../../../src/back/sharedio.at)，校验目标书和每条共享来源，
-对 PDF 核验外层版本、原件摘要、页号、定位值及逐字摘录。
+对 PDF 核验书名、作者、外层版本、原件摘要、页号、定位值及逐字摘录。
+已有笔记还要用 `note_id` 核对 Notes 返回的来源。即使另一处有完全相同的原文且位置有效，
+`replace` 也不能把已有条目移到新位置。
 载荷上限为 8 MiB、200 条。无效条目不写入，其他合格条目可继续提交给 Notes，
 结果按逐条回执汇总。冲突策略为 `skip` 或 `replace`，回收站条目返回 `trashed`。
 不得用本地标注回导绕过 Notes 的身份、权限或修订规则。

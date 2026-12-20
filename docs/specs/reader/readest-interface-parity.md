@@ -1,7 +1,7 @@
 # readest-interface-parity
 状态：delivered · 2026-11-05 · 来源 [READER-008](../../plans/archived/008-readest-workspace-and-library-parity.md)（[design03 §7](../../design/03-readest-workspace-and-library.md)）。
 
-READER-012 的 PDF 试验和按格式排版见文末提案。早期版本记录仅说明各自范围。
+READER-012 的 PDF 工作区和按格式排版见文末。早期版本记录仅说明各自范围。
 
 ## 参考冻结
 Readest v0.12.16 portable（SHA256 683a620d…）+ v4 全隔离配方（env 重定向 + 代理黑洞）。参考状态表 S01～S12+窄屏变体（design03 §7.3）。判据：区域/相对尺寸±10%/文本语义/真实任务（不设全屏像素比）。
@@ -77,12 +77,11 @@ Notebook 在本产品的**实际子集**；未到达的参考状态逐项列出�
 双轨：以上“已到”项界面证据均来自 vue 轨；vm 轨（原生窗口，不含浏览器）引擎面界面腿
 为平台边界具名 SKIP，后端断言与 N-05 API 腿两 profile 同跑。
 
-## PDF 工作区与按格式排版（READER-012 r2 · SD-04 提案）
+## PDF 工作区与按格式排版（READER-012 r2 · SD-04）
 
 本节对应 AC-01、AC-04、AC-06。参考 Readest v0.12.16 的 RDT-C04-006、C04-015、
 C02-028、C02-038 及 [后继批次设计](../../design/04-readest-follow-on-program.md)
-列出的格式复用子项。以下是当前实现与待验收的观察点。试验需在 Reader 服务显式设置
-`AUTO_READER_PDF_PROBE=1`。数据与支持范围见 [PDF 阅读规范](pdf-reading.md)。
+列出的格式复用子项。PDF 默认启用。数据与支持范围见 [PDF 阅读规范](pdf-reading.md)。
 
 | 界面 | 当前交互 | 待在 Vue 和原生产品窗口分别核对 |
 |---|---|---|

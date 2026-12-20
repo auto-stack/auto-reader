@@ -1,8 +1,8 @@
 # PDF 阅读、页书签与原文定位
 
-**READER-012 r2 · SD-01 · 拟议规范，待双端验收。** 本文对应 AC-01 至 AC-06。
-Reader 服务仅在 `AUTO_READER_PDF_PROBE=1` 时启用 PDF。试验使用独立的
-`AUTO_READER_DATA`。选择器列出 PDF 不代表服务已启用，也不表示任意 PDF 都可导入。
+**READER-012 r2 · SD-01。** 本文对应 AC-01 至 AC-06。
+Reader 默认启用 PDF。未部署完整资源的环境可通过 `AUTO_READER_PDF_PROBE=0` 关闭。
+测试使用隔离的 `AUTO_READER_DATA`。导入和打开都必须通过服务校验。
 
 ## 支持范围与文件检查
 
@@ -29,7 +29,9 @@ Reader 服务仅在 `AUTO_READER_PDF_PROBE=1` 时启用 PDF。试验使用独立
 | 文本核验 | 每页最多 64 KiB 的 UTF-8 字形文本，摘录最多 256 字节，选区 JSON 与完整文本定位值各最多 1024 字节 | `text_limit`、`quote_range`、`locator_limit` |
 
 解码后检查流长度不能保证峰值内存上限。阅读器依次渲染一页或两页正文，
-缩略图每组最多八页。单窗口 worker 数量、解码并发、内部缓存峰值、长文与多窗口资源成本仍待实测。
+缩略图每组最多八页。24 页对照书按第 1、9、17、24、1 页切换，每次只保留一组八张缩略图和一个文档 worker。
+抽样中缩略图为 103 × 132 像素，主画布为 512 × 658 像素。该检查观测实际画布、worker 与 JS 堆，
+不保证 PDF.js 内部解码器和整个进程的内存峰值。
 
 ## 离线资源与会话
 
@@ -53,13 +55,13 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 | 定位 | `POST /api/reader/pdf/range` | 传入 `session_id`、`book_id`、`source_hash`、`op` 和字符串 `input`。会话或原件不符返回 `wrong_session_or_source` |
 | 关闭 | `POST /api/reader/pdf/close` | 按 `session_id` 释放，允许重复关闭。通用会话写接口不能复活 PDF 会话 |
 
-会话只在服务进程内保存。租约表共 32 个槽，包含短期的单书状态锁。读取刷新活跃时间，
+会话只在服务进程内保存。文档会话与短期的单书状态锁分开计数，各有 32 个槽。读取刷新活跃时间，
 每次访问表时清除空闲满 180 秒的记录。宿主页每 45 秒续期。服务重启须重新打开。
 挂载、请求与搜索的时间约束见[界面对照](readest-interface-parity.md)。
 
 返回书架、Vue 卸载和宿主页 `pagehide` 都有关闭路径。宿主页清理时中止请求与计时器，
 取消页面、文本层和缩略图任务，释放可见画布，清空高亮，调用 PDF.js 装载任务的
-`destroy()`。强制关窗可能没有 `pagehide`。需另行观察 worker 退出、旧会话失效、
+`destroy()`。强制关窗可能没有 `pagehide`。验收时另行观察 worker 退出、旧会话失效、
 迟到写入被拒及另一窗口仍能翻页，不能仅由关闭应答推定资源已回收。
 
 ## 两种定位值
@@ -95,7 +97,7 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 旋转、版本或几何不符均停止该次操作。回访还须在 PDF.js 文本层重建相同范围并核对
 摘录和旋转，不能改跳同文的第一处。共享写入、回执和导入约束见[阅读注释](reading-annotations.md)。
 
-## 待验收任务
+## 验收任务
 
 | 任务 | 需要独立观察的结果 |
 |---|---|
@@ -111,27 +113,31 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 
 | 入口 | 用例与可观察证据 |
 |---|---|
-| [服务及文档宿主页](../../../tests/pdf_workspace.py) | D-01、D-01-bytes、D-02、D-02-scan、D-03、D-04、D-04-formats、D-05、D-05-main。逐项读回范围、物理页、进度、文件和 Notes 条目 |
+| [服务及文档宿主页](../../../tests/pdf_workspace.py) | D-01、D-01-bytes、D-01-leases、D-02、D-02-scan、D-02-cache、D-03、D-04、D-04-formats、D-05、D-05-main。逐项读回范围、物理页、进度、文件和 Notes 条目 |
 | [完整 Vue 外壳](../../../tests/product/verify_pdf_product.py) | web-routes、web-controls、web-scan、web-lifetime、web-notes。由真实书架进入文档，两标签页分离验证、关闭页面后撤销访问 |
 | [多条高亮及回导](../../../tests/product/pdf_interactions.py) | highlights 与 exchange。真实拖选两处同句，验证取消、重启恢复、重复回导、版本不符时原条目不变 |
 | [桌面控件](../../../tests/native/pdf_controls.py) | D-02-text、D-02-scan。使用独立导入的文本和扫描件，进入真实 AV 窗口操作目录、书签、搜索、缩放，再从服务独立读回 |
+| [桌面并发与回导](../../../tests/native/pdf_product.py) | desktop-lifetime、desktop-exchange。检查双窗口独立文档、关闭与继续翻页，以及共享笔记导出与回导 |
+| [旧格式网页](../../../tests/product/pdf_legacy.py)和[桌面](../../../tests/native/legacy_reader.py) | TXT、Markdown、EPUB 正文，网页离开后再次打开，桌面使用预编译路由 |
 | [桌面冷回访](../../../tests/native/pdf_revisit.py) | 两次启动，使用两个 WebView2 用户目录。真实选区和 Notes 主界面修改，150% 缩放复核新修订、原始位置和离开后的会话 |
 
 [Web 准备](../../../tests/product/prepare_reader_ui.mjs)接收已经生成的项目、未占用的输出目录和依赖目录，按文件生成资产清单。[桌面准备](../../../tests/native/prepare_pdf_desktop.py)需分别指定
 `--fixture text` 和 `--fixture scan`、`--project`、`--tool`、`--binary` 及全新的 `--cache`。预构建与测试须保持项目绝对路径、源文件、后端、工具和路由散列一致。桌面提供程序使用 `ACE_NODE_DESKTOP_ROOT` 和准备时记录的 `ACE_NODE_DESKTOP_PREPARED_RUSTC`。由已校验清单恢复 AV 程序，禁用运行时惰性编译。缺失或失效的工件要在独立准备阶段重新生成。
 
-PDF 试验、原格式回归和上游组件的通过条件分别核对。单个用例计时包含进程启动、等待、读回及清理。一次成功回访只证明该运行组合的能力。
+PDF 工作区、原格式回归和上游组件的通过条件分别核对。单个用例计时包含进程启动、等待、读回及清理。一次成功回访只证明该运行组合的能力。
 
 ### 分组复验
 
-[分组运行器](../../../tests/product/run_pdf_group.py)按固定顺序执行已有的开发检查。每组单独使用全新输出目录。每个用例的外部耗时从启动 Python 子进程前算到它退出，包含服务、浏览器、数据准备和清理。内部检查和外部计时均须成功，时限为 10 秒。缺项、重复、零选择、超时和退出码非零都令整组失败。超时时停止追加工作，保留已完成项和失败日志。报告仅代表该组已有脚本，不能覆盖未实现的桌面任务、旧版回归或独立终审。
+[分组运行器](../../../tests/product/run_pdf_group.py)每次运行一个用例，同一组的用例共用独立目录。全部运行后用 `--collect` 只读校验输入、脚本、回执和日志，再写分组报告。每个用例的外部耗时从启动 Python 子进程前算到它退出，包含服务、浏览器、数据准备和清理。内部检查和外部计时均须成功，时限为 10 秒。缺项、重复、零选择、超时和退出码非零都令整组失败。已完成的用例不能覆盖。失败日志原样保留，新一轮另建目录。原格式回归和独立终审分别记录。
 
 ```powershell
-python -B tests/product/run_pdf_group.py --profile service --inputs inputs.json --notes-ui $NotesUI --out-dir runs/service
-python -B tests/product/run_pdf_group.py --profile vue --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vue
-python -B tests/product/run_pdf_group.py --profile vm --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vm
+python -B tests/product/run_pdf_group.py --profile service --inputs inputs.json --notes-ui $NotesUI --out-dir runs/service --case D-01
+python -B tests/product/run_pdf_group.py --profile vue --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vue --case web-routes
+python -B tests/product/run_pdf_group.py --profile vm --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vm --case revisit
+# 其余用例依 GROUPS 中的名称逐一运行。收齐一组后执行对应汇总。
+python -B tests/product/run_pdf_group.py --profile vm --inputs inputs.json --notes-ui $NotesUI --out-dir runs/vm --collect
 ```
 
-输入清单是 JSON 对象，每个键有 `path` 和小写 `sha256` 两个字段，按已核对的准备记录填写。三组共用 `binary`、`chrome`、`notes`，分别指向 Reader、Chromium 和 Notes 可执行文件。Vue 另需 `ui` 指向与前端目录同名的 .json 清单。桌面需 `tool` 指向 AutoUI 工具，`text`、`scan` 分别指向预构建的 av-routes-v1.json。Notes 前端目录内的三份文件独立校验。保留 report.json、逐项日志及各用例输出目录。
+输入清单是 JSON 对象，每个键有 `path` 和小写 `sha256` 两个字段，按已核对的准备记录填写。三组共用 `binary`、`chrome`、`notes`、`grant`，依次指向 Reader、Chromium、Notes 可执行文件和 AutoOS 104 的 `scripts/reader_notes_dev.py`。Vue 另需 `ui` 指向与前端目录同名的 .json 清单。桌面需 `tool` 指向 AutoUI 工具，`text`、`scan` 分别指向预构建的 av-routes-v1.json。Notes 前端目录内的三份文件独立校验。保留 report.json、逐项日志及各用例输出目录。
 
-开发环境绑定 auto-notes `70cc02828ca74af1d766de7926e2365cb973ef29` 隔离构建的服务，SHA-256 为 `2feb2c0be72cc8b044c8716cd21d7571a07de2a91888c03e010ddad9c547bbbd`。八份后端源码和生成记录一致，服务包含十项扩展操作。旧版五项授权禁止导入及删除，系统发布与授权仍须单独核验。
+开发环境绑定 auto-notes `70cc02828ca74af1d766de7926e2365cb973ef29` 隔离构建的服务，SHA-256 为 `2feb2c0be72cc8b044c8716cd21d7571a07de2a91888c03e010ddad9c547bbbd`。八份后端源码和生成记录一致，服务包含十项扩展操作。AutoOS 104 保留原有五项默认授权，PDF 测试按书签发七项权限，允许回导与删除。不同书籍的授权不可混用。未修改系统发布策略及子模块固定版本。

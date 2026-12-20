@@ -7,7 +7,7 @@ T-22 终审 pass，F-12 混排视口恢复与 10MiB 成功导入两项显式未�
 权威来源为本文件 + 代码与测试证据。变更须经计划复审。
 
 下述 TXT、Markdown 与 EPUB 规则保留。PDF 的受管导入、页索引与状态文件见本文
-READER-012 SD-02 提案和 [PDF 阅读规范](pdf-reading.md)，目前须显式开启试验。
+READER-012 SD-02和 [PDF 阅读规范](pdf-reading.md)。
 
 AutoDown 书包、单章导入、修订身份及目录规则见 [READER-014 阅读规格](autodown-reading.md)。
 
@@ -378,9 +378,9 @@ native 结果先绑定局部变量再传入多参数 helper；当前 VM 在嵌�
 浏览器依赖可安装在工作树外，以 --browser-module-root 指定；该门在启动前
 预检 Playwright 与浏览器可运行性，缺依赖不能计页面验证通过。
 
-## PDF 受管导入与物理页索引（READER-012 r2 · SD-02 提案）
+## PDF 受管导入与物理页索引（READER-012 r2 · SD-02）
 
-本节对应 AC-02、AC-03。当前服务开关为 `AUTO_READER_PDF_PROBE=1`。
+本节对应 AC-02、AC-03。服务默认接受受支持的 PDF。`AUTO_READER_PDF_PROBE` 留空或设为 `1` 时启用，设为 `0` 可关闭。
 关闭时，文件选择器仍可能列出 PDF。Web 上传在申请票据时拒绝该扩展名，
 有效本地路径在 PDF 分支返回 `unsupported`。已登记的 PDF 也无法新开阅读会话。
 
