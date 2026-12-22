@@ -212,11 +212,14 @@ class CaseEnv:
     def cleanup(self):
         t0 = time.perf_counter()
         errs = []
-        for fn in reversed(self._cleanups):
+        self.clock.measure("cleanup_step_s", [])
+        for idx, fn in enumerate(reversed(self._cleanups)):
+            ct0 = time.perf_counter()
             try:
                 fn()
             except Exception as e:
                 errs.append(repr(e))
+            self.clock.extra["cleanup_step_s"].append(round(time.perf_counter() - ct0, 4))
         for b in reversed(self._backends):
             try:
                 b.__exit__(None, None, None)

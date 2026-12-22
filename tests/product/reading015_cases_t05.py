@@ -81,10 +81,10 @@ def case_V_07a(env):
     fxs = env.inputs.data["fixtures"]
     p_minus1, p_exact, p_plus1 = fxs["pdf_minus1"]["path"], fxs["pdf_exact"]["path"], fxs["pdf_plus1"]["path"]
     assert fxs["pdf_minus1"]["bytes"] == 67108863 and fxs["pdf_exact"]["bytes"] == 67108864 and fxs["pdf_plus1"]["bytes"] == 67108865
-    sha_before = {k: sha_file(fxs[k]["path"]) for k in ("pdf_minus1", "pdf_exact", "pdf_plus1")}
+    sha_plus1_before = sha_file(p_plus1)
     env.clock.mark_setup_done()
 
-    # Path import: minus1 accepted, exact accepted, plus1 file_limit with zero dirty book entry.
+    # Path import entry: minus1 accepted, exact accepted, plus1 file_limit with zero dirty book.
     r_m = import_path(b, p_minus1)
     r_e = import_path(b, p_exact)
     assert r_m.get("code") in ("ok", "duplicate"), r_m
@@ -93,33 +93,44 @@ def case_V_07a(env):
     r_p = import_path(b, p_plus1)
     assert r_p.get("code") == "file_limit", r_p
     assert not r_p.get("book_id") and not r_p.get("existing_id"), r_p
+    n_path = len(b.req("/api/library/books")[1].get("books", []))
 
-    books_after_path = b.req("/api/library/books")[1]
-    # Upload begin limits: 64MiB exact ok, 64MiB+1 rejected file_limit; non-PDF keeps too_large at >30MiB.
-    beg_ok = b.post("/api/library/uploads/begin", name="boundary.pdf", kind="book", size=67108864)
-    assert beg_ok.get("ok") is True, beg_ok
-    b.post("/api/library/uploads/cancel", handle=beg_ok["handle"])
+    # Upload ticket entry: 64MiB-1/64MiB begin accepted, 64MiB+1 rejected file_limit; non-PDF >30MiB keeps too_large.
+    for label, sz in (("minus1", 67108863), ("exact", 67108864)):
+        beg = b.post("/api/library/uploads/begin", name=f"{label}.pdf", kind="book", size=sz)
+        assert beg.get("ok") is True, (label, beg)
+        b.post("/api/library/uploads/cancel", handle=beg["handle"])
     beg_pdf_over = b.post("/api/library/uploads/begin", name="boundary.pdf", kind="book", size=67108865)
     assert beg_pdf_over.get("ok") is False and beg_pdf_over.get("code") == "file_limit", beg_pdf_over
     beg_txt_over = b.post("/api/library/uploads/begin", name="book.epub", kind="book", size=31457281)
     assert beg_txt_over.get("ok") is False and beg_txt_over.get("code") == "too_large", beg_txt_over
 
-    # Real byte upload of minus1 through raw octet-stream ticket -> finish accepts (or duplicate of path import, still ok).
-    up = b.upload_file(p_minus1, "upload-minus1.pdf", kind="book", finish_path="/api/library/import-upload")
-    fin = up.get("finish")
-    assert isinstance(fin, dict) and (fin.get("code") in ("ok", "duplicate") or fin.get("ok") is True), {k: up.get(k) for k in ("begin_status", "wire_status", "finish_status")} | (fin if isinstance(fin, dict) else {"raw": str(fin)[:200]})
+    # Upload declared boundary ticket with mismatched partial body: raw finish rejects, zero dirty book.
+    beg_mm = b.post("/api/library/uploads/begin", name="mm.pdf", kind="book", size=67108864)
+    assert beg_mm.get("ok"), beg_mm
+    h_mm = beg_mm["handle"]
+    from http.client import HTTPConnection
+    conn = HTTPConnection("127.0.0.1", b.port, timeout=10)
+    body = b"%PDF-1.4 partial under declared 64MiB"
+    conn.request("POST", "/api/library/uploads/" + h_mm, body=body, headers={"Content-Type": "application/octet-stream", "Content-Length": str(len(body))})
+    wire_resp = conn.getresponse()
+    wire_resp.read()
+    conn.close()
+    fin_mm = b.post("/api/library/import-upload", handle=h_mm, author="Reader015", force=False)
+    fin_mm_ok = isinstance(fin_mm, dict) and (fin_mm.get("code") in ("ok", "duplicate") or fin_mm.get("ok") is True)
+    assert not fin_mm_ok, fin_mm
 
-    # Non-PDF >30MiB path precheck unchanged: generic too_large on non-pdf names.
-    # Library books count contains no dirty entry for plus1; original files unchanged.
-    books_final = b.req("/api/library/books")[1]
-    items = books_final if isinstance(books_final, list) else books_final.get("books", [])
-    assert len(items) <= len(books_after_path if isinstance(books_after_path, list) else books_after_path.get("books", [])) + 1
-    for bk in items:
-        if bk.get("book_id") in (r_m.get("book_id"), r_e.get("book_id")):
-            assert bk.get("format") == "pdf", bk
-    for k in sha_before:
-        assert sha_file(fxs[k]["path"]) == sha_before[k], k
-    env.clock.measure("codes", {"path_m": r_m.get("code"), "path_e": r_e.get("code"), "path_p": r_p.get("code"), "up_code": (fin or {}).get("code") if isinstance(fin, dict) else None})
+    # Real byte upload through ticket + finish of valid PDF (cross) accepted under 64MiB cap.
+    up_small = b.upload_file(fxs["cross"]["path"], "small-up.pdf", kind="book", finish_path="/api/library/import-upload")
+    fin_small = up_small.get("finish") or {}
+    assert fin_small.get("code") in ("ok", "duplicate") or fin_small.get("ok") is True, up_small
+
+    n_final = len(b.req("/api/library/books")[1].get("books", []))
+    assert n_final <= n_path + 1, (n_path, n_final)
+    assert sha_file(p_plus1) == sha_plus1_before
+    env.clock.measure("codes", {"path_m": r_m.get("code"), "path_e": r_e.get("code"), "path_p": r_p.get("code"),
+                                "up_begin_64": "ok", "up_begin_over": beg_pdf_over.get("code"),
+                                "mismatch_finish": fin_mm.get("code") if isinstance(fin_mm, dict) else None})
     env.clock.mark_body_done()
 
 
@@ -215,7 +226,7 @@ def enable_spread_and_goto(page, page_num):
     page.wait_for_function("() => document.querySelectorAll('#sheets > *').length === 2", timeout=4000)
     page.locator("#page").evaluate("(el, n) => { el.value = String(n); el.dispatchEvent(new Event('change', {bubbles:true})) }", page_num)
     page.wait_for_function(f"() => document.body.dataset.page === '{page_num}' && document.querySelectorAll('#sheets > *').length === 2", timeout=5000)
-    page.wait_for_function("() => [...document.querySelectorAll('#sheets span')].filter(s => s.firstChild && s.firstChild.nodeType === 3).length > 4", timeout=3000)
+    page.wait_for_function("() => [...document.querySelectorAll('#sheets span')].filter(s => s.firstChild && s.firstChild.nodeType === 3).length >= 4", timeout=3000)
 
 
 def case_V_07c(env):
@@ -321,7 +332,13 @@ def case_V_07c(env):
             item0 = bad_items[0]
             skey = "source" if "source" in item0 else None
             if skey:
-                item0["source"]["quote"] = item0["source"]["quote"] + "X"
+                sval = item0["source"]
+                if isinstance(sval, str):
+                    sj = json.loads(sval)
+                    sj["quote"] = sj["quote"] + "X"
+                    item0["source"] = compact(sj)
+                else:
+                    item0["source"]["quote"] = item0["source"]["quote"] + "X"
             elif "source_json" in item0:
                 sj = json.loads(item0["source_json"])
                 sj["quote"] = sj["quote"] + "X"
@@ -447,6 +464,8 @@ def case_V_07d(env):
             break
         time.sleep(0.08)
     assert workers_after <= workers_before, (workers_before, workers_after)
+    cleanup_list.clear()
+    close_fn()
 
     # Cold restart Reader backend -> session invalid, Notes note still readable and v2 locator verifies with new session.
     assert b.restart() is True

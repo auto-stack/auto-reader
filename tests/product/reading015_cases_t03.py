@@ -8,6 +8,16 @@ from reading015_harness import Backend, Inputs, StaticUI, seed_private_library, 
 from reading015_cases_t02 import make_env_backend
 
 
+_PW_SINGLE = None
+
+
+def get_pw():
+    global _PW_SINGLE
+    if _PW_SINGLE is None:
+        _PW_SINGLE = sync_playwright().start()
+    return _PW_SINGLE
+
+
 def open_surface_direct(env, b, bid, sh, pane=True, kind="epub", page_num=1):
     inputs = env.inputs.data
     sid = None
@@ -48,7 +58,7 @@ def open_surface_direct(env, b, bid, sh, pane=True, kind="epub", page_num=1):
         page.set_default_timeout(2500)
         return page, lambda: av.stop(graceful=False), sid, epoch, av
 
-    pw = sync_playwright().start()
+    pw = get_pw()
     browser = pw.chromium.launch(
         executable_path=inputs["chrome"]["path"], headless=True,
         args=["--disable-gpu", "--no-proxy-server", "--disable-background-networking"])
@@ -64,7 +74,6 @@ def open_surface_direct(env, b, bid, sh, pane=True, kind="epub", page_num=1):
             browser.close()
         except Exception:
             pass
-        pw.stop()
     return page, close, sid, epoch, None
 
 
@@ -72,14 +81,13 @@ def open_shell_page(env, b):
     inputs = env.inputs.data
     sui = StaticUI(inputs["ui_dir"], inputs["ui"]["path"], b.base)
     sui.__enter__()
-    pw = sync_playwright().start()
+    pw = get_pw()
     browser = pw.chromium.launch(executable_path=inputs["chrome"]["path"], headless=True,
                                 args=["--disable-gpu", "--no-proxy-server", "--disable-background-networking"])
     def close():
         try:
             browser.close()
         finally:
-            pw.stop()
             sui.__exit__(None, None, None)
     return sui.url, browser, close
 
@@ -120,7 +128,7 @@ def case_V_04a(env):
 
     # Reset defaults then bind ruler to n for surface key test.
     rs = b.post("/api/reader/keybindings/reset", action="")
-    assert rs.get("ok") and rs["source"] == "default", rs
+    assert rs.get("ok") and rs["bindings"] == kb0["bindings"], rs
     b.post("/api/reader/keybindings/set", action="toggle_ruler", key="n", ctrl=False, alt=False, shift=False, replace=False)
     env.clock.mark_setup_done()
 
@@ -186,7 +194,7 @@ def case_V_04a(env):
     assert guard_res["sharedImportUsedByPdf"], "pdf-host does not import shared action table"
     assert guard_res["parity"] == ["next_page", "prev_page", "page_down", "page_up", "toggle_auto_scroll", "toggle_focus", "toggle_ruler", "pause_auto"]
 
-    # 3. Settings UI (vue profile): real rebind capture, conflict banner, cancel then swap, reset.
+    # 3. Settings UI (vue profile): two-step rebind, conflict banner, cancel then swap, reset.
     if env.profile == "vue":
         shell_url, browser, close_shell = open_shell_page(env, b)
         cleanup_fns.append(close_shell)
@@ -194,19 +202,18 @@ def case_V_04a(env):
         sp.set_default_timeout(3000)
         sp.goto(shell_url + "/#/settings", wait_until="domcontentloaded", timeout=6000)
         sp.get_by_role("button", name="全部还原默认").wait_for(timeout=3000)
-        # Rebind toggle_auto_scroll ('a') by pressing conflicting 'f'.
+
         sp.get_by_role("button", name="a", exact=True).click()
-        sp.get_by_text("请按下新组合键…").wait_for(timeout=2000)
-        sp.keyboard.press("f")
+        sp.get_by_text("已选动作，请点选下方候选按键").wait_for(timeout=2000)
+        sp.get_by_role("button", name="f", exact=True).last.click()
         sp.get_by_text("快捷键冲突：与“toggle_focus”绑定重复").wait_for(timeout=2000)
         sp.get_by_role("button", name="取消", exact=True).click()
         kb_mid = {x["action"]: x["key"] for x in b.req("/api/reader/keybindings")[1]["bindings"]}
         assert kb_mid["toggle_auto_scroll"] == "a" and kb_mid["toggle_focus"] == "f", kb_mid
 
-        # Repeat conflict and confirm swap.
         sp.get_by_role("button", name="a", exact=True).click()
-        sp.get_by_text("请按下新组合键…").wait_for(timeout=2000)
-        sp.keyboard.press("f")
+        sp.get_by_text("已选动作，请点选下方候选按键").wait_for(timeout=2000)
+        sp.get_by_role("button", name="f", exact=True).last.click()
         sp.get_by_role("button", name="交换并替换").wait_for(timeout=2000)
         sp.get_by_role("button", name="交换并替换").click()
         sp.get_by_text("已交换并保存绑定").wait_for(timeout=2000)
@@ -242,6 +249,7 @@ def case_V_04b(env):
     assert fp_after_open["last_book_id"] == bk["book_id"], fp_after_open
     env.clock.mark_setup_done()
 
+    st_marks = [("t0", time.perf_counter())]
     # 1. Exclusive focus sources, single active timer invariant, ruler line boxes.
     modes = page.evaluate("""async () => {
         const f = window.__reader.focus
@@ -250,7 +258,7 @@ def case_V_04b(env):
         for (const m of ['ruler', 'paragraph', 'rsvp', 'autoscroll']) {
             f.setMode(m)
             const s0 = f.snapshot()
-            await sleep(280)
+            await sleep(160)
             const s1 = f.snapshot()
             out.push({want: m, snap: s1, tickDelta: s1.tickCount - s0.tickCount, stepsDelta: s1.autoScrollSteps - s0.autoScrollSteps, paraDelta: s1.paraIndex - s0.paraIndex})
         }
@@ -272,18 +280,19 @@ def case_V_04b(env):
         assert sn["rulerOn"] == (item["want"] == "ruler"), sn
     assert modes["noneSnap"]["activeTimers"] == 0 and modes["leftoverDim"] == 0 and modes["rulerHidden"], modes
 
+    st_marks.append(("modes", time.perf_counter()))
     # 2. TTS takeover pauses and stops timer; hidden pauses; resume restarts single timer.
     tts_hidden = page.evaluate("""async () => {
         const f = window.__reader.focus
         const sleep = ms => new Promise(r => setTimeout(r, ms))
         f.setSpeed(12)
         f.setMode('rsvp')
-        await sleep(120)
+        await sleep(70)
         const beforeTts = f.snapshot()
         window.dispatchEvent(new Event('ar:tts-start'))
         const afterTts = f.snapshot()
         f.resume()
-        await sleep(80)
+        await sleep(50)
         const afterResume = f.snapshot()
         // Simulate page hidden via visibilityState getter override then restore.
         const proto = Object.getPrototypeOf(document)
@@ -300,6 +309,7 @@ def case_V_04b(env):
     assert tts_hidden["afterResume"]["activeTimers"] == 1 and not tts_hidden["afterResume"]["paused"], tts_hidden["afterResume"]
     assert tts_hidden["afterHidden"]["activeTimers"] == 0 and tts_hidden["afterHidden"]["lastReason"] == "hidden", tts_hidden["afterHidden"]
 
+    st_marks.append(("tts_hidden", time.perf_counter()))
     # 3. Immersive enter/exit via real button click; unavailable system fields stay empty.
     page.evaluate("() => { window.__reader.focus.setImmersive(false); window.__reader.focus.setImmersive(true) }")
     page.locator("[data-ar-immersive-bar='1']").wait_for(state="visible", timeout=2000)
@@ -313,44 +323,7 @@ def case_V_04b(env):
     page.locator("[data-ar-immersive-exit='1']").click()
     page.wait_for_function("() => !window.__reader.focus.state.immersive", timeout=2000)
 
-    # 4. Resume UI on vue bookshelf (auto open last book; removed book -> stay on shelf and clear last_book_id, no loop).
-    if env.profile == "vue":
-        b.post("/api/reader/focus/prefs", resume_last_book=True, last_book_id=bk["book_id"], auto_speed=12, immersive=False)
-        shell_url, browser, close_shell = open_shell_page(env, b)
-        cleanup_fns.append(close_shell)
-        ctx = browser.new_context(viewport={"width": 1200, "height": 800})
-        rp = ctx.new_page()
-        rp.set_default_timeout(3000)
-        rp.goto(shell_url + "/#/", wait_until="domcontentloaded", timeout=6000)
-        rp.wait_for_function("bid => location.hash.includes('/book/' + bid)", arg=bk["book_id"], timeout=5000)
-        env.clock.measure("resume_auto_opened_url", rp.url)
-
-        # Remove a real second book? Keep epub_a for surface close step; set last_book_id to missing id and clear session guard via fresh context.
-        missing_id = "00000000-0000-0000-0000-0000000000ff"
-        b.post("/api/reader/focus/prefs", resume_last_book=True, last_book_id=missing_id, auto_speed=12, immersive=False)
-        ctx2 = browser.new_context(viewport={"width": 1200, "height": 800})
-        mp = ctx2.new_page()
-        mp.set_default_timeout(3000)
-        mp.goto(shell_url + "/#/", wait_until="domcontentloaded", timeout=6000)
-        mp.get_by_text("我的书架").wait_for(timeout=3000)
-        mp.wait_for_timeout(900)
-        assert "/book/" not in mp.url, mp.url
-        fp_cleared = b.req("/api/reader/focus/prefs")[1]["prefs"]
-        assert fp_cleared["last_book_id"] == "", fp_cleared
-        mp.wait_for_timeout(500)
-        assert "/book/" not in mp.url, mp.url
-        # Also real delete of epub_b and attempted resume must stay on shelf.
-        bid_b = env.inputs.data["books"]["epub_b"]["book_id"]
-        b.req("/api/library/books/" + bid_b, method="DELETE")
-        b.post("/api/reader/focus/prefs", resume_last_book=True, last_book_id=bid_b, auto_speed=12, immersive=False)
-        ctx3 = browser.new_context(viewport={"width": 1200, "height": 800})
-        dp = ctx3.new_page()
-        dp.goto(shell_url + "/#/", wait_until="domcontentloaded", timeout=6000)
-        dp.get_by_text("我的书架").wait_for(timeout=3000)
-        dp.wait_for_timeout(700)
-        assert "/book/" not in dp.url, dp.url
-        env.clock.measure("deleted_resume_stays_shelf", True)
-
+    st_marks.append(("immersive", time.perf_counter()))
     # 5. Session revoke on server -> adapter poll sees active:false and auto-disposes timers/listeners.
     page.evaluate("() => { window.__reader.focus.setMode('autoscroll'); }")
     pre_revoke = page.evaluate("() => window.__reader.focus.snapshot()")
@@ -361,6 +334,53 @@ def case_V_04b(env):
     post_revoke = page.evaluate("() => ({disp: window.__reader.disposed, focusDisp: window.__reader.focus.state.disposed, timers: window.__reader.focus.activeTimers, cmdTimer: window.__reader.cmdTimer})")
     env.clock.measure("revoke_cleanup", post_revoke)
     assert post_revoke["disp"] and post_revoke["focusDisp"] and post_revoke["timers"] == 0 and post_revoke["cmdTimer"] is None, post_revoke
+    st_marks.append(("revoke", time.perf_counter()))
+    # 4. Resume UI on vue bookshelf: auto-open last book once; deleted book stays on shelf without loop.
+    close_fn()
+    cleanup_fns.remove(close_fn)
+    if env.profile == "vue":
+        rmarks = [("r0", time.perf_counter())]
+        b.post("/api/reader/focus/prefs", resume_last_book=True, last_book_id=bk["book_id"], auto_speed=12, immersive=False)
+        rmarks.append(("prefs1", time.perf_counter()))
+        shell_url, browser, close_shell = open_shell_page(env, b)
+        cleanup_fns.append(close_shell)
+        rmarks.append(("shell_open", time.perf_counter()))
+        ctx = browser.new_context(viewport={"width": 1200, "height": 800})
+        rp = ctx.new_page()
+        rp.set_default_timeout(2500)
+        rp.goto(shell_url + "/#/", wait_until="domcontentloaded", timeout=5000)
+        rmarks.append(("goto1", time.perf_counter()))
+        rp.wait_for_function("bid => location.hash.includes('/book/' + bid)", arg=bk["book_id"], timeout=6500)
+        rmarks.append(("hash_auto", time.perf_counter()))
+        env.clock.measure("resume_auto_opened_url", rp.url)
+        ctx.close()
+        rmarks.append(("ctx_close", time.perf_counter()))
+
+        b.post("/api/reader/focus/prefs", resume_last_book=True, last_book_id=bk["book_id"], auto_speed=12, immersive=False)
+        b.req("/api/library/books/" + bk["book_id"], method="DELETE")
+        rmarks.append(("delete_book", time.perf_counter()))
+        ctx_d = browser.new_context(viewport={"width": 1200, "height": 800})
+        dp = ctx_d.new_page()
+        dp.set_default_timeout(2500)
+        dp.goto(shell_url + "/#/", wait_until="domcontentloaded", timeout=5000)
+        rmarks.append(("goto2", time.perf_counter()))
+        dp.get_by_text("我的书架").wait_for(timeout=2500)
+        rmarks.append(("shelf_text", time.perf_counter()))
+        for _ in range(30):
+            if b.req("/api/reader/focus/prefs")[1]["prefs"]["last_book_id"] == "":
+                break
+            dp.wait_for_timeout(50)
+        rmarks.append(("cleared_poll", time.perf_counter()))
+        assert b.req("/api/reader/focus/prefs")[1]["prefs"]["last_book_id"] == ""
+        dp.wait_for_timeout(200)
+        assert "/book/" not in dp.url, dp.url
+        ctx_d.close()
+        rmarks.append(("ctxd_close", time.perf_counter()))
+        env.clock.measure("deleted_resume_stays_shelf", True)
+        env.clock.measure("resume_sub_steps", [(rmarks[i][0], round(rmarks[i+1][1]-rmarks[i][1], 3)) for i in range(len(rmarks)-1)])
+        st_marks.append(("resume_ui", time.perf_counter()))
+        env.clock.measure("v04b_sections", [(st_marks[i][0], round(st_marks[i+1][1]-st_marks[i][1], 3)) for i in range(len(st_marks)-1)])
+
     env.clock.mark_body_done()
 
 

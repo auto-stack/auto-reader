@@ -163,10 +163,13 @@ class Backend:
             if self.proc and self.proc.poll() is None:
                 self.proc.terminate()
                 try:
-                    self.proc.wait(timeout=3)
+                    self.proc.wait(timeout=1.5)
                 except subprocess.TimeoutExpired:
-                    subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True)
-                    self.proc.wait(timeout=2)
+                    subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True, timeout=5)
+                    try:
+                        self.proc.wait(timeout=1.5)
+                    except Exception:
+                        pass
         finally:
             if self.logf:
                 self.logf.close()
@@ -295,10 +298,13 @@ def notes_service(inputs, work, book_ids, operations=None):
         if proc.poll() is None:
             proc.terminate()
             try:
-                proc.wait(timeout=3)
+                proc.wait(timeout=1.5)
             except subprocess.TimeoutExpired:
-                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True)
-                proc.wait(timeout=2)
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"], capture_output=True, timeout=5)
+                try:
+                    proc.wait(timeout=1.5)
+                except Exception:
+                    pass
         logf.close()
 
 

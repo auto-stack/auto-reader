@@ -621,9 +621,8 @@ export async function mountProbe(opts) {
         displayTransform.refreshContents()
     }
 
-    view.addEventListener('relocate', ({ detail }) => {
-        const d = detail || {}
-        const idx = Number(d.index != null ? d.index : (d.section && d.section.index))
+    view.renderer.addEventListener('relocate', e => {
+        const idx = Number(e && e.detail && e.detail.index)
         if (Number.isInteger(idx) && idx >= 0) window.__reader.sectionIndex = idx
     })
     view.addEventListener('load', ({ detail }) => {
@@ -1066,7 +1065,7 @@ export async function mountProbe(opts) {
             } else if (op === 'goto') {
                 const index = Number(payload.index)
                 if (Number.isInteger(index) && index >= 0 && index < book.sections.length) {
-                    await view.goTo({ index })
+                    await view.goTo(index)
                     say('cmd goto index=' + index)
                 } else say('cmd goto rejected index=' + payload.index)
             } else if (op === 'settings') {
@@ -1157,7 +1156,7 @@ export async function mountProbe(opts) {
         }
     }
     const postStatsBeat = async forcedKind => {
-        if (window.__reader.disposed) return
+        if (window.__reader.disposed && !forcedKind) return
         const mono = Math.round(performance.now())
         if (mono - statsLastMono > 20000 && !forcedKind) { statsLastMono = mono }
         const dm = localDayMod()

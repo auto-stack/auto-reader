@@ -384,9 +384,8 @@ export function setupFocusModes(ctx) {
         const doc = activeDoc() || document
         try {
             const bodyDir = doc.body && doc.defaultView ? doc.defaultView.getComputedStyle(doc.body).direction : ''
-            const htmlDir = doc.documentElement ? doc.documentElement.dir : ''
-            const cs = doc.defaultView && doc.body ? doc.defaultView.getComputedStyle(doc.body) : null
-            return bodyDir === 'rtl' || htmlDir === 'rtl' || (cs && cs.direction === 'rtl') || false
+            const htmlDir = doc.documentElement && doc.defaultView ? doc.defaultView.getComputedStyle(doc.documentElement).direction : ''
+            return bodyDir === 'rtl' || htmlDir === 'rtl' 
         } catch (e) { return false }
     }
 

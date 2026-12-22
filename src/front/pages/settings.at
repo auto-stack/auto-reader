@@ -3,7 +3,6 @@
 // 后端校验持久化，冲突拒绝或显式交换替换，支持单项/全部还原与启动续读开关。
 use stylekit.styles: caption_text
 use libview: unwrap_resp
-use.web captureNextKeyCombo from "src/front/ports/kb_capture.at"
 
 style settings_label = "text-base font-semibold text-foreground"
 style kb_row_btn = "px-3 py-1.5 rounded-lg text-xs border border-border text-foreground hover:bg-accent"
@@ -36,7 +35,7 @@ fn kb_fill_labels(resp_str str) str {
 }
 
 widget settings {
-    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle }
+    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle }
 
     model {
         var font_size str = "medium"
@@ -147,7 +146,7 @@ widget settings {
                             text "全部还原默认" {}
                         }
                     }
-                    text "点击“重绑”后直接按下新组合键；冲突需确认交换或取消。IME 组合输入与输入框内不翻页。" { style: caption_text }
+                    text "点击行末当前键选择动作，再点下方候选键绑定；冲突需确认交换或取消。IME 组合输入与输入框内不翻页。" { style: caption_text }
                     text .kb_status { style: "text-xs text-muted-foreground" }
 
                     row {
@@ -227,6 +226,88 @@ widget settings {
                             onclick: .KbRebind("pause_auto")
                             style: kb_row_btn
                             text .kb_pause {}
+                        }
+                    }
+
+                    if .kb_pending_action != "" {
+                        if .kb_conflict_action == "" {
+                            col {
+                                style: "gap-2 p-3 rounded-lg border border-primary bg-primary/5"
+                                text "为选中动作选择新按键" { style: "text-xs text-muted-foreground" }
+                                row {
+                                    style: "gap-1.5 flex-wrap"
+                                button {
+                                    onclick: .KbPickKey("j")
+                                    style: kb_row_btn
+                                    text "j" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("k")
+                                    style: kb_row_btn
+                                    text "k" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("n")
+                                    style: kb_row_btn
+                                    text "n" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("m")
+                                    style: kb_row_btn
+                                    text "m" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("b")
+                                    style: kb_row_btn
+                                    text "b" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("x")
+                                    style: kb_row_btn
+                                    text "x" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("f")
+                                    style: kb_row_btn
+                                    text "f" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("r")
+                                    style: kb_row_btn
+                                    text "r" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("a")
+                                    style: kb_row_btn
+                                    text "a" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("t")
+                                    style: kb_row_btn
+                                    text "t" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("y")
+                                    style: kb_row_btn
+                                    text "y" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("q")
+                                    style: kb_row_btn
+                                    text "q" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("u")
+                                    style: kb_row_btn
+                                    text "u" {}
+                                }
+                                button {
+                                    onclick: .KbPickKey("z")
+                                    style: kb_row_btn
+                                    text "z" {}
+                                }
+                                }
+                            }
                         }
                     }
 
@@ -347,51 +428,48 @@ widget settings {
         .KbRebind(action str) -> {
             .kb_listening = true
             .kb_conflict_action = ""
-            .kb_status = "请按下新组合键…"
-            let cstr str = captureNextKeyCombo().wait
+            .kb_pending_action = action
+            .kb_status = "已选动作，请点选下方候选按键"
+        }
+        .KbPickKey(key str) -> {
             .kb_listening = false
-            try {
-                let cj = json.parse(cstr)
-                let k str = "" + cj.key
-                let c bool = cj.ctrl
-                let l bool = cj.alt
-                let sh bool = cj.shift
-                if k == "" {
-                    .kb_status = "未捕获到有效按键，已取消"
-                    return
-                }
-                let resp str = kb_post_set(action, k, c, l, sh, false)
-                let rd = json.parse(resp)
-                if rd.ok == true {
-                    let lbl str = kb_labels_of(resp)
-                    if lbl != "ERR" {
-                        let parts = lbl.split("|")
-                        .kb_next = parts[0]
-                        .kb_prev = parts[1]
-                        .kb_pdown = parts[2]
-                        .kb_pup = parts[3]
-                        .kb_auto = parts[4]
-                        .kb_focus = parts[5]
-                        .kb_ruler = parts[6]
-                        .kb_pause = parts[7]
-                    }
-                    .kb_status = "已保存快捷键"
-                } else {
-                    let err str = "" + rd.error
-                    if err == "binding_conflict" {
-                        .kb_conflict_action = "" + rd.conflict_action
-                        .kb_pending_action = action
-                        .kb_pending_key = k
-                        .kb_pending_ctrl = c
-                        .kb_pending_alt = l
-                        .kb_pending_shift = sh
-                        .kb_status = "按键冲突，等待确认"
+            if .kb_pending_action != "" {
+                let act str = .kb_pending_action
+                let resp str = kb_post_set(act, key, false, false, false, false)
+                try {
+                    let rd = json.parse(resp)
+                    if rd.ok == true {
+                        let lbl str = kb_labels_of(resp)
+                        if lbl != "ERR" {
+                            let parts = lbl.split("|")
+                            .kb_next = parts[0]
+                            .kb_prev = parts[1]
+                            .kb_pdown = parts[2]
+                            .kb_pup = parts[3]
+                            .kb_auto = parts[4]
+                            .kb_focus = parts[5]
+                            .kb_ruler = parts[6]
+                            .kb_pause = parts[7]
+                        }
+                        .kb_pending_action = ""
+                        .kb_conflict_action = ""
+                        .kb_status = "已保存快捷键"
                     } else {
-                        .kb_status = "绑定被拒绝：" + err
+                        let err str = "" + rd.error
+                        if err == "binding_conflict" {
+                            .kb_conflict_action = "" + rd.conflict_action
+                            .kb_pending_key = key
+                            .kb_pending_ctrl = false
+                            .kb_pending_alt = false
+                            .kb_pending_shift = false
+                            .kb_status = "按键冲突，等待确认"
+                        } else {
+                            .kb_status = "绑定被拒绝：" + err
+                        }
                     }
+                } catch {
+                    .kb_status = "按键绑定失败（响应解析错误）"
                 }
-            } catch {
-                .kb_status = "按键绑定失败（响应解析错误）"
             }
         }
         .KbReplace -> {

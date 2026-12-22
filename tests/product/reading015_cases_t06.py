@@ -202,6 +202,7 @@ def case_V_08c(env):
     b = make_env_backend(env, ["epub_a", "cross"])
     bks = env.inputs.data["books"]
     ep_bk, pdf_bk = bks["epub_a"], bks["cross"]
+    env.clock.mark_setup_done()
 
     # 1. Corrupted keybindings file detected as corrupted:true + fallback defaults (not half-applied).
     kb_p = Path(b.data_root) / "keybindings.json"
@@ -241,7 +242,8 @@ def case_V_08c(env):
     assert rem.get("ok"), rem
     s_after = http_status(f"{b.base}/api/reader/fonts/{fid}/file")
     assert s_after == 404, s_after
-    page.evaluate("() => { const p = {...window.__reader.appliedPrefs, font_family: 'custom:" + fid + "', override_font: true}; window.__reader.applyPrefs(p); }")
+    push_prefs_and_wait(page, {"font_family": "custom:" + fid, "override_font": True}, None)
+    page.evaluate("() => window.__reader.pollCommands()")
     # Trigger adapter precheck (applyPrefs invokes checkFontWarning internally or via prefs queue):
     page.wait_for_function("() => (window.__reader.fontWarning || '').length > 0", timeout=2500)
     warn_badge = page.evaluate("""() => {
@@ -253,35 +255,35 @@ def case_V_08c(env):
     cleanup.clear()
     close_ep()
 
-    # 5. Corrupted PDF page-state sidecar: host surfaces invalid_page_state, disables bookmark button, preserves corrupt file.
-    # Open surface so initial resume/state exists, then corrupt and reload.
+    # 5. Corrupted PDF page-state sidecar: write real position via service, corrupt it, open host once.
+    pdf_open = b.post("/api/reader/pdf/open", book_id=pdf_bk["book_id"], source_hash=pdf_bk["source_hash"])
+    assert pdf_open.get("ok"), pdf_open
+    ppage_info = {"kind": "pdf_page", "version": 1, "engine": "pdfjs@6.2.108", "book_id": pdf_bk["book_id"],
+                  "source_hash": pdf_bk["source_hash"], "page_index": 0, "rotation": 0, "spread": False,
+                  "zoom": "fit", "bookmarks": [0], "revision": 1}
+    pos = b.post("/api/reader/pdf/range", session_id=pdf_open["session_id"], book_id=pdf_bk["book_id"], source_hash=pdf_bk["source_hash"], op="position", input=json.dumps(ppage_info, separators=(",", ":")))
+    assert pos.get("ok"), pos
+    matches = [p for p in Path(b.data_root).rglob(f"pdf-page-{pdf_bk['book_id']}.json") if p.suffix == ".json"]
+    assert matches, "pdf page sidecar missing after position write"
+    sc_path = matches[0]
+    corrupt_bytes = b"{not-valid-json-state}"
+    sc_path.write_bytes(corrupt_bytes)
     ppage, close_pdf, psid2, _, _ = open_surface_direct(env, b, pdf_bk["book_id"], pdf_bk["source_hash"], pane=False, kind="pdf")
     cleanup2 = [close_pdf]
     env.on_cleanup(lambda: [f() for f in reversed(cleanup2)])
-    # Find sidecar path now that pdf-host opened & persisted position.
-    matches = list(Path(b.data_root).rglob(f"pdf-page-{pdf_bk['book_id']}.json"))
-    assert matches, "pdf page sidecar not created by real surface"
-    sc_path = matches[0]
-    ppage.reload(wait_until="commit")
-    ppage.locator("body[data-page]").wait_for(timeout=5000)
-    corrupt_bytes = b"{not-valid-json-state"
-    sc_path.write_bytes(corrupt_bytes)
-    ppage.reload(wait_until="commit")
-    ppage.locator("body[data-page]").wait_for(timeout=5000)
-    ppage.wait_for_timeout(400)
+    ppage.wait_for_timeout(200)
     st = ppage.evaluate("""() => ({
         markDisabled: document.querySelector('#mark').disabled,
-        markText: document.querySelector('#mark').textContent,
         footer: document.querySelector('footer').textContent,
     })""")
-    # Navigate next page: stateDamaged blocks persist() from overwriting corrupt sidecar.
     ppage.locator("#next").click()
-    ppage.wait_for_timeout(250)
+    ppage.wait_for_timeout(200)
     still_corrupt = sc_path.read_bytes() == corrupt_bytes
     env.clock.measure("corrupt_sidecar_detected", {"state": st, "bytes_preserved": still_corrupt})
     assert st["markDisabled"] and still_corrupt, (st, still_corrupt)
-    # Original PDF bytes and annotations untouched by corrupt sidecar handling.
     assert sha_file_ok(pdf_bk, env) is True
+    cleanup2.clear()
+    close_pdf()
     env.clock.mark_body_done()
 
 

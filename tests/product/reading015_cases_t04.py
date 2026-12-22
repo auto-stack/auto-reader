@@ -6,7 +6,7 @@ from playwright.sync_api import sync_playwright
 
 from reading015_harness import AVSession, StaticUI, compact, sha_file
 from reading015_cases_t02 import make_env_backend
-from reading015_cases_t03 import open_shell_page
+from reading015_cases_t03 import open_shell_page, get_pw
 
 
 def dual_surface_url(base, p1, p2):
@@ -29,7 +29,7 @@ def open_dual_page(env, b, p1, p2, url=None):
         page.set_default_timeout(3000)
         page.goto(url, wait_until="commit", timeout=8000)
         return page, lambda: av.stop(graceful=False), av
-    pw = sync_playwright().start()
+    pw = get_pw()
     browser = pw.chromium.launch(executable_path=inputs["chrome"]["path"], headless=True,
                                 args=["--disable-gpu", "--no-proxy-server", "--disable-background-networking"])
     page = browser.new_page(viewport={"width": 1200, "height": 800})
@@ -38,8 +38,8 @@ def open_dual_page(env, b, p1, p2, url=None):
     def close():
         try:
             browser.close()
-        finally:
-            pw.stop()
+        except Exception:
+            pass
     return page, close, None
 
 
@@ -144,14 +144,14 @@ def case_V_05b(env):
         d.setLink(true)
         d.setActive('p1')
         const r1 = d.childReader('p1')
-        await r1.view.goTo({ index: 1 })
+        await r1.view.goTo(1)
         await sleep(600)
         const mid = {rounds: d.state.linkRounds, p1sec: d.state.panes.p1.section, p2sec: d.state.panes.p2.section}
         await sleep(800)
         const later = {rounds: d.state.linkRounds, p1sec: d.state.panes.p1.section, p2sec: d.state.panes.p2.section}
         // Link off: moving p1 back does not link p2.
         d.setLink(false)
-        await r1.view.goTo({ index: 0 })
+        await r1.view.goTo(0)
         await sleep(450)
         const offSec = d.state.panes.p1.section
         return {mid, later, offSec}
@@ -450,7 +450,7 @@ def case_V_06b(env):
     assert pane_r.get("ok"), pane_r
     url = f"{b.base}/api/reader/asset/native-host.html?doc={bid_a}&session={pane_r['session_id']}&hash={bks['epub_a']['source_hash']}"
     if env.profile == "vue":
-        pw = sync_playwright().start()
+        pw = get_pw()
         br = pw.chromium.launch(executable_path=env.inputs["chrome"]["path"], headless=True, args=["--disable-gpu", "--no-proxy-server"])
         hp = br.new_page()
         hp.goto(url, wait_until="commit", timeout=6000)
@@ -461,7 +461,6 @@ def case_V_06b(env):
         b.post("/api/reader/pane/close", session_id=pane_r["session_id"])
         hp.wait_for_function("() => window.__reader.disposed === true", timeout=3000)
         br.close()
-        pw.stop()
     else:
         from reading015_harness import AVSession
         ep_a = bks["epub_a"]
