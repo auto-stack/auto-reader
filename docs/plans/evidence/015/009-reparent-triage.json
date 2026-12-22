@@ -1,0 +1,123 @@
+{
+  "plan": "READER-015",
+  "task": "T-00",
+  "source_009": "docs/plans/archived/009-workspace-delivery-and-import-seams-closure.md §12.2",
+  "nominal_table_total": 43,
+  "sum_of_family_rows": 43,
+  "unique_leaf_ids": 41,
+  "counting_note": "按 009 独立终审建议（家族语义消费，不机械按行求和）：S11 dark×2 与 theme_chain 的 dark22 有 2 个叶 ID 重叠；家族行合计 43 恰等于名义 43（26+1+3+4+5+2+2），唯一叶 ID 为 41；另补 S12-wide-dark、S12-narrow-dark、W-08.ime-composition 三个历史收敛/家族兄弟叶做当前判定，合计覆盖 44 个独立叶 ID。",
+  "extra_sibling_leaves": [
+    "W-11.S12-wide-dark",
+    "W-11.S12-narrow-dark",
+    "W-08.ime-composition"
+  ],
+  "families": [
+    {
+      "key": "theme_chain",
+      "owner": "auto-ui 宿主主题种子链（跨计划项，未解决交 021 复核）",
+      "leaves": [
+        "W-11.S01-wide-dark",
+        "W-11.S01-narrow-dark",
+        "W-11.S02-wide-dark",
+        "W-11.S02-narrow-dark",
+        "W-11.S03-wide-dark",
+        "W-11.S03-narrow-dark",
+        "W-11.S04-wide-dark",
+        "W-11.S04-narrow-dark",
+        "W-11.S05-wide-dark",
+        "W-11.S05-narrow-dark",
+        "W-11.S06-wide-dark",
+        "W-11.S06-narrow-dark",
+        "W-11.S07-wide-dark",
+        "W-11.S07-narrow-dark",
+        "W-11.S08-wide-dark",
+        "W-11.S08-narrow-dark",
+        "W-11.S09-wide-dark",
+        "W-11.S09-narrow-dark",
+        "W-11.S10-wide-dark",
+        "W-11.S10-narrow-dark",
+        "W-11.S11-wide-dark",
+        "W-11.S11-narrow-dark",
+        "W-09.reading-shell-theme-independent",
+        "W-09.theme-restart",
+        "W-09.host-family-mode-roundtrip",
+        "W-12.theme-gate"
+      ],
+      "note": "dark22 取 S01～S11 的 wide/narrow dark（S12 两个 dark 在 009 r4 复审时已记自然转绿，列入兄弟项复核）",
+      "count": 26,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    },
+    {
+      "key": "cold_budget",
+      "owner": "框架 perf（round27-①A 裁定）",
+      "leaves": [
+        "W-04.cold-load-budget"
+      ],
+      "note": "预算不修裁定语义；只记录当前实测或工具状态",
+      "count": 1,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    },
+    {
+      "key": "write_503",
+      "owner": "995 后写路径",
+      "leaves": [
+        "W-05.tags-state",
+        "W-05.restart-identities",
+        "W-06.batch-remove-restore"
+      ],
+      "note": "write 503 抽签/作用域 terminal；按家族语义",
+      "count": 3,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    },
+    {
+      "key": "s11_selection",
+      "owner": "011 批注/选区计划",
+      "leaves": [
+        "W-11.S11-wide-light",
+        "W-11.S11-wide-dark",
+        "W-11.S11-narrow-light",
+        "W-11.S11-narrow-dark"
+      ],
+      "note": "S11 选区弹层家族 4 变体（其中 dark 2 与 theme_chain dark22 在叶 ID 上重叠，009 复审已指出家族行口径重叠）",
+      "count": 4,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    },
+    {
+      "key": "w08_controls",
+      "owner": "010/011 阅读控件 -> 015 Reader 当前路径承接新证据",
+      "leaves": [
+        "W-08.wide-keyboard-focus",
+        "W-08.narrow-keyboard-focus",
+        "W-08.wide-geometry",
+        "W-08.narrow-geometry",
+        "W-08.system-accessibility"
+      ],
+      "note": "§12.2 W-08×5；另把 ime-composition 纳入 015 V-04/V-08 实测覆盖（W-08 全部 6 叶均有当前判定）",
+      "count": 5,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    },
+    {
+      "key": "cdp_007",
+      "owner": "007 侧 CDP 工具链",
+      "leaves": [
+        "W-12.epub-gate",
+        "W-12.old-reader-gate"
+      ],
+      "note": "WebView2 调试端口/旧 CDP 门历史缺口；在 015 预构建 AV 直挂 CDP 架构下另核",
+      "count": 2,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    },
+    {
+      "key": "auto_flip",
+      "owner": "随上游绿自动翻转（不单独立项）",
+      "leaves": [
+        "W-12.new-workspace-gate",
+        "W-12.full-required-set"
+      ],
+      "note": "聚合门随上游叶状态变化",
+      "count": 2,
+      "baseline_status": "not_run_on_new_cohort（T-06 出当前证据或按家族归属记录）"
+    }
+  ],
+  "coverage_unique_with_siblings": 44
+}
