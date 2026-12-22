@@ -1,17 +1,31 @@
 # AutoReader 产品规划与执行入口
 
-更新于 2026-12-20。READER-012 和 READER-014 均已交付归档。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
+更新于 2026-12-22。READER-012 和 READER-014 均已交付归档。Reader 负责书源、定位和阅读内显示，共享正文、修订及回执由 Notes 负责。历史设计分工见[影响核对](design/05-notes-featurepack-plan-impact.md)。
 
-- [离线图册 · 7 张设计稿与 22 张实机截图](design/reader-ui/index.html) · [界面设计与插画](design/reader-ui/README.md)
+- [离线图册 · 22 张设计稿与 22 张实机截图](design/reader-ui/index.html) · [界面设计与插画](design/reader-ui/README.md)
 
-- [产品总设计（coverage v8）](design/01-product-design.md)
+- [产品总设计（coverage v9）](design/01-product-design.md)
 - [里程碑路线与后继工作包](roadmap-v0.6.md)
 - [Reader / Notes / FeaturePack实施顺序与状态](design/06-reader-notes-execution-sequence.md)
 - [008工作区/书库设计](design/03-readest-workspace-and-library.md) · [009～012后继批次设计](design/04-readest-follow-on-program.md)
 - 现实现：[书库](specs/reader/real-library.md) · [正式EPUB](specs/reader/epub-engine-reading.md) · [注释](specs/reader/reading-annotations.md) · [独立阅读](specs/reader/standalone-reading.md) · [主题](specs/theme-adoption.md)
 - 006研究：[报告](research/readest/report.md) · [矩阵](research/readest/capability-matrix.md) · [代码地图](research/readest/code-map.md) · [UI研究](research/readest/ui-study.md) · [决策](research/readest/decisions.md)
 
-## 计划
+## 015～021 草案
+
+[第二阶段设计与交接](design/10-readest-delivery.md) · [对标条目归属](research/readest/ownership.md) · [新界面图册](design/reader-ui/index.html#08-reading)
+
+| 计划 | 本轮主要界面 | 首轮状态 |
+|---|---|---|
+| [015 专业阅读体验与排版](plans/015-reading-and-typography.md) | [直排与版心、双书对照、阅读统计、专注控制](design/reader-ui/index.html#08-reading) | drafting · 0/10 |
+| [016 全格式阅读引擎](plans/016-document-formats.md) | [双页漫画、纵向条漫、格式导入、音轨配对](design/reader-ui/index.html#09-formats) | drafting · 0/10 |
+| [017 智能辅助阅读](plans/017-assisted-reading.md) | [选词查词、双语与问答、朗读控制、生词复习](design/reader-ui/index.html#10-assist) | drafting · 0/9 |
+| [018 高级书库与知识笔记](plans/018-library-and-notebook.md) | [智能书架、跨书搜索、笔记编辑、引文导出](design/reader-ui/index.html#11-notebook) | drafting · 0/10 |
+| [019 书源、传输与数据管理](plans/019-sources-and-backup.md) | [导入目录、在线书库、传输队列、恢复预览](design/reader-ui/index.html#12-sources) | drafting · 0/10 |
+| [020 跨设备同步与开放生态](plans/020-sync-and-integrations.md) | [服务选择、同步队列、冲突决策、第三方连接](design/reader-ui/index.html#13-sync) | drafting · 0/10 |
+| [021 全平台适配与产品终验](plans/021-platforms-and-parity.md) | [窄屏书架、夜读、电子墨水、辅助设置](design/reader-ui/index.html#14-platforms)、[手机竖屏](design/reader-ui/index.html#15-portrait) | drafting · 0/9 |
+
+## 001～014 归档
 
 | 计划 | 当前范围/状态 |
 |---|---|

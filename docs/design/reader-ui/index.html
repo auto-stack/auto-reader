@@ -24,19 +24,26 @@ h2{font-size:26px;line-height:1.35}p{margin:5px 0 0;color:#536962;font-size:14px
 #thumbs button[aria-pressed=true]{border:2px solid #12584c;padding:4px;background:#e0ebe2}
 footer{font-size:13px;color:#5c716b;padding:0 0 32px}a:focus-visible,button:focus-visible{outline:3px solid #ba7326;outline-offset:2px}
 @media(max-width:640px){header{padding:22px 0 12px}h1{font-size:23px}nav{flex-wrap:nowrap;overflow:auto}#full{padding:9px;min-height:180px}#focus{max-height:62vh}h2{font-size:23px}#labels{padding-top:14px}}
+#plan{font-size:14px;color:#126052;text-underline-offset:3px}.controls{flex-wrap:wrap}#labels>div:first-child{flex:1 1 360px;min-width:0}#labels>div.controls{flex-wrap:nowrap}#position{white-space:nowrap}#thumbs button[aria-pressed=true]{color:#135a50}
+@media(max-width:480px){header .controls{gap:5px}header button{font-size:14px;padding:6px 10px}}
+#frame{max-width:100%;min-width:0;display:grid;place-items:center}#frame.crop{display:block;position:relative;overflow:hidden;border-radius:5px}
+#frame.crop #focus{position:absolute;left:0;top:0;max-width:none;max-height:none;box-shadow:none;border-radius:0}
+#parts:not([hidden]){display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 13px}#parts button{font-size:13px;border-radius:7px;padding:4px 10px}
+@media(max-width:480px){header .controls{width:100%}header .controls button{flex:1;padding:6px 4px;font-size:13px}#labels{padding:12px 0}#labels h2{font-size:20px}}
 </style>
 <header>
 <div class="brand"><svg class="mark" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6"><path d="M12 6C9 3 5 3 1 4v15c4-1 8-1 11 2 3-3 7-3 11-2V4c-4-1-8-1-11 2v15"/></svg><h1>AutoReader<span>阅读界面图册</span></h1></div>
-<div class="controls"><button id="product">实机截图</button><button id="design">设计稿</button></div>
+<div class="controls"><button id="product">实机截图</button><button id="design">首轮设计</button><button id="plans">新计划设计</button></div>
 </header>
 <main>
 <nav aria-label="界面类别" id="sections"></nav>
-<div id="labels"><div aria-live="polite"><h2 id="title"></h2><p id="desc"></p></div>
+<div id="labels"><div aria-live="polite"><h2 id="title"></h2><p id="desc"></p><a id="plan" hidden></a></div>
 <div class="controls"><button id="prev" aria-label="上一张">←</button><span id="position"></span><button id="next" aria-label="下一张">→</button></div></div>
-<a id="full" target="_blank" rel="noopener" aria-label="打开原图"><img id="focus" alt=""></a>
+<div id="parts" aria-label="放大查看局部设计" hidden></div>
+<a id="full" target="_blank" rel="noopener" aria-label="打开原图"><span id="frame"><img id="focus" alt=""></span></a>
 <div id="thumbs" aria-label="选择图片"></div>
 </main>
-<footer>选择图片可查看原尺寸。键盘左右键可翻页。实机图来自联合开发版的隔离书库，设计稿中的文字和数量仅供排版参考。<a href="README.md">设计说明</a></footer>
+<footer>选择图片可查看原尺寸，新计划设计可按操作放大。键盘左右键可翻页。实机图来自联合开发版的隔离书库，新计划稿展示拟议操作，文字与数值仅示意。<a href="README.md">设计说明</a></footer>
 <script>
 const groups=[
  ['书架','01-library','封面、书名与来源，结合搜索和筛选浏览书库。',[['library','我的书架'],['list','列表浏览'],['selection','批量选择']]],
@@ -47,26 +54,181 @@ const groups=[
  ['古籍与卡片','06-classics','从《论语》目录进入《学而》，按原文通读或逐卡阅读。',[['classics','章节通读'],['toc','原书目录'],['cards','学习卡']]],
  ['窄屏与夜读','07-night','窄屏书架与卡片宽 375 像素。深色 PDF 在 360 像素宽度下放大至 200%。',[['shelf-mobile','窄屏书架'],['cards-mobile','窄屏卡片'],['pdf-narrow','深色文档']]]
 ]
+const planned=[
+ [
+  "排版与对读",
+  "08-reading",
+  "直排与版心、双书对照、阅读统计、专注控制",
+  "015-reading-and-typography.md"
+ ],
+ [
+  "格式与漫画",
+  "09-formats",
+  "双页漫画、纵向条漫、格式导入、音轨配对",
+  "016-document-formats.md"
+ ],
+ [
+  "智能助读",
+  "10-assist",
+  "选词查词、双语与问答、朗读控制、生词复习",
+  "017-assisted-reading.md"
+ ],
+ [
+  "书库与笔记",
+  "11-notebook",
+  "智能书架、跨书搜索、笔记编辑、引文导出",
+  "018-library-and-notebook.md"
+ ],
+ [
+  "书源与备份",
+  "12-sources",
+  "导入目录、在线书库、传输队列、恢复预览",
+  "019-sources-and-backup.md"
+ ],
+ [
+  "同步与冲突",
+  "13-sync",
+  "服务选择、同步队列、冲突决策、第三方连接",
+  "020-sync-and-integrations.md"
+ ],
+ [
+  "平台适配",
+  "14-platforms",
+  "窄屏书架、夜读、电子墨水、辅助设置",
+  "021-platforms-and-parity.md"
+ ],
+ [
+  "手机竖屏",
+  "15-portrait",
+  "竖屏书架、夜读选区、排版抽屉",
+  "021-platforms-and-parity.md"
+ ],
+ [
+  "排版细节",
+  "16-layout",
+  "宽表与公式、跨页标注、纸色编辑、窄窗切书",
+  "015-reading-and-typography.md"
+ ],
+ [
+  "格式例外",
+  "17-import",
+  "压缩包选书、坏页恢复、网页净化提示、替换音轨",
+  "016-document-formats.md"
+ ],
+ [
+  "助读设置",
+  "18-services",
+  "导入本地词典、发送选区确认、翻译额度、离线语音设置",
+  "017-assisted-reading.md"
+ ],
+ [
+  "笔记管理",
+  "19-notes",
+  "元数据差异、批注导入冲突、清除批注确认、交给 Jade",
+  "018-library-and-notebook.md"
+ ],
+ [
+  "传输恢复",
+  "20-recovery",
+  "目录授权、取消传输、恢复失败、深色传输队列",
+  "019-sources-and-backup.md"
+ ],
+ [
+  "设备授权",
+  "21-devices",
+  "授权范围、同步暂停、失联重试、断开服务",
+  "020-sync-and-integrations.md"
+ ],
+ [
+  "安装与离线",
+  "22-offline",
+  "应用锁、离线书架、更新失败、诊断偏好",
+  "021-platforms-and-parity.md"
+ ]
+]
 const el=id=>document.getElementById(id)
-const buttons=(where,items,active,select)=>{const root=el(where);root.replaceChildren();items.forEach(([label,url],i)=>{const b=document.createElement('button');b.setAttribute('aria-pressed',i===active);if(url){const p=new Image();p.alt='';p.src=url;b.append(p)}b.append(label);b.onclick=()=>select(i);root.append(b)})}
-let group=0,index=0,art=false
-const screens=groups.flatMap(([name,board,desc,items],g)=>items.map(([file,label])=>[label,'screens/'+file+'.png',g]))
-const boards=groups.map(([name,file],i)=>[name,file+'.png',i])
-function show(g,mode,which){
- group=g;art=mode;const set=art?boards:screens;index=which??set.findIndex(item=>item[2]===group)
- const [label,url]=set[index];el('title').textContent=(art?'设计稿 · ':'')+label
- el('desc').textContent=art?'用内置生图工具生成的视觉参考。切换到实机截图可查看当前实现。':groups[g][2]
- el('full').href=url;el('focus').src=url;el('focus').alt=label;el('position').textContent=(index+1)+' / '+set.length
- for(const [id,pressed] of [['product',!art],['design',art]])el(id).setAttribute('aria-pressed',pressed)
- buttons('sections',groups.map(([name])=>[name]),g,i=>show(i,art))
- const subset=art?boards:set.filter(s=>s[2]===g)
- buttons('thumbs',subset,subset.indexOf(set[index]),i=>show(subset[i][2],art,set.indexOf(subset[i])))
- for(const id of ['sections','thumbs']){const root=el(id),b=root.querySelector('[aria-pressed=true]');root.scrollLeft=b.offsetLeft-root.offsetLeft-(root.clientWidth-b.offsetWidth)/2}
+const screens=groups.flatMap(([name,board,desc,items],g)=>items.map(([file,label])=>({label,url:'screens/'+file+'.png',slug:file,g,desc})))
+const boards=groups.map(([label,slug],g)=>({label,slug,url:slug+'.png',g,desc:'上一轮设计参考，可切换到同组实机截图查看当时的实现。'}))
+const drafts=planned.map(([label,slug,desc,file])=>({label,slug,url:slug+'.png',g:Number(file.slice(0,3))-15,desc:'方案草案 · '+desc+'。',file,parts:desc.split('、')})).sort((a,b)=>a.g-b.g)
+const categories=drafts.filter((item,i)=>i===0||drafts[i-1].g!==item.g).map(item=>({g:item.g,label:item.file.slice(0,3)+' '+item.label}))
+function detail(item){
+ const box=el('parts'),frame=el('frame'),image=el('focus')
+ box.hidden=!item.parts
+ box.replaceChildren()
+ frame.className=''
+ frame.removeAttribute('style')
+ image.removeAttribute('style')
+ if(!item.parts)return
+ const columns=item.parts.length===3?3:2
+ const rows=item.parts.length/columns
+ const choose=i=>{
+  Array.from(box.children).forEach((button,j)=>button.setAttribute('aria-pressed',i===j))
+  frame.className=i?'crop':''
+  if(!i){frame.removeAttribute('style');image.removeAttribute('style');return}
+  const aspect=(image.naturalWidth||1536)/(image.naturalHeight||1024)*rows/columns
+  frame.style.aspectRatio=aspect
+  frame.style.width='min(100%, '+(aspect*74)+'vh)'
+  image.style.width=(columns*100)+'%'
+  image.style.transform='translate('+(-100*((i-1)%columns)/columns)+'%,'+(-100*Math.floor((i-1)/columns)/rows)+'%)'
+ }
+ ;['整张',...item.parts].forEach((t,i)=>{
+  const btn=document.createElement('button')
+  btn.textContent=t
+  btn.onclick=()=>choose(i)
+  box.append(btn)
+ })
+ choose(0)
 }
-function move(delta){const items=art?boards:screens;const n=(index+delta+items.length)%items.length;show(items[n][2],art,n)}
-el('product').onclick=()=>show(group,false);el('design').onclick=()=>show(group,true)
+const sets={product:screens,design:boards,plans:drafts}
+const buttons=(where,items,active,select,preview=false)=>{
+ const root=el(where)
+ root.replaceChildren()
+ for(const item of items){
+  const b=document.createElement('button')
+  b.setAttribute('aria-pressed',item===active)
+  if(preview){const p=new Image();p.alt='';p.src=item.url;b.append(p)}
+  b.append(item.label)
+  b.onclick=()=>select(item)
+  root.append(b)
+ }
+ const b=root.querySelector('[aria-pressed=true]')
+ if(b)root.scrollLeft+=b.getBoundingClientRect().left-root.getBoundingClientRect().left-(root.clientWidth-b.offsetWidth)/2
+}
+let mode='product',index=0
+const last={product:0,design:0,plans:0}
+function show(next,n){
+ mode=next;index=n;last[mode]=n
+ const set=sets[mode],item=set[index],{label,url,desc,g,file}=item
+ el('title').textContent=(file?'计划 '+file.slice(0,3)+' · ':mode==='design'?'首轮设计 · ':'')+label
+ el('desc').textContent=desc
+ el('plan').hidden=!file
+ if(file){el('plan').textContent='查看 '+file.slice(0,3)+' 实施计划 ↗';el('plan').href='../../plans/'+file}
+ else el('plan').removeAttribute('href')
+ el('full').href=url;el('focus').src=url;el('focus').alt=label
+ el('position').textContent=(index+1)+' / '+set.length
+ for(const id of Object.keys(sets))el(id).setAttribute('aria-pressed',id===mode)
+ detail(item)
+ const tabs=file?categories:boards
+ buttons('sections',tabs,tabs[g],tab=>show(mode,set.findIndex(s=>s.g===tab.g)))
+ buttons('thumbs',mode!=='design'?set.filter(s=>s.g===g):set,item,s=>show(mode,set.indexOf(s)),true)
+ if(location.hash!=='#'+item.slug)history.replaceState(null,'','#'+item.slug)
+}
+function openHash(){
+ for(const [key,set] of Object.entries(sets)){
+  const n=set.findIndex(s=>s.slug===location.hash.slice(1))
+  if(n!==-1)return show(key,n)
+ }
+ show('product',0)
+}
+function move(delta){const len=sets[mode].length;show(mode,(index+delta+len)%len)}
+for(const id of Object.keys(sets))el(id).onclick=()=>{
+ const target=sets[id],g=sets[mode][index].g
+ const switchPair=mode!=='plans'&&id!=='plans'&&mode!==id
+ show(id,switchPair?target.findIndex(s=>s.g===g):last[id])
+}
 el('prev').onclick=()=>move(-1);el('next').onclick=()=>move(1)
 document.addEventListener('keydown',e=>{if(e.altKey||e.metaKey||e.ctrlKey)return;if(e.key==='ArrowRight')move(1);if(e.key==='ArrowLeft')move(-1)})
-show(0,false)
+window.addEventListener('hashchange',openHash)
+openHash()
 </script>
 </html>

@@ -1,6 +1,6 @@
 # AutoReader：产品总设计与 Readest 覆盖目标
 
-状态：proposed（目标设计）；更新：2026-12-13；Readest coverage v8。现实现仍以docs/specs与代码为准，本文描述产品目标与后续设计。
+状态：proposed（目标设计）；更新：2026-12-22 · Readest coverage v9。现实现仍以docs/specs与代码为准，本文描述产品目标与后续设计。
 
 ## 1. 产品定位与成功定义
 
@@ -13,6 +13,8 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 当前不宣称覆盖百分比，也不擅设“大多数”的数值比例。按每份计划冻结RDT子范围、每批更新实证；各批次按实测更新各域剩余差距、里程碑覆盖目标/核心任务及具名例外提案，需用户裁定的范围单列；不阻断008已明确范围内的核查，不在做完后倒定口径。
 
 ## 2. 当前基线与下一步
+
+[015～021 交付设计](10-readest-delivery.md)把下列差距分配到[七份计划](../roadmap-v0.6.md#reader-015)。[对标归属](../research/readest/ownership.md)按固定编号逐项核查。下表保留 007、008 时的交接背景，后续交付以各计划回执为准。
 
 [001～005](../README.md)已交付基础书库、TXT/MD、EPUB数据面、注释搜索导出与独立阅读测试；[006调研](../research/readest/report.md)、[UI026实验](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/026-reader-engine-embedding-and-locator-probe.md)、[UI029收口](https://github.com/auto-stack/auto-ui/blob/master/docs/plans/archived/029-reader-native-input-and-surface-closure.md)有各自交付记录。[007正式EPUB](../plans/archive/007-epub-product-reader-and-locator-compatibility.md)已通过独立复审并归档，不再是等待029的草案。
 
@@ -56,6 +58,8 @@ AutoReader是以本地阅读为基础的完整个人电子书阅读器。本里�
 Reader主导产品UI、资产/数据、定位核验与消费者验收；UI拥有宿主/输入/桥/合成/生命周期，语言与网络按实际owner定责。新增多选、speech或表面能力先核公开接口/运行路径，缺失时在实际主导仓建立最小前置，不能因为底层库存在就声称.at双端已可用。外部应用只作具名长尾过渡，不代替主要阅读体验。
 
 ## 5. 界面、主题与工作流
+
+设计先行。所有新增或改版界面在实现前先用生图生成视觉参考，统一保存在 [reader-ui](reader-ui/README.md)，在实施计划引用对应图号、分区和真实用户任务。已有稿能覆盖时直接引用，未覆盖先补图。实现后另存实机截图和验收证据。
 
 界面复刻以固定版Readest真实状态为参照，不凭记忆预设侧栏结构。各计划T-00重新采集同语料/语言/主题/尺寸参考，再冻结关键区域、尺寸/密度容差、主要控制与焦点流。最小宽窄屏1200×800/480×900；本轮尚无新参考截图或运行结果。
 
