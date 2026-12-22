@@ -444,7 +444,8 @@ def case_V_06b(env):
         hp = br.new_page()
         hp.goto(url, wait_until="commit", timeout=6000)
         hp.wait_for_function("() => !!(window.__reader && window.__reader.view)", timeout=5000)
-        hp.wait_for_timeout(2100)
+        hp.wait_for_function("() => (window.__reader.statsSeq || 0) >= 2", timeout=3000)
+        hp.wait_for_timeout(150)
         live = b.req("/api/reader/stats/query?book_id=" + bid_a)[1]
         env.clock.measure("live_heartbeat", {"total_ms": live["total_ms"], "active": live["active_sessions"]})
         b.post("/api/reader/pane/close", session_id=pane_r["session_id"])
@@ -453,7 +454,8 @@ def case_V_06b(env):
     else:
         from reading015_harness import vm_open_url
         hp_page, av = vm_open_url(env.inputs, b, url, ready="epub")
-        hp_page.wait_for_timeout(2100)
+        hp_page.wait_for_function("() => (window.__reader.statsSeq || 0) >= 2", timeout=3000)
+        hp_page.wait_for_timeout(150)
         live = b.req("/api/reader/stats/query?book_id=" + bid_a)[1]
         env.clock.measure("live_heartbeat", {"total_ms": live["total_ms"], "active": live["active_sessions"]})
         b.post("/api/reader/pane/close", session_id=pane_r["session_id"])

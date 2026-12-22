@@ -9,7 +9,7 @@ from http.client import HTTPConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
 from pathlib import Path
-from threading import Thread
+from threading import Thread, Event
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import secrets
+import psutil
 import shutil
 import socket
 import subprocess
@@ -48,6 +49,28 @@ def _stop_shared_pw():
         except Exception:
             pass
         _PW_SHARED = None
+
+
+
+
+def boost_own_tree(root_proc, stop_event=None):
+    try:
+        root_proc.nice(psutil.HIGH_PRIORITY_CLASS)
+    except Exception:
+        pass
+    if stop_event is None:
+        return
+    while not stop_event.is_set():
+        try:
+            procs = [root_proc] + root_proc.children(recursive=True)
+            for pr in procs:
+                try:
+                    pr.nice(psutil.HIGH_PRIORITY_CLASS)
+                except Exception:
+                    pass
+        except Exception:
+            pass
+        stop_event.wait(0.15)
 
 
 def kill_browser_fast(browser):
@@ -196,6 +219,11 @@ class Backend:
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen([self.inputs["binary"]["path"]], cwd=str(self.work), env=env,
                                      stdout=self.logf, stderr=self.logf, creationflags=NO_WINDOW)
+        try:
+            self.proc_boost_stop = None
+            psutil.Process(self.proc.pid).nice(psutil.HIGH_PRIORITY_CLASS)
+        except Exception:
+            pass
         deadline = time.monotonic() + 6
         while time.monotonic() < deadline:
             try:
@@ -264,6 +292,10 @@ class Backend:
         self.logf = open(self.log_path, "ab")
         self.proc = subprocess.Popen([self.inputs["binary"]["path"]], cwd=self._cwd, env=self._enter_env,
                                      stdout=self.logf, stderr=self.logf, creationflags=NO_WINDOW)
+        try:
+            psutil.Process(self.proc.pid).nice(psutil.HIGH_PRIORITY_CLASS)
+        except Exception:
+            pass
         deadline = _t.monotonic() + 5
         while _t.monotonic() < deadline:
             try:
@@ -538,6 +570,9 @@ class AVSession:
         self.proc = subprocess.Popen([self.inputs["tool"]["path"], "--internal-vm-exec-ace", "src/front/app.at"],
                                      cwd=snap, env=env, stdin=subprocess.PIPE, stdout=self.logf, stderr=self.logf,
                                      creationflags=NO_WINDOW)
+        self._boost_stop = Event()
+        from threading import Thread as _BThread
+        _BThread(target=boost_own_tree, args=(psutil.Process(self.proc.pid), self._boost_stop), daemon=True).start()
         self.pw = sync_playwright().start()
         frag = {"epub": "/api/reader/asset/native-host.html?", "pdf": "/api/reader/asset/pdf-host.html?",
                 "dual": "/api/reader/asset/dual-host.html"}.get(self.kind, self.kind)
@@ -582,6 +617,8 @@ class AVSession:
 
     def stop(self, graceful=True):
         t0 = time.perf_counter()
+        if getattr(self, "_boost_stop", None) is not None:
+            self._boost_stop.set()
         self.browser = None
         if not graceful and self.proc is not None and self.proc.poll() is None:
             subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True, timeout=5)
@@ -707,15 +744,32 @@ def vm_engine_page(inputs, b, book_id, kind="epub", page_ch=1):
 
 
 def vm_open_url(inputs, b, url, ready="epub"):
-    """Proven shelf-boot AV WebView2 page then navigate to target product asset URL."""
+    """Boot proven AV WebView2 EPUB surface (single-card shelf + CardClick), restore catalog, goto target URL."""
     from pathlib import Path as _P
     av_inputs = inputs.data if isinstance(inputs, Inputs) else inputs
     ep_a = av_inputs["books"]["epub_a"]
     lib_dir = _P(b.data_root)
+    backups = {}
+    for name in ("library.json", "library-catalog.json"):
+        f = lib_dir / name
+        if f.is_file():
+            raw = f.read_text("utf-8")
+            backups[name] = raw
+            doc = json.loads(raw)
+            if isinstance(doc.get("books"), list):
+                doc["books"] = [x for x in doc["books"] if x.get("book_id") == ep_a["book_id"]]
+                f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     av = AVSession(av_inputs, lib_dir.parent / ("av-open-" + secrets.token_hex(3)), ep_a["book_id"],
                    b.base, str(lib_dir), kind="epub")
     av.prefetch = "/"
-    page = av.__enter__()
+    try:
+        page = av.__enter__()
+    except Exception:
+        for name, raw in backups.items():
+            (lib_dir / name).write_text(raw, encoding="utf-8")
+        raise
+    for name, raw in backups.items():
+        (lib_dir / name).write_text(raw, encoding="utf-8")
     page.set_default_timeout(3000)
     page.goto(url, wait_until="commit", timeout=8000)
     if ready == "pdf":
