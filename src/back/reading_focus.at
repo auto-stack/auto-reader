@@ -1,0 +1,241 @@
+// reading_focus.at — READER-015 快捷键动作表绑定与专注/续读设置（T-03）。
+
+use pathx: json_escape
+use library: write_with_backup, data_dir
+
+fn kb_path() str {
+    return data_dir() + "/keybindings.json"
+}
+
+fn focus_prefs_path() str {
+    return data_dir() + "/focus-prefs.json"
+}
+
+fn action_names() str {
+    return "next_page,prev_page,page_down,page_up,toggle_auto_scroll,toggle_focus,toggle_ruler,pause_auto"
+}
+
+fn action_ok(a str) bool {
+    let parts = action_names().split(",")
+    for p in parts {
+        let s str = "" + p
+        if s == a {
+            return true
+        }
+    }
+    return false
+}
+
+fn default_key(a str) str {
+    if a == "next_page" { return "ArrowRight" }
+    if a == "prev_page" { return "ArrowLeft" }
+    if a == "page_down" { return "PageDown" }
+    if a == "page_up" { return "PageUp" }
+    if a == "toggle_auto_scroll" { return "a" }
+    if a == "toggle_focus" { return "f" }
+    if a == "toggle_ruler" { return "r" }
+    return "p"
+}
+
+fn bool_txt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn binding_text(action str, key str, ctrl bool, alt bool, shift bool) str {
+    var o str = "{\"action\":\"" + json_escape(action)
+    o = o + "\",\"key\":\"" + json_escape(key) + "\",\"ctrl\":"
+    o = o + bool_txt(ctrl) + ",\"alt\":" + bool_txt(alt) + ",\"shift\":" + bool_txt(shift) + "}"
+    return o
+}
+
+fn combo_text(k str, c bool, l bool, s bool) str {
+    return k + "|" + bool_txt(c) + "|" + bool_txt(l) + "|" + bool_txt(s)
+}
+
+fn default_doc_array() str {
+    var arr str = "["
+    var n int = 0
+    let names = action_names().split(",")
+    for p in names {
+        let a str = "" + p
+        if n > 0 { arr = arr + "," }
+        arr = arr + binding_text(a, default_key(a), false, false, false)
+        n = n + 1
+    }
+    return arr + "]"
+}
+
+fn defaults_raw() str {
+    return "{\"version\":1,\"bindings\":" + default_doc_array() + "}"
+}
+
+fn validate_bindings_raw(raw str) str {
+    try {
+        let d = json.parse(raw)
+        let v int = d.version
+        if v != 1 { return "version" }
+        var seen_a str = "|"
+        var seen_k str = "|"
+        for b in d.bindings {
+            let a str = "" + b.action
+            if !action_ok(a) { return "unknown_action" }
+            if seen_a.find("|" + a + "|") >= 0 { return "duplicate_action" }
+            seen_a = seen_a + a + "|"
+            let k str = "" + b.key
+            let c bool = b.ctrl
+            let l bool = b.alt
+            let s bool = b.shift
+            if k.len() < 1 || k.len() > 32 { return "bad_key" }
+            let combo str = combo_text(k, c, l, s)
+            if seen_k.find("|" + combo + "|") >= 0 { return "conflict_key" }
+            seen_k = seen_k + combo + "|"
+        }
+        return ""
+    } catch {
+        return "parse"
+    }
+}
+
+pub fn keybindings_get() str {
+    let p str = kb_path()
+    if !fs.exists(p) || fs.is_dir(p) {
+        return "{\"ok\":true,\"source\":\"default\",\"corrupted\":false,\"bindings\":" + default_doc_array() + "}"
+    }
+    if fs.file_size(p) > 32768 {
+        return "{\"ok\":true,\"source\":\"fallback\",\"corrupted\":true,\"bindings\":" + default_doc_array() + "}"
+    }
+    let raw str = fs.read_text(p)
+    if validate_bindings_raw(raw) != "" {
+        return "{\"ok\":true,\"source\":\"fallback\",\"corrupted\":true,\"bindings\":" + default_doc_array() + "}"
+    }
+    let d = json.parse(raw)
+    var arr str = "["
+    var n int = 0
+    for b in d.bindings {
+        if n > 0 { arr = arr + "," }
+        let a str = "" + b.action
+        let k str = "" + b.key
+        let c bool = b.ctrl
+        let l bool = b.alt
+        let s bool = b.shift
+        arr = arr + binding_text(a, k, c, l, s)
+        n = n + 1
+    }
+    arr = arr + "]"
+    return "{\"ok\":true,\"source\":\"custom\",\"corrupted\":false,\"bindings\":" + arr + "}"
+}
+
+fn write_bindings_raw(raw str) bool {
+    let p str = kb_path()
+    let rc int = write_with_backup(p, raw)
+    return rc == 0
+}
+
+pub fn keybindings_set(action str, key str, ctrl bool, alt bool, shift bool, replace bool) str {
+    if !action_ok(action) { return "{\"ok\":false,\"error\":\"unknown_action\"}" }
+    let k str = key.trim()
+    if k.len() < 1 || k.len() > 32 { return "{\"ok\":false,\"error\":\"bad_key\"}" }
+    let cur_raw str = keybindings_get()
+    let cur = json.parse(cur_raw)
+    let target_combo str = combo_text(k, ctrl, alt, shift)
+    var conflict_action str = ""
+    for b in cur.bindings {
+        let ba str = "" + b.action
+        let bc bool = b.ctrl
+        let bl bool = b.alt
+        let bs bool = b.shift
+        let bk str = "" + b.key
+        if ba != action && combo_text(bk, bc, bl, bs) == target_combo {
+            conflict_action = ba
+        }
+    }
+    if conflict_action != "" && !replace {
+        return "{\"ok\":false,\"error\":\"binding_conflict\",\"conflict_action\":\"" + json_escape(conflict_action) + "\"}"
+    }
+    var arr str = "["
+    var n int = 0
+    for b in cur.bindings {
+        let ba str = "" + b.action
+        if ba != action && ba != conflict_action {
+            if n > 0 { arr = arr + "," }
+            let a2 str = "" + b.action
+            let k2 str = "" + b.key
+            let c2 bool = b.ctrl
+            let l2 bool = b.alt
+            let s2 bool = b.shift
+            arr = arr + binding_text(a2, k2, c2, l2, s2)
+            n = n + 1
+        }
+    }
+    if n > 0 { arr = arr + "," }
+    arr = arr + binding_text(action, k, ctrl, alt, shift) + "]"
+    let doc str = "{\"version\":1,\"bindings\":" + arr + "}"
+    if !write_bindings_raw(doc) { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    return keybindings_get()
+}
+
+pub fn keybindings_reset(action str) str {
+    if action == "" {
+        if write_bindings_raw(defaults_raw()) {
+            return keybindings_get()
+        }
+        return "{\"ok\":false,\"error\":\"fs_error\"}"
+    }
+    if !action_ok(action) { return "{\"ok\":false,\"error\":\"unknown_action\"}" }
+    return keybindings_set(action, default_key(action), false, false, false, true)
+}
+
+fn focus_doc(r bool, lb str, sp int, im bool) str {
+    var o str = "{\"version\":1,\"resume_last_book\":" + bool_txt(r) + ",\"last_book_id\":\"" + json_escape(lb)
+    o = o + "\",\"auto_speed\":" + sp.to_string() + ",\"immersive\":" + bool_txt(im) + "}"
+    return o
+}
+
+fn default_focus_doc() str {
+    return focus_doc(false, "", 12, false)
+}
+
+fn read_focus_doc() str {
+    let p str = focus_prefs_path()
+    if !fs.exists(p) || fs.is_dir(p) || fs.file_size(p) > 8192 { return default_focus_doc() }
+    let raw str = fs.read_text(p)
+    try {
+        let d = json.parse(raw)
+        let r bool = d.resume_last_book
+        let lb str = "" + d.last_book_id
+        let sp int = d.auto_speed
+        let im bool = d.immersive
+        if sp < 1 || sp > 120 || lb.len() > 64 { return default_focus_doc() }
+        return focus_doc(r, lb, sp, im)
+    } catch {
+        return default_focus_doc()
+    }
+}
+
+pub fn focus_prefs_get() str {
+    return "{\"ok\":true,\"prefs\":" + read_focus_doc() + "}"
+}
+
+pub fn focus_prefs_set(resume_last_book bool, last_book_id str, auto_speed int, immersive bool) str {
+    if auto_speed < 1 || auto_speed > 120 { return "{\"ok\":false,\"error\":\"bad_speed\"}" }
+    let lb str = last_book_id.trim()
+    if lb.len() > 64 { return "{\"ok\":false,\"error\":\"bad_book_id\"}" }
+    let doc str = focus_doc(resume_last_book, lb, auto_speed, immersive)
+    let p str = focus_prefs_path()
+    if write_with_backup(p, doc) != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    return focus_prefs_get()
+}
+
+pub fn focus_note_book(book_id str) str {
+    let cur str = read_focus_doc()
+    let d = json.parse(cur)
+    let r bool = d.resume_last_book
+    let sp int = d.auto_speed
+    let im bool = d.immersive
+    let doc str = focus_doc(r, book_id, sp, im)
+    let p str = focus_prefs_path()
+    let rc int = write_with_backup(p, doc)
+    if rc != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    return focus_prefs_get()
+}

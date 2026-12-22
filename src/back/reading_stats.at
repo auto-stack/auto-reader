@@ -1,0 +1,408 @@
+// reading_stats.at — READER-015 有效阅读时长统计（T-04）。
+// 毫秒整数持久化，按本地日期（事件给定 day + 当日毫秒 mod_ms）切分；单调时钟差
+// 与当日墙上差取小并受单事件 30 秒间隔上限保护；(session_id, event_seq) 去重；
+// 全局至多一个 active 会话；清除需 confirm=true 且绝不触碰书目/进度/笔记文件。
+
+use pathx: json_escape
+use library: data_dir, write_with_backup
+
+fn stats_path() str {
+    return data_dir() + "/reading-stats.json"
+}
+
+fn empty_stats_doc() str {
+    return "{\"version\":1,\"days\":[],\"sessions\":[]}"
+}
+
+fn valid_day_str(d str) bool {
+    if d.len() != 10 { return false }
+    if d.substr(4, 1) != "-" || d.substr(7, 1) != "-" { return false }
+    var i int = 0
+    while i < 10 {
+        if i != 4 && i != 7 {
+            if "0123456789".find(d.substr(i, 1)) < 0 { return false }
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn valid_stats_sid(s str) bool {
+    if s.len() < 1 || s.len() > 64 { return false }
+    var i int = 0
+    while i < s.len() {
+        if "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-".find(s.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn bool_s(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn session_text(sid str, seq int, mono int, mod int, day str, active bool, bid str) str {
+    var o str = "{\"session_id\":\"" + json_escape(sid) + "\",\"last_seq\":"
+    o = o + seq.to_string() + ",\"last_mono\":" + mono.to_string() + ",\"last_mod\":"
+    o = o + mod.to_string() + ",\"last_day\":\"" + json_escape(day) + "\",\"active\":"
+    o = o + bool_s(active) + ",\"book_id\":\"" + json_escape(bid) + "\"}"
+    return o
+}
+
+fn day_text(date str, ms int, books_arr str) str {
+    var o str = "{\"date\":\"" + json_escape(date) + "\",\"ms\":"
+    o = o + ms.to_string() + ",\"books\":" + books_arr + "}"
+    return o
+}
+
+fn read_stats_doc() str {
+    let p str = stats_path()
+    if !fs.exists(p) { return empty_stats_doc() }
+    if fs.is_dir(p) || fs.file_size(p) > 4194304 { return "!corrupt" }
+    let raw str = fs.read_text(p)
+    if raw == "" { return "!corrupt" }
+    try {
+        let d = json.parse(raw)
+        if d.version != 1 { return "!corrupt" }
+        for day in d.days {
+            let dt str = "" + day.date
+            let ms int = day.ms
+            if !valid_day_str(dt) || ms < 0 { return "!corrupt" }
+            for bk in day.books {
+                let bms int = bk.ms
+                if bms < 0 { return "!corrupt" }
+            }
+        }
+        for ss in d.sessions {
+            let sid str = "" + ss.session_id
+            if !valid_stats_sid(sid) { return "!corrupt" }
+        }
+        return raw
+    } catch {
+        return "!corrupt"
+    }
+}
+
+fn books_add(books_arr_str str, bid str, delta int) str {
+    let wrapped str = "{\"a\":" + books_arr_str + "}"
+    let w = json.parse(wrapped)
+    var out str = "["
+    var n int = 0
+    var found bool = false
+    for item in w.a {
+        let ib str = "" + item.book_id
+        let ims int = item.ms
+        if n > 0 { out = out + "," }
+        n = n + 1
+        if ib == bid {
+            found = true
+            out = out + "{\"book_id\":\"" + json_escape(ib) + "\",\"ms\":" + (ims + delta).to_string() + "}"
+        } else {
+            out = out + "{\"book_id\":\"" + json_escape(ib) + "\",\"ms\":" + ims.to_string() + "}"
+        }
+    }
+    if !found && bid != "" {
+        if n > 0 { out = out + "," }
+        out = out + "{\"book_id\":\"" + json_escape(bid) + "\",\"ms\":" + delta.to_string() + "}"
+    }
+    return out + "]"
+}
+
+fn books_sum(books_arr_str str) int {
+    let wrapped str = "{\"a\":" + books_arr_str + "}"
+    let w = json.parse(wrapped)
+    var sum int = 0
+    for item in w.a {
+        let m int = item.ms
+        sum = sum + m
+    }
+    return sum
+}
+
+fn days_add(days_arr_str str, date str, delta int, bid str) str {
+    if delta <= 0 { return days_arr_str }
+    let wrapped str = "{\"a\":" + days_arr_str + "}"
+    let w = json.parse(wrapped)
+    var out str = "["
+    var n int = 0
+    var found bool = false
+    for item in w.a {
+        let dt str = "" + item.date
+        let dms int = item.ms
+        let bstr str = books_copy(item.books)
+        if n > 0 { out = out + "," }
+        n = n + 1
+        if dt == date {
+            found = true
+            out = out + day_text(dt, dms + delta, books_add(bstr, bid, delta))
+        } else {
+            out = out + day_text(dt, dms, bstr)
+        }
+    }
+    if !found {
+        if n > 0 { out = out + "," }
+        let init_b str = books_add("[]", bid, delta)
+        out = out + day_text(date, delta, init_b)
+    }
+    return out + "]"
+}
+
+fn books_copy(v str) str {
+    let w = json.parse("{\"a\":" + v + "}")
+    var out str = "["
+    var n int = 0
+    for item in w.a {
+        if n > 0 { out = out + "," }
+        let b str = "" + item.book_id
+        let m int = item.ms
+        out = out + "{\"book_id\":\"" + json_escape(b) + "\",\"ms\":" + m.to_string() + "}"
+        n = n + 1
+    }
+    return out + "]"
+}
+
+fn kind_ok(k str) bool {
+    return k == "active" || k == "tick" || k == "pause" || k == "idle" || k == "hidden" || k == "stop"
+}
+
+fn min_int(a int, b int) int {
+    if a < b { return a }
+    return b
+}
+
+pub fn stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
+    if !valid_stats_sid(session_id) { return "{\"ok\":false,\"error\":\"bad_session_id\"}" }
+    if event_seq < 1 || !kind_ok(kind) { return "{\"ok\":false,\"error\":\"bad_event\"}" }
+    if !valid_day_str(day) || mod_ms < 0 || mod_ms >= 86400000 || mono_ms < 0 { return "{\"ok\":false,\"error\":\"bad_clock\"}" }
+    if book_id.len() > 64 { return "{\"ok\":false,\"error\":\"bad_book_id\"}" }
+    let raw str = read_stats_doc()
+    if raw.starts_with("!") { return "{\"ok\":false,\"error\":\"stats_corrupt\"}" }
+    let d = json.parse(raw)
+
+    var found bool = false
+    var s_seq int = 0
+    var s_mono int = 0
+    var s_mod int = 0
+    var s_day str = day
+    var s_active bool = false
+    var s_book str = book_id
+    for ss in d.sessions {
+        let ssid str = "" + ss.session_id
+        if ssid == session_id {
+            found = true
+            s_seq = ss.last_seq
+            s_mono = ss.last_mono
+            s_mod = ss.last_mod
+            s_day = "" + ss.last_day
+            s_active = ss.active
+            s_book = "" + ss.book_id
+        }
+    }
+    if found && event_seq <= s_seq {
+        return "{\"ok\":true,\"duplicate\":true,\"added_ms\":0}"
+    }
+
+    var added_old int = 0
+    var added_new int = 0
+    if found && s_active {
+        let mono_delta int = mono_ms - s_mono
+        if mono_delta < 0 { return "{\"ok\":false,\"error\":\"non_monotonic_clock\"}" }
+        var wall_elapsed int = mod_ms - s_mod
+        if day != s_day {
+            wall_elapsed = (86400000 - s_mod) + mod_ms
+        }
+        if wall_elapsed < 0 { wall_elapsed = 0 }
+        let eff0 int = min_int(mono_delta, wall_elapsed)
+        let eff int = min_int(eff0, 30000)
+        if eff > 0 {
+            let bid_use str = s_book
+            if day == s_day {
+                added_old = eff
+            } else {
+                let to_midnight int = 86400000 - s_mod
+                added_old = min_int(eff, to_midnight)
+                added_new = eff - added_old
+            }
+        }
+    }
+
+    let new_active bool = (kind == "active" || kind == "tick")
+    var days_arr str = ""
+    days_arr = "["
+    var dn int = 0
+    for item in d.days {
+        let dt str = "" + item.date
+        let dms int = item.ms
+        // Re-emit each day's books cleanly:
+        var barr str = "["
+        var bn int = 0
+        for bk in item.books {
+            if bn > 0 { barr = barr + "," }
+            let bb str = "" + bk.book_id
+            let bm int = bk.ms
+            barr = barr + "{\"book_id\":\"" + json_escape(bb) + "\",\"ms\":" + bm.to_string() + "}"
+            bn = bn + 1
+        }
+        barr = barr + "]"
+        if dn > 0 { days_arr = days_arr + "," }
+        days_arr = days_arr + day_text(dt, dms, barr)
+        dn = dn + 1
+    }
+    days_arr = days_arr + "]"
+    if added_old > 0 {
+        days_arr = days_add(days_arr, s_day, added_old, s_book)
+    }
+    if added_new > 0 {
+        days_arr = days_add(days_arr, day, added_new, book_id)
+    }
+
+    var sess_arr str = "["
+    var sn int = 0
+    for ss in d.sessions {
+        let ssid str = "" + ss.session_id
+        if ssid != session_id {
+            if sn > 0 { sess_arr = sess_arr + "," }
+            let sq int = ss.last_seq
+            let sm int = ss.last_mono
+            let smd int = ss.last_mod
+            let sdy str = "" + ss.last_day
+            let sa bool = ss.active
+            let sb str = "" + ss.book_id
+            // Enforce global single active session: another session's active flag clears.
+            let sa_keep bool = sa && !new_active
+            sess_arr = sess_arr + session_text(ssid, sq, sm, smd, sdy, sa_keep, sb)
+            sn = sn + 1
+        }
+    }
+    if sn > 0 { sess_arr = sess_arr + "," }
+    sess_arr = sess_arr + session_text(session_id, event_seq, mono_ms, mod_ms, day, new_active, book_id)
+    sess_arr = sess_arr + "]"
+
+    let doc str = "{\"version\":1,\"days\":" + days_arr + ",\"sessions\":" + sess_arr + "}"
+    let p str = stats_path()
+    if write_with_backup(p, doc) != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    return "{\"ok\":true,\"duplicate\":false,\"added_ms\":" + (added_old + added_new).to_string() + "}"
+}
+
+fn build_stats_view(book_filter str) str {
+    let raw str = read_stats_doc()
+    if raw.starts_with("!") { return "{\"ok\":false,\"error\":\"stats_corrupt\"}" }
+    let d = json.parse(raw)
+    var out_days str = "["
+    var dn int = 0
+    var total_ms int = 0
+    for day in d.days {
+        let dt str = "" + day.date
+        var day_ms int = 0
+        var barr str = "["
+        var bn int = 0
+        for bk in day.books {
+            let bid str = "" + bk.book_id
+            let bms int = bk.ms
+            if book_filter == "" || bid == book_filter {
+                day_ms = day_ms + bms
+                if bn > 0 { barr = barr + "," }
+                barr = barr + "{\"book_id\":\"" + json_escape(bid) + "\",\"ms\":" + bms.to_string() + ",\"seconds\":" + (bms / 1000).to_string() + "}"
+                bn = bn + 1
+            }
+        }
+        barr = barr + "]"
+        if day_ms > 0 || book_filter == "" {
+            if dn > 0 { out_days = out_days + "," }
+            out_days = out_days + "{\"date\":\"" + json_escape(dt) + "\",\"ms\":" + day_ms.to_string() + ",\"seconds\":" + (day_ms / 1000).to_string() + ",\"books\":" + barr + "}"
+            dn = dn + 1
+            total_ms = total_ms + day_ms
+        }
+    }
+    out_days = out_days + "]"
+    var active_n int = 0
+    for ss in d.sessions {
+        let sa bool = ss.active
+        if sa { active_n = active_n + 1 }
+    }
+    return "{\"ok\":true,\"total_ms\":" + total_ms.to_string() + ",\"total_seconds\":" + (total_ms / 1000).to_string() + ",\"active_sessions\":" + active_n.to_string() + ",\"days\":" + out_days + "}"
+}
+
+pub fn stats_get_json(book_id str) str {
+    return build_stats_view(book_id)
+}
+
+fn clear_book_from_days(days_arr_str str, target_bid str) str {
+    let w = json.parse("{\"a\":" + days_arr_str + "}")
+    var out str = "["
+    var n int = 0
+    for day in w.a {
+        var barr str = "["
+        var bn int = 0
+        for bk in day.books {
+            let bid str = "" + bk.book_id
+            let bms int = bk.ms
+            if bid != target_bid {
+                if bn > 0 { barr = barr + "," }
+                barr = barr + "{\"book_id\":\"" + json_escape(bid) + "\",\"ms\":" + bms.to_string() + "}"
+                bn = bn + 1
+            }
+        }
+        barr = barr + "]"
+        let new_ms int = books_sum(barr)
+        if new_ms > 0 {
+            if n > 0 { out = out + "," }
+            let dt str = "" + day.date
+            out = out + day_text(dt, new_ms, barr)
+            n = n + 1
+        }
+    }
+    return out + "]"
+}
+
+pub fn stats_clear_json(scope str, book_id str, confirm bool) str {
+    if !confirm { return "{\"ok\":false,\"error\":\"confirm_required\"}" }
+    if scope != "all" && scope != "book" { return "{\"ok\":false,\"error\":\"bad_scope\"}" }
+    if scope == "book" && book_id == "" { return "{\"ok\":false,\"error\":\"bad_book_id\"}" }
+    let raw str = read_stats_doc()
+    if raw.starts_with("!") { return "{\"ok\":false,\"error\":\"stats_corrupt\"}" }
+    let p str = stats_path()
+    if scope == "all" {
+        if write_with_backup(p, empty_stats_doc()) != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    } else {
+        let d = json.parse(raw)
+        var days_arr str = "["
+        var dn int = 0
+        for item in d.days {
+            var barr str = "["
+            var bn int = 0
+            for bk in item.books {
+                if bn > 0 { barr = barr + "," }
+                let bb str = "" + bk.book_id
+                let bm int = bk.ms
+                barr = barr + "{\"book_id\":\"" + json_escape(bb) + "\",\"ms\":" + bm.to_string() + "}"
+                bn = bn + 1
+            }
+            barr = barr + "]"
+            if dn > 0 { days_arr = days_arr + "," }
+            days_arr = days_arr + day_text("" + item.date, item.ms, barr)
+            dn = dn + 1
+        }
+        days_arr = days_arr + "]"
+        let kept_days str = clear_book_from_days(days_arr, book_id)
+        var keep_sess str = "["
+        var sn int = 0
+        for ss in d.sessions {
+            if sn > 0 { keep_sess = keep_sess + "," }
+            let ssid str = "" + ss.session_id
+            let sq int = ss.last_seq
+            let sm int = ss.last_mono
+            let smd int = ss.last_mod
+            let sdy str = "" + ss.last_day
+            let sa bool = ss.active
+            let sb str = "" + ss.book_id
+            keep_sess = keep_sess + session_text(ssid, sq, sm, smd, sdy, sa, sb)
+            sn = sn + 1
+        }
+        keep_sess = keep_sess + "]"
+        let doc str = "{\"version\":1,\"days\":" + kept_days + ",\"sessions\":" + keep_sess + "}"
+        if write_with_backup(p, doc) != 0 { return "{\"ok\":false,\"error\":\"fs_error\"}" }
+    }
+    return "{\"ok\":true,\"stats\":" + build_stats_view("") + "}"
+}

@@ -136,6 +136,14 @@ fn pref_key_kind(key str) str {
     if key == "font_family" { return "enum" }
     if key == "cjk_font" { return "enum" }
     if key == "flow" { return "enum" }
+    if key == "text_variant" { return "enum" }
+    if key == "writing_mode" { return "enum" }
+    if key == "direction" { return "enum" }
+    if key == "paper_color" { return "enum" }
+    if key == "ink_color" { return "enum" }
+    if key == "bg_texture" { return "enum" }
+    if key == "ruby_mode" { return "enum" }
+    if key == "warichu_mode" { return "enum" }
     return ""
 }
 
@@ -163,6 +171,14 @@ fn pref_key_panel(key str) str {
     if key == "inline_size" { return "page" }
     if key == "flow" { return "page" }
     if key == "override_layout" { return "page" }
+    if key == "text_variant" { return "font" }
+    if key == "ruby_mode" { return "font" }
+    if key == "warichu_mode" { return "font" }
+    if key == "writing_mode" { return "page" }
+    if key == "direction" { return "page" }
+    if key == "paper_color" { return "page" }
+    if key == "ink_color" { return "page" }
+    if key == "bg_texture" { return "page" }
     return ""
 }
 
@@ -199,6 +215,17 @@ fn custom_font_shape(v str) bool {
     return v.len() > 7 && v.len() <= 71
 }
 
+fn hex_color_ok(v str) bool {
+    if v == "" { return true }
+    if v.len() != 7 || !v.starts_with("#") { return false }
+    var i int = 1
+    while i < 7 {
+        if "0123456789abcdefABCDEF".find(v.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
 /// 枚举白名单。
 fn enum_value_ok(key str, v str) bool {
     if key == "font_family" {
@@ -214,6 +241,13 @@ fn enum_value_ok(key str, v str) bool {
     if key == "flow" {
         return v == "paged" || v == "scrolled"
     }
+    if key == "text_variant" { return v == "none" || v == "s2t" || v == "t2s" }
+    if key == "writing_mode" { return v == "horizontal" || v == "vertical" }
+    if key == "direction" { return v == "ltr" || v == "rtl" }
+    if key == "paper_color" || key == "ink_color" { return hex_color_ok(v) }
+    if key == "bg_texture" { return v == "none" || v == "grain" }
+    if key == "ruby_mode" { return v == "show" || v == "hide" }
+    if key == "warichu_mode" { return v == "inline" || v == "paren" }
     return false
 }
 
@@ -241,6 +275,14 @@ fn default_value(key str) str {
     if key == "font_family" { return "\"serif\"" }
     if key == "cjk_font" { return "\"cjk\"" }
     if key == "flow" { return "\"paged\"" }
+    if key == "text_variant" { return "\"none\"" }
+    if key == "writing_mode" { return "\"horizontal\"" }
+    if key == "direction" { return "\"ltr\"" }
+    if key == "paper_color" { return "\"\"" }
+    if key == "ink_color" { return "\"\"" }
+    if key == "bg_texture" { return "\"none\"" }
+    if key == "ruby_mode" { return "\"show\"" }
+    if key == "warichu_mode" { return "\"inline\"" }
     return ""
 }
 
@@ -773,9 +815,9 @@ fn legacy_values(book_id str) str {
     return out
 }
 
-/// 有效值合成（book > global > legacy > 默认；22 固定键全集）。
+/// 有效值合成（book > global > legacy > 默认；30 固定键全集）。
 fn build_effective(global_vals str, book_vals str, legacy_vals str) str {
-    var keys List<str> = "font_size,min_font_size,font_weight,line_height,para_margin,letter_spacing,word_spacing,text_indent,columns,column_gap,margin_top,margin_bottom,margin_left,margin_right,inline_size,justify,hyphenation,override_font,override_layout,font_family,cjk_font,flow".split(",")
+    var keys List<str> = "font_size,min_font_size,font_weight,line_height,para_margin,letter_spacing,word_spacing,text_indent,columns,column_gap,margin_top,margin_bottom,margin_left,margin_right,inline_size,justify,hyphenation,override_font,override_layout,font_family,cjk_font,flow,text_variant,writing_mode,direction,paper_color,ink_color,bg_texture,ruby_mode,warichu_mode".split(",")
     var out str = "{"
     var n int = 0
     for k in keys {

@@ -2,3 +2,7 @@
 pub fn pdf_engine(path str, book str, source str, op str, input str) str;
 // Process-bound handles. The .at caller creates the ID and opaque record.
 pub fn pdf_lease(sid str, op str, record str) str;
+// Font container inspection and TTC face extraction (standalone sfnt output).
+pub fn font_engine(path str, out_path str, op str) str;
+pub fn pdf_file_verified(path str, source str) bool;
+pub fn pdf_limits_json() str;

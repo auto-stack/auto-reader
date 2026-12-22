@@ -270,7 +270,7 @@ fn sh_check_source(book_id str, src_json str) str {
     let lvalue str = "" + loc.value
     let rec = json.parse(book_json(book_id))
     let fmt str = "" + rec.format
-    if fmt == "pdf" || lkind == "pdf_text" {
+    if fmt == "pdf" || lkind == "pdf_text" || lkind == "pdf_segments" {
         if fmt != "pdf" || nkeys != 7 || json.len(loc) != 3 {
             return "PDF source fields mismatch"
         }
@@ -285,7 +285,7 @@ fn sh_check_source(book_id str, src_json str) str {
         }
         let page int = src.chapter
         let version int = loc.v
-        if version != 1 || lkind != "pdf_text" || !pdf_source_ok(book_id, shash, lvalue, quote, page) {
+        if !((version == 1 && lkind == "pdf_text") || (version == 2 && lkind == "pdf_segments")) || !pdf_source_ok(book_id, shash, lvalue, quote, page) {
             return "PDF source or locator mismatch"
         }
         return ""

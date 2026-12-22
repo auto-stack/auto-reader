@@ -8,6 +8,9 @@
 
 import { makeBook } from './foliate-view.js'
 import { Overlayer } from './foliate-overlayer.js'
+import { createDisplayTransform } from './reader-transform.js'
+import { setupRichContent } from './reader-rich.js'
+import { setupFocusModes } from './reader-focus.js'
 
 const ENGINE_REVISION = 'foliate-js@3d794195'
 
@@ -108,17 +111,23 @@ function countNonOverlapping(text, needle) {
     return count
 }
 
-const sectionTextCache = new Map()
+const sectionTextCache = new WeakMap()
+function sectionCacheFor(book) {
+    let m = sectionTextCache.get(book)
+    if (!m) { m = new Map(); sectionTextCache.set(book, m) }
+    return m
+}
 
 async function canonicalSectionText(book, index) {
-    if (sectionTextCache.has(index)) return sectionTextCache.get(index)
+    const cache = sectionCacheFor(book)
+    if (cache.has(index)) return cache.get(index)
     const s = book.sections[index]
     let text = ''
     try {
         const doc = await s.createDocument()
         text = canonicalTextOfDoc(doc)
     } catch (e) { text = '' }
-    sectionTextCache.set(index, text)
+    cache.set(index, text)
     return text
 }
 
@@ -166,6 +175,11 @@ export async function mountProbe(opts) {
                 try {
                     // 离屏路径（TOC/搜索文本抽取）的脚本剥除
                     d.querySelectorAll('script').forEach(x => x.remove())
+                    d.querySelectorAll('link[href]').forEach(l => {
+                        const h = l.getAttribute('href') || ''
+                        if (/^(https?:)?\/\//i.test(h)) l.remove()
+                    })
+                    d.querySelectorAll('style').forEach(st => { st.textContent = (st.textContent || '').replace(/@import\s+[^;]+;?/gi, '') })
                     d.querySelectorAll('*').forEach(el => {
                         for (const at of [...el.attributes]) {
                             if (/^on/i.test(at.name)) el.removeAttribute(at.name)
@@ -203,6 +217,8 @@ export async function mountProbe(opts) {
                     if (typeof data !== 'string') return data
                     const clean = data
                         .replace(/<script[\s\S]*?<\/script>/gi, '')
+                        .replace(/<link\b[^>]*href=["']?(?:https?:)?\/\/[^>]*>/gi, '')
+                        .replace(/@import\s+[^;]+;?/gi, '')
                         .replace(/ on\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
                     return clean
                 }
@@ -262,7 +278,29 @@ export async function mountProbe(opts) {
     }
 
     // 引擎身份锚：引擎对象与 revisions 暴露给驱动/检查面。
-    window.__reader = { view, book, engine: ENGINE_REVISION, events: [], loadMs, fpHighlights, redrawHighlights }
+    window.__reader = { view, book, engine: ENGINE_REVISION, sessionId, bookId, sourceHash, events: [], loadMs, fpHighlights, redrawHighlights }
+    // READER-015：显示层文字变体映射与复杂内容控制面。
+    const displayTransform = createDisplayTransform({
+        getContents: () => view.renderer.getContents(),
+        onStatus: say,
+    })
+    window.__reader.displayTransform = displayTransform
+    window.__reader.applyVariant = v => displayTransform.apply(v)
+    window.__reader.variantReady = Promise.resolve({ ok: true, variant: 'none' })
+    window.__reader.selectionError = null
+    const rich = setupRichContent({
+        host, view, book,
+        getContents: () => view.renderer.getContents(),
+        onStatus: say,
+    })
+    window.__reader.rich = rich
+    const focus = setupFocusModes({
+        host, view, book,
+        getContents: () => view.renderer.getContents(),
+        apiRoot, onStatus: say,
+        onImmersiveChange: onFlag => { host.setAttribute('data-immersive-state', onFlag ? 'on' : 'off') },
+    })
+    window.__reader.focus = focus
 
     say('engine loaded in ' + loadMs + 'ms, spine=' + book.sections.length)
 
@@ -280,15 +318,7 @@ export async function mountProbe(opts) {
         return false
     }
     const onKey = e => {
-        const k = e.key
-        if (k !== 'ArrowRight' && k !== 'ArrowLeft'
-            && k !== 'PageDown' && k !== 'PageUp') return
-        if (keyTargetIsInput(e)) return
-        if (e.isComposing) return
-        e.preventDefault()
-        if (k === 'ArrowRight' || k === 'PageDown') view.renderer.next()
-        else view.renderer.prev()
-        say('keyboard turn: ' + k)
+        if (focus.handleKey(e)) say('action key handled: ' + e.key)
     }
     window.addEventListener('keydown', onKey)
 
@@ -445,54 +475,58 @@ export async function mountProbe(opts) {
         const sel = doc.getSelection()
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
         const range = sel.getRangeAt(0)
-        // T-06 canonical quote：跨块按块边界 "\n" 拼接（与服务器章缓存正文
-        // 逐字对齐——录入环服务器核对，DOM textContent 形态不一致即拒绝）。
-        let quote = ''
-        try {
-            quote = canonicalQuoteOfRange(doc, range)
-        } catch (e) {
-            // 全章级选区/异常形态回退 DOM 文本（回传面活性优先——服务端
-            // 录入环会具名拒绝超限/不一致，事件面照常可观测）
-            try { quote = (range.toString() || '').trim() } catch (e2) { quote = '' }
+        // 预取服务端同构 canonical 文本（缓存按 book 隔离）；withOriginalRange 内同步算引文与 CFI。
+        const texts = []
+        for (let i = 0; i <= index; i++) texts.push(await canonicalSectionText(book, i))
+        const mapped = displayTransform.withOriginalRange(range, (origRange, d) => {
+            let q = ''
+            try { q = canonicalQuoteOfRange(d, origRange) } catch (e) {
+                try { q = (origRange.toString() || '').trim() } catch (e2) { q = '' }
+            }
+            if (!q || q.length < 2) return { skip: true }
+            let cf = ''
+            try { cf = view.getCFI(index, origRange) } catch (e) { cf = '' }
+            let occ = 1
+            try {
+                const sc = origRange.startContainer
+                const scEl = sc.nodeType === 3 ? sc.parentElement : sc
+                const startBlkEl = nearestBlock(origRange.startContainer) || scEl
+                const walkIdx = (el, acc) => {
+                    for (const child of el.children) {
+                        if (isBlockLeaf(child)) { acc.push(child); continue }
+                        walkIdx(child, acc)
+                    }
+                }
+                const leafEls = []
+                if (d.body) walkIdx(d.body, leafEls)
+                const startBlk = leafEls.indexOf(startBlkEl)
+                let before = 0
+                for (let i = 0; i < index; i++) before += countNonOverlapping(texts[i] || '', q)
+                const curText = texts[index] || ''
+                if (startBlk >= 0 && curText) {
+                    let prefix = ''
+                    const leafTexts = curText.split('\n')
+                    for (let i = 0; i < startBlk && i < leafTexts.length; i++) prefix += leafTexts[i] + '\n'
+                    occ = before + countNonOverlapping(prefix, q) + 1
+                } else {
+                    occ = before + countNonOverlapping(curText, q)
+                }
+            } catch (e) { occ = 1 }
+            return { quote: q, cfi: cf, occ }
+        })
+        if (!mapped.ok) {
+            window.__reader.selectionError = mapped
+            hideSelBar()
+            say(mapped.message || '选区映射失败，请重新选择')
+            window.__reader.events.push({
+                msg: { kind: 'locator_ambiguous', session_id: sessionId, book_id: bookId, reason: mapped.reason },
+                resp: JSON.stringify(mapped),
+            })
+            return
         }
-        if (!quote || quote.length < 2) return
-        let cfi = ''
-        try { cfi = view.getCFI(index, range) } catch (e) { cfi = '' }
-        // occurrence = 全书 spine 序非重叠位次（v2 契约）：前序章 canonical
-        // 计数 + 本章内选区前缀计数 + 1。章 canonical 文本按章缓存（重排
-        // 不变），避免 12k 块章每次选区重扫。
-        let occ = 1
-        try {
-            // 选区起始块在块行序列中的序号（按元素身份匹配——选区首块）
-            const sc = range.startContainer
-            const scEl = sc.nodeType === 3 ? sc.parentElement : sc
-            const startBlkEl = nearestBlock(sc) || scEl
-            const walkIdx = (el, acc) => {
-                for (const child of el.children) {
-                    if (isBlockLeaf(child)) { acc.push(child); continue }
-                    walkIdx(child, acc)
-                }
-            }
-            const leafEls = []
-            if (doc.body) walkIdx(doc.body, leafEls)
-            const startBlk = leafEls.indexOf(startBlkEl)
-            let before = 0
-            for (let i = 0; i < index; i++) {
-                const t2 = await canonicalSectionText(book, i)
-                before += countNonOverlapping(t2, quote)
-            }
-            const curText = await canonicalSectionText(book, index)
-            if (startBlk >= 0 && curText) {
-                let prefix = ''
-                const leafTexts = curText.split('\n')
-                for (let i = 0; i < startBlk && i < leafTexts.length; i++) {
-                    prefix += leafTexts[i] + '\n'
-                }
-                occ = before + countNonOverlapping(prefix, quote) + 1
-            } else {
-                occ = before + countNonOverlapping(curText, quote)
-            }
-        } catch (e) { occ = 1 }
+        window.__reader.selectionError = null
+        if (mapped.skip) return
+        const quote = mapped.quote, cfi = mapped.cfi, occ = mapped.occ
         const msg = {
             schema_version: 1,
             kind: 'locator_select',
@@ -583,11 +617,14 @@ export async function mountProbe(opts) {
                 }),
             }).catch(() => {})
         })
+         rich.attachSection(index, doc)
+        displayTransform.refreshContents()
     }
 
     view.addEventListener('load', ({ detail }) => {
         const { doc, index } = detail
         window.__reader.sectionIndex = index
+        rich.setCurrentSection(index)
         say('section loaded index=' + index)
         // 重排/翻页重建 section 文档时 load 重放——订阅经 WeakSet 去重后
         // 对新旧 doc 都成立。
@@ -652,7 +689,7 @@ export async function mountProbe(opts) {
     // vm WebView2 与 vue 宿主容器同一实现，无跨文档轮询）。图库 = 当前章
     // 文档 img 序；保存经章缓存 images[] 映射 res（本书受管资源，不跨书
     // 不取任意路径）；损坏/越界/失配具名提示，原图只读（保存=复制）。
-    const viewer = { open: false, imgs: [], pos: 0, pct: 0, el: null }
+    const viewer = { open: false, imgs: [], pos: 0, pct: 0, el: null, invert: false, lastFocus: null }
     const vwEnsure = () => {
         if (viewer.el && viewer.el.isConnected) return viewer.el
         const ov = document.createElement('div')
@@ -676,6 +713,7 @@ export async function mountProbe(opts) {
             '<button data-vw-zout style="min-width:36px;padding:6px 10px;">－</button>',
             '<button data-vw-fit style="min-width:44px;padding:6px 10px;">适屏</button>',
             '<button data-vw-actual style="min-width:60px;padding:6px 10px;">实际尺寸</button>',
+            '<button data-vw-invert style="min-width:52px;padding:6px 10px;" aria-pressed="false">反色</button>',
             '<button data-vw-save style="min-width:60px;padding:6px 10px;">保存图片</button>',
             '</div>',
             '<div data-vw-note style="position:absolute;bottom:44px;left:0;right:0;text-align:center;font-size:12px;opacity:.85;"></div>',
@@ -713,6 +751,14 @@ export async function mountProbe(opts) {
             viewer.pct = 0
             im.onload = applyScale
             if (im.complete) applyScale()
+            applyInvert()
+        }
+        const applyInvert = () => {
+            const im = imgEl()
+            if (!im) return
+            im.style.filter = viewer.invert ? 'invert(1)' : ''
+            const ib = ov.querySelector('[data-vw-invert]')
+            if (ib) ib.setAttribute('aria-pressed', viewer.invert ? 'true' : 'false')
         }
         ov.querySelector('[data-vw-prev]').onclick = () => {
             if (viewer.imgs.length === 0) return
@@ -727,6 +773,12 @@ export async function mountProbe(opts) {
         ov.querySelector('[data-vw-close]').onclick = () => {
             ov.style.display = 'none'
             viewer.open = false
+            try { if (viewer.lastFocus) viewer.lastFocus.focus({ preventScroll: true }) } catch (e) { /* noop */ }
+        }
+        ov.querySelector('[data-vw-invert]').onclick = () => {
+            viewer.invert = !viewer.invert
+            applyInvert()
+            note(viewer.invert ? '已开启图像反色' : '已关闭图像反色')
         }
         ov.querySelector('[data-vw-zin]').onclick = () => {
             viewer.pct = Math.min(400, (viewer.pct === 0 ? 100 : viewer.pct) + 25)
@@ -769,6 +821,7 @@ export async function mountProbe(opts) {
                 note('保存失败：' + e)
             }
         }
+        ov.__show = show
         return ov
     }
     const viewerOpenAt = (sectionIndex, imgIndex) => {
@@ -784,11 +837,13 @@ export async function mountProbe(opts) {
         for (const im of imgs) {
             im.__sectionIndex = sectionIndex
         }
+        viewer.lastFocus = imgs[imgIndex] || null
+        try { if (viewer.lastFocus && !viewer.lastFocus.hasAttribute('tabindex')) viewer.lastFocus.setAttribute('tabindex', '-1') } catch (e) { /* noop */ }
         viewer.imgs = imgs
         viewer.pos = Math.min(Math.max(0, imgIndex), imgs.length - 1)
         viewer.open = true
         ov.style.display = 'flex'
-        show()
+        if (ov.__show) ov.__show()
         say('viewer open: section=' + sectionIndex + ' img=' + viewer.pos + '/' + imgs.length)
     }
     window.__reader.viewerOpenAt = viewerOpenAt
@@ -861,32 +916,45 @@ export async function mountProbe(opts) {
         const fs = Number(p.font_size != null ? p.font_size : 16)
         const fw = Number(p.font_weight != null ? p.font_weight : 400)
         const fam = prefsFamilyChain(p)
-        css += 'html { --ar-font-size: ' + fs + 'px; --ar-font-weight: ' + fw + '; } '
+        css += 'html { --ar-font-size: ' + fs + 'px; --ar-font-weight: ' + fw + '; --ar-font-family: ' + fam + '; } '
         css += 'html, body { font-size: ' + fs + 'px !important; -webkit-text-size-adjust: none; text-size-adjust: none; font-weight: ' + fw + '; } '
-        css += ':where(html) { font-family: ' + fam + (p.override_font ? ' !important' : '') + '; } '
-        css += 'html body { ' + (p.override_font ? 'font-family: ' + fam + ' !important;' : '') + ' } '
+        // 取消字体覆盖时不产出任何 font-family 规则；开启时作用于正文而非 revert 子节点。
         if (p.override_font) {
-            css += 'body *:not(pre, code, kbd):not(pre *):not(code *):not(kbd *) { font-family: revert !important; } '
+            css += 'html body, body *:not(pre):not(code):not(kbd):not(math):not(pre *):not(code *):not(kbd *):not(math *) { font-family: ' + fam + ' !important; } '
             const minfs = Number(p.min_font_size != null ? p.min_font_size : 0)
-            if (minfs > 0) {
-                css += 'p, li, div, dd { font-size: max(1rem, ' + minfs + 'px) !important; } '
-            }
+            if (minfs > 0) css += 'p, li, div, dd { font-size: max(1rem, ' + minfs + 'px) !important; } '
         }
-        // 段落（×10 缩约字段还原；override_layout 才 !important——出版方排版尊重开关）
-        const lh = Number(p.line_height != null ? p.line_height : 16) / 10
-        const pm = Number(p.para_margin != null ? p.para_margin : 10) / 10
-        const ti = Number(p.text_indent != null ? p.text_indent : 0) / 10
-        const ls = Number(p.letter_spacing != null ? p.letter_spacing : 0)
-        const ws = Number(p.word_spacing != null ? p.word_spacing : 0)
-        const align = (p.justify === false) ? 'start' : 'justify'
-        const hy = p.hyphenation ? 'auto' : 'manual'
-        const imp = p.override_layout ? ' !important' : ''
-        css += 'html { --default-text-align: ' + align + '; } '
-        css += 'html, body { text-align: var(--default-text-align); } '
-        css += 'p, blockquote, dd, li { line-height: ' + lh + imp + '; word-spacing: ' + ws + 'px' + imp
-            + '; letter-spacing: ' + ls + 'px' + imp + '; text-indent: ' + ti + 'em' + imp
-            + '; -webkit-hyphens: ' + hy + imp + '; hyphens: ' + hy + imp + '; } '
-        css += 'p { margin-top: ' + pm + 'em' + imp + '; margin-bottom: ' + pm + 'em' + imp + '; } '
+        // 关闭版面覆盖时不产出任何段落行距/段距/缩进/对齐规则（真移除而非仅去 !important）。
+        if (p.override_layout) {
+            const lh = Number(p.line_height != null ? p.line_height : 16) / 10
+            const pm = Number(p.para_margin != null ? p.para_margin : 10) / 10
+            const ti = Number(p.text_indent != null ? p.text_indent : 0) / 10
+            const ls = Number(p.letter_spacing != null ? p.letter_spacing : 0)
+            const ws = Number(p.word_spacing != null ? p.word_spacing : 0)
+            const align = (p.justify === false) ? 'start' : 'justify'
+            const hy = p.hyphenation ? 'auto' : 'manual'
+            css += 'html { --default-text-align: ' + align + '; } html, body { text-align: ' + align + ' !important; } '
+            css += 'p, blockquote, dd, li { line-height: ' + lh + ' !important; word-spacing: ' + ws + 'px !important'
+            css += '; letter-spacing: ' + ls + 'px !important; text-indent: ' + ti + 'em !important'
+            css += '; -webkit-hyphens: ' + hy + ' !important; hyphens: ' + hy + ' !important; } '
+            css += 'p { margin-top: ' + pm + 'em !important; margin-bottom: ' + pm + 'em !important; } '
+        }
+        // 书写方向、纸色与纹理（显示层 CSS，绝不改原件文本或结构）。
+        const wm = p.writing_mode === 'vertical' ? 'vertical-rl' : 'horizontal-tb'
+        css += 'html, body { writing-mode: ' + wm + ' !important; } '
+        const dir = p.direction === 'rtl' ? 'rtl' : 'ltr'
+        css += 'html, body { direction: ' + dir + ' !important; } '
+        if (typeof p.paper_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.paper_color)) {
+            css += 'html, body { background-color: ' + p.paper_color + ' !important; } '
+        }
+        if (typeof p.ink_color === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.ink_color)) {
+            css += 'html, body, body p, body li, body div, body span, body h1, body h2, body h3, body blockquote, body td, body th { color: ' + p.ink_color + ' !important; } '
+        }
+        if (p.bg_texture === 'grain') {
+            css += 'body { background-image: radial-gradient(rgba(25,45,44,.055) 1px, transparent 1px) !important; background-size: 6px 6px !important; } '
+        }
+        if (p.ruby_mode === 'hide') css += 'rt { display: none !important; } '
+        if (p.warichu_mode === 'paren') css += '.warichu::before { content: "（"; } .warichu::after { content: "）"; } '
         return css
     }
     const prefsAttrs = p => {
@@ -902,20 +970,64 @@ export async function mountProbe(opts) {
         return attrs
     }
     let appliedPrefs = null
+    window.__reader.fontWarning = ''
+    const fontWarning = t => {
+        window.__reader.fontWarning = t
+        let badge = host.querySelector('[data-ar-font-warning]')
+        if (!t) { if (badge) { badge.style.display = 'none'; badge.textContent = '' } return }
+        if (!badge) {
+            badge = document.createElement('div')
+            badge.setAttribute('data-ar-font-warning', '1')
+            badge.style.cssText = 'position:absolute;left:10px;bottom:10px;z-index:64;background:#FBF1D6;color:#5E4A17;border:1px solid #E6CE88;border-radius:6px;padding:5px 10px;font:12px system-ui;'
+            host.appendChild(badge)
+        }
+        badge.style.display = 'block'
+        badge.textContent = t
+    }
+    const checkFontWarning = async merged => {
+        const fids = []
+        for (const v of [merged.font_family, merged.cjk_font]) {
+            if (typeof v === 'string' && v.startsWith('custom:')) {
+                const fid = v.slice(7).replace(/[^A-Za-z0-9-]/g, '')
+                if (fid && !fids.includes(fid)) fids.push(fid)
+            }
+        }
+        for (const fid of fids) {
+            try {
+                const r = await fetch(CUSTOM_FONT_URL(fid))
+                try { if (r.body) await r.body.cancel() } catch (e) { /* noop */ }
+                if (!r.ok) { fontWarning('字体文件缺失，已回退默认字体'); return }
+            } catch (e) {
+                fontWarning('字体文件缺失，已回退默认字体')
+                return
+            }
+        }
+        fontWarning('')
+    }
+
     const applyPrefs = p => {
-        try { view.renderer.setStyles(prefsCss(p)) } catch (e) { say('prefs css error: ' + e) }
-        const attrs = prefsAttrs(p)
+        const merged = { ...(appliedPrefs || {}), ...p }
+        try { view.renderer.setStyles(prefsCss(merged)) } catch (e) { say('prefs css error: ' + e) }
+        const attrs = prefsAttrs(merged)
         for (const k of Object.keys(attrs)) {
             try { view.renderer.setAttribute(k, attrs[k]) } catch (e) { say('prefs attr ' + k + ' error: ' + e) }
         }
         try {
-            if (p.flow === 'scrolled') view.renderer.setAttribute('flow', 'scrolled')
-            else if (p.flow === 'paged') view.renderer.removeAttribute('flow')
+            if (merged.flow === 'scrolled') view.renderer.setAttribute('flow', 'scrolled')
+            else if (merged.flow === 'paged') view.renderer.removeAttribute('flow')
+            view.renderer.style.backgroundColor = merged.paper_color || ''
+            if (focus && focus.state.rulerOn) setTimeout(() => { try { focus.refreshRuler() } catch (e) {} }, 120)
         } catch (e) { say('prefs flow error: ' + e) }
-        appliedPrefs = { ...(appliedPrefs || {}), ...p }
+        const tv = merged.text_variant || 'none'
+        if (tv !== displayTransform.variant || (p && Object.prototype.hasOwnProperty.call(p, 'text_variant') && tv === 'none' && displayTransform.trackedNodes > 0)) {
+            window.__reader.variantReady = Promise.resolve(displayTransform.apply(tv)).then(r => { window.__reader.lastVariantResult = r; return r })
+        }
+        appliedPrefs = merged
         window.__reader.appliedPrefs = appliedPrefs
+        checkFontWarning(merged).catch(() => {})
         say('prefs applied: ' + JSON.stringify(p))
     }
+
     window.__reader.appliedPrefs = null
 
     const execCmd = async c => {
@@ -971,6 +1083,19 @@ export async function mountProbe(opts) {
             // fetch().json() 只解一层得到字符串，需再解一次才到对象。
             const raw = await r.json()
             const body = (typeof raw === 'string') ? JSON.parse(raw) : raw
+            if (window.__reader.disposed) return
+            if (body.active === false) {
+                window.__reader.disposed = true
+                try { focus.dispose() } catch (e) {}
+                try { displayTransform.dispose() } catch (e) {}
+                try { rich.dispose() } catch (e) {}
+                clearInterval(cmdTimer)
+                window.__reader.cmdTimer = null
+                window.removeEventListener('keydown', onKey)
+                try { if (view.close) view.close() } catch (e) {}
+                say('session revoked: surface disposed and timers stopped')
+                return
+            }
             const cmds = Array.isArray(body.cmds) ? body.cmds : []
             for (const c of cmds) {
                 await execCmd(c)
@@ -984,7 +1109,7 @@ export async function mountProbe(opts) {
         }
     }
     window.__reader.pollCommands = pollCommands
-    const cmdTimer = setInterval(pollCommands, 1200)
+    const cmdTimer = setInterval(pollCommands, 400)
     window.__reader.cmdTimer = cmdTimer
     return { view, book, loadMs, cmdTimer }
 }

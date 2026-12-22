@@ -79,6 +79,19 @@ def main():
     for name in ("native-host.html", "pdf-host.html", "pdf-host.js", "pdf-host.css", "reader-landscape.png",
                  "reader-pine.png", "reader-river.png", "reader-plum.png"):
         files[name] = (PRODUCT / name).read_bytes()
+    vendor_prov_path = PRODUCT / "vendor-015.json"
+    if vendor_prov_path.is_file():
+        vprov = json.loads(vendor_prov_path.read_text("utf-8"))
+        for name, digest in vprov["files"].items():
+            src_f = PRODUCT / name
+            if not src_f.is_file() or sha256_file(src_f) != digest:
+                raise SystemExit("missing or changed 015 vendor asset: " + name)
+            files[name] = src_f.read_bytes()
+        files["vendor-015.json"] = vendor_prov_path.read_bytes()
+        for authored in ("reader-transform.js", "reader-rich.js", "reader-focus.js", "dual-host.html"):
+            ap = PRODUCT / authored
+            if ap.is_file():
+                files[authored] = ap.read_bytes()
     adapter = Path(args.adapter) if args.adapter else PRODUCT / "engine-adapter.js"
     files["engine-adapter.js"] = adapter.read_bytes()
     for source in src.glob("*.js"):
@@ -102,6 +115,9 @@ def main():
         "files": fingerprints,
         "pdfjs": pdfjs,
     }
+    if "vendor-015.json" in fingerprints:
+        vprov = json.loads((out / "vendor-015.json").read_bytes())
+        manifest["vendor_015"] = {"provenance": "vendor-015.json", "files_count": len(vprov["files"]) + 1}
     result = json.dumps(manifest, ensure_ascii=False, indent=2)
     (out / "manifest.json").write_text(result + "\n", encoding="utf-8", newline="\n")
     print(result)

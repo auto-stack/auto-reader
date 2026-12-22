@@ -1,5 +1,6 @@
 // The AV doc-surface and Vue frame share this same-origin host. Only an
 // opaque lease is read from the URL. Files and notes are resolved by Reader.
+import { resolveKeyAction as resolveKeyFn, FALLBACK_BINDINGS } from './reader-focus.js'
 const $ = selector => document.querySelector(selector)
 const el = (tag, text) => {
     const node = document.createElement(tag)
@@ -25,6 +26,7 @@ let spread = false, bookmarks = [], revision = 0, writing = Promise.resolve()
 let heartbeat, resizeTimer, searchTimer, thumbnailTask, cleanupTimer
 let results = [], resultIndex = 0, clipped = false, tab = 'thumbs'
 let ready = false, stateDamaged = false, observedSize = ''
+window.__resolvePdfKey = (e, list) => resolveKeyFn(e, list || FALLBACK_BINDINGS)
 
 const messages = {
     stale_position: '另一窗口已更新进度，请重试',
@@ -142,34 +144,96 @@ function modeHint() {
 
 // PDF.js exposes UTF-16 spans. The native parser verifies UTF-8 offsets,
 // surrounding glyphs, occurrence and geometry against the managed original.
+window.__pdfLastReject = ''
+function pageCharSpan(pg, range) {
+    let lo = null, hi = null, acc = 0
+    for (const node of pg.nodes) {
+        const len = node.data.length
+        if (range.intersectsNode(node)) {
+            const ns = node === range.startContainer ? range.startOffset : 0
+            const ne = node === range.endContainer ? range.endOffset : len
+            const a = acc + ns, b = acc + ne
+            if (lo === null || a < lo) lo = a
+            if (hi === null || b > hi) hi = b
+        }
+        acc += len
+    }
+    return lo === null ? null : [lo, hi]
+}
+function occurrenceBefore(text, charIndex, quote) {
+    let occ = 1
+    for (let i = text.indexOf(quote); i >= 0 && i < charIndex; i = text.indexOf(quote, i + 1)) occ++
+    return occ
+}
 function proposal() {
+    window.__pdfLastReject = ''
     const sel = getSelection()
     if (!sel.rangeCount || sel.isCollapsed || !current || main.classList.contains('pan')) return
     const range = sel.getRangeAt(0)
-    const page = visible.find(p => p.nodes.includes(range.startContainer))
-    if (!page) return
-    const { nodes, text, number, rotation } = page
-    const offset = (node, i) => {
-        const idx = nodes.indexOf(node)
-        return idx < 0 ? -1 : nodes.slice(0, idx).reduce((n, t) => n + t.length, i)
+    const startPage = visible.find(p => p.nodes.includes(range.startContainer))
+    const endPage = visible.find(p => p.nodes.includes(range.endContainer))
+    if (startPage && endPage && startPage.number === endPage.number) {
+        const { nodes, text, number, rotation } = startPage
+        const offset = (node, i) => {
+            const idx = nodes.indexOf(node)
+            return idx < 0 ? -1 : nodes.slice(0, idx).reduce((n, t) => n + t.length, i)
+        }
+        const a = offset(range.startContainer, range.startOffset)
+        const b = offset(range.endContainer, range.endOffset)
+        if (a < 0 || b <= a) return
+        const quote = text.slice(a, b)
+        if (!quote.trim() || quote !== quote.trim() || bytes(quote) > 256 ||
+            sel.toString().replaceAll('\n', '') !== quote) {
+            status('请选择正文，去除首尾空白，最长 256 字节')
+            return
+        }
+        const occurrence = occurrenceBefore(text, a, quote)
+        return { version: 'hayro-0.7.0/t00.1', book_id: session.book_id, source_hash: session.source_hash,
+            page_index: number - 1, rotation, start: bytes(text.slice(0, a)), end: bytes(text.slice(0, b)),
+            prefix: [...text.slice(0, a)].slice(-12).join(''), suffix: [...text.slice(b)].slice(0, 12).join(''),
+            quote, occurrence }
     }
-    const a = offset(range.startContainer, range.startOffset)
-    const b = offset(range.endContainer, range.endOffset)
-    if (b < 0) { status('批注仅支持单页选区'); return }
-    if (a < 0 || b <= a) return
-    const quote = text.slice(a, b)
-    if (!quote.trim() || quote !== quote.trim() || bytes(quote) > 256 ||
-        sel.toString().replaceAll('\n', '') !== quote) {
-        status('请选择单页正文，去除首尾空白，最长 256 字节')
+    // Cross-page selection: ordered consecutive page segments; any scan/gap page refuses whole.
+    const loNum = startPage ? Math.min(startPage.number, endPage ? endPage.number : startPage.number) : 0
+    const hiNum = endPage ? Math.max(startPage ? startPage.number : endPage.number, endPage.number) : loNum
+    if (!startPage || !endPage || !loNum) {
+        window.__pdfLastReject = 'unmapped_endpoint'
+        status('跨页选区端点不在已展开文字页，请重新选择')
         return
     }
-    let occurrence = 1
-    for (let i = text.indexOf(quote); i >= 0 && i < a; i = text.indexOf(quote, i + 1))
-        occurrence++
-    return { version: 'hayro-0.7.0/t00.1', book_id: session.book_id, source_hash: session.source_hash,
-        page_index: number - 1, rotation, start: bytes(text.slice(0, a)), end: bytes(text.slice(0, b)),
-        prefix: [...text.slice(0, a)].slice(-12).join(''), suffix: [...text.slice(b)].slice(0, 12).join(''),
-        quote, occurrence }
+    const segs = []
+    for (let n = loNum; n <= hiNum; n++) {
+        const vp = visible.find(p => p.number === n)
+        if (!vp) {
+            window.__pdfLastReject = 'page_gap'
+            status('跨页选区跨越未展开页，请启用双页或缩小范围')
+            return
+        }
+        if (!vp.text.trim()) {
+            window.__pdfLastReject = 'no_text'
+            status('跨页选区包含图像页，未写入任何批注；草稿已保留')
+            return
+        }
+        const sp = pageCharSpan(vp, range)
+        if (!sp || sp[1] <= sp[0]) continue
+        const q = vp.text.slice(sp[0], sp[1])
+        if (!q.trim() || bytes(q) > 256) {
+            window.__pdfLastReject = 'locator_limit'
+            status('单页段选区过长，请缩小选区')
+            return
+        }
+        segs.push({ p: vp.number - 1, r: vp.rotation, s: bytes(vp.text.slice(0, sp[0])), e: bytes(vp.text.slice(0, sp[1])),
+            q, o: occurrenceBefore(vp.text, sp[0], q),
+            x: [...vp.text.slice(0, sp[0])].slice(-12).join(''), y: [...vp.text.slice(sp[1])].slice(0, 12).join('') })
+    }
+    if (segs.length < 2) return
+    const combined = segs.map(s => s.q).join('\n')
+    if (bytes(combined) > 256) {
+        window.__pdfLastReject = 'quote_limit'
+        status('跨页选区文字过长，请缩短选区后重试；草稿未写入')
+        return
+    }
+    return { kind: 'pdf_segments', version: 2, pages: segs }
 }
 function textRange(anchor) {
     if (!anchor) return
@@ -196,19 +260,27 @@ function center(range) {
     main.scrollBy(rect.left - scroller.left + rect.width / 2 - main.clientWidth / 2,
         rect.top - scroller.top - main.clientHeight / 2)
 }
+function anchorRanges(anchor) {
+    if (!anchor) return []
+    if (anchor.multi && Array.isArray(anchor.segments)) return anchor.segments.map(s => textRange(s)).filter(Boolean)
+    const r = textRange(anchor)
+    return r ? [r] : []
+}
 function restore(anchor, name) {
     CSS.highlights.delete(name)
-    const range = textRange(anchor)
-    if (!range) return
-    CSS.highlights.set(name, new Highlight(range))
-    center(range)
+    const ranges = anchorRanges(anchor)
+    if (!ranges.length) return
+    const hl = new Highlight()
+    for (const r of ranges) hl.add(r)
+    CSS.highlights.set(name, hl)
+    center(ranges[0])
 }
 function drawSaved() {
     const highlights = new Highlight()
     for (const [id, anchor] of saved) {
         try {
-            const range = textRange(anchor)
-            if (range) highlights.add(range)
+            const ranges = anchorRanges(anchor)
+            if (ranges.length) for (const r of ranges) highlights.add(r)
             else saved.delete(id)
         } catch (err) {
             saved.delete(id)
@@ -499,7 +571,15 @@ function editor(draft) {
     $('section').hidden = false
     $('#feedback').textContent = ''
     $('h2').textContent = '笔记'
-    $('#excerptPage').textContent = '第 ' + draft.chapter + ' 页'
+    let pageLabel = '第 ' + draft.chapter + ' 页'
+    try {
+        const lj = typeof draft.locator === 'string' ? JSON.parse(draft.locator) : draft.locator
+        if (lj && lj.kind === 'pdf_segments' && Array.isArray(lj.pages) && lj.pages.length > 1) {
+            const last = lj.pages[lj.pages.length - 1].p + 1
+            pageLabel = '跨页 第 ' + draft.chapter + '–' + last + ' 页'
+        }
+    } catch (e) {}
+    $('#excerptPage').textContent = pageLabel
     $('blockquote').textContent = draft.quote
     $('textarea').value = draft.text || ''
     $('#delete').hidden = !draft.note_id || draft.sent
@@ -513,7 +593,8 @@ async function edit() {
     const id = epoch, token = ++notesEpoch
     const result = await authority('resolve', JSON.stringify(selected))
     if (id !== epoch || token !== notesEpoch) return
-    preview = JSON.parse(result.value).range.selection
+    const pv = JSON.parse(result.value)
+    preview = pv.range ? pv.range.selection : { multi: true, segments: pv.pages.map(segToAnchor) }
     restore(preview, 'reader-preview')
     getSelection().removeAllRanges()
     editor({ locator: result.value, chapter: result.chapter, quote: result.quote,
@@ -552,13 +633,19 @@ async function verifySource(draft) {
     const result = await authority('verify', draft.locator)
     if (result.quote !== draft.quote || result.chapter !== draft.chapter ||
         draft.book_id !== session.book_id) throw Error('笔记来源不符')
-    return JSON.parse(result.value).range.selection
+    const pv = JSON.parse(result.value)
+    if (pv.range) return pv.range.selection
+    return { multi: true, segments: pv.pages.map(segToAnchor) }
+}
+function segToAnchor(s) {
+    return { page_index: s.p, rotation: s.r, start: s.s, end: s.e, quote: s.q }
 }
 function noteSource(note, note_id) {
     const source = note.source
+    const loc = source.locator || {}
+    const vOk = (loc.kind === 'pdf_text' && loc.v === 1) || (loc.kind === 'pdf_segments' && loc.v === 2)
     if (note.note_id !== note_id || source.book_id !== 'book:' + session.book_id ||
-        source.source_hash !== session.source_hash || source.locator.kind !== 'pdf_text' ||
-        source.locator.v !== 1) throw Error('笔记版本或来源不符')
+        source.source_hash !== session.source_hash || !vOk) throw Error('笔记版本或来源不符')
     return { book_id: session.book_id, quote: source.quote, chapter: source.chapter,
         locator: source.locator.value }
 }
@@ -621,16 +708,16 @@ async function recall(draft, editing, token) {
     const visit = notesEpoch
     await show(draft.chapter)
     if (visit !== notesEpoch) return
-    const range = textRange(anchor)
-    if (!range) return
+    const ranges = anchorRanges(anchor)
+    if (!ranges.length) return
     if (draft.stored) {
         preview = anchor
-        CSS.highlights.set('reader-preview', new Highlight(range))
+        restore(anchor, 'reader-preview')
     } else {
         saved.set(draft.note_id, anchor)
         drawSaved()
+        center(ranges[0])
     }
-    center(range)
     status(draft.text || draft.quote)
     if (editing) editor(draft)
 }
@@ -829,8 +916,25 @@ function controls() {
             return results.length ? gotoHit(resultIndex + (e.shiftKey ? -1 : 1)) : search()
         }
     })
+    let keyBindingsCache = null
+    fetch('/api/reader/keybindings').then(r => r.json()).then(raw => {
+        let b = raw
+        for (let i = 0; i < 3 && typeof b === 'string'; i++) { try { b = JSON.parse(b) } catch (e) { break } }
+        if (b && Array.isArray(b.bindings)) {
+            // API returns subset list when customized; merge onto defaults from reader-focus module.
+            import(new URL('./reader-focus.js', import.meta.url).href).then(mod => {
+                const base = mod.FALLBACK_BINDINGS.map(x => ({ ...x }))
+                for (const nb of b.bindings) {
+                    const idx = base.findIndex(x => x.action === nb.action)
+                    if (idx >= 0) base[idx] = { action: nb.action, key: nb.key, ctrl: !!nb.ctrl, alt: !!nb.alt, shift: !!nb.shift }
+                }
+                keyBindingsCache = base
+                window.__pdfBindings = base
+            }).catch(() => {})
+        }
+    }).catch(() => {})
     listen(document, 'keydown', e => {
-        if (e.isComposing) return
+        if (e.isComposing || e.keyCode === 229) return
         if (e.key === 'Escape') {
             if (!$('aside').hidden) return closeEditor(false)
             if (!$('#search').hidden) return searchBar(false)
@@ -842,7 +946,15 @@ function controls() {
             return searchBar(true)
         }
         if (e.ctrlKey || e.metaKey || e.altKey) return
-        if (['ArrowLeft', 'PageUp', 'ArrowRight', 'PageDown'].includes(e.key)) {
+        if (keyBindingsCache && window.__resolvePdfKey) {
+            const act = window.__resolvePdfKey(e, keyBindingsCache)
+            if (act) {
+                if (['next_page', 'page_down'].includes(act)) { e.preventDefault(); return turn(1) }
+                if (['prev_page', 'page_up'].includes(act)) { e.preventDefault(); return turn(-1) }
+            }
+            if (e.key.length === 1 || e.key.startsWith('Arrow')) return
+        }
+        if (!keyBindingsCache && ['ArrowLeft', 'PageUp', 'ArrowRight', 'PageDown'].includes(e.key)) {
             e.preventDefault()
             return turn(['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 1)
         }
@@ -899,7 +1011,7 @@ async function start() {
     pdfjs.GlobalWorkerOptions.workerSrc = assets + 'pdf.worker.min.mjs'
     const url = new URL('../pdf/' + sid + '/' + session.book_id + '/file', import.meta.url)
     if (signal.aborted) return
-    loading = pdfjs.getDocument({ url: url.href, wasmUrl: assets, cMapUrl: assets + 'cmaps/',
+    loading = pdfjs.getDocument({ url: url.href, rangeChunkSize: 1048576, wasmUrl: assets, cMapUrl: assets + 'cmaps/',
         standardFontDataUrl: assets + 'standard_fonts/', iccUrl: assets + 'iccs/',
         isEvalSupported: false, stopAtErrors: true, maxImageSize: 16777216, enableXfa: false })
     loading.onPassword = () => fatal(Error('不支持加密 PDF'))

@@ -1,0 +1,378 @@
+// reading_panes.at — READER-015 每阅读窗格独立会话与序号回执（T-01 冻结接口）。
+
+use pathx: join, json_escape
+use library: data_dir, book_json, reader_session_put, reader_session_forget, pdf_session_open, pdf_session_close, session_command_enqueue, write_with_backup
+
+fn panes_path() str {
+    let d str = data_dir()
+    return join(d, "reading-panes.json")
+}
+
+fn valid_pane_id(pane_id str) bool {
+    return pane_id == "p1" || pane_id == "p2"
+}
+
+fn other_pane_id(pane_id str) str {
+    var r str = "p1"
+    if pane_id == "p1" {
+        r = "p2"
+    }
+    return r
+}
+
+fn valid_token(s str, max_len int) bool {
+    if s == "" || s.len() > max_len {
+        return false
+    }
+    var i int = 0
+    while i < s.len() {
+        let c str = s.substr(i, 1)
+        if "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_".find(c) < 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+fn empty_doc() str {
+    return "{\"version\":1,\"counters\":[{\"pane_id\":\"p1\",\"max_epoch\":0},{\"pane_id\":\"p2\",\"max_epoch\":0}],\"active\":[]}"
+}
+
+fn parse_doc_ok(raw str) str {
+    try {
+        let d = json.parse(raw)
+        let v int = d.version
+        if v != 1 {
+            return "version"
+        }
+        var cn int = 0
+        for c in d.counters {
+            cn = cn + 1
+        }
+        if cn != 2 {
+            return "counters"
+        }
+        for a in d.active {
+            let pid str = "" + a.pane_id
+            if !valid_pane_id(pid) {
+                return "pane_id"
+            }
+        }
+        return ""
+    } catch {
+        return "parse"
+    }
+}
+
+fn read_doc() str {
+    let p str = panes_path()
+    if !fs.exists(p) || fs.is_dir(p) {
+        return empty_doc()
+    }
+    if fs.file_size(p) > 65536 {
+        return "!corrupt_panes"
+    }
+    let raw str = fs.read_text(p)
+    if raw == "" {
+        return "!corrupt_panes"
+    }
+    if parse_doc_ok(raw) != "" {
+        return "!corrupt_panes"
+    }
+    return raw
+}
+
+fn record_json(pane_id str, session_id str, book_id str, source_hash str, engine str, epoch int, last_event_seq int) str {
+    var o str = "{\"pane_id\":\"" + json_escape(pane_id)
+    o = o + "\",\"session_id\":\"" + json_escape(session_id)
+    o = o + "\",\"book_id\":\"" + json_escape(book_id)
+    o = o + "\",\"source_hash\":\"" + json_escape(source_hash)
+    o = o + "\",\"engine\":\"" + json_escape(engine)
+    o = o + "\",\"epoch\":" + epoch.to_string()
+    o = o + ",\"last_event_seq\":" + last_event_seq.to_string() + "}"
+    return o
+}
+
+fn counter_epoch(raw str, want str) int {
+    let d = json.parse(raw)
+    var n int = 0
+    for c in d.counters {
+        let pid str = "" + c.pane_id
+        if pid == want {
+            let ce int = c.max_epoch
+            n = ce
+        }
+    }
+    return n
+}
+
+fn active_for_pane(raw str, want str) str {
+    let d = json.parse(raw)
+    var hit str = ""
+    for a in d.active {
+        let pid str = "" + a.pane_id
+        if pid == want {
+            let sid str = "" + a.session_id
+            let bid str = "" + a.book_id
+            let sh str = "" + a.source_hash
+            let eng str = "" + a.engine
+            let ep int = a.epoch
+            let ls int = a.last_event_seq
+            hit = record_json(pid, sid, bid, sh, eng, ep, ls)
+        }
+    }
+    return hit
+}
+
+fn active_for_session(raw str, want_sid str) str {
+    let d = json.parse(raw)
+    var hit str = ""
+    for a in d.active {
+        let sid str = "" + a.session_id
+        if sid == want_sid {
+            let apid str = "" + a.pane_id
+            let bid str = "" + a.book_id
+            let sh str = "" + a.source_hash
+            let eng str = "" + a.engine
+            let ep int = a.epoch
+            let ls int = a.last_event_seq
+            hit = record_json(apid, sid, bid, sh, eng, ep, ls)
+        }
+    }
+    return hit
+}
+
+fn build_doc(e1 int, e2 int, a1 str, a2 str) str {
+    var s str = "{\"version\":1,\"counters\":[{\"pane_id\":\"p1\",\"max_epoch\":"
+    s = s + e1.to_string() + "},{\"pane_id\":\"p2\",\"max_epoch\":" + e2.to_string() + "}],\"active\":["
+    var n int = 0
+    if a1 != "" {
+        s = s + a1
+        n = 1
+    }
+    if a2 != "" {
+        if n > 0 {
+            s = s + ","
+        }
+        s = s + a2
+    }
+    s = s + "]}"
+    return s
+}
+
+fn write_doc(doc str) bool {
+    let p str = panes_path()
+    let rc int = write_with_backup(p, doc)
+    return rc == 0
+}
+
+fn with_slot(raw str, target_pane str, replacement str) str {
+    let p1 str = active_for_pane(raw, "p1")
+    let p2 str = active_for_pane(raw, "p2")
+    let e1 int = counter_epoch(raw, "p1")
+    let e2 int = counter_epoch(raw, "p2")
+    if target_pane == "p1" {
+        return build_doc(e1, e2, replacement, p2)
+    }
+    return build_doc(e1, e2, p1, replacement)
+}
+
+pub fn pane_open(pane_id str, book_id str, source_hash str, engine str) str {
+    if !valid_pane_id(pane_id) {
+        return "{\"ok\":false,\"error\":\"bad_pane_id\"}"
+    }
+    if !valid_token(book_id, 64) {
+        return "{\"ok\":false,\"error\":\"rejected_bad_document\"}"
+    }
+    let bj str = book_json(book_id)
+    if bj == "" {
+        return "{\"ok\":false,\"error\":\"rejected_bad_document\"}"
+    }
+    let b = json.parse(bj)
+    let bsh str = "" + b.source_hash
+    let fmt str = "" + b.format
+    if bsh != source_hash {
+        return "{\"ok\":false,\"error\":\"rejected_bad_document\"}"
+    }
+    var want_engine str = "foliate-js@3d794195"
+    if fmt == "pdf" {
+        want_engine = "pdfjs@6.2.108"
+    }
+    if engine != "" && engine != want_engine {
+        return "{\"ok\":false,\"error\":\"rejected_bad_engine\"}"
+    }
+    var raw str = read_doc()
+    if raw.starts_with("!") {
+        return "{\"ok\":false,\"error\":\"corrupt_panes\"}"
+    }
+    let other_pid str = other_pane_id(pane_id)
+    let other str = active_for_pane(raw, other_pid)
+    if other != "" {
+        let ob = json.parse(other)
+        let obid str = "" + ob.book_id
+        if obid == book_id {
+            return "{\"ok\":false,\"error\":\"same_book_writable\"}"
+        }
+    }
+    let prev str = active_for_pane(raw, pane_id)
+    if prev != "" {
+        let pr = json.parse(prev)
+        let prev_sid str = "" + pr.session_id
+        if !write_doc(with_slot(raw, pane_id, "")) {
+            return "{\"ok\":false,\"error\":\"fs_error\"}"
+        }
+        reader_session_forget(prev_sid)
+        raw = read_doc()
+    }
+    var sid str = ""
+    if fmt == "pdf" {
+        let prj str = pdf_session_open(book_id, source_hash)
+        let pr = json.parse(prj)
+        if pr.ok != true {
+            return prj
+        }
+        sid = "" + pr.session_id
+    } else {
+        sid = "rs-" + str.uuid()
+        let cr str = reader_session_put(sid, book_id, source_hash, want_engine)
+        let crj = json.parse(cr)
+        if crj.ok != true {
+            return cr
+        }
+    }
+    let next_e int = counter_epoch(raw, pane_id) + 1
+    let rec str = record_json(pane_id, sid, book_id, source_hash, want_engine, next_e, 0)
+    var p1rec str = active_for_pane(raw, "p1")
+    var p2rec str = active_for_pane(raw, "p2")
+    var e1 int = counter_epoch(raw, "p1")
+    var e2 int = counter_epoch(raw, "p2")
+    if pane_id == "p1" {
+        p1rec = rec
+        e1 = next_e
+    } else {
+        p2rec = rec
+        e2 = next_e
+    }
+    let next_doc str = build_doc(e1, e2, p1rec, p2rec)
+    if !write_doc(next_doc) {
+        reader_session_forget(sid)
+        return "{\"ok\":false,\"error\":\"fs_error\"}"
+    }
+    var out str = "{\"ok\":true,\"pane_id\":\"" + pane_id + "\",\"session_id\":\"" + json_escape(sid) + "\",\"epoch\":"
+    out = out + next_e.to_string() + ",\"book_id\":\"" + json_escape(book_id) + "\",\"source_hash\":\"" + json_escape(source_hash) + "\"}"
+    return out
+}
+
+pub fn pane_close(session_id str) str {
+    let raw str = read_doc()
+    if raw.starts_with("!") {
+        return "{\"ok\":false,\"error\":\"corrupt_panes\"}"
+    }
+    let rec str = active_for_session(raw, session_id)
+    if rec == "" {
+        return "{\"ok\":true,\"already_closed\":true}"
+    }
+    let r = json.parse(rec)
+    let pid str = "" + r.pane_id
+    if !write_doc(with_slot(raw, pid, "")) {
+        return "{\"ok\":false,\"error\":\"fs_error\"}"
+    }
+    reader_session_forget(session_id)
+    return "{\"ok\":true}"
+}
+
+fn op_allowed(op str) bool {
+    return op == "goto" || op == "prefs" || op == "display" || op == "focus" || op == "settings" || op == "flow" || op == "annotate" || op == "unannotate"
+}
+
+fn is_json_obj_text(s str) bool {
+    let t str = s.trim()
+    if !t.starts_with("{") || !t.ends_with("}") {
+        return false
+    }
+    try {
+        let v = json.parse(t)
+        let keys int = json.len(v)
+        return keys >= 0
+    } catch {
+        return false
+    }
+}
+
+pub fn pane_command(session_id str, op str, payload str) str {
+    let raw str = read_doc()
+    if raw.starts_with("!") {
+        return "{\"ok\":false,\"error\":\"corrupt_panes\"}"
+    }
+    let rec str = active_for_session(raw, session_id)
+    if rec == "" {
+        return "{\"ok\":false,\"error\":\"rejected_no_session\"}"
+    }
+    if !op_allowed(op) {
+        return "{\"ok\":false,\"error\":\"rejected_bad_op\"}"
+    }
+    if payload.len() > 8192 || !is_json_obj_text(payload) {
+        return "{\"ok\":false,\"error\":\"rejected_bad_payload\"}"
+    }
+    if op == "goto" {
+        try {
+            let p = json.parse(payload)
+            let idx int = p.index
+            if idx < 0 {
+                return "{\"ok\":false,\"error\":\"rejected_bad_goto\"}"
+            }
+        } catch {
+            return "{\"ok\":false,\"error\":\"rejected_bad_goto\"}"
+        }
+    }
+    let r = json.parse(rec)
+    let epoch int = r.epoch
+    let enq str = session_command_enqueue(session_id, op, payload)
+    let ej = json.parse(enq)
+    if ej.ok != true {
+        return enq
+    }
+    let seq int = ej.seq
+    return "{\"ok\":true,\"seq\":" + seq.to_string() + ",\"epoch\":" + epoch.to_string() + "}"
+}
+
+pub fn pane_event(session_id str, epoch int, event_seq int, kind str, payload str) str {
+    if !valid_token(kind, 32) {
+        return "{\"ok\":false,\"error\":\"bad_event_kind\"}"
+    }
+    if payload.len() > 16384 || !is_json_obj_text(payload) {
+        return "{\"ok\":false,\"error\":\"rejected_bad_payload\"}"
+    }
+    let raw str = read_doc()
+    if raw.starts_with("!") {
+        return "{\"ok\":false,\"error\":\"corrupt_panes\"}"
+    }
+    let rec str = active_for_session(raw, session_id)
+    if rec == "" {
+        return "{\"ok\":false,\"error\":\"stale_session_or_seq\"}"
+    }
+    let r = json.parse(rec)
+    let cur_e int = r.epoch
+    let last_seq int = r.last_event_seq
+    if cur_e != epoch || event_seq <= last_seq {
+        return "{\"ok\":false,\"error\":\"stale_session_or_seq\"}"
+    }
+    let pid str = "" + r.pane_id
+    let bid str = "" + r.book_id
+    let bsh str = "" + r.source_hash
+    let eng str = "" + r.engine
+    let updated str = record_json(pid, session_id, bid, bsh, eng, cur_e, event_seq)
+    if !write_doc(with_slot(raw, pid, updated)) {
+        return "{\"ok\":false,\"error\":\"fs_error\"}"
+    }
+    return "{\"ok\":true,\"event_seq\":" + event_seq.to_string() + ",\"epoch\":" + cur_e.to_string() + "}"
+}
+
+pub fn pane_state_json() str {
+    let raw str = read_doc()
+    if raw.starts_with("!") {
+        return "{\"ok\":false,\"error\":\"corrupt_panes\"}"
+    }
+    return "{\"ok\":true,\"state\":" + raw + "}"
+}

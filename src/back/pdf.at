@@ -1,6 +1,6 @@
 // Reader owns identity, storage and session binding. The native boundary
 // provides the PDF parser and process-local handles (no persisted tokens).
-use reader_pdf: pdf_engine, pdf_lease
+use reader_pdf: pdf_engine, pdf_lease, pdf_file_verified, pdf_limits_json
 use pathx: join, mkdirs, json_escape, stem_of, parent
 use library: books_json, book_json, data_dir, record_json, write_library_file, hash_dir_of, reader_session_get, engine_assets_root, write_with_backup
 
@@ -49,8 +49,8 @@ pub fn pdf_import(path str, author str, force bool, source_name str, title_hint 
     if accepted != "true" {
         let problem str = "" + info.error
         if problem == "encrypted" { return pdf_err(problem, "不支持受密码或权限保护的 PDF") }
-        if problem == "file_limit" { return pdf_err(problem, "PDF 文件超过 16 MiB") }
-        if problem == "page_limit" { return pdf_err(problem, "PDF 超过 512 页") }
+        if problem == "file_limit" { return pdf_err(problem, "PDF 文件超过 64 MiB 上限") }
+        if problem == "page_limit" { return pdf_err(problem, "PDF 超过 2048 页上限") }
         if problem == "active_content" { return pdf_err(problem, "不支持含脚本、活动操作或附件的 PDF") }
         if problem == "invalid_pdf" || problem == "invalid_page" { return pdf_err(problem, "PDF 文件或页面损坏") }
         return pdf_err(problem, "PDF 无法导入：" + problem)
@@ -124,9 +124,7 @@ fn pdf_matches(path str, source str) bool {
         i = i + 1
     }
     if path != join(pdf_dir(source), "original.pdf") { return false }
-    if fs.file_size(path) > 16777216 { return false }
-    let actual str = "sha256:" + hash.file_sha256(path)
-    return actual == source
+    return pdf_file_verified(path, source)
 }
 
 // Explicit borrowed parameters on the .at side of the native boundary.

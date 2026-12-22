@@ -38,7 +38,12 @@ fn failure(code str, message str) str {
     return out + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
 }
 
-fn limit_for(kind str) int {
+fn is_pdf_name(name str) bool {
+    return name.lower().ends_with(".pdf")
+}
+
+fn limit_for(kind str, name str) int {
+    if kind == "book" && is_pdf_name(name) { return 67108864 }
     if kind == "book" { return 31457280 }
     if kind == "cover" { return 8388608 }
     if kind == "font" { return 20971520 }
@@ -57,7 +62,7 @@ fn valid_name(name str, kind str) bool {
         return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".webp"
     }
     if kind == "font" {
-        return extension == ".ttf" || extension == ".otf"
+        return extension == ".ttf" || extension == ".otf" || extension == ".woff2" || extension == ".ttc"
     }
     return false
 }
@@ -93,7 +98,7 @@ fn read_ticket(handle str) str {
         let created int = ticket.created_at
         let state str = "" + ticket.state
         let digest str = "" + ticket.digest
-        if !valid_name(name, kind) || size <= 0 || size > limit_for(kind) || created <= 0 {
+        if !valid_name(name, kind) || size <= 0 || size > limit_for(kind, name) || created <= 0 {
             return "!upload_ticket_corrupt"
         }
         if state != "pending" && state != "receiving" && state != "received" && state != "consuming" && state != "failed" && state != "cancelled" {
@@ -304,7 +309,7 @@ pub fn receive(req UploadRequest, handle str) ~UploadReceipt {
     let name str = "" + ticket.name
     let kind str = "" + ticket.kind
     let expected int = ticket.size
-    let limit int = limit_for(kind)
+    let limit int = limit_for(kind, name)
     var options str = "{\"mode\":\"raw\",\"raw_content_types\":[\"application/octet-stream\"],\"max_file_bytes\":"
     options = options + limit.to_string()
     options = options + ",\"max_wire_bytes\":" + limit.to_string()

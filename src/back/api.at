@@ -5,7 +5,7 @@
 
 use db
 use bookpack: ad_locate, ad_related, ad_relocate
-use library: epub_open_url, pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write
+use library: epub_open_url, pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write, fonts_import_face, fonts_inspect_json
 use epub: epub_img_type_of
 use annotations
 use uploads
@@ -13,6 +13,74 @@ use pathx: json_escape
 use sharedio: sh_import
 use pdf: pdf_range, pdf_file, pdf_source_ok
 use hashx: ph1
+use reading_panes: pane_open, pane_close, pane_command, pane_event, pane_state_json
+use reading_focus: keybindings_get, keybindings_set, keybindings_reset, focus_prefs_get, focus_prefs_set
+use reading_stats: stats_event, stats_get_json, stats_clear_json
+
+#[api(method = "POST", path = "/api/reader/stats/event")]
+pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
+    return stats_event(session_id, event_seq, kind, book_id, day, mod_ms, mono_ms)
+}
+
+#[api(method = "GET", path = "/api/reader/stats/query")]
+pub fn reader_stats_query(book_id str) str {
+    return stats_get_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/reader/stats/clear")]
+pub fn reader_stats_clear(scope str, book_id str, confirm bool) str {
+    return stats_clear_json(scope, book_id, confirm)
+}
+
+#[api(method = "GET", path = "/api/reader/keybindings")]
+pub fn reader_keybindings_read() str {
+    return keybindings_get()
+}
+
+#[api(method = "POST", path = "/api/reader/keybindings/set")]
+pub fn reader_keybindings_set(action str, key str, ctrl bool, alt bool, shift bool, replace bool) str {
+    return keybindings_set(action, key, ctrl, alt, shift, replace)
+}
+
+#[api(method = "POST", path = "/api/reader/keybindings/reset")]
+pub fn reader_keybindings_reset(action str) str {
+    return keybindings_reset(action)
+}
+
+#[api(method = "GET", path = "/api/reader/focus/prefs")]
+pub fn reader_focus_prefs_read() str {
+    return focus_prefs_get()
+}
+
+#[api(method = "POST", path = "/api/reader/focus/prefs")]
+pub fn reader_focus_prefs_write(resume_last_book bool, last_book_id str, auto_speed int, immersive bool) str {
+    return focus_prefs_set(resume_last_book, last_book_id, auto_speed, immersive)
+}
+
+#[api(method = "POST", path = "/api/reader/pane/open")]
+pub fn reader_pane_open(pane_id str, book_id str, source_hash str, engine str) str {
+    return pane_open(pane_id, book_id, source_hash, engine)
+}
+
+#[api(method = "POST", path = "/api/reader/pane/close")]
+pub fn reader_pane_close(session_id str) str {
+    return pane_close(session_id)
+}
+
+#[api(method = "POST", path = "/api/reader/pane/command")]
+pub fn reader_pane_command(session_id str, op str, payload str) str {
+    return pane_command(session_id, op, payload)
+}
+
+#[api(method = "POST", path = "/api/reader/pane/event")]
+pub fn reader_pane_event(session_id str, epoch int, event_seq int, kind str, payload str) str {
+    return pane_event(session_id, epoch, event_seq, kind, payload)
+}
+
+#[api(method = "GET", path = "/api/reader/pane/state")]
+pub fn reader_pane_state() str {
+    return pane_state_json()
+}
 
 /// A book in the library.
 pub type Book = {
@@ -457,6 +525,16 @@ pub fn library_fonts_import(handle str) str {
 }
 
 /// POST /api/library/fonts/import-path — 本机路径导入（vm FileDialog 流）。
+#[api(method = "POST", path = "/api/library/fonts/import-face")]
+pub fn library_fonts_import_face(path str, face_index int) str {
+    return fonts_import_face(path, face_index)
+}
+
+#[api(method = "POST", path = "/api/library/fonts/inspect-face")]
+pub fn library_fonts_inspect_face(path str) str {
+    return fonts_inspect_json(path)
+}
+
 #[api(method = "POST", path = "/api/library/fonts/import-path")]
 pub fn library_fonts_import_path(path str) str {
     return db.library_fonts_import_path(path)
@@ -747,7 +825,7 @@ pub fn fp_note_capture(attempt_id str, operation_id str, book_id str, quote str,
         if !parse_ok || s_kind == "" {
             return fp_err("invalid_locator", "locator must be canonical reader-locator JSON with kind")
         }
-        if s_kind == "pdf_text" && book_format != "pdf" {
+        if (s_kind == "pdf_text" || s_kind == "pdf_segments") && book_format != "pdf" {
             return fp_err("invalid_locator", "PDF locator requires PDF book")
         }
         s_value = loc_trim

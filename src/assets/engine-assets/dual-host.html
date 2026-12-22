@@ -1,0 +1,254 @@
+<!doctype html>
+<!-- READER-015 双书对照表面：左右独立同源子 iframe（EPUB native-host / PDF pdf-host）。 -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>双书对照</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#F5F3EB;color:#192D2C;font:13px/1.4 system-ui,"Microsoft YaHei",sans-serif}
+#wrap{display:flex;flex-direction:column;width:100%;height:100%}
+#tabs{flex:none;height:40px;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:1px solid #D8D3C6;background:#FBF9F2}
+.tab{border:1px solid #C9D6CE;background:#FBF9F2;border-radius:6px;padding:5px 12px;max-width:34%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:#4E6861}
+.tab[aria-pressed="true"]{background:#E2EFE6;border-color:#13685D;color:#13685D;font-weight:600}
+.tabbar-btn{border:1px solid #C9D6CE;background:#FBF9F2;border-radius:6px;padding:4px 8px;cursor:pointer;color:#4E6861}
+#linkBtn[aria-pressed="true"]{background:#E2EFE6;color:#13685D;border-color:#13685D}
+#stage{flex:1;display:flex;min-height:0;position:relative}
+.pane{flex:1;display:flex;flex-direction:column;min-width:0;height:100%;border:2px solid transparent}
+.pane.active{border-color:#13685D}
+.pane-bar{height:26px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 8px;background:#F5F3EB;border-bottom:1px solid #E6E1D5;font-size:11px;color:#4E6861}
+.pane-frame{flex:1;width:100%;border:0;min-height:0;background:#FBF9F2}
+#divider{flex:none;width:5px;cursor:col-resize;background:#D8D3C6}
+body[data-narrow="1"] #divider{display:none}
+#locateBar{display:none;padding:8px 12px;background:#FBF1D6;border-bottom:1px solid #E6CE88;color:#5E4A17;align-items:center;gap:10px}
+</style>
+</head>
+<body data-narrow="0">
+<div id="wrap">
+  <div id="tabs">
+    <button class="tab" data-dual-tab="p1" aria-pressed="true">窗格 1</button>
+    <button class="tab" data-dual-tab="p2" aria-pressed="false">窗格 2</button>
+    <span style="flex:1"></span>
+    <button class="tabbar-btn" id="linkBtn" aria-pressed="false" title="按对应章节联动（默认关闭）">联动：关</button>
+  </div>
+  <div id="locateBar">
+    <span id="locateText">位置未找到，可手动定位章节</span>
+    <input id="locateCh" data-dual-ch-input type="number" min="1" value="1" style="width:60px">
+    <button id="locateGo" data-dual-manual style="padding:3px 10px">手动定位</button>
+  </div>
+  <div id="stage">
+    <section class="pane active" id="pane-p1" data-dual-pane="p1">
+      <div class="pane-bar"><span class="p-title" data-p-title="p1">窗格 1</span><span><button data-dual-close="p1" title="关闭此窗格" style="border:0;background:none;cursor:pointer;color:#637A74">×</button></span></div>
+      <iframe class="pane-frame" id="frame-p1" title="窗格 1 正文"></iframe>
+    </section>
+    <div id="divider" role="separator" aria-orientation="vertical"></div>
+    <section class="pane" id="pane-p2" data-dual-pane="p2">
+      <div class="pane-bar"><span class="p-title" data-p-title="p2">窗格 2</span><span><button data-dual-close="p2" title="关闭此窗格" style="border:0;background:none;cursor:pointer;color:#637A74">×</button></span></div>
+      <iframe class="pane-frame" id="frame-p2" title="窗格 2 正文"></iframe>
+    </section>
+  </div>
+</div>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search)
+  const tok = s => String(s || '').replace(/[^A-Za-z0-9_-]/g, '')
+  const safeHash = s => String(s || '').replace(/[^A-Za-z0-9:._-]/g, '')
+  const mkUrl = (kind, sid, doc, hash) => {
+    if (kind === 'pdf') return '/api/reader/asset/pdf-host.html?session=' + encodeURIComponent(tok(sid))
+    return '/api/reader/asset/native-host.html?doc=' + encodeURIComponent(tok(doc)) + '&session=' + encodeURIComponent(tok(sid)) + '&hash=' + encodeURIComponent(safeHash(hash))
+  }
+  const initialActive = q.get('active') === 'p2' ? 'p2' : 'p1'
+  const state = {
+    activePane: initialActive, link: q.get('link') === '1', narrow: false,
+    closed: [], linkRounds: 0, echoRejected: 0,
+    panes: {
+      p1: { bookId: tok(q.get('p1_doc')), sessionId: tok(q.get('p1_sid')), kind: q.get('p1_kind') === 'pdf' ? 'pdf' : 'epub', hash: safeHash(q.get('p1_hash')), section: -1, page: 0, posLabel: '', navCount: 0 },
+      p2: { bookId: tok(q.get('p2_doc')), sessionId: tok(q.get('p2_sid')), kind: q.get('p2_kind') === 'pdf' ? 'pdf' : 'epub', hash: safeHash(q.get('p2_hash')), section: -1, page: 0, posLabel: '', navCount: 0 },
+    },
+    lastLinkFrom: '',
+  }
+  const frames = { p1: document.getElementById('frame-p1'), p2: document.getElementById('frame-p2') }
+  const wrapEls = { p1: document.getElementById('pane-p1'), p2: document.getElementById('pane-p2') }
+  let applyingLink = false
+  let suppressUntil = { p1: 0, p2: 0 }
+
+  function childUrl(id) {
+    const p = state.panes[id]
+    return mkUrl(p.kind, p.sessionId, p.bookId, p.hash)
+  }
+
+  function setActive(id) {
+    if (id !== 'p1' && id !== 'p2') return
+    state.activePane = id
+    for (const pid of ['p1', 'p2']) {
+      wrapEls[pid].classList.toggle('active', pid === id)
+      const tab = document.querySelector('[data-dual-tab="' + pid + '"]')
+      if (tab) tab.setAttribute('aria-pressed', pid === id ? 'true' : 'false')
+    }
+    layout()
+    try { frames[id].contentWindow.focus() } catch (e) {}
+  }
+
+  function setLink(on) {
+    state.link = !!on
+    const b = document.getElementById('linkBtn')
+    b.setAttribute('aria-pressed', state.link ? 'true' : 'false')
+    b.textContent = state.link ? '联动：开' : '联动：关'
+  }
+
+  function layout() {
+    const w = document.documentElement.clientWidth || window.innerWidth || 1200
+    state.narrow = w < 720
+    document.body.dataset.narrow = state.narrow ? '1' : '0'
+    for (const pid of ['p1', 'p2']) {
+      const isClosed = state.closed.includes(pid)
+      const other = pid === 'p1' ? 'p2' : 'p1'
+      let show = !isClosed
+      if (state.narrow && !state.closed.includes(other) && state.activePane !== pid) show = false
+      wrapEls[pid].style.display = show ? 'flex' : 'none'
+    }
+    document.getElementById('divider').style.display = (state.narrow || state.closed.length) ? 'none' : 'block'
+  }
+
+  function showManualLocate(msg) {
+    const bar = document.getElementById('locateBar')
+    bar.style.display = 'flex'
+    document.getElementById('locateText').textContent = msg || '位置未找到，可手动定位章节'
+  }
+
+  function manualLocate(n) {
+    const id = state.activePane
+    const ch = Math.max(1, Math.round(Number(n) || 1))
+    const p = state.panes[id]
+    try {
+      if (p.kind === 'pdf') {
+        const pageInput = frames[id].contentDocument && frames[id].contentDocument.querySelector('#page')
+        if (pageInput) { pageInput.value = String(ch); pageInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); pageInput.blur() }
+        const f = frames[id].contentWindow
+        if (f && f.show) f.show(ch)
+      } else {
+        const r = frames[id].contentWindow && frames[id].contentWindow.__reader
+        if (r && r.view) r.view.goTo(ch - 1)
+      }
+      document.getElementById('locateBar').style.display = 'none'
+      return true
+    } catch (e) {
+      showManualLocate('定位失败，请输入有效章节号')
+      return false
+    }
+  }
+
+  function closePane(id) {
+    if (!state.closed.includes(id)) state.closed.push(id)
+    frames[id].src = 'about:blank'
+    if (state.closed.length === 2) { setActive(id); showManualLocate('两窗均已关闭，请返回书架重新打开'); return }
+    const other = id === 'p1' ? 'p2' : 'p1'
+    setActive(other)
+  }
+
+  function readChildPos(id) {
+    const p = state.panes[id]
+    try {
+      if (p.kind === 'pdf') {
+        const d = frames[id].contentDocument
+        if (!d || !d.body) return
+        const pg = Number(d.body.dataset.page || 0)
+        if (pg > 0 && p.page !== pg) {
+          if (p.page !== 0) p.navCount++
+          p.page = pg
+          p.posLabel = '第 ' + pg + ' 页'
+        }
+        if (!pg && d.querySelector('#problem:not([hidden])')) showManualLocate('目标位置不可用，请手动定位')
+      } else {
+        const r = frames[id].contentWindow && frames[id].contentWindow.__reader
+        if (!r) return
+        if (r.disposed) showManualLocate('会话已失效，请重新打开或手动定位')
+        const sec = Number(r.sectionIndex != null ? r.sectionIndex : -1)
+        if (sec >= 0 && p.section !== sec) {
+          if (p.section !== -1) p.navCount++
+          p.section = sec
+          p.posLabel = '第 ' + (sec + 1) + ' 节'
+          if (state.link && !applyingLink && state.activePane === id && p.section !== -1 && Date.now() > suppressUntil[id]) {
+            // Only suggest corresponding chapter index; target pane resolves its own real section.
+            const other = id === 'p1' ? 'p2' : 'p1'
+            if (!state.closed.includes(other)) {
+              applyingLink = true
+              state.lastLinkFrom = id
+              state.linkRounds++
+              suppressUntil[other] = Date.now() + 1500
+              try {
+                const rr = frames[other].contentWindow && frames[other].contentWindow.__reader
+                if (rr && rr.view) rr.view.goTo(sec)
+              } catch (e) { /* target handles missing chapter itself */ }
+              applyingLink = false
+            }
+          }
+        }
+      }
+    } catch (e) { /* cross-origin or transient */ }
+  }
+
+  for (const id of ['p1', 'p2']) {
+    frames[id].src = childUrl(id)
+    frames[id].addEventListener('focus', () => setActive(id))
+    frames[id].addEventListener('load', () => {
+      try {
+        const d = frames[id].contentDocument
+        if (d) {
+          d.addEventListener('pointerdown', () => setActive(id), true)
+          d.addEventListener('keydown', () => setActive(id), true)
+        }
+      } catch (e) {}
+    })
+    document.querySelector('[data-dual-tab="' + id + '"]').addEventListener('click', () => setActive(id))
+    document.querySelector('[data-dual-close="' + id + '"]').addEventListener('click', () => closePane(id))
+    document.querySelector('#pane-' + id + ' .pane-bar').addEventListener('click', () => setActive(id))
+  }
+  document.getElementById('linkBtn').addEventListener('click', () => setLink(!state.link))
+  document.getElementById('locateGo').addEventListener('click', () => manualLocate(document.getElementById('locateCh').value))
+  window.addEventListener('resize', layout)
+
+  // Divider drag (real pointer resize on wide layout)
+  const divider = document.getElementById('divider')
+  let dragX = null
+  divider.addEventListener('pointerdown', e => { dragX = e.clientX; divider.setPointerCapture(e.pointerId) })
+  divider.addEventListener('pointermove', e => {
+    if (dragX === null || state.narrow) return
+    const dx = e.clientX - dragX
+    const w1 = Math.max(80, wrapEls.p1.offsetWidth + dx)
+    const w2 = Math.max(80, wrapEls.p2.offsetWidth - dx)
+    wrapEls.p1.style.flex = (w1 / w2).toFixed(3) + ' 1 0'
+    wrapEls.p2.style.flex = '1 1 0'
+  })
+  divider.addEventListener('pointerup', () => { dragX = null })
+
+  // Real book titles from service (never hardcoded in mock)
+  for (const id of ['p1', 'p2']) {
+    const bid = state.panes[id].bookId
+    if (bid) {
+      fetch('/api/library/books/' + encodeURIComponent(bid)).then(r => r.json()).then(raw => {
+        let b = raw
+        for (let i = 0; i < 3 && typeof b === 'string'; i++) { try { b = JSON.parse(b) } catch (e) { break } }
+        const title = b && b.title ? b.title : bid.slice(0, 8)
+        document.querySelector('[data-p-title="' + id + '"]').textContent = title
+        document.querySelector('[data-dual-tab="' + id + '"]').textContent = title
+      }).catch(() => {})
+    }
+  }
+
+  setActive(initialActive)
+  setLink(state.link)
+  layout()
+  const timer = setInterval(() => { readChildPos('p1'); readChildPos('p2') }, 200)
+  window.addEventListener('pagehide', () => { clearInterval(timer); try { if (frames.p1.contentWindow.__reader) {} } catch (e) {} })
+
+  window.__dual = {
+    state,
+    setActive, setLink, closePane, manualLocate, layout,
+    iframeUrl: id => childUrl(id),
+    childReader: id => { try { return frames[id].contentWindow.__reader } catch (e) { return null } },
+    childFrame: id => frames[id],
+  }
+})()
+</script>
+</body>
+</html>
