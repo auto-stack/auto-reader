@@ -1,0 +1,11 @@
+fn captureNextKeyCombo() ~str {
+    return "{\"key\":\"\",\"ctrl\":false,\"alt\":false,\"shift\":false}"
+}
+
+fn shelfSessionGet(key str) str {
+    return ""
+}
+
+fn shelfSessionSet(key str, value str) str {
+    return "ok"
+}

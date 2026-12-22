@@ -916,49 +916,201 @@ function controls() {
             return results.length ? gotoHit(resultIndex + (e.shiftKey ? -1 : 1)) : search()
         }
     })
+    const pdfFocusState = {
+        mode: 'none', running: false, paused: false, speed: 12, rulerOn: false, immersive: false,
+        activeTimers: 0, autoScrollSteps: 0, lastAction: '', navSeq: 0, lastReason: '',
+    }
+    const pdfTimers = new Set()
+    let pdfRulerEl = null
+    let pdfImmEl = null
+    const pdfTimerCount = () => { pdfFocusState.activeTimers = pdfTimers.size }
+    const stopPdfTimers = () => { for (const id of pdfTimers) clearInterval(id); pdfTimers.clear(); pdfTimerCount() }
+    const pdfScrollEl = () => {
+        const sheets = $('#sheets')
+        if (sheets && sheets.parentElement && sheets.parentElement.scrollHeight > sheets.parentElement.clientHeight) return sheets.parentElement
+        return document.scrollingElement || document.documentElement
+    }
+    const pdfTick = () => {
+        if (pdfFocusState.mode !== 'autoscroll' || pdfFocusState.paused) return
+        pdfFocusState.autoScrollSteps++
+        try { pdfScrollEl().scrollTop += Math.max(2, Math.round(pdfFocusState.speed / 3)) } catch (e) {}
+    }
+    const startPdfTimer = () => {
+        stopPdfTimers()
+        pdfTimers.add(setInterval(pdfTick, Math.max(60, Math.round(1200 / Math.max(1, pdfFocusState.speed)))))
+        pdfTimerCount()
+    }
+    const pdfSnapshot = () => Object.assign({}, pdfFocusState, { activeTimers: pdfTimers.size })
+    function setPdfMode(next) {
+        if (!['none', 'ruler', 'autoscroll', 'paragraph', 'rsvp'].includes(next)) return pdfSnapshot()
+        stopPdfTimers()
+        pdfFocusState.mode = next
+        pdfFocusState.paused = false
+        pdfFocusState.rulerOn = next === 'ruler'
+        pdfFocusState.lastReason = 'enter:' + next
+        if (pdfRulerEl) pdfRulerEl.style.display = next === 'ruler' ? 'block' : 'none'
+        if (next === 'ruler') {
+            if (!pdfRulerEl) {
+                pdfRulerEl = document.createElement('div')
+                pdfRulerEl.setAttribute('data-ar-ruler', '1')
+                pdfRulerEl.style.cssText = 'position:fixed;left:12%;right:12%;top:45%;height:34px;pointer-events:none;background:rgba(19,104,93,.14);border-top:1px solid rgba(19,104,93,.35);border-bottom:1px solid rgba(19,104,93,.35);z-index:40;display:none'
+                document.body.appendChild(pdfRulerEl)
+            }
+            pdfRulerEl.style.display = 'block'
+        }
+        if (next === 'autoscroll') { pdfFocusState.running = true; startPdfTimer() }
+        else pdfFocusState.running = false
+        return pdfSnapshot()
+    }
+    const setPdfImmersive = on => {
+        pdfFocusState.immersive = !!on
+        document.body.dataset.arImmersive = on ? 'true' : 'false'
+        if (!pdfImmEl) {
+            pdfImmEl = document.createElement('div')
+            pdfImmEl.setAttribute('data-ar-immersive-bar', '1')
+            pdfImmEl.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:60;background:rgba(251,249,242,.95);color:#192D2C;border-top:1px solid #D8D3C6;padding:8px 14px;font:12px system-ui;display:none'
+            document.body.appendChild(pdfImmEl)
+        }
+        if (!on) { pdfImmEl.style.display = 'none'; return pdfSnapshot() }
+        pdfImmEl.style.display = 'block'
+        pdfImmEl.replaceChildren()
+        const title = el('span', '第 ' + (current?.number || 1) + ' 页'); title.setAttribute('data-ar-ch-title', '1')
+        const prog = el('span', Math.round((current?.number || 1) / Math.max(1, pdf?.numPages || 1) * 100) + '%'); prog.setAttribute('data-ar-progress-text', '1')
+        const rem = el('span', '剩余 ' + Math.max(0, 100 - Math.round((current?.number || 1) / Math.max(1, pdf?.numPages || 1) * 100)) + '%'); rem.setAttribute('data-ar-remain-text', '1')
+        const clk = el('span', ''); clk.setAttribute('data-ar-clock', '1')
+        const bat = el('span', ''); bat.setAttribute('data-ar-battery', '1')
+        const exitB = el('button', '退出'); exitB.setAttribute('data-ar-immersive-exit', '1')
+        exitB.style.cssText = 'float:right;padding:2px 10px;cursor:pointer'
+        exitB.addEventListener('click', () => setPdfImmersive(false))
+        title.style.marginRight = '14px'; prog.style.marginRight = '10px'; rem.style.marginRight = '10px'
+        pdfImmEl.append(title, prog, rem, clk, bat, exitB)
+        return pdfSnapshot()
+    }
+    const handlePdfFocusAction = action => {
+        pdfFocusState.lastAction = action
+        pdfFocusState.navSeq++
+        if (action === 'toggle_auto_scroll') {
+            if (pdfFocusState.mode === 'autoscroll' && !pdfFocusState.paused) { pdfFocusState.paused = true; stopPdfTimers() }
+            else setPdfMode('autoscroll')
+            return true
+        }
+        if (action === 'toggle_focus') { setPdfImmersive(!pdfFocusState.immersive); return true }
+        if (action === 'toggle_ruler') { setPdfMode(pdfFocusState.mode === 'ruler' ? 'none' : 'ruler'); return true }
+        if (action === 'pause_auto') {
+            if (pdfFocusState.mode !== 'autoscroll') return true
+            if (pdfFocusState.paused) { pdfFocusState.paused = false; startPdfTimer() }
+            else { pdfFocusState.paused = true; stopPdfTimers() }
+            return true
+        }
+        return false
+    }
+    window.__pdfFocus = {
+        snapshot: pdfSnapshot, setMode: setPdfMode, setImmersive: setPdfImmersive, setSpeed: n => { pdfFocusState.speed = Math.max(1, Math.min(120, Math.round(Number(n) || 12))); if (pdfFocusState.mode === 'autoscroll' && !pdfFocusState.paused) startPdfTimer(); return pdfSnapshot() },
+        pause: () => { pdfFocusState.paused = true; stopPdfTimers(); return pdfSnapshot() },
+        resume: () => { if (pdfFocusState.mode === 'autoscroll') { pdfFocusState.paused = false; startPdfTimer() } return pdfSnapshot() },
+        handleAction: handlePdfFocusAction,
+        get activeTimers() { return pdfTimers.size },
+        dispose() { stopPdfTimers(); setPdfImmersive(false); if (pdfRulerEl) pdfRulerEl.remove(); pdfFocusState.disposed = true },
+    }
+    signal.addEventListener('abort', () => { window.__pdfFocus.dispose() })
+
     let keyBindingsCache = null
     fetch('/api/reader/keybindings').then(r => r.json()).then(raw => {
         let b = raw
         for (let i = 0; i < 3 && typeof b === 'string'; i++) { try { b = JSON.parse(b) } catch (e) { break } }
         if (b && Array.isArray(b.bindings)) {
-            // API returns subset list when customized; merge onto defaults from reader-focus module.
-            import(new URL('./reader-focus.js', import.meta.url).href).then(mod => {
-                const base = mod.FALLBACK_BINDINGS.map(x => ({ ...x }))
-                for (const nb of b.bindings) {
-                    const idx = base.findIndex(x => x.action === nb.action)
-                    if (idx >= 0) base[idx] = { action: nb.action, key: nb.key, ctrl: !!nb.ctrl, alt: !!nb.alt, shift: !!nb.shift }
-                }
-                keyBindingsCache = base
-                window.__pdfBindings = base
-            }).catch(() => {})
+            keyBindingsCache = b.bindings.map(x => ({ action: x.action, key: x.key, ctrl: !!x.ctrl, alt: !!x.alt, shift: !!x.shift }))
+            window.__pdfBindings = keyBindingsCache
         }
     }).catch(() => {})
     listen(document, 'keydown', e => {
         if (e.isComposing || e.keyCode === 229) return
         if (e.key === 'Escape') {
+            if (pdfFocusState.immersive) { e.preventDefault(); return setPdfImmersive(false) }
             if (!$('aside').hidden) return closeEditor(false)
             if (!$('#search').hidden) return searchBar(false)
             if (!$('#library').hidden) return hideRail()
         }
-        if (e.target.matches('textarea,input,select')) return
+        if (e.target && (e.target.matches('textarea,input,select') || e.target.isContentEditable)) return
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('#find').hidden) {
             e.preventDefault()
             return searchBar(true)
         }
-        if (e.ctrlKey || e.metaKey || e.altKey) return
-        if (keyBindingsCache && window.__resolvePdfKey) {
-            const act = window.__resolvePdfKey(e, keyBindingsCache)
-            if (act) {
-                if (['next_page', 'page_down'].includes(act)) { e.preventDefault(); return turn(1) }
-                if (['prev_page', 'page_up'].includes(act)) { e.preventDefault(); return turn(-1) }
+        const list = keyBindingsCache || null
+        if (list && window.__resolvePdfKey) {
+            let act = window.__resolvePdfKey(e, list)
+            if (document.body.dataset.dir === 'rtl' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+                if (act === 'next_page') act = 'prev_page'
+                else if (act === 'prev_page') act = 'next_page'
             }
-            if (e.key.length === 1 || e.key.startsWith('Arrow')) return
+            if (act) {
+                if (act === 'next_page' || act === 'page_down') { e.preventDefault(); return turn(1) }
+                if (act === 'prev_page' || act === 'page_up') { e.preventDefault(); return turn(-1) }
+                if (handlePdfFocusAction(act)) { e.preventDefault(); return }
+            }
+            return
         }
         if (!keyBindingsCache && ['ArrowLeft', 'PageUp', 'ArrowRight', 'PageDown'].includes(e.key)) {
             e.preventDefault()
             return turn(['ArrowLeft', 'PageUp'].includes(e.key) ? -1 : 1)
         }
     })
+
+    // PDF 专注命令轮询与统计心跳（会话撤销 active:false 即销毁并停表）。
+    if (sid) {
+        let pdfCmdSeq = 0
+        const pdfCmdTimer = setInterval(async () => {
+            if (signal.aborted) return
+            try {
+                const r = await fetch('/api/reader/command?session_id=' + encodeURIComponent(sid) + '&after_seq=' + pdfCmdSeq, { signal })
+                const raw = await r.json()
+                let body = raw
+                for (let i = 0; i < 3 && typeof body === 'string'; i++) { try { body = JSON.parse(body) } catch (e) { break } }
+                if (!body || signal.aborted) return
+                if (body.active === false) { clearInterval(pdfCmdTimer); dispose(); return }
+                for (const c of (body.cmds || [])) {
+                    if (Number(c.seq) > pdfCmdSeq) pdfCmdSeq = Number(c.seq)
+                    let p = c.payload
+                    if (typeof p === 'string') { try { p = JSON.parse(p) } catch (e) { p = {} } }
+                    if (c.op === 'focus' && p) {
+                        const m = p.mode || p.action || ''
+                        if (m === 'pause') window.__pdfFocus.pause()
+                        else if (m === 'resume') window.__pdfFocus.resume()
+                        else if (m === 'speed') window.__pdfFocus.setSpeed(p.speed)
+                        else if (m === 'immersive_on') setPdfImmersive(true)
+                        else if (m === 'immersive_off') setPdfImmersive(false)
+                        else if (m) setPdfMode(m)
+                    } else if (c.op === 'goto' && p && p.index != null) {
+                        show(Number(p.index) + 1)
+                    }
+                }
+            } catch (e) { /* closing */ }
+        }, 500)
+        signal.addEventListener('abort', () => clearInterval(pdfCmdTimer))
+
+        let statsSeq = 0
+        const sendPdfBeat = async forcedKind => {
+            if (signal.aborted && forcedKind !== 'stop') return
+            const d = new Date()
+            const p2 = n => String(n).padStart(2, '0')
+            const day = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate())
+            const mod = ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds()
+            const isActive = !forcedKind && document.visibilityState === 'visible' && window.__paneActive !== false && (window.__paneActive === true || document.hasFocus())
+            statsSeq++
+            try {
+                await fetch('/api/reader/stats/event', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        session_id: sid, event_seq: statsSeq, kind: forcedKind || (isActive ? 'tick' : 'hidden'),
+                        book_id: session.book_id, day, mod_ms: mod, mono_ms: Math.round(performance.now()),
+                    }),
+                })
+            } catch (e) {}
+        }
+        void sendPdfBeat('active')
+        const pdfStatsTimer = setInterval(() => { void sendPdfBeat() }, 1000)
+        signal.addEventListener('abort', () => { clearInterval(pdfStatsTimer); void sendPdfBeat('stop') })
+    }
     listen('#hand', 'click', () => {
         const pan = main.classList.toggle('pan')
         pressed('#hand', pan)
@@ -986,6 +1138,7 @@ function controls() {
     })
     listen(document, 'selectionchange', () => {
         selected = proposal()
+        window.__pdfSelected = selected || null
         $('#save').disabled = !selected
     })
 }
@@ -1045,6 +1198,7 @@ async function start() {
 }
 function dispose() {
     if (signal.aborted) return
+    document.body.dataset.disposed = '1'
     ++epoch
     ++sideEpoch
     ++searchEpoch

@@ -1,7 +1,7 @@
-# reader/reading-preferences（SD-01，READER-010 提案）
+# reader/reading-preferences（SD-01，READER-010 提案；READER-015 增量）
 
-状态：proposed · 2026-11-17（READER-010 T-01 冻结；merge 时随交付发布为
-canonical）。范围：阅读排版/字体偏好的版本化存储、作用域解析、旧字段兼容
+状态：proposed · 2026-12-23（READER-010 合同 + READER-015 T-02 增量 SD-01，随 015
+交付发布为 canonical）。范围：阅读排版/字体偏好的版本化存储、作用域解析、旧字段兼容
 映射、资源（字体/图片）预算与安全边界、面板语义与引擎应用规则。参考冻结
 见 docs/design/04-readest-follow-on-program.md §6。
 
@@ -150,3 +150,116 @@ TXT 和 Markdown 的字号与行距沿用 [偏好设置](../../../src/front/page
   回访仍同原句、未提交输入保留、迟到事件不串书（013 交付面的回归腿）。
 - Notes 服务不可用时排版/阅读不受阻断（fp 代理面已有具名信封）；草稿
   走共享适配，Reader 不建第二套保存规则。
+
+## READER-015 字段扩展（SD-01，30 键冻结表）
+
+在上述 20 键基础上新增 10 键，全部仍为 `version=1` 平铺 `values`（不升存储版本；
+旧客户端读到未知新键按其严格门具名拒绝，旧 20 键值语义不变、不做强制重写升级）。
+当前 `prefs.at` 合法键全集为 30 键：
+
+| 新增键 | 类型/枚举 | 默认 | 面板 | 引擎应用 |
+|---|---|---|---|---|
+| `text_variant` | `none\|s2t\|t2s` | `none` | 字体 | 显示层文字变体（见映射规则，不改原件） |
+| `writing_mode` | `horizontal\|vertical` | `horizontal` | 版面 | `writing-mode: horizontal-tb / vertical-rl !important` |
+| `direction` | `ltr\|rtl` | `ltr` | 版面 | `direction: ltr / rtl !important`，并驱动键盘方向对调 |
+| `paper_color` | `""` 或 `#RRGGBB`（6 位十六进制） | `""` | 版面 | 非空时正文 `background-color` 与渲染器背景色；取消置 `""` 恢复原值 |
+| `ink_color` | `""` 或 `#RRGGBB` | `""` | 字体 | 非空时正文文字前景色（局部样式预览/自定义色可取消还原） |
+| `bg_texture` | `none\|grain` | `none` | 版面 | `grain` 叠加内联 CSS 微纹理（纯渐变，无外部图像请求） |
+| `ruby_mode` | `show\|hide` | `show` | 字体 | `hide` 时 `rt { display:none !important }`（注音节点保留） |
+| `warichu_mode` | `inline\|paren` | `inline` | 字体 | `paren` 时 `.warichu` 前后伪元素加 `（` / `）` |
+
+- `font` 面板键集含 `font_family, cjk_font, font_size, min_font_size, font_weight,
+  override_font, text_variant, ruby_mode, warichu_mode, ink_color`；`page` 面板键集含
+  `columns, column_gap, margin_*, inline_size, flow, override_layout, writing_mode,
+  direction, paper_color, bg_texture`；`paragraph` 面板键集含行距/段距/缩进/字距/词距/
+  对齐/断字。分面板重置与删除覆盖沿用「清空覆盖文件即删除文件」合同。
+- **真移除规则（V-01 实测门）**：`override_font=false` 时 `prefsCss` 不产出任何
+  `font-family` 或 `min-font-size` 正文规则（`@font-face` 声明除外），而非仅去掉
+  `!important`；`override_layout=false` 时不产出 `line-height / margin-top /
+  margin-bottom / text-indent / word-spacing / letter-spacing / hyphens /
+  text-align` 段落规则（`--default-text-align` 亦不输出）。`prefsCss` 每次由
+  合并后的完整有效配置整体生成，取消预览只重算 CSS，不写存储、不改书目或定位锚。
+- **远程样式阻断**：书内 `@import url(http…)`、外链 `<link rel=stylesheet>` 等远程
+  CSS 引用由引擎装载门拒绝/剥离，不向外部主机发起请求；纸色/前景色仅接受 `#RRGGBB`
+  字面，不接受 `url(...)` 或脚本表达式。
+- **局部样式预览与还原**：自定义前景/背景/纹理变更只进入显示层 CSS；点击还原或删除
+  单书覆盖后 `effective` 回落全局/默认，`html/body` 计算背景与文字色恢复原值，零写入
+  取消预览由预览副本与应用态分离保证。
+
+## 受管字体扩展：TTC 字面、WOFF2 与回退提示（SD-01）
+
+- 支持扩展名 `.ttf` / `.otf` / `.woff2` / `.ttc`，单文件上限仍为 `20,971,520` 字节
+  （20 MiB）。魔数：`0x00010000`、`OTTO`、`true` 为 sfnt；`wOF2` 为 WOFF2；
+  `ttcf` 为 TTC 集合头（须含合法 TTC 头与字面表偏移，由原生 `font_engine` 解析）。
+- **TTC 字面提取**：TTC 不直接作为浏览器 `@font-face` 源（Chromium OTS 拒绝 `ttcf`
+  集合），而是在服务端由 `font_engine` 将所选 `face_index` 的表目录抽出，重建各表
+  绝对偏移并复算 OpenType head 校验和，写成独立 sfnt `.ttf` 落受管目录后走统一
+  `fonts_import_commit`（≤20 MiB 与魔数复核）。因此前端加载到的是普通 `.ttf`，
+  不同 `face_index` 对应各自独立 `font_id` 与真实 family。
+- 导入入口：
+  - 路径导入（含桌面 FileDialog 选路径）：`POST /api/library/fonts/import-face`
+    `{path, face_index}`；`face_index < 0` 或越界（≥ `inspect-face` 返回的 `count`）
+    具名 `rejected_bad_font: face index out of range`，不落文件。
+  - 路径探测：`POST /api/library/fonts/inspect-face` `{path}` 返回 `{ok, count,
+    faces:[{index, family}, ...]}`（非 TTC 时 `count=1`）。
+  - 字节上传票据：`POST /api/library/fonts/import {handle}` 支持 `ttf/otf/woff2`
+    与 `ttc`（票据上传 `ttc` 默认提取字面 `0` 为独立 TTF）。
+  - 整路径快捷导入：`POST /api/library/fonts/import-path` `{path}`（TTC 默认字面 0）。
+- `GET /api/reader/fonts/:fid/file` 对 WOFF2 返回 `Content-Type: font/woff2`，对提取
+  后的 TTF 返回字体 sfnt MIME。字体移除只删受管副本与登记，不动用户源字体。
+- **缺失回退可见**：当 `font_family` 或 `cjk_font` 为 `custom:<fid>` 而对应文件接口
+  非 2xx（如文件被移走或删除后偏好仍指向该 id），适配器预检失败并在宿主显示
+  `[data-ar-font-warning]`「字体文件缺失，已回退默认字体」，同时 `window.__reader.
+  fontWarning` 非空，族链尾部仍带通用族 `serif/sans-serif`；文件恢复或更换字体后提示清除。
+
+## 显示文字变体与原文区间映射（SD-01，V-02 合同）
+
+- `text_variant` 取值 `none | s2t | t2s`，转换器为离线 `opencc-js@1.4.2`
+  （`Converter({from:'cn',to:'t'})` / `{from:'t',to:'cn'}`，字典离线内嵌，零网络）。
+- **只改文本节点 `Text.data`**：不增删元素、不改属性或 CFI 节点路径；跳过
+  `script/style/rt/rp/code/pre/kbd/samp` 及带 `data-ar-no-transform` 的子树。原文节点
+  字符串与各文本节点的 UTF-16 原→显偏移表并存；切回 `none` 或适配器销毁时按记录精确
+  恢复原文本（V-02 已验证恢复后与初始 `textContent` 字节一致）。
+- **批注/选区在原文坐标域计算**：选区产生引文或 CFI 的同步窗口内，先把显示 Range 的
+  `(node, offset)` 经偏移表映射回原文 `(node, origOffset)`，临时恢复原节点文本完成
+  CFI/逐字 quote/occurrence 计算，并在 `finally` 中恢复显示变体文本；写入服务/共享
+  来源的 `quote/context/occurrence` 始终是**原文**，绝不写入繁简转换后的显示字串。
+- **歧义拒绝**：位于「长度变化的替换块内部」的边界（非块首/块尾精确锚点）标为
+  ambiguous，映射函数返回歧义信号，提示读者重新选择边界，不猜测偏移、不误落第一处。
+  前后文上下文亦取自原文窗口，保证 `occurrence`（如第 2 处重复句）与原文一致。
+- 直排（`writing_mode=vertical` → `vertical-rl`）与 `direction=rtl` 只改 CSS 与键盘
+  方向解释；EPUB 原件 `page-progression-direction` 不改写。RTL/直排下左右方向键的
+  对调规则见 [readest-interface-parity](readest-interface-parity.md)（SD-02）。
+
+## 复杂正文内容与离线渲染边界（SD-01，V-03 合同）
+
+由 `reader-rich.js` 在引擎宿主侧提供，全部离线执行，不执行书内脚本：
+
+- **宽表**：宽表本体在正文横向滚动；点击/入口打开隔离的表格局部视图（`role=dialog`），
+  保留全部列（末列可达）、支持横向滚动与 TSV 复制（写入剪贴板同时记录
+  `lastCopyText` 供核验），关闭后焦点回到原触发元素，原段落位置不变。
+- **代码**：Prism 高亮只向 `code` 内插入带 `class="token …"` 的 `<span>`，经
+  `sanitizeSpans` 白名单消毒（非 span 拆包、非 `class` 属性剥除），渲染后
+  `textContent` 与原代码逐字一致，可正常拖选；不执行代码。
+- **公式**：正文原生 `<math>` MathML 保留并随字号缩放；受限 TeX 标记经离线 KaTeX
+  渲染为 HTML+MathML 双份语义结构但**视觉只显示一份公式**（隐藏重复读屏文本/原式），
+  解析失败或超出受限语法的输入原样显示原式文本并计数 `mathErrors`，不抛出未捕获异常。
+- **脚注**：点击文内脚注引用打开浮窗显示目标注文，浮窗打开时记录触发元素，关闭后
+  `document.activeElement` 回到原脚注引用，正文选区与原句 CFI 不变。
+- **三级目录**：目录抽屉按原书 TOC 的嵌套层级渲染（含三级项，`role=tree/treeitem`
+  或缩进层级属性），当前章项标 `aria-current="true"`（或等价当前态属性），点击目录
+  项跳转对应 spine/锚点，层级与原书 TOC 结构一致。
+
+## 离线第三方组件登记（SD-01 交付核验）
+
+全部位于 `src/assets/engine-assets/`，逐文件 SHA-256 记入 `manifest.json`（`files`
+与 `vendor_015`），来源包与版本记录于 `vendor-015.json`：
+
+| 组件 | 版本 | 许可 | 离线资产与替换边界 |
+|---|---|---|---|
+| opencc-js（含 OpenCC 字典） | 1.4.2 | MIT AND Apache-2.0 | 自包含 `opencc-full.esm.js`（tarball sha256 `acde2ed4…`）；替换边界 `Converter({from,to})(text)`，仅显示层使用 |
+| KaTeX | 0.16.47 | MIT | `katex-reader.esm.js`（esbuild 单文件打包 `katex.min.js`）、`katex.min.css`（`fonts/` 路径扁平化为 `katex-font-*`）、20 个 `KaTeX_*.woff2` 与 `LICENSE-katex.txt`；失败回退原式 |
+| Prism | 1.30.0 | MIT | `prism-reader.esm.js`（core + python/rust/sql/typescript/javascript/json，esbuild ESM minify）与 `LICENSE-prism.txt`；仅代码文本着色，不改文本 |
+
+字体引擎（TTC 解析/表提取）使用既有 Rust 字体解析依赖（`src/back/reader_pdf/engine.rs`
+`font_engine` 的 `inspect` / `extract:<i>` 操作），未引入新的字体渲染网络依赖。

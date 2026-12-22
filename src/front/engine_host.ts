@@ -31,6 +31,27 @@ type RequestInfoForBook = { sessionId: string; bookId: string; sourceHash: strin
 type ReaderSurface = { dispose: () => void }
 const pending = new Map<string, RequestInfoForBook>()
 const active = new Map<Element, ReaderSurface>()
+const dualUrls = new Map<string, string>()
+
+export async function mountDualSurface(anchorSessionId: string, dualUrl: string): Promise<string> {
+  if (!anchorSessionId || !dualUrl) return 'invalid-dual'
+  dualUrls.set(anchorSessionId, dualUrl)
+  const request: RequestInfoForBook = { sessionId: anchorSessionId, bookId: '', sourceHash: '' }
+  const findHost = () => document.getElementById('dual-engine-host') || document.getElementById('epub-engine-host') || document.getElementById('pdf-engine-host')
+  const existing = findHost()
+  if (existing && !existing.hasAttribute('data-auto-doc-lifecycle')) return attach(existing, request, dualUrl)
+  pending.set(anchorSessionId, request)
+  window.setTimeout(() => {
+    if (pending.get(anchorSessionId) !== request) return
+    const legacy = findHost()
+    if (legacy && !legacy.hasAttribute('data-auto-doc-lifecycle')) {
+      void attach(legacy, request, dualUrl)
+      return
+    }
+    pending.delete(anchorSessionId)
+  }, 1500)
+  return 'ok'
+}
 
 function release(host: Element) {
   const surface = active.get(host)
@@ -54,16 +75,36 @@ async function attach(host: Element, request: RequestInfoForBook, surfaceUrl?: s
   let disposed = false
   let view: { close?: () => void } | undefined
   let timer: number | undefined
+  const dualUrl = dualUrls.get(sessionId) || (surfaceUrl && surfaceUrl.includes('dual-host.html') ? surfaceUrl : '')
   const cleanup = () => {
     if (disposed) return
     disposed = true
     if (pdf) closePdf(sessionId)
+    if (dualUrl) {
+      try {
+        const u = new URL(dualUrl, location.href)
+        for (const k of ['p1_sid', 'p2_sid']) {
+          const sid = u.searchParams.get(k)
+          if (sid) fetch('/api/reader/pane/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: sid }), keepalive: true }).catch(() => {})
+        }
+      } catch { /* malformed url */ }
+      dualUrls.delete(sessionId)
+    }
     if (timer !== undefined) window.clearInterval(timer)
     view?.close?.()
     host.replaceChildren()
   }
   active.set(host, { dispose: cleanup })
   try {
+    if (dualUrl) {
+      const frame = document.createElement('iframe')
+      frame.title = '双书对照表面'
+      frame.setAttribute('data-dual-frame', '1')
+      frame.style.cssText = 'width:100%;height:100%;min-height:480px;border:0;display:block'
+      frame.src = dualUrl
+      host.replaceChildren(frame)
+      return 'ok'
+    }
     if (pdf) {
       const frame = document.createElement('iframe')
       frame.title = 'PDF 阅读器'

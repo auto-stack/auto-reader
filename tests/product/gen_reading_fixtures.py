@@ -159,6 +159,28 @@ result = add_one(41)</code></pre>
     return xhtml_doc("第一章 山居与论语", inner)
 
 
+def make_mixed_pdf(out):
+    mx = fitz.open()
+    x0 = mx.new_page(width=420, height=540)
+    x0.insert_text((40, 80), "Mixed alpha page start with unique text.", fontsize=11)
+    x1 = mx.new_page(width=420, height=540)
+    tmp = fitz.open()
+    tp = tmp.new_page(width=420, height=540)
+    tp.insert_text((40, 80), "Pure raster middle scan page.", fontsize=11)
+    pix = tp.get_pixmap(dpi=96, colorspace=fitz.csGRAY)
+    jpg = pix.tobytes("jpeg", jpg_quality=85)
+    x1.insert_image(x1.rect, stream=jpg)
+    tmp.close()
+    x2 = mx.new_page(width=420, height=540)
+    x2.insert_text((40, 80), "Mixed omega page end with unique text.", fontsize=11)
+    mx.set_metadata({"creationDate": "D:20240101000000Z", "modDate": "D:20240101000000Z"})
+    path = out / "mixed-text-scan-3p.pdf"
+    path.write_bytes(canonical_pdf_bytes(mx, deflate=False))
+    with fitz.open(path) as chk:
+        assert len(chk) == 3 and chk[0].get_text().strip() and not chk[1].get_text().strip() and chk[2].get_text().strip()
+    return path
+
+
 def make_pdfs(out):
     cross = out / "cross-4p.pdf"
     d = fitz.open()
@@ -204,6 +226,7 @@ def make_pdfs(out):
 
     # Byte boundary trio 64 MiB -1 / exact / +1 built from a small valid PDF padded
     # with trailer whitespace before startxref (same method as 012 D-01-bytes).
+    mixed_path = make_mixed_pdf(out)
     base_bytes = cross.read_bytes()
     head, marker, rest = base_bytes.rpartition(b"startxref")
     limit = 64 * 1024 * 1024
@@ -253,6 +276,7 @@ def make_pdfs(out):
         "pdf_exact": out / "pdf-64mib-exact.pdf",
         "pdf_plus1": out / "pdf-64mib-plus1.pdf",
         "scan_large": scan,
+        "mixed_pages": mixed_path,
         "last_pdf_text": "".join([f"Page 1200 marker line {j}: regular reading text." for j in range(10)]) + "Last page unique anchor sentence.",
     }
 

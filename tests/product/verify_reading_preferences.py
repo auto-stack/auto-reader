@@ -1038,13 +1038,136 @@ def p05(args, out_dir, page, bid):
 
 # ─────────────────────── main ───────────────────────
 
+def main_prebuilt(args):
+    """Prebuilt-only execution: zero `auto run` / cargo / npm.
+
+    vue: prebuilt Reader binary + prebuilt Vite StaticUI + Chromium.
+    vm: prebuilt AV route host (real WebView2) navigated to the same prebuilt
+        StaticUI routes so all P-01..P-05 UI legs run with real rendered text.
+    """
+    global BACK, FRONT
+    sys.path.insert(0, HERE)
+    from reading015_harness import AVSession, Backend, Inputs, StaticUI
+
+    out_dir = os.path.abspath(args.out_dir)
+    if os.path.isdir(out_dir) and not args.keep:
+        shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir, exist_ok=True)
+    inputs = Inputs(args.inputs)
+    d = inputs.data
+    code = 2
+    b = None
+    sui = None
+    pw = browser = av = None
+    try:
+        ep_a = d["books"]["epub_a"]
+        from reading015_harness import seed_private_library
+        seed_private_library(inputs, out_dir, only_ids=[ep_a["book_id"]])
+        b = Backend(inputs, os.path.join(out_dir, "backend-prebuilt"), data_root=os.path.join(out_dir, "library"))
+        b.__enter__()
+        BACK = b.port
+        http_json.__defaults__ = (http_json.__defaults__[0], http_json.__defaults__[1],
+                                  http_json.__defaults__[2], BACK)
+        sui = StaticUI(d["ui_dir"], d["ui"]["path"], b.base)
+        sui.__enter__()
+        FRONT = sui.httpd.server_port
+        record("P-00.backend", "PASS", f"prebuilt binary {b.port} books reachable")
+        record("P-00.frontend", "PASS", f"prebuilt Vite StaticUI {FRONT} (no dev server / no build)")
+
+        if args.profile == "vue":
+            from playwright.sync_api import sync_playwright
+            pw = sync_playwright().start()
+            browser = pw.chromium.launch(
+                executable_path=d["chrome"]["path"], headless=True,
+                args=["--disable-gpu", "--no-proxy-server", "--disable-background-networking"])
+            page = browser.new_page(viewport={"width": 1200, "height": 800})
+            page.set_default_timeout(5000)
+            t3 = time.monotonic()
+            page.goto(f"http://127.0.0.1:{FRONT}/", wait_until="domcontentloaded", timeout=10000)
+            record("P-00.window", "PASS", f"vue Chromium on prebuilt StaticUI {FRONT} ({time.monotonic()-t3:.2f}s)")
+        else:
+            av = AVSession(d, os.path.join(out_dir, "av-prebuilt"), ep_a["book_id"],
+                           b.base, str(b.data_root), kind="epub",
+                           prefetch=f"/book/{ep_a['book_id']}/chapter/1",
+                           extra_script="5:clickpagemsg:0:CardClick")
+            page = av.__enter__()
+            page.set_default_timeout(5000)
+            record("P-00.window", "PASS", f"vm AV WebView2 prebuilt route surface attached (port {av.port})")
+
+        bid, err = import_corpus(out_dir)
+        record("P-00.corpus-import", "PASS" if bid else "env_fail",
+               f"{bid[:8] if bid else err}")
+        if not bid:
+            code = 2
+            return
+
+        def run_all():
+            for fn in (p01, p02, p03, p04, p05):
+                try:
+                    fn(args, out_dir, page, bid)
+                except Exception as e:
+                    pid = {"p01": "P-01", "p02": "P-02", "p03": "P-03",
+                           "p04": "P-04", "p05": "P-05"}.get(fn.__name__, fn.__name__.upper())
+                    with open(os.path.join(out_dir, "phase-error-" + pid + ".txt"), "w", encoding="utf-8") as ef:
+                        ef.write(str(e))
+                    record(pid, "FAIL", f"suite-exception {str(e)[:180]}")
+            return aggregate(args.profile)
+
+        # vm WebView2 navigates to the prebuilt Vite reading routes during legs.
+        code, lines = run_all()
+        print("── VERIFY READING PREFERENCES (PREBUILT) SUMMARY ──")
+        for ln in lines:
+            print(" ", ln)
+        with open(os.path.join(out_dir, "summary.json"), "w", encoding="utf-8") as f:
+            json.dump({"profile": args.profile, "mode": "prebuilt-inputs", "records": RECORDS, "exit": code,
+                       "lines": lines}, f, ensure_ascii=False, indent=1)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        record("P-00.prebuilt-env", "env_fail", str(e)[:200])
+        code = 2
+    finally:
+        try:
+            if browser is not None:
+                browser.close()
+        except Exception:
+            pass
+        if av is not None:
+            try:
+                av.stop(graceful=False)
+            except Exception:
+                pass
+        try:
+            if pw is not None:
+                pw.stop()
+        except Exception:
+            pass
+        if sui is not None:
+            try:
+                sui.__exit__(None, None, None)
+            except Exception:
+                pass
+        if b is not None:
+            try:
+                b.__exit__(None, None, None)
+            except Exception:
+                pass
+    sys.exit(code)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", required=True, choices=["vue", "vm"])
-    ap.add_argument("--auto-bin", required=True)
+    ap.add_argument("--auto-bin")
+    ap.add_argument("--inputs", help="Prebuilt delivery JSON; skips all auto run/build steps")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--keep", action="store_true")
     args = ap.parse_args()
+    if args.inputs:
+        main_prebuilt(args)
+        return
+    if not args.auto_bin:
+        ap.error("--auto-bin is required unless --inputs is given")
 
     out_dir = os.path.abspath(args.out_dir)
     if os.path.isdir(out_dir) and not args.keep:

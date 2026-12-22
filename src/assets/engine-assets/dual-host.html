@@ -80,6 +80,9 @@ body[data-narrow="1"] #divider{display:none}
     if (id !== 'p1' && id !== 'p2') return
     state.activePane = id
     for (const pid of ['p1', 'p2']) {
+      try { frames[pid].contentWindow.__paneActive = (pid === id) } catch (e) {}
+    }
+    for (const pid of ['p1', 'p2']) {
       wrapEls[pid].classList.toggle('active', pid === id)
       const tab = document.querySelector('[data-dual-tab="' + pid + '"]')
       if (tab) tab.setAttribute('aria-pressed', pid === id ? 'true' : 'false')
@@ -127,7 +130,7 @@ body[data-narrow="1"] #divider{display:none}
         if (f && f.show) f.show(ch)
       } else {
         const r = frames[id].contentWindow && frames[id].contentWindow.__reader
-        if (r && r.view) r.view.goTo(ch - 1)
+        if (r && r.view) r.view.goTo({ index: ch - 1 })
       }
       document.getElementById('locateBar').style.display = 'none'
       return true
@@ -139,6 +142,11 @@ body[data-narrow="1"] #divider{display:none}
 
   function closePane(id) {
     if (!state.closed.includes(id)) state.closed.push(id)
+    try { frames[id].contentWindow.__paneActive = false } catch (e) {}
+    const sid = state.panes[id] && state.panes[id].sessionId
+    if (sid) {
+      fetch('/api/reader/pane/close', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session_id: sid }) }).catch(() => {})
+    }
     frames[id].src = 'about:blank'
     if (state.closed.length === 2) { setActive(id); showManualLocate('两窗均已关闭，请返回书架重新打开'); return }
     const other = id === 'p1' ? 'p2' : 'p1'
@@ -177,7 +185,7 @@ body[data-narrow="1"] #divider{display:none}
               suppressUntil[other] = Date.now() + 1500
               try {
                 const rr = frames[other].contentWindow && frames[other].contentWindow.__reader
-                if (rr && rr.view) rr.view.goTo(sec)
+                if (rr && rr.view) rr.view.goTo({ index: sec })
               } catch (e) { /* target handles missing chapter itself */ }
               applyingLink = false
             }
@@ -247,6 +255,13 @@ body[data-narrow="1"] #divider{display:none}
     iframeUrl: id => childUrl(id),
     childReader: id => { try { return frames[id].contentWindow.__reader } catch (e) { return null } },
     childFrame: id => frames[id],
+    sendCommand: async (id, op, payload) => {
+      const r = await fetch('/api/reader/pane/command', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: state.panes[id].sessionId, op, payload: JSON.stringify(payload || {}) }),
+      })
+      return r.json()
+    },
   }
 })()
 </script>

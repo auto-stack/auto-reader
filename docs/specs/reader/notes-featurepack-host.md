@@ -38,6 +38,14 @@ notes.fpack/1）。
   服务原样接受）、kind=canonical kind、v=1；TXT/MD 段锚=kind=reader_para
   + 段锚文档（quote 须在本章正文逐字在场——服务端复核）。>1024 读者侧
   具名拒绝，不截断不降级。
+- **PDF 跨页来源 v2（READER-015 SD-04 增量）**：`source` 仍为 7 键闭集，`locator`
+  为 `{kind:"pdf_segments", v:2, value}`。`value` 为 `{"kind":"pdf_segments","version":2,
+  "b","h","pages":[{p,r,s,e,q,o,x,y,f,l}...]}` 紧凑 JSON（≤1024 UTF-8 字节），2..16 段且
+  `p` 严格递增；`source.quote` 为各段 `q` 以 `"\n"` 连接且 ≤256 UTF-8 字节，`chapter` 为首段
+  `p+1`。Reader 在 `pdf.at` `pdf_source_ok` 与 `sharedio.at` 共享导入前通过 `engine.rs`
+  `op=verify` 逐段复算 `check_range` 与 `f/l` 几何并核对 `quote`/`chapter`；任何一段不符
+  整条拒绝且不产生部分共享记录。旧 `pdf_text`（`v=1`）映射不变。Notes 冻结
+  `notes.fpack/1` schema 不需改动即可接收、更新（正文改文不动 source）与回导该信封。
 - 操作身份：operation_id **每意图**分配（形态
   `rdr.<book_id>.<create|edit>.c<seq>-<now_ms>`：点号分隔——管道字符被
   冻结服务拒绝（invalid_request）；时间毫秒后缀——纯计数器随页面重载

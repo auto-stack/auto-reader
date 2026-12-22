@@ -42,10 +42,10 @@ fn bool_s(b bool) str {
     return "false"
 }
 
-fn session_text(sid str, seq int, mono int, mod int, day str, active bool, bid str) str {
+fn session_text(sid str, seq int, mono int, modi int, day str, active bool, bid str) str {
     var o str = "{\"session_id\":\"" + json_escape(sid) + "\",\"last_seq\":"
     o = o + seq.to_string() + ",\"last_mono\":" + mono.to_string() + ",\"last_mod\":"
-    o = o + mod.to_string() + ",\"last_day\":\"" + json_escape(day) + "\",\"active\":"
+    o = o + modi.to_string() + ",\"last_day\":\"" + json_escape(day) + "\",\"active\":"
     o = o + bool_s(active) + ",\"book_id\":\"" + json_escape(bid) + "\"}"
     return o
 }
@@ -130,7 +130,16 @@ fn days_add(days_arr_str str, date str, delta int, bid str) str {
     for item in w.a {
         let dt str = "" + item.date
         let dms int = item.ms
-        let bstr str = books_copy(item.books)
+        var bstr str = "["
+        var bn2 int = 0
+        for bk in item.books {
+            if bn2 > 0 { bstr = bstr + "," }
+            let bkb str = "" + bk.book_id
+            let bkm int = bk.ms
+            bstr = bstr + "{\"book_id\":\"" + json_escape(bkb) + "\",\"ms\":" + bkm.to_string() + "}"
+            bn2 = bn2 + 1
+        }
+        bstr = bstr + "]"
         if n > 0 { out = out + "," }
         n = n + 1
         if dt == date {
@@ -144,20 +153,6 @@ fn days_add(days_arr_str str, date str, delta int, bid str) str {
         if n > 0 { out = out + "," }
         let init_b str = books_add("[]", bid, delta)
         out = out + day_text(date, delta, init_b)
-    }
-    return out + "]"
-}
-
-fn books_copy(v str) str {
-    let w = json.parse("{\"a\":" + v + "}")
-    var out str = "["
-    var n int = 0
-    for item in w.a {
-        if n > 0 { out = out + "," }
-        let b str = "" + item.book_id
-        let m int = item.ms
-        out = out + "{\"book_id\":\"" + json_escape(b) + "\",\"ms\":" + m.to_string() + "}"
-        n = n + 1
     }
     return out + "]"
 }
@@ -254,7 +249,9 @@ pub fn stats_event(session_id str, event_seq int, kind str, book_id str, day str
         days_arr = days_add(days_arr, s_day, added_old, s_book)
     }
     if added_new > 0 {
-        days_arr = days_add(days_arr, day, added_new, book_id)
+        var new_bid str = book_id
+        if s_book != "" { new_bid = s_book }
+        days_arr = days_add(days_arr, day, added_new, new_bid)
     }
 
     var sess_arr str = "["
@@ -381,7 +378,8 @@ pub fn stats_clear_json(scope str, book_id str, confirm bool) str {
             }
             barr = barr + "]"
             if dn > 0 { days_arr = days_arr + "," }
-            days_arr = days_arr + day_text("" + item.date, item.ms, barr)
+            let ims int = item.ms
+            days_arr = days_arr + day_text("" + item.date, ims, barr)
             dn = dn + 1
         }
         days_arr = days_arr + "]"

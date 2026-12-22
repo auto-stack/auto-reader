@@ -1,7 +1,7 @@
-# reader/epub-engine-reading（SD-01，READER-007 交付）
+# reader/epub-engine-reading（SD-01，READER-007 交付；READER-015 增量）
 
-状态：current-state · 2026-11-04（READER-007 work T-01～T-09 沉淀；final
-review 待 T-11）。范围：正式 EPUB 阅读表面（doc-surface 引擎）的入口、
+状态：current-state · 2026-12-23（含 READER-015 T-02 SD-01 显示变换/方向/富内容增量；
+007 原文其他部分保持）。范围：正式 EPUB 阅读表面（doc-surface 引擎）的入口、
 支持边界、资源/安全边界、会话与 Locator v2 契约。设计冻结契约见
 docs/design/02-epub-engine-reading.md。
 
@@ -19,10 +19,14 @@ docs/design/02-epub-engine-reading.md。
 ## 支持边界
 
 - 支持：无 DRM EPUB3 重排版的正文结构 + 基本出版物 CSS、内置/受管图、
-  目录/跨章/脚注往返、单列分页/连续滚动、字号/列宽/主题、精确选区/
-  高亮/批注/恢复。
-- 非本期：复杂版式/竖排/公式/任意 CSS、PDF/漫画/Kindle、TTS、同步、
-  系统深链、Linux/移动——不静默丢内容而显示已支持。
+  目录/跨章/脚注往返、分页/连续滚动、字号/列宽/主题、精确选区/高亮/批注/恢复；
+  READER-015 起另支持显示层直排（`writing-mode: vertical-rl`）、`direction` LTR/RTL
+  与方向键对调、简繁显示变体（`text_variant`，原文偏移映射与原文锚核验）、纸色/前景色
+  /微纹理、注音显隐与割注括号模式、宽表隔离视图、Prism 代码着色（同文本）、受限
+  KaTeX + 原生 MathML 公式（失败显原式）、脚注浮窗（焦点返还）与三级目录（SD-01）。
+- 非本期：固定版式 EPUB/复杂原版排版无损复刻、OCR、PDF 漫画化、Kindle DRM、TTS
+  引擎本体（015 只处理朗读事件对专注推进的接管）、同步、系统深链、Linux/移动——
+  不静默丢内容而显示已支持。
 
 ## 受管资源与安全边界（T-08 实证）
 
@@ -157,3 +161,23 @@ docs/design/02-epub-engine-reading.md。
   新提案，「批注所选」读到上一次选区。后到的旧序号不再覆盖。
 - 边界：仅 v2 锚（EPUB）标注可绘制；v1 段锚与 TXT/MD 面板无范围 overlay
   （N-002-A-1 具名平台缺口不变）；点击已有 overlay 打开对应条目、精确 CFI 回访未做。
+
+## 显示变换、方向与原文映射（READER-015 SD-01）
+
+- 适配器在 `engine-adapter.js` 装载后挂载三个模块：`reader-transform.js`
+  （显示文字变体与偏移映射）、`reader-rich.js`（宽表/代码/公式/脚注/三级目录）、
+  `reader-focus.js`（共享快捷键动作表、专注推进、标尺与沉浸，详见 SD-02/SD-03）。
+- 原文不被显示变换重写：变体只改 `Text.data` 并在同步选区窗口内恢复原节点文本计算
+  CFI 与逐字 quote/context/occurrence；服务端录入环（七级校验 + context 重算）与
+  回访环（`locator_verify_str` / `verify-ann`）继续在原文章节缓存上核验。因此
+  简繁切换、直排或 RTL 后，服务端持久化的仍是原文 CFI 与原文 quote；人为篡改 CFI、
+  quote 或 occurrence 时核验返回失配/`needs_relocate`，不会误落第一处重复句。
+- 偏移映射歧义（变长替换块内部边界）具名拒绝并要求重选，不把显示字串当原文提交。
+- `override_font=false` 与 `override_layout=false` 在 `prefsCss` 中**完全不生成**
+  对应段落/字体规则（真移除，V-01 以计算样式验证出版方 CSS 恢复），翻页/重排后
+  直排与方向属性由合并后完整 `prefs` 重新计算；窄屏自动降栏逻辑不变。
+- `sectionTextCache` 按 `book` 键隔离（`WeakMap` 以 book 对象为键），同一页面先后
+  或同时打开两本书不会串章文本。
+- 阅读器查看器 `viewerOpenAt` 位于 `mountProbe` 闭包内时通过 `ov.__show` 调用内部
+  显示函数，支持 `invert` 图像反色开关与关闭焦点返还；修复了 010 遗留的局部 `show`
+  未定义 `ReferenceError`。

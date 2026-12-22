@@ -1,15 +1,64 @@
-// settings.at — "/settings" 阅读偏好。
-// PLAN-684 F-5：字号 + 行距真实写入 storage，由 reading.at 读取生效；
-// 去掉指向不存在 theme-toggle 的误导文案。
+// settings.at — "/settings" 阅读偏好与快捷键绑定（READER-015 SD-02）。
+// PLAN-684 F-5：字号 + 行距真实写入 storage；快捷键经 /api/reader/keybindings
+// 后端校验持久化，冲突拒绝或显式交换替换，支持单项/全部还原与启动续读开关。
 use stylekit.styles: caption_text
+use libview: unwrap_resp
+use.web captureNextKeyCombo from "src/front/ports/kb_capture.at"
+
 style settings_label = "text-base font-semibold text-foreground"
+style kb_row_btn = "px-3 py-1.5 rounded-lg text-xs border border-border text-foreground hover:bg-accent"
+
+fn kb_post_set(action str, key str, ctrl bool, alt bool, shift bool, replace bool) str {
+    let r str = Http.post_json("/api/reader/keybindings/set", json.from_value({
+        action: action, key: key, ctrl: ctrl, alt: alt, shift: shift, replace: replace
+    }))
+    return unwrap_resp(r)
+}
+
+fn kb_labels_of(resp_str str) str {
+    let d = json.parse(resp_str)
+    if d.ok != true {
+        return "ERR"
+    }
+    var out str = ""
+    var i int = 0
+    for b in d.bindings {
+        if i > 0 { out = out + "|" }
+        let k str = "" + b.key
+        out = out + k
+        i = i + 1
+    }
+    return out
+}
+
+fn kb_fill_labels(resp_str str) str {
+    return kb_labels_of(resp_str)
+}
 
 widget settings {
-    msg { Init, SetFont(str), SetLineHeight(str) }
+    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle }
 
     model {
         var font_size str = "medium"
         var line_height str = "comfy"
+        var kb_next str = "ArrowRight"
+        var kb_prev str = "ArrowLeft"
+        var kb_pdown str = "PageDown"
+        var kb_pup str = "PageUp"
+        var kb_auto str = "a"
+        var kb_focus str = "f"
+        var kb_ruler str = "r"
+        var kb_pause str = "p"
+        var kb_status str = "读取快捷键中…"
+        var kb_conflict_action str = ""
+        var kb_pending_action str = ""
+        var kb_pending_key str = ""
+        var kb_pending_ctrl bool = false
+        var kb_pending_alt bool = false
+        var kb_pending_shift bool = false
+        var kb_listening bool = false
+        var resume_last bool = false
+        var resume_status str = ""
     }
 
     view {
@@ -24,7 +73,6 @@ widget settings {
             col {
                 style: "gap-6"
 
-                // Font size
                 col {
                     style: "gap-3"
                     text "正文字号" { style: settings_label }
@@ -61,7 +109,6 @@ widget settings {
                     }
                 }
 
-                // Line height
                 col {
                     style: "gap-3"
                     text "行间距" { style: settings_label }
@@ -86,6 +133,139 @@ widget settings {
                             }]
                             text "舒适" {}
                         }
+                    }
+                }
+
+                col {
+                    style: "gap-3 p-4 rounded-xl border border-border bg-muted/20"
+                    row {
+                        style: "items-center justify-between gap-3"
+                        text "翻页与专注快捷键" { style: settings_label }
+                        button {
+                            onclick: .KbResetAll
+                            style: kb_row_btn
+                            text "全部还原默认" {}
+                        }
+                    }
+                    text "点击“重绑”后直接按下新组合键；冲突需确认交换或取消。IME 组合输入与输入框内不翻页。" { style: caption_text }
+                    text .kb_status { style: "text-xs text-muted-foreground" }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "下一页" {}
+                        button {
+                            onclick: .KbRebind("next_page")
+                            style: kb_row_btn
+                            text .kb_next {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "上一页" {}
+                        button {
+                            onclick: .KbRebind("prev_page")
+                            style: kb_row_btn
+                            text .kb_prev {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "向下翻页" {}
+                        button {
+                            onclick: .KbRebind("page_down")
+                            style: kb_row_btn
+                            text .kb_pdown {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "向上翻页" {}
+                        button {
+                            onclick: .KbRebind("page_up")
+                            style: kb_row_btn
+                            text .kb_pup {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "自动滚动开关" {}
+                        button {
+                            onclick: .KbRebind("toggle_auto_scroll")
+                            style: kb_row_btn
+                            text .kb_auto {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "专注/沉浸开关" {}
+                        button {
+                            onclick: .KbRebind("toggle_focus")
+                            style: kb_row_btn
+                            text .kb_focus {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "阅读标尺开关" {}
+                        button {
+                            onclick: .KbRebind("toggle_ruler")
+                            style: kb_row_btn
+                            text .kb_ruler {}
+                        }
+                    }
+
+                    row {
+                        style: "items-center justify-between gap-2"
+                        text "暂停/恢复推进" {}
+                        button {
+                            onclick: .KbRebind("pause_auto")
+                            style: kb_row_btn
+                            text .kb_pause {}
+                        }
+                    }
+
+                    if .kb_conflict_action != "" {
+                        col {
+                            style: "gap-2 p-3 rounded-lg border border-amber-500 bg-amber-500/10"
+                            text f"快捷键冲突：与“${.kb_conflict_action}”绑定重复" { style: "text-sm font-semibold text-foreground" }
+                            row {
+                                style: "gap-2"
+                                button {
+                                    onclick: .KbReplace
+                                    style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground"
+                                    text "交换并替换" {}
+                                }
+                                button {
+                                    onclick: .KbCancel
+                                    style: kb_row_btn
+                                    text "取消" {}
+                                }
+                            }
+                        }
+                    }
+                }
+
+                col {
+                    style: "gap-2"
+                    text "启动续读" { style: settings_label }
+                    text "开启后，重新启动进入书架时自动恢复上次打开的书；书已删除时留在书架且不循环。" { style: caption_text }
+                    button {
+                        onclick: .ResumeToggle
+                        style: "px-4 py-2 rounded-lg text-sm border border-border text-foreground hover:bg-accent self-start"
+                        if .resume_last {
+                            text "启动恢复上本书：开" {}
+                        } else {
+                            text "启动恢复上本书：关" {}
+                        }
+                    }
+                    if .resume_status != "" {
+                        text .resume_status { style: "text-xs text-muted-foreground" }
                     }
                 }
 
@@ -128,6 +308,33 @@ widget settings {
                     .line_height = lh
                 }
             }
+            try {
+                let kb_raw str = unwrap_resp(Http.get("/api/reader/keybindings"))
+                let lbl str = kb_labels_of(kb_raw)
+                if lbl != "ERR" {
+                    let parts = lbl.split("|")
+                    if parts.len() >= 8 {
+                        .kb_next = parts[0]
+                        .kb_prev = parts[1]
+                        .kb_pdown = parts[2]
+                        .kb_pup = parts[3]
+                        .kb_auto = parts[4]
+                        .kb_focus = parts[5]
+                        .kb_ruler = parts[6]
+                        .kb_pause = parts[7]
+                        .kb_status = "快捷键已就绪（服务端持久化）"
+                    }
+                }
+            } catch {
+                .kb_status = "快捷键服务暂不可用，显示本地默认"
+            }
+            try {
+                let fp_raw str = unwrap_resp(Http.get("/api/reader/focus/prefs"))
+                let fp = json.parse(fp_raw)
+                if fp.ok {
+                    .resume_last = fp.prefs.resume_last_book
+                }
+            } catch { }
         }
         .SetFont(s str) -> {
             .font_size = s
@@ -136,6 +343,122 @@ widget settings {
         .SetLineHeight(s str) -> {
             .line_height = s
             storage.set("br-line-height", s)
+        }
+        .KbRebind(action str) -> {
+            .kb_listening = true
+            .kb_conflict_action = ""
+            .kb_status = "请按下新组合键…"
+            let cstr str = captureNextKeyCombo().wait
+            .kb_listening = false
+            try {
+                let cj = json.parse(cstr)
+                let k str = "" + cj.key
+                let c bool = cj.ctrl
+                let l bool = cj.alt
+                let sh bool = cj.shift
+                if k == "" {
+                    .kb_status = "未捕获到有效按键，已取消"
+                    return
+                }
+                let resp str = kb_post_set(action, k, c, l, sh, false)
+                let rd = json.parse(resp)
+                if rd.ok == true {
+                    let lbl str = kb_labels_of(resp)
+                    if lbl != "ERR" {
+                        let parts = lbl.split("|")
+                        .kb_next = parts[0]
+                        .kb_prev = parts[1]
+                        .kb_pdown = parts[2]
+                        .kb_pup = parts[3]
+                        .kb_auto = parts[4]
+                        .kb_focus = parts[5]
+                        .kb_ruler = parts[6]
+                        .kb_pause = parts[7]
+                    }
+                    .kb_status = "已保存快捷键"
+                } else {
+                    let err str = "" + rd.error
+                    if err == "binding_conflict" {
+                        .kb_conflict_action = "" + rd.conflict_action
+                        .kb_pending_action = action
+                        .kb_pending_key = k
+                        .kb_pending_ctrl = c
+                        .kb_pending_alt = l
+                        .kb_pending_shift = sh
+                        .kb_status = "按键冲突，等待确认"
+                    } else {
+                        .kb_status = "绑定被拒绝：" + err
+                    }
+                }
+            } catch {
+                .kb_status = "按键绑定失败（响应解析错误）"
+            }
+        }
+        .KbReplace -> {
+            if .kb_pending_action != "" {
+                let resp str = kb_post_set(.kb_pending_action, .kb_pending_key, .kb_pending_ctrl, .kb_pending_alt, .kb_pending_shift, true)
+                try {
+                    let lbl str = kb_labels_of(resp)
+                    if lbl != "ERR" {
+                        let parts = lbl.split("|")
+                        .kb_next = parts[0]
+                        .kb_prev = parts[1]
+                        .kb_pdown = parts[2]
+                        .kb_pup = parts[3]
+                        .kb_auto = parts[4]
+                        .kb_focus = parts[5]
+                        .kb_ruler = parts[6]
+                        .kb_pause = parts[7]
+                    }
+                    .kb_status = "已交换并保存绑定"
+                } catch { }
+                .kb_conflict_action = ""
+                .kb_pending_action = ""
+            }
+        }
+        .KbCancel -> {
+            .kb_conflict_action = ""
+            .kb_pending_action = ""
+            .kb_status = "已取消冲突修改，原绑定未变"
+        }
+        .KbResetAll -> {
+            let r str = Http.post_json("/api/reader/keybindings/reset", json.from_value({ action: "" }))
+            let resp str = unwrap_resp(r)
+            try {
+                let lbl str = kb_labels_of(resp)
+                if lbl != "ERR" {
+                    let parts = lbl.split("|")
+                    .kb_next = parts[0]
+                    .kb_prev = parts[1]
+                    .kb_pdown = parts[2]
+                    .kb_pup = parts[3]
+                    .kb_auto = parts[4]
+                    .kb_focus = parts[5]
+                    .kb_ruler = parts[6]
+                    .kb_pause = parts[7]
+                }
+            } catch { }
+            .kb_conflict_action = ""
+            .kb_status = "已全部还原默认快捷键"
+        }
+        .KbResetOne(action str) -> {
+            let r str = Http.post_json("/api/reader/keybindings/reset", json.from_value({ action: action }))
+        }
+        .ResumeToggle -> {
+            var next_v bool = true
+            if .resume_last { next_v = false }
+            try {
+                let r str = Http.post_json("/api/reader/focus/prefs", json.from_value({
+                    resume_last_book: next_v, last_book_id: "", auto_speed: 12, immersive: false
+                }))
+                let fp = json.parse(unwrap_resp(r))
+                if fp.ok {
+                    .resume_last = fp.prefs.resume_last_book
+                    .resume_status = "启动续读设置已保存"
+                }
+            } catch {
+                .resume_status = "保存续读设置失败"
+            }
         }
     }
 }

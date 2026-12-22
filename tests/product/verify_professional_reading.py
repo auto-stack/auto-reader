@@ -151,6 +151,14 @@ for _leaf in ALL_LEAVES:
 
 from reading015_cases_t02 import T02_CASES
 CASE_FUNCS.update(T02_CASES)
+from reading015_cases_t03 import T03_CASES
+CASE_FUNCS.update(T03_CASES)
+from reading015_cases_t04 import T04_CASES
+CASE_FUNCS.update(T04_CASES)
+from reading015_cases_t05 import T05_CASES
+CASE_FUNCS.update(T05_CASES)
+from reading015_cases_t06 import T06_CASES
+CASE_FUNCS.update(T06_CASES)
 
 
 # ── Child runtime ──

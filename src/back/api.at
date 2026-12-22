@@ -5,7 +5,7 @@
 
 use db
 use bookpack: ad_locate, ad_related, ad_relocate
-use library: epub_open_url, pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write, fonts_import_face, fonts_inspect_json
+use library: epub_open_url, pdf_session_open, pdf_session_close, pdf_surface_url, book_json, chapter_json, data_dir, verified_write, fonts_import_face, fonts_inspect_json, session_command_enqueue
 use epub: epub_img_type_of
 use annotations
 use uploads
@@ -14,7 +14,7 @@ use sharedio: sh_import
 use pdf: pdf_range, pdf_file, pdf_source_ok
 use hashx: ph1
 use reading_panes: pane_open, pane_close, pane_command, pane_event, pane_state_json
-use reading_focus: keybindings_get, keybindings_set, keybindings_reset, focus_prefs_get, focus_prefs_set
+use reading_focus: keybindings_get, keybindings_set, keybindings_reset, focus_prefs_get, focus_prefs_set, focus_note_book
 use reading_stats: stats_event, stats_get_json, stats_clear_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
@@ -55,6 +55,11 @@ pub fn reader_focus_prefs_read() str {
 #[api(method = "POST", path = "/api/reader/focus/prefs")]
 pub fn reader_focus_prefs_write(resume_last_book bool, last_book_id str, auto_speed int, immersive bool) str {
     return focus_prefs_set(resume_last_book, last_book_id, auto_speed, immersive)
+}
+
+#[api(method = "POST", path = "/api/reader/focus/note-book")]
+pub fn reader_focus_note_book(book_id str) str {
+    return focus_note_book(book_id)
 }
 
 #[api(method = "POST", path = "/api/reader/pane/open")]
@@ -411,7 +416,12 @@ pub fn reader_pdf_document(session_id str, bid str) FileResponse {
 
 #[api(method = "POST", path = "/api/reader/pdf/open")]
 pub fn reader_pdf_open(book_id str, source_hash str) str {
-    return pdf_session_open(book_id, source_hash)
+    let r str = pdf_session_open(book_id, source_hash)
+    let rj = json.parse(r)
+    if rj.ok == true {
+        let nb_note str = focus_note_book(book_id)
+    }
+    return r
 }
 
 #[api(method = "POST", path = "/api/reader/pdf/close")]
@@ -445,7 +455,27 @@ pub fn reader_session_read(session_id str) str {
 /// Open and address the same managed EPUB. Avoid latest-session races.
 #[api(method = "POST", path = "/api/reader/epub/open")]
 pub fn reader_epub_open(book_id str, source_hash str) str {
-    return epub_open_url(book_id, source_hash)
+    let r str = epub_open_url(book_id, source_hash)
+    let rj = json.parse(r)
+    if rj.ok == true {
+        let nb_note str = focus_note_book(book_id)
+    }
+    return r
+}
+
+#[api(method = "POST", path = "/api/reader/command/focus")]
+pub fn reader_command_focus(session_id str, op str, payload str) str {
+    if op != "focus" && op != "display" { return "{\"ok\":false,\"error\":\"rejected_bad_op\"}" }
+    let pt str = payload.trim()
+    if pt.len() < 2 || pt.len() > 8192 || !pt.starts_with("{") { return "{\"ok\":false,\"error\":\"rejected_bad_payload\"}" }
+    try {
+        let pchk = json.parse(pt)
+        let klen int = json.len(pchk)
+        if klen < 0 { return "{\"ok\":false,\"error\":\"rejected_bad_payload\"}" }
+    } catch {
+        return "{\"ok\":false,\"error\":\"rejected_bad_payload\"}"
+    }
+    return session_command_enqueue(session_id, op, pt)
 }
 
 /// GET /api/reader/surface-url — 正式阅读页 doc-surface 装载 URL（最近会话）。

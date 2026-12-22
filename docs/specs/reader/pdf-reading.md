@@ -9,8 +9,10 @@ Reader 默认启用 PDF。未部署完整资源的环境可通过 `AUTO_READER_P
 目标样本为无口令文本 PDF 和图像扫描 PDF。仓内对照样本为
 [`text.pdf`](../../../tests/probe/pdf_authority/fixtures/text.pdf) 与
 [`scan.pdf`](../../../tests/probe/pdf_authority/fixtures/scan.pdf)。
-图像页可阅读和加页书签。当前没有 OCR、跨页批注、解密、手写或 PDF 编辑。
-文本层可见和选区可核验是两项能力。只有原件可复算的单页选区能成为共享笔记来源。
+图像页可阅读和加页书签。当前没有 OCR、口令解密、手写或 PDF 编辑；
+READER-015 起增加**有序跨页文本选区来源 v2**（见下文「跨页来源 v2」）。
+文本层可见和选区可核验是两项能力。只有原件可复算的单页选区（v1）或
+经逐段原件核验的跨页选区（v2）能成为共享笔记来源。
 
 [导入与会话](../../../src/back/pdf.at)使用[原件解析器](../../../src/back/reader_pdf/engine.rs)
 检查文件头、结尾标记、加密、页树、对象与页内容流。无 `Contents` 的空白页可以保留。
@@ -21,10 +23,10 @@ Reader 默认启用 PDF。未部署完整资源的环境可通过 `AUTO_READER_P
 
 | 检查阶段 | 当前代码的限制 | 超限反馈 |
 |---|---|---|
-| 文件与页数 | PDF 最多 16 MiB，1 至 512 个物理页 | `file_limit`、`page_limit`，空页树为 `invalid_pdf` |
+| 文件与页数 | PDF 最多 64 MiB（`67,108,864` 字节），1 至 2048 个物理页；非 PDF 书籍仍为 30 MiB（`31,457,280` 字节）并返回 `too_large` | `file_limit`、`page_limit`，空页树为 `invalid_pdf` |
 | 页面与图像 | 原件渲染尺寸的宽和高均大于 0 且不超过 4096，单个图像对象最多 16,777,216 像素 | `page_size`、`image_limit`，图像缺少有效尺寸字段为 `invalid_image` |
 | 结构遍历 | 文件对象数上限 100,000，遍历预算 500,000 项，内联嵌套深度上限 32 | `object_limit` |
-| 页内容流 | 解码后单页合计最多 4 MiB，整书最多 32 MiB | `stream_limit` |
+| 页内容流 | 解码后单页合计最多 8 MiB（`8,388,608`），整书最多 128 MiB（`134,217,728`） | `stream_limit` |
 | 页面显示 | 单张画布每边最多 8192 像素，面积最多 16,777,216 像素 | 提示改用适页，已有页面可用时保留上次视图 |
 | 文本核验 | 每页最多 64 KiB 的 UTF-8 字形文本，摘录最多 256 字节，选区 JSON 与完整文本定位值各最多 1024 字节 | `text_limit`、`quote_range`、`locator_limit` |
 
@@ -78,7 +80,7 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 或 `state_busy` 时，宿主页重读书签并重放这次增删意图，最多尝试三次。
 恢复出错时本次视图停写进度并禁用书签，保留原记录。写入失败报告 `page_write_failed`。
 
-**文本选区。** 宿主页要求选区在同一页内，摘录非空且首尾无空白。
+**文本选区（v1 页内）。** 页内定位要求选区在同一页内、摘录非空且首尾无空白；跨页选区走文末「跨页来源 v2」。
 `op=resolve` 接收下表的 `selection`，由 Reader 重新读取受管原件，
 返回字符串 `value`、逐字 `quote` 和从 1 起的物理页号 `chapter`。
 `value` 解码后为 `kind=pdf_text`、`version=1` 以及 `range`。
@@ -96,6 +98,60 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 不支持时分别报告 `no_text`、`unmapped_glyph` 或 `unsupported_glyph`。上下文、出现序、
 旋转、版本或几何不符均停止该次操作。回访还须在 PDF.js 文本层重建相同范围并核对
 摘录和旋转，不能改跳同文的第一处。共享写入、回执和导入约束见[阅读注释](reading-annotations.md)。
+
+## 大书限额迁移、缓存与资源预算（READER-015 SD-04，T-05）
+
+- **限额与边界迁移表（旧值 → 新值）**：
+
+| 项 | 012 旧值与行为 | 015 新值与行为 | 测试迁移 |
+|---|---|---|---|
+| PDF 文件字节 | 16 MiB：`16 MiB` 合法、`16 MiB+1` `file_limit` | 64 MiB：`64 MiB−1`、`64 MiB` 合法，`64 MiB+1` `file_limit`；`16 MiB`、`16 MiB+1` 均合法 | `pdf_workspace.check_file_budget` 改为 `64MiB−1/64MiB/64MiB+1` 上下对照并保留 `16MiB` 与 `16MiB+1` 合法断言；`probe/pdf_authority/service.py` 改测 `64MiB+1` 非 PDF 头得 `file_limit`、`16MiB+1` 非 PDF 头越过字节门后得 `invalid_pdf` |
+| 物理页数 | 512 页：`512` 合法、`513` `page_limit` | 2048 页：`512`、`513` 合法，`2048` 合法、`2049` `page_limit` | `check_assets` 改为 `2048/2049` 上下对照并增加显式 `513` 页合法导入断言 |
+| 外层路径导入顺序 | 通用 30 MiB 预检先拦截 `>30 MiB` PDF（报 `too_large`） | 扩展名为 `.pdf` 的分流在通用 30 MiB 之前，直接走 `64 MiB` 规则 | V-07a 及 T-00 基线复测 |
+| 上传票据 | `limit_for(kind)` 仅按 kind 限 30 MiB | `limit_for(kind, name)`：PDF 名 `.pdf` 在 `begin` 超限返回 `code="file_limit"`，`begin` 声明 64 MiB 合法、`64 MiB+1` 拒绝；原始 octet-stream 接收受 `max_file_bytes=max_wire_bytes=64 MiB` 约束，超限由受管 raw 通道拒绝且 `finish` 不落脏书目 | V-07a |
+| 页内容流 | 单页 4 MiB、整书 32 MiB | 单页 8 MiB、整书 128 MiB | `check_assets` 流超限样本改为 `8 MiB+1` |
+
+- **PDF.js 分块与原件哈希缓存**：`pdf-host.js` `getDocument` 的 `rangeChunkSize` 设为
+  `1,048,576`（1 MiB）。`engine.rs` `pdf_file_verified(path, source)` 对受管原件的
+  `sha256:<hex>` 校验按 `(路径, 大小, mtime)` 缓存（最多 64 项，任一文件属性变化即重读重算），
+  消除每个 206 Range 块整文件重哈希的根因；`pdf.at` `pdf_matches` 走该缓存函数。页解析文档缓存
+  `open_doc_cached` 按 `(path, size, mtime)` 保存至多 2 个 `Arc<Pdf>` 条目（LRU），缓存命中不重读文件；
+  每次核验仍逐页执行 `check_range` 的原件字形/几何校验，缓存不放宽核验。
+- **会话与页面流预算不变项**：`MAX_TEXT` 仍为每页 64 KiB UTF-8，摘录合并后 ≤256 UTF-8 字节，
+  页面最大边长 4096 pt、单图 16,777,216 像素；显示画布栅格仍 `w*h ≤ 16,777,216` 且 `max(w,h) ≤ 8192`，
+  视图尺寸与画布预算继续分离。首次表面装载 8 秒 `cleanupTimer` 保留（015 冻结预算要求正文画布
+  首屏从导航到就绪 ≤6.0 秒）。
+- **大书资源与释放预算（015 冻结）**：64 MiB 大书导入+浏览期间 Reader 后端峰值 RSS 相对启动基线
+  增量 ≤256 MiB；关书后 PDF 会话租约释放（`pdf/range` 携带旧 `session_id` 返回 `wrong_session_or_source`、
+  `/api/reader/session` `found:false`）、视图销毁且 PDF.js worker 终止（`dispose()` 调 `loading.destroy()` 并
+  关闭文件句柄与监听，`document.body.dataset.disposed="1"` 可观测）。
+
+## 跨页来源 v2（`pdf_segments`，READER-015 SD-04）
+
+- **版本与信封**：页内 `pdf_text`（`version=1`、`locator.v=1`）原格式与行为完全不变。新增跨页版本
+  `kind="pdf_segments"`、`version=2`，`locator` 仍为 3 键 `{kind:"pdf_segments", v:2, value:<紧凑 JSON 字符串>}`；
+  `source` 仍为冻结 7 键（`book_id="book:<id>"`、`source_hash`、`title`、`author`、`quote`、`chapter`、`locator`），
+  **Notes 端 `notes.fpack/1` 冻结 schema 无需修改**（已在 T-00 用冻结 Notes 二进制实测 capture/get/update/import 无损）。
+- **`value` 结构**：紧凑 JSON，UTF-8 ≤1024 字节：
+  `{"kind":"pdf_segments","version":2,"b":"<book_id>","h":"sha256:<64hex>","pages":[<段>,...]}`。
+  `b`/`h` 由服务端在 `resolve` 时写入（绑定书目与原件摘要，防跨书/跨版拼接复用），非客户端自述。
+- **每段结构**：存储段含 `p`（0 基物理页索引）、`r`（旋转 0/90/180/270）、`s`/`e`（页内 UTF-8 半开字节区间
+  `[s,e)`）、`q`（该段逐字原文引文）、`o`（页内出现序，从 1 起，重叠匹配计入）、`x`/`y`（前后各至多 12 个
+  Unicode 标量上下文）、`f`/`l`（首末字形的百万分比页坐标，与 v1 `geometry.first/last` 同口径）。
+  输入 `resolve` 用段请求 `{"kind":"pdf_segments","version":2,"pages":[{"p","r","s","e","q","o","x","y"}...]}`，
+  请求体 ≤2048 字节，**不接受** `b/h/f/l` 等未知键（`serde(deny_unknown_fields)`）。
+- **整组约束（任一失败整组拒绝，零部分输出）**：
+  - 段数 `2..=16`（`locator_limit`）；`p` 严格递增（`page_order`；非相邻但递增且中间页被跳过亦允许保留段序，宿主页 DOM 拖选路径要求展开页连续，缺页报前端 `page_gap` 不提交）。
+  - 每段独立复用 v1 `check_range` 全项校验（旋转、UTF-8 区间与逐字 quote、前后文 `context`、出现序 `occurrence`、首末字坐标 `f/l`；混扫无文字页报 `no_text`，错页/超页 `wrong_page`，上下文或区间不符 `quote_range`/`context`）。
+  - `source.quote` = 各段 `q` 用单个换行 `"\n"` 精确连接，非空且 UTF-8 ≤256 字节（超出 `quote_limit`）；`source.chapter` = 首段 `p + 1`。
+  - `op=verify` 入参为完整 `value`（≤1024 字节）：重新核验 `b`（书）、`h`（摘要）与原件当前摘要一致、页段顺序与逐段 `check_range` 及 `f/l` 几何，输出同样的 `{ok, value, quote, chapter}`。`pdf.at` `pdf_source_ok` 用该结果比对 `source.quote` 与 `chapter`，`sharedio.at` 在共享导入前对每条来源复核，旧服务保留本地未发送草稿并明确提示。
+  - `api.at` `fp_note_capture` 仅允许 PDF 书使用 `pdf_text` / `pdf_segments`，非 PDF 书提交具名拒绝 `invalid_locator`。
+- **宿主页行为**：跨页拖选必须两端点均落在已展开文字层页内；`proposal()` 生成 `SegReq` 后先本地预检
+  （端点未映射 `unmapped_endpoint`、跨未展开页 `page_gap`、无文字扫描页 `no_text`、单段超限 `locator_limit`、
+  合并 quote 超 256B `quote_limit`），失败时置 `window.__pdfLastReject` 并在底部状态栏明示、不启用保存或提交
+  时保留原草稿（`fp/draft/put` 检查点不在拒绝路径被清除）。编辑器 `#excerptPage` 对跨页来源显示
+  「跨页 第 X–Y 页」。回访与重绘通过 `verifySource` 核验后把各段映射为 PDF.js Range 列表同时高亮，
+  在跨页列表/导出回导/Notes 改文后复用同一 `verify` 路径。
 
 ## 验收任务
 

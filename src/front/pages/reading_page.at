@@ -39,6 +39,7 @@ use libview: unwrap_resp
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
 use.web mountProductEngine from "src/front/ports/engine_host.at"
+use.web mountDualSurface from "src/front/ports/dual_host.at"
 // READER-010 T-03：本机/web 文件选择端口（字体导入；封面流同款双轨形态）。
 use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
 use.web nativeSelectedFiles from "src/front/ports/picker_mode.at"
@@ -564,7 +565,7 @@ fn slice_effective(raw str) str {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str) }
 
     model {
         var book_id int = 0
@@ -575,6 +576,12 @@ widget reading_page {
         var is_epub bool = false
         var is_pdf bool = false
         var pdf_sid str = ""
+        var dual_on bool = false
+        var dual_input str = ""
+        var dual_note str = ""
+        var dual_p1_sid str = ""
+        var dual_p2_sid str = ""
+        var focus_note str = ""
         var is_ad bool = false
         var ad_title str = ""
         var ad_profile bool = true
@@ -1994,8 +2001,60 @@ widget reading_page {
                                     style: "px-3 py-1.5 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
                                     text "批注所选" {}
                                 }
+                                button {
+                                    onclick: .FocusCmd("ruler")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "标尺" {}
+                                }
+                                button {
+                                    onclick: .FocusCmd("paragraph")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "逐段" {}
+                                }
+                                button {
+                                    onclick: .FocusCmd("rsvp")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "速读" {}
+                                }
+                                button {
+                                    onclick: .FocusCmd("autoscroll")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "自动滚动" {}
+                                }
+                                button {
+                                    onclick: .FocusCmd("pause")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "暂停推进" {}
+                                }
+                                button {
+                                    onclick: .FocusCmd("immersive_on")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "沉浸" {}
+                                }
+                                button {
+                                    onclick: .FocusCmd("immersive_off")
+                                    style: "px-2 py-1.5 text-xs border border-border rounded-lg text-foreground"
+                                    text "退出沉浸" {}
+                                }
+                                input {
+                                    value: .dual_input
+                                    oninput: .DualInput
+                                    placeholder: "第二本书ID(可留空)"
+                                    style: "w-32 px-2 py-1 text-xs border border-border rounded-lg bg-background text-foreground"
+                                }
+                                button {
+                                    onclick: .DualStart
+                                    style: "px-2.5 py-1.5 text-xs bg-[#125b50] text-white rounded-lg"
+                                    text "双书对照" {}
+                                }
                                 if .sel_note != "" {
                                     text .sel_note { style: "text-xs text-muted-foreground" }
+                                }
+                                if .dual_note != "" {
+                                    text .dual_note { style: "text-xs text-muted-foreground" }
+                                }
+                                if .focus_note != "" {
+                                    text .focus_note { style: "text-xs text-muted-foreground" }
                                 }
                             }
                             if .surface_failed {
@@ -3001,7 +3060,107 @@ widget reading_page {
             .ann_locator = loc
             .ann_dlg_note = ""
         }
+        .DualInput(v str) -> { .dual_input = v }
+        .FocusCmd(mode str) -> {
+            var tsid str = .epub_sid
+            if .dual_on {
+                if .dual_p1_sid != "" { tsid = .dual_p1_sid }
+            } else {
+                if tsid == "" { tsid = .pdf_sid }
+            }
+            if tsid != "" {
+                let pl str = "{\"mode\":\"" + mode + "\"}"
+                try {
+                    Http.post_json("/api/reader/command/focus", json.from_value({ session_id: tsid, op: "focus", payload: pl }))
+                    .focus_note = "专注指令已发送：" + mode
+                } catch {
+                    .focus_note = "专注指令发送失败"
+                }
+            }
+        }
+        .DualStart -> {
+            .dual_note = "正在建立双窗格会话…"
+            try {
+                var p2id str = .dual_input.trim()
+                if p2id == "" {
+                    let allr = json.parse(unwrap_resp(Http.get("/api/library/books")))
+                    for b in allr.books {
+                        if p2id == "" {
+                            let bid str = "" + b.book_id
+                            if bid != .route_id { p2id = bid }
+                        }
+                    }
+                }
+                if p2id == "" || p2id == .route_id {
+                    .dual_note = "需要另一本不同的书用于对照"
+                    return
+                }
+                let b1 = json.parse(unwrap_resp(Http.get("/api/library/books/" + .route_id)))
+                let b2 = json.parse(unwrap_resp(Http.get("/api/library/books/" + p2id)))
+                let sh1 str = "" + b1.source_hash
+                let sh2 str = "" + b2.source_hash
+                let fmt1 str = "" + b1.format
+                let fmt2 str = "" + b2.format
+                if sh1 == "" || sh2 == "" {
+                    .dual_note = "书目或原件摘要缺失"
+                    return
+                }
+                let p1r = json.parse(unwrap_resp(Http.post_json("/api/reader/pane/open", json.from_value({ pane_id: "p1", book_id: .route_id, source_hash: sh1, engine: "" }))))
+                if p1r.ok != true {
+                    .dual_note = "窗格 1 会话建立失败"
+                    return
+                }
+                let p2r = json.parse(unwrap_resp(Http.post_json("/api/reader/pane/open", json.from_value({ pane_id: "p2", book_id: p2id, source_hash: sh2, engine: "" }))))
+                if p2r.ok != true {
+                    let s1close str = "" + p1r.session_id
+                    Http.post_json("/api/reader/pane/close", json.from_value({ session_id: s1close }))
+                    .dual_note = "窗格 2 会话建立失败"
+                    return
+                }
+                let s1 str = "" + p1r.session_id
+                let s2 str = "" + p2r.session_id
+                var k1 str = "epub"
+                if fmt1 == "pdf" { k1 = "pdf" }
+                var k2 str = "epub"
+                if fmt2 == "pdf" { k2 = "pdf" }
+                var du str = "/api/reader/asset/dual-host.html?session=" + s1
+                du = du + "&p1_sid=" + s1 + "&p1_kind=" + k1 + "&p1_doc=" + .route_id + "&p1_hash=" + sh1
+                du = du + "&p2_sid=" + s2 + "&p2_kind=" + k2 + "&p2_doc=" + p2id + "&p2_hash=" + sh2
+                .dual_p1_sid = s1
+                .dual_p2_sid = s2
+                .dual_on = true
+                .surface_url = du
+                .dual_note = "双书对照已开启"
+                let mr str = mountDualSurface(s1, du).wait
+                if mr != "ok" {
+                    .focus_note = "双窗格宿主装载：" + mr
+                }
+            } catch {
+                .dual_note = "双窗格建立失败（服务响应异常）"
+            }
+        }
+        .DualStop -> {
+            if .dual_p1_sid != "" {
+                try { Http.post_json("/api/reader/pane/close", json.from_value({ session_id: .dual_p1_sid })) } catch { }
+            }
+            if .dual_p2_sid != "" {
+                try { Http.post_json("/api/reader/pane/close", json.from_value({ session_id: .dual_p2_sid })) } catch { }
+            }
+            .dual_on = false
+            .dual_p1_sid = ""
+            .dual_p2_sid = ""
+            .dual_note = "双窗格已关闭"
+        }
         .Back -> {
+            if .dual_on {
+                if .dual_p1_sid != "" {
+                    try { Http.post_json("/api/reader/pane/close", json.from_value({ session_id: .dual_p1_sid })) } catch { }
+                }
+                if .dual_p2_sid != "" {
+                    try { Http.post_json("/api/reader/pane/close", json.from_value({ session_id: .dual_p2_sid })) } catch { }
+                }
+                .dual_on = false
+            }
             if .is_pdf {
                 if .pdf_sid != "" {
                     try {

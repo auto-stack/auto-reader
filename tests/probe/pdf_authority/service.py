@@ -119,7 +119,8 @@ def check(binary, work):
     with reader(binary, work) as (base, call):
         bad = work / "bad.pdf"
         for content, code in [(b"not a PDF", "invalid_pdf"), (TEXT.read_bytes()[:-128], "invalid_pdf"),
-                              (b"x" * (16 * 1024 * 1024 + 1), "file_limit")]:
+                              (b"x" * (64 * 1024 * 1024 + 1), "file_limit"),
+                              (b"x" * (16 * 1024 * 1024 + 1), "invalid_pdf")]:
             bad.write_bytes(content)
             result = call("/api/library/import", path=bad.as_posix(), author="", force=False)
             assert result["code"] == code and not call("/api/library/books")["books"], result

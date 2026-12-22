@@ -135,13 +135,15 @@ def check_assets(args, work):
             doc.xref_set_key(doc[0].xref, 'Contents', f'[{valid} 0 R 9999 0 R]')
             bad.write_bytes(doc.tobytes())
             reject(bad, 'invalid_page')
+        # READER-015: MAX_PAGE_STREAM raised 4 MiB -> 8 MiB. 4 MiB+1 is now legal; 8 MiB+1 rejects.
         with fitz.open(TEXT) as doc:
-            doc.update_stream(doc[0].get_contents()[0], b' ' * 4194305, compress=True)
+            doc.update_stream(doc[0].get_contents()[0], b' ' * (8 * 1024 * 1024 + 1), compress=True)
             bad.write_bytes(doc.tobytes())
             reject(bad, 'stream_limit')
+        # READER-015: page limit raised 512 -> 2048. 512 and 513 both legal; 2048 ok / 2049 page_limit.
         with fitz.open() as doc:
             doc.new_page().insert_text((20, 60), 'First page')
-            for _ in range(511):
+            for _ in range(2047):
                 doc.new_page()
             long_book = doc.tobytes()
             doc.new_page()
@@ -149,36 +151,52 @@ def check_assets(args, work):
             reject(bad, 'page_limit')
         bad.write_bytes(long_book)
         book, _ = import_pdf(call, bad)
-        assert book['chapter_count'] == 512
-        print('D-01: offline worker, decoder, encryption, actions, bad page, page size, 512/513 pages')
+        assert book['chapter_count'] == 2048
+        # Explicit legacy 513-page legal control (was page_limit in 012).
+        with fitz.open() as doc513:
+            for _ in range(513):
+                doc513.new_page()
+            b513 = work / 'pages513.pdf'
+            b513.write_bytes(doc513.tobytes())
+        bk513, _ = import_pdf(call, b513)
+        assert bk513['chapter_count'] == 513
+        print('D-01: offline worker, decoder, encryption, actions, bad page, page size, 2048/2049 pages and 513 legal')
 
 
 def check_file_budget(args, work):
-    """The same valid two-page document at the exact limit and one byte over."""
+    """PDF byte limit migrated 16 MiB -> 64 MiB: 64MiB-1, 64MiB, 16MiB legal; 64MiB+1 file_limit."""
     import fitz
     original = TEXT.read_bytes()
     head, marker, rest = original.rpartition(b'startxref')
     assert marker and head.endswith((b'\n', b'\r'))
-    limit = 16 * 1024 * 1024
-    # Insert whitespace after the trailer, preserving every object and xref.
-    offset = limit - len(original)
+    limit = 64 * 1024 * 1024
+    old_limit = 16 * 1024 * 1024
     path = work / 'boundary.pdf'
     with reader(args.binary, work) as (_, call):
-        for extra in (1, 0):
-            path.write_bytes(head + b' ' * (offset + extra) + marker + rest)
+        for extra in (1, 0, -1):
+            path.write_bytes(head + b' ' * (limit - len(original) + extra) + marker + rest)
             assert path.stat().st_size == limit + extra
             with fitz.open(path) as oracle:
                 assert len(oracle) == 2 and oracle[0].get_text().count(QUOTE) == 2
             before = sha(path)
-            if extra:
+            if extra > 0:
                 result = call('/api/library/import', path=path.as_posix(), author='', force=False)
                 assert result['code'] == 'file_limit', result
-                assert not call('/api/library/books')['books']
             else:
                 book, _ = import_pdf(call, path)
-                assert book['size'] == limit and book['chapter_count'] == 2
+                assert book['size'] == limit + extra and book['chapter_count'] == 2
             assert sha(path) == before
-    print('D-01-bytes: 16777217 rejected without registration, 16777216 imported unchanged')
+        # Legacy 16 MiB exact boundary still legal under new cap.
+        path.write_bytes(head + b' ' * (old_limit - len(original)) + marker + rest)
+        bk16, _ = import_pdf(call, path)
+        assert bk16['size'] == old_limit
+        # Legacy 16 MiB + 1 now legal (byte check passes; valid PDF imports).
+        path.write_bytes(head + b' ' * (old_limit + 1 - len(original)) + marker + rest)
+        bk16p, _ = import_pdf(call, path)
+        assert bk16p['size'] == old_limit + 1
+        n_books = len(call('/api/library/books')['books'])
+        assert n_books == 4, n_books
+    print('D-01-bytes: 64MiB+1 rejected, 64MiB/64MiB-1/16MiB/16MiB+1 imported unchanged')
 
 
 def state(session, **changes):

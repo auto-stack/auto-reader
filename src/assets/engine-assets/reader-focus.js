@@ -77,6 +77,7 @@ export function setupFocusModes(ctx) {
         rulerOn: false, immersive: false, autoScrollSteps: 0, paraIndex: 0, rsvpIndex: 0,
         tokens: [], sourceText: '', lineBoxesCount: 0, rulerLine: 0,
         lastReason: '', lastTtsPreempted: false, disposed: false, tickCount: 0,
+        lastAction: '', navSeq: 0,
     }
     let bindings = FALLBACK_BINDINGS.map(b => ({ ...b }))
     let rulerEl = null
@@ -231,20 +232,17 @@ export function setupFocusModes(ctx) {
         state.mode = next
         state.paused = false
         state.lastReason = 'enter:' + next
+        state.rulerOn = next === 'ruler'
+        hideRuler()
         if (next === 'none') {
-            state.rulerOn = false
             state.running = false
-            hideRuler()
             return snapshot()
         }
         if (next === 'ruler') {
-            state.rulerOn = true
             state.running = true
             showRuler()
             return snapshot()
         }
-        state.rulerOn = next === 'ruler' ? true : state.rulerOn
-        if (!state.rulerOn) hideRuler()
         state.running = true
         if (next === 'autoscroll') {
             // Nothing else advances; start single timer.
@@ -292,13 +290,7 @@ export function setupFocusModes(ctx) {
     }
 
     function toggleRuler() {
-        if (state.mode === 'ruler') return setMode('none')
-        const prev = state.mode
-        state.rulerOn = !state.rulerOn
-        if (state.rulerOn) showRuler()
-        else hideRuler()
-        if (prev !== 'none' && prev !== 'ruler' && state.rulerOn) return snapshot()
-        return snapshot()
+        return setMode(state.mode === 'ruler' ? 'none' : 'ruler')
     }
 
     function toggleAutoScroll() {
@@ -314,6 +306,7 @@ export function setupFocusModes(ctx) {
             tokensCount: state.tokens.length, tickCount: state.tickCount, lastReason: state.lastReason,
             lastTtsPreempted: state.lastTtsPreempted, disposed: state.disposed,
             lineBoxesCount: state.lineBoxesCount, rulerLine: state.rulerLine,
+            lastAction: state.lastAction, navSeq: state.navSeq,
         }
     }
 
@@ -384,7 +377,23 @@ export function setupFocusModes(ctx) {
         return bindings
     }
 
+    function isRtlDirection() {
+        try {
+            if (typeof ctx.isRtl === 'function') return !!ctx.isRtl()
+        } catch (e) { /* fall through */ }
+        const doc = activeDoc() || document
+        try {
+            const bodyDir = doc.body && doc.defaultView ? doc.defaultView.getComputedStyle(doc.body).direction : ''
+            const htmlDir = doc.documentElement ? doc.documentElement.dir : ''
+            const cs = doc.defaultView && doc.body ? doc.defaultView.getComputedStyle(doc.body) : null
+            return bodyDir === 'rtl' || htmlDir === 'rtl' || (cs && cs.direction === 'rtl') || false
+        } catch (e) { return false }
+    }
+
     function handleAction(action) {
+        state.lastAction = action
+        state.navSeq = (state.navSeq || 0) + 1
+        try { host.setAttribute('data-ar-last-action', action); host.setAttribute('data-ar-key-seq', String(state.navSeq)) } catch (e) {}
         try { onAction && onAction(action) } catch (e) {}
         if (action === 'next_page' || action === 'page_down') { view.renderer.next(); return true }
         if (action === 'prev_page' || action === 'page_up') { view.renderer.prev(); return true }
@@ -396,19 +405,24 @@ export function setupFocusModes(ctx) {
     }
 
     function handleKey(e, fromSectionDoc) {
+        if (e.defaultPrevented) return false
         // Selection has priority over turning pages for plain arrow keys.
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             const t = e.target
             if (!isInputTarget(t)) {
                 try {
-                    const doc = (t && t.ownerDocument) || document
+                    const doc = (t && t.nodeType === 9) ? t : ((t && t.ownerDocument) || document)
                     const sel = doc.getSelection && doc.getSelection()
                     if (sel && !sel.isCollapsed && !e.shiftKey) return false
                 } catch (err) { /* noop */ }
             }
         }
-        const act = resolveKeyAction(e, bindings)
+        let act = resolveKeyAction(e, bindings)
         if (!act) return false
+        if (isRtlDirection() && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+            if (act === 'next_page') act = 'prev_page'
+            else if (act === 'prev_page') act = 'next_page'
+        }
         e.preventDefault()
         handleAction(act)
         return true
@@ -441,7 +455,7 @@ export function setupFocusModes(ctx) {
     reloadBindings()
     const api = {
         snapshot, setMode, pause, resume, setSpeed, toggleRuler, toggleAutoScroll, setImmersive,
-        refreshRuler, snapRuler, handleKey, handleAction, reloadBindings,
+        refreshRuler, snapRuler, handleKey, handleAction, reloadBindings, isRtlDirection,
         lineBoxes: () => computeLineBoxes(activeDoc()),
         get bindings() { return bindings },
         state,

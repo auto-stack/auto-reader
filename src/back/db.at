@@ -13,6 +13,7 @@ use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
 use uploads: finish_font
+use reader_pdf: font_engine
 
 // ═══════════════════════════════════════════════════════════
 // In-memory storage
@@ -395,7 +396,19 @@ pub fn library_fonts_import(handle str) str {
     if tr.ok != true {
         return trj
     }
-    return fonts_import_commit(fid, "" + tr.path, "" + tr.name)
+    let tpath str = "" + tr.path
+    if tpath.ends_with(".ttc") {
+        let out_ttf str = dest + "/" + fid + ".ttf"
+        let exr str = font_engine(tpath, out_ttf, "extract:0")
+        fs.delete(tpath)
+        let exj = json.parse(exr)
+        if exj.ok != true {
+            fs.delete(out_ttf)
+            return "{\"ok\":false,\"message\":\"rejected_bad_font: ttc extract failed\"}"
+        }
+        return fonts_import_commit(fid, out_ttf, "" + tr.name)
+    }
+    return fonts_import_commit(fid, tpath, "" + tr.name)
 }
 
 pub fn library_fonts_import_path(path str) str {

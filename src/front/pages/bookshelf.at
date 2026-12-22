@@ -16,6 +16,46 @@ use.web transferLocalFile from "src/front/ports/file_host.at"
 use.web cancelActiveTransfer from "src/front/ports/file_host.at"
 use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
 use.web nativeSelectedFiles from "src/front/ports/picker_mode.at"
+use.web shelfSessionGet from "src/front/ports/kb_capture.at"
+use.web shelfSessionSet from "src/front/ports/kb_capture.at"
+
+fn stats_bundle_text(filter_bid str) str {
+    let u str = "/api/reader/stats/query?book_id=" + filter_bid
+    let raw str = unwrap_resp(Http.get(u))
+    let d = json.parse(raw)
+    if d.ok != true {
+        return "{\"summary\":\"统计读取失败\",\"days\":\"\",\"books\":\"\"}"
+    }
+    let tsec int = d.total_seconds
+    let asess int = d.active_sessions
+    var summary str = "累计 "
+    summary = summary + tsec.to_string() + " 秒 · 活动会话 "
+    summary = summary + asess.to_string()
+    var dlines str = ""
+    var n int = 0
+    for day in d.days {
+        let dt str = "" + day.date
+        let sec int = day.seconds
+        if n > 0 { dlines = dlines + "\n" }
+        dlines = dlines + dt + "："
+        dlines = dlines + sec.to_string() + " 秒"
+        n = n + 1
+    }
+    if n == 0 { dlines = "暂无有效阅读时长（空日 0 秒）" }
+    var blines str = ""
+    for day2 in d.days {
+        let dt2 str = "" + day2.date
+        for bk in day2.books {
+            let bid str = "" + bk.book_id
+            let bsec int = bk.seconds
+            blines = blines + dt2 + " "
+            blines = blines + bid + "："
+            blines = blines + bsec.to_string() + " 秒\n"
+        }
+    }
+    if blines == "" { blines = "无书目明细" }
+    return json.from_value({ summary: summary, days: dlines, books: blines })
+}
 
 style chip_st = "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs"
 
@@ -114,7 +154,7 @@ fn bulk_summary(payload str, requested str, expected_count int) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk }
 
     model {
         var picker_open bool = false
@@ -143,6 +183,13 @@ widget bookshelf {
         var pending_ids str = ""
         var pending_total int = 0
         var pending_label str = ""
+        var stats_open bool = false
+        var stats_summary str = ""
+        var stats_days_text str = ""
+        var stats_books_text str = ""
+        var stats_filter str = ""
+        var stats_confirm_open bool = false
+        var resume_hint str = ""
     }
 
     view {
@@ -164,6 +211,11 @@ widget bookshelf {
                 }
                 row {
                     style: "items-center gap-2 flex-wrap max-w-full"
+                    button {
+                        onclick: .ToggleStats
+                        style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
+                        text "阅读统计" {}
+                    }
                     if .is_importing {
                         button {
                             onclick: .CancelImport
@@ -732,6 +784,71 @@ widget bookshelf {
             if .picker_open {
                 FileDialog (open: true, title: "导入书籍", selectionMode: "multipleFiles", filters: .book_picker_filters, onaccepted: .NativeFilesAccepted($event), oncancelled: .NativeFilesCancelled, onerror: .NativeFilesError($event)) {}
             }
+            if .stats_open {
+                col {
+                    style: "fixed inset-0 z-50 items-center justify-center bg-black/30 p-6"
+                    col {
+                        style: "w-full max-w-xl bg-card text-card-foreground rounded-xl border border-border p-5 gap-3 shadow-xl"
+                        row {
+                            style: "items-center justify-between gap-3"
+                            text "阅读统计" { style: "text-base font-semibold text-foreground" }
+                            button {
+                                onclick: .ToggleStats
+                                style: "px-3 py-1 rounded border border-border text-xs"
+                                text "关闭" {}
+                            }
+                        }
+                        text .stats_summary { style: "text-sm font-semibold" }
+                        row {
+                            style: "items-center gap-2"
+                            input {
+                                value: .stats_filter
+                                oninput: .StatsFilterInput
+                                placeholder: "按 book_id 过滤（留空全部）"
+                                style: "flex-1 px-2 py-1.5 border border-border rounded text-xs bg-background"
+                            }
+                            button {
+                                onclick: .StatsApplyFilter
+                                style: "px-3 py-1.5 rounded bg-primary text-primary-foreground text-xs"
+                                text "按书查看" {}
+                            }
+                            button {
+                                onclick: .StatsRefresh
+                                style: "px-3 py-1.5 rounded border border-border text-xs"
+                                text "刷新" {}
+                            }
+                        }
+                        text "按日期明细" { style: "text-xs font-semibold text-muted-foreground" }
+                        text .stats_days_text { style: "text-xs whitespace-pre-line text-foreground" }
+                        text "书目明细" { style: "text-xs font-semibold text-muted-foreground" }
+                        text .stats_books_text { style: "text-xs whitespace-pre-line text-muted-foreground" }
+                        button {
+                            onclick: .StatsClearAsk
+                            style: "px-3 py-1.5 rounded border border-destructive text-destructive text-xs self-start"
+                            text "清除统计记录" {}
+                        }
+                        if .stats_confirm_open {
+                            col {
+                                style: "p-3 rounded-lg border border-border bg-muted/40 gap-2"
+                                text "确认清除阅读统计？此操作只删除时长记录，不影响书籍、进度和笔记。" { style: "text-xs text-foreground" }
+                                row {
+                                    style: "gap-2"
+                                    button {
+                                        onclick: .StatsClearCancel
+                                        style: "px-3 py-1.5 rounded border border-border text-xs"
+                                        text "取消清除" {}
+                                    }
+                                    button {
+                                        onclick: .StatsClearOk
+                                        style: "px-3 py-1.5 rounded bg-destructive text-white text-xs"
+                                        text "确认清除" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -739,6 +856,90 @@ widget bookshelf {
         .Init -> {
             store.Init()
             .import_result = ""
+            try {
+                if shelfSessionGet("ar-015-resume-done") != "1" {
+                    shelfSessionSet("ar-015-resume-done", "1")
+                    let fpr str = unwrap_resp(Http.get("/api/reader/focus/prefs"))
+                    let fpj = json.parse(fpr)
+                    if fpj.ok {
+                        let fpo = fpj.prefs
+                        let r_on bool = fpo.resume_last_book
+                        let lb str = "" + fpo.last_book_id
+                        if r_on {
+                            if lb != "" {
+                                var found_b bool = false
+                                var bfmt str = ""
+                                try {
+                                    let br str = unwrap_resp(Http.get("/api/library/books/" + lb))
+                                    if br.trim() != "" {
+                                        let bj = json.parse(br)
+                                        let bid2 str = "" + bj.book_id
+                                        if bid2 == lb {
+                                            found_b = true
+                                            bfmt = "" + bj.format
+                                        }
+                                    }
+                                } catch { found_b = false }
+                                if found_b {
+                                    var dest_r str = "/book/" + lb + "/chapter/1"
+                                    if bfmt == "pdf" { dest_r = "/book/" + lb + "/chapter/0" }
+                                    router.push(dest_r)
+                                } else {
+                                    let sp_v int = fpo.auto_speed
+                                    let im_v bool = fpo.immersive
+                                    let cl_r str = Http.post_json("/api/reader/focus/prefs", json.from_value({ resume_last_book: r_on, last_book_id: "", auto_speed: sp_v, immersive: im_v }))
+                                    .resume_hint = "上本书已移除，已留在书架"
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch { }
+        }
+        .ToggleStats -> {
+            var st_next bool = true
+            if .stats_open { st_next = false }
+            .stats_open = st_next
+            if .stats_open {
+                .stats_confirm_open = false
+                try {
+                    let b = json.parse(stats_bundle_text(.stats_filter))
+                    .stats_summary = "" + b.summary
+                    .stats_days_text = "" + b.days
+                    .stats_books_text = "" + b.books
+                } catch { .stats_summary = "统计读取失败" }
+            }
+        }
+        .StatsRefresh -> {
+            try {
+                let b = json.parse(stats_bundle_text(.stats_filter))
+                .stats_summary = "" + b.summary
+                .stats_days_text = "" + b.days
+                .stats_books_text = "" + b.books
+            } catch { .stats_summary = "统计读取失败" }
+        }
+        .StatsFilterInput(v str) -> { .stats_filter = v }
+        .StatsApplyFilter -> {
+            try {
+                let b = json.parse(stats_bundle_text(.stats_filter))
+                .stats_summary = "" + b.summary
+                .stats_days_text = "" + b.days
+                .stats_books_text = "" + b.books
+            } catch { .stats_summary = "统计读取失败" }
+        }
+        .StatsClearAsk -> { .stats_confirm_open = true }
+        .StatsClearCancel -> {
+            .stats_confirm_open = false
+        }
+        .StatsClearOk -> {
+            try {
+                let r str = Http.post_json("/api/reader/stats/clear", json.from_value({ scope: "all", book_id: "", confirm: true }))
+                let b = json.parse(stats_bundle_text(.stats_filter))
+                .stats_summary = "" + b.summary
+                .stats_days_text = "" + b.days
+                .stats_books_text = "" + b.books
+            } catch { }
+            .stats_confirm_open = false
         }
         .OpenBook(book_id str) -> {
             router.push("/book/" + book_id)

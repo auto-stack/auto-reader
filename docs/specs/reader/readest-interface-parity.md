@@ -1,5 +1,5 @@
 # readest-interface-parity
-状态：delivered · 2026-11-05 · 来源 [READER-008](../../plans/archived/008-readest-workspace-and-library-parity.md)（[design03 §7](../../design/03-readest-workspace-and-library.md)）。
+状态：delivered · 2026-11-05 · 来源 [READER-008](../../plans/archived/008-readest-workspace-and-library-parity.md)（[design03 §7](../../design/03-readest-workspace-and-library.md)）。2026-12-23 追加 READER-015 SD-02 增量（见文末，随 015 交付发布）。
 
 READER-012 的 PDF 工作区和按格式排版见文末。早期版本记录仅说明各自范围。
 
@@ -111,3 +111,21 @@ Vue 等待文档挂载的请求保留 1200 毫秒，PDF 宿主页首次装载超
 初次装载失败时显示错误并停用工具。页状态损坏时应可继续浏览并保留原记录。
 各项验收应记录实际输入、视口、主题、截图、页面几何和独立读回结果。
 服务探针、宿主页和产品窗口的结果分开记录。
+
+## 快捷键、专注、沉浸与续读界面对齐（READER-015 SD-02，T-03）
+
+参考 Readest v0.12.16 `KeyboardShortcutsSettings`、`useShortcuts/processKeyEvent`、
+`readingRuler`、`useParagraphMode`、`RSVPOverlay`、`useAutoScroll`、`StickyProgressBar`
+与书架 `openLastBooks` 分支；只交付下表 Reader 子集，不整行自动标完成。
+
+| 能力 | Reader 实现与差异 | 验证 |
+|---|---|---|
+| 快捷键动作表与设置页 | 8 个动作固定 ID：`next_page, prev_page, page_down, page_up, toggle_auto_scroll, toggle_focus, toggle_ruler, pause_auto`。默认键依次为 `ArrowRight, ArrowLeft, PageDown, PageUp, a, f, r, p`。持久化于 `<data>/keybindings.json`（`version=1` 全量 8 项，`write_with_backup` 写入）。`POST /api/reader/keybindings`（GET 同路径）返回 `{ok, source: default\|custom\|fallback, corrupted, bindings}`；损坏或非法文件返回 `source:"fallback", corrupted:true` 和完整默认表，不静默半绑定。`settings.at` 设置页展示 8 行当前绑定与重绑按钮，经 `captureNextKeyCombo` 捕获真实下一次物理按键（忽略修饰键单独按下与 IME 组合），调用 `/api/reader/keybindings/set` | V-04a 双 profile 服务+表面腿；`vue` 另测设置页 UI |
+| 冲突、交换与还原 | 单字符键按小写归一判冲突，修饰键 `ctrl/alt` 必须一致。冲突且 `replace=false` 返回 `{ok:false, error:"binding_conflict", conflict_action}` 且零写入。`replace=true` **交换**目标动作与被占动作的旧组合键（8 个动作始终全部有键且无重复组合），不会留下无绑定动作或产生隐式回退冲突。`reset` `action=""` 全部还原默认，`action=<id>` 单动作还原并与现键交换避免冲突。设置页冲突横幅显示冲突动作名，提供「交换并替换」和「取消」 | V-04a |
+| 输入、IME、选区与拖图优先 | `reader-focus.js` `resolveKeyAction` 与 `handleKey`：输入框/文本域/下拉/contenteditable 目标、IME `isComposing` 或 `keyCode==229` 不触发；非 Shift 下非折叠选区存在时方向键不翻页（留给选区扩展/原生选择），`e.defaultPrevented` 时不重复处理。EPUB `onKey` 与 PDF 按键处理共用 `reader-focus.js` 的 `resolveKeyAction` 与 `FALLBACK_BINDINGS`（PDF 动态导入或同源预取绑定表），不存在两套不一致动作解析 | V-04a |
+| 书写方向与翻页方向键 | 正文计算样式 `direction: rtl`（含 `direction` 偏好 `rtl`、直排 RTL 或 RTL 样本）时，`ArrowLeft` 执行逻辑 `next_page`、`ArrowRight` 执行逻辑 `prev_page`；LTR 恢复 `ArrowLeft=prev_page, ArrowRight=next_page`；`PageUp/PageDown` 语义不随方向对调；用户把方向键显式绑到非翻页动作时按用户绑定执行不强制对调 | V-02c（LTR/RTL 双向断言） |
+| 专注推进源互斥 | 模式集合 `none / ruler / paragraph / rsvp / autoscroll`，任一时刻只有一个 `mode`；切换模式先 `clearInterval` 清空全部计时器再按新模式至多启动一个 `setInterval`（`activeTimers ≤ 1`）。标尺模式静态贴合可见文本行框（`computeLineBoxes` 由真实段落 `Range.getClientRects` 行框计算，重排后 `refreshRuler` 按最近行框重锚），行框数 >0 且无计时器。逐段模式 `.ar-cur` 高亮当前段、`.ar-dim` 弱化其余段并随计时推进；速读模式宿主顶部浮层显示原文 token 与序号（token 文本取自原文 `body.textContent` 显示文本只读，不改文档）。自动滚动按 `speed` 调速。`none` 清空计时器、隐藏标尺/速读浮层并清除全部 `.ar-dim/.ar-cur` 类 | V-04b |
+| 暂停、朗读接管与隐藏停止 | `pause_auto` 键或「暂停」动作暂停当前推进（`paused:true` 且计时器清零）；朗读接管事件 `window` `ar:tts-start` 先置 `lastTtsPreempted=true` 并暂停推进清零计时器；`document.visibilitychange` 非 visible、`pagehide` 立即停止计时器（`lastReason` 分别为 `hidden`/`pagehide`）。恢复显式调用 `resume()` 才重启单计时器 | V-04b |
+| 沉浸模式与退出 | 进入沉浸（`f` 默认键或「沉浸」按钮或命令 `focus` `immersive_on`）设置宿主 `data-ar-immersive="true"` 并显示底部状态条：章节/页标题、章刻度或进度百分比、剩余量，以及退出按钮 `[data-ar-immersive-exit]`（文案 `退出`）。**系统时间/电量等不可用字段留空**（`[data-ar-clock]`、`[data-ar-battery]` 文本恒为 `""`），不伪造读数。退出按钮点击或 `immersive_off` 恢复普通阅读。宿主外壳与正文纸色分层沿用主题合同，未将整条 C02 行标为全完成 | V-04b（EPUB 与 PDF 两侧均有退出按钮） |
+| 续读与书已移除 | `focus-prefs.json` 存 `{version:1, resume_last_book, last_book_id, auto_speed(1..120), immersive}`，`GET/POST /api/reader/focus/prefs`。每次经 `/api/reader/epub/open` 或 `/api/reader/pdf/open` 成功开书由服务端更新 `last_book_id`。`resume_last_book=true` 时书架 `.Init` 读取偏好并先查询 `/api/library/books/<last_book_id>` 确认书仍存在：存在则按格式跳 `/book/<id>/chapter/1`（PDF 为 `/chapter/0`）；不存在或查询失败则**留在书架**、经 POST 清空 `last_book_id`、不跳转不循环。Web 轨用 `sessionStorage` 键 `ar-015-resume-done` 保证同一浏览器会话内自动续读只尝试一次（从正文返回书架不弹回） | V-04b（`vue` 含自动跳转、不存在书与实删书不循环三场景；`vm` 核验偏好持久化与真实表面链路） |
+| 阅读页专注控制入口 | `reading_page.at` 引擎区新增「标尺 / 逐段 / 速读 / 自动滚动 / 暂停推进 / 沉浸 / 退出沉浸」按钮，经 `/api/reader/command/focus` 将 `{mode}` 以 `op="focus"` 入会话命令队列，EPUB 适配器 `execCmd` 与 PDF 宿主页命令轮询各自消费并只作用于本表面会话；`dual-host.html` 亦可经 `/api/reader/pane/command` 下发 `focus` | V-04b、V-05b |

@@ -278,7 +278,7 @@ export async function mountProbe(opts) {
     }
 
     // 引擎身份锚：引擎对象与 revisions 暴露给驱动/检查面。
-    window.__reader = { view, book, engine: ENGINE_REVISION, sessionId, bookId, sourceHash, events: [], loadMs, fpHighlights, redrawHighlights }
+    window.__reader = { view, book, engine: ENGINE_REVISION, sessionId, bookId, sourceHash, events: [], loadMs, fpHighlights, redrawHighlights, sectionIndex: 0 }
     // READER-015：显示层文字变体映射与复杂内容控制面。
     const displayTransform = createDisplayTransform({
         getContents: () => view.renderer.getContents(),
@@ -621,6 +621,11 @@ export async function mountProbe(opts) {
         displayTransform.refreshContents()
     }
 
+    view.addEventListener('relocate', ({ detail }) => {
+        const d = detail || {}
+        const idx = Number(d.index != null ? d.index : (d.section && d.section.index))
+        if (Number.isInteger(idx) && idx >= 0) window.__reader.sectionIndex = idx
+    })
     view.addEventListener('load', ({ detail }) => {
         const { doc, index } = detail
         window.__reader.sectionIndex = index
@@ -1030,10 +1035,35 @@ export async function mountProbe(opts) {
 
     window.__reader.appliedPrefs = null
 
+    const execFocusCmd = p => {
+        const mode = p.mode || p.action || ''
+        if (['none', 'ruler', 'autoscroll', 'paragraph', 'rsvp'].includes(mode)) { focus.setMode(mode); return true }
+        if (mode === 'pause') { focus.pause('command'); return true }
+        if (mode === 'resume') { focus.resume(); return true }
+        if (mode === 'immersive_on') { focus.setImmersive(true); return true }
+        if (mode === 'immersive_off') { focus.setImmersive(false); return true }
+        if (mode === 'immersive_toggle') { focus.setImmersive(!focus.state.immersive); return true }
+        if (mode === 'toggle_auto_scroll') { focus.toggleAutoScroll(); return true }
+        if (mode === 'toggle_ruler') { focus.toggleRuler(); return true }
+        if (mode === 'speed' || p.speed != null) { focus.setSpeed(p.speed); return true }
+        return false
+    }
+
     const execCmd = async c => {
-        const { op, payload } = c
+        const { op } = c
+        let payload = c.payload
+        if (typeof payload === 'string') { try { payload = JSON.parse(payload) } catch (e) { payload = {} } }
+        payload = payload || {}
         try {
-            if (op === 'goto') {
+            if (op === 'focus') {
+                if (execFocusCmd(payload)) say('cmd focus ' + (payload.mode || payload.action || '') + ' applied')
+                else say('cmd focus rejected')
+            } else if (op === 'display') {
+                const patch = {}
+                if (payload.direction) patch.direction = payload.direction
+                if (payload.text_variant) patch.text_variant = payload.text_variant
+                if (Object.keys(patch).length) { applyPrefs(patch); say('cmd display applied') }
+            } else if (op === 'goto') {
                 const index = Number(payload.index)
                 if (Number.isInteger(index) && index >= 0 && index < book.sections.length) {
                     await view.goTo({ index })
@@ -1086,6 +1116,8 @@ export async function mountProbe(opts) {
             if (window.__reader.disposed) return
             if (body.active === false) {
                 window.__reader.disposed = true
+                try { void postStatsBeat('stop') } catch (e) {}
+                try { clearInterval(statsTimer) } catch (e) {}
                 try { focus.dispose() } catch (e) {}
                 try { displayTransform.dispose() } catch (e) {}
                 try { rich.dispose() } catch (e) {}
@@ -1111,5 +1143,43 @@ export async function mountProbe(opts) {
     window.__reader.pollCommands = pollCommands
     const cmdTimer = setInterval(pollCommands, 400)
     window.__reader.cmdTimer = cmdTimer
+
+    // 有效阅读时长心跳（READER-015）：单调时钟 performance.now() + 本地日期 mod_ms，
+    // 仅可见且活动窗格上报 tick；首帧与隐藏/失焦帧建立基线不计时长。会话撤销即停止。
+    let statsSeq = 0
+    let statsLastMono = Math.round(performance.now())
+    const localDayMod = () => {
+        const d = new Date()
+        const p2 = n => String(n).padStart(2, '0')
+        return {
+            day: d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()),
+            mod: ((d.getHours() * 60 + d.getMinutes()) * 60 + d.getSeconds()) * 1000 + d.getMilliseconds(),
+        }
+    }
+    const postStatsBeat = async forcedKind => {
+        if (window.__reader.disposed) return
+        const mono = Math.round(performance.now())
+        if (mono - statsLastMono > 20000 && !forcedKind) { statsLastMono = mono }
+        const dm = localDayMod()
+        const isActive = !forcedKind && document.visibilityState === 'visible' && window.__paneActive !== false && (window.__paneActive === true || document.hasFocus())
+        const kind = forcedKind || (isActive ? 'tick' : 'hidden')
+        statsSeq++
+        window.__reader.statsSeq = statsSeq
+        try {
+            await fetch('/api/reader/stats/event', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: sessionId, event_seq: statsSeq, kind, book_id: bookId,
+                    day: dm.day, mod_ms: dm.mod, mono_ms: mono,
+                }),
+            })
+        } catch (e) { /* offline or closing */ }
+    }
+    window.__reader.postStatsBeat = postStatsBeat
+    void postStatsBeat('active')
+    const statsTimer = setInterval(() => { void postStatsBeat() }, 1000)
+    window.__reader.statsTimer = statsTimer
+    window.addEventListener('pagehide', () => { clearInterval(statsTimer); void postStatsBeat('stop') })
+
     return { view, book, loadMs, cmdTimer }
 }

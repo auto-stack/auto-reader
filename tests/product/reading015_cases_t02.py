@@ -550,20 +550,34 @@ def case_V_02c(env):
     st = paragraph_style(page, "p")
     assert st["bodyDir"] == "rtl", st
 
-    # Keyboard direction mapping in RTL: ArrowLeft advances logical next, ArrowRight goes prev.
-    # Probe mapping function directly through adapter handler with controlled direction state.
+    # Keyboard direction mapping in RTL: ArrowLeft executes logical next, ArrowRight logical prev;
+    # LTR keeps ArrowLeft prev / ArrowRight next; custom non-arrow binding unaffected.
     key_dir = page.evaluate("""async () => {
         const r = window.__reader
-        const mod = await import('/api/reader/asset/reader-focus.js')
-        const fakeEvt = (key) => ({key, target: {tagName: 'DIV'}, isComposing: false, keyCode: key.charCodeAt(0), preventDefault() { this.pd = true }})
-        // Use adapter keydown path via dispatching real KeyboardEvent on inner section doc to trigger listener? Use focus resolver check:
-        const bindings = r.focus.bindings
-        const aLeft = mod.resolveKeyAction(fakeEvt('ArrowLeft'), bindings)
-        const aRight = mod.resolveKeyAction(fakeEvt('ArrowRight'), bindings)
-        return {aLeft, aRight, bodyDir: getComputedStyle(document.body).direction}
+        const f = r.focus
+        const press = key => {
+            const e = new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true})
+            f.handleKey(e)
+            return f.snapshot().lastAction
+        }
+        const seq0 = f.snapshot().navSeq
+        const rtlLeft = press('ArrowLeft')
+        const rtlRight = press('ArrowRight')
+        const rtlAPage = f.setMode('none')
+        const noneBefore = f.snapshot().mode
+        // LTR restore via real applyPrefs command path
+        const rr = await fetch('/api/reader/command/prefs', {method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({session_id: r.sessionId, values_json: JSON.stringify({direction: 'ltr'})})})
+        await window.__reader.pollCommands()
+        await new Promise(res => setTimeout(res, 180))
+        const ltrBodyDir = (() => { for (const c of r.view.renderer.getContents()) if (c.doc) return getComputedStyle(c.doc.body).direction; return '' })()
+        const ltrLeft = press('ArrowLeft')
+        const ltrRight = press('ArrowRight')
+        return {rtlLeft, rtlRight, ltrBodyDir, ltrLeft, ltrRight, seqAdvanced: f.snapshot().navSeq > seq0}
     }""")
     env.clock.measure("key_actions_probe", key_dir)
-    assert key_dir["aLeft"] == "prev_page" and key_dir["aRight"] == "next_page", key_dir
+    assert key_dir["rtlLeft"] == "next_page" and key_dir["rtlRight"] == "prev_page", key_dir
+    assert key_dir["ltrLeft"] == "prev_page" and key_dir["ltrRight"] == "next_page" and key_dir["ltrBodyDir"] == "ltr", key_dir
 
     # Wrong-anchor negative control: forged CFI/quote proposal is rejected by server and never resolves to first occurrence.
     sid = page.evaluate("() => window.__reader.sessionId")

@@ -258,7 +258,10 @@ pub fn cleanup_expired() str {
 pub fn begin(name str, kind str, size int) str {
     if !valid_name(name, kind) { return failure("unsupported", "文件名或类型不受支持") }
     if size <= 0 { return failure("empty_file", "文件为空") }
-    if size > limit_for(kind) { return failure("too_large", "文件超过大小上限") }
+    if size > limit_for(kind, name) {
+        if kind == "book" && is_pdf_name(name) { return failure("file_limit", "PDF 文件超过 64 MiB 上限") }
+        return failure("too_large", "文件超过大小上限")
+    }
     let dirs = [objects_dir(), tickets_dir(), stages_dir()]
     for dir in dirs {
         let path str = "" + dir

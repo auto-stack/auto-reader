@@ -42,15 +42,25 @@ fn bool_txt(b bool) str {
     return "false"
 }
 
+fn str_bool(s str) bool {
+    return s == "true"
+}
+
+fn norm_key(k str) str {
+    if k.len() == 1 { return k.lower() }
+    return k
+}
+
+fn combo_text(k str, c bool, l bool, s bool) str {
+    let kn str = norm_key(k)
+    return kn + "|" + bool_txt(c) + "|" + bool_txt(l) + "|" + bool_txt(s)
+}
+
 fn binding_text(action str, key str, ctrl bool, alt bool, shift bool) str {
     var o str = "{\"action\":\"" + json_escape(action)
     o = o + "\",\"key\":\"" + json_escape(key) + "\",\"ctrl\":"
     o = o + bool_txt(ctrl) + ",\"alt\":" + bool_txt(alt) + ",\"shift\":" + bool_txt(shift) + "}"
     return o
-}
-
-fn combo_text(k str, c bool, l bool, s bool) str {
-    return k + "|" + bool_txt(c) + "|" + bool_txt(l) + "|" + bool_txt(s)
 }
 
 fn default_doc_array() str {
@@ -77,6 +87,7 @@ fn validate_bindings_raw(raw str) str {
         if v != 1 { return "version" }
         var seen_a str = "|"
         var seen_k str = "|"
+        var cnt int = 0
         for b in d.bindings {
             let a str = "" + b.action
             if !action_ok(a) { return "unknown_action" }
@@ -90,7 +101,9 @@ fn validate_bindings_raw(raw str) str {
             let combo str = combo_text(k, c, l, s)
             if seen_k.find("|" + combo + "|") >= 0 { return "conflict_key" }
             seen_k = seen_k + combo + "|"
+            cnt = cnt + 1
         }
+        if cnt != 8 { return "incomplete" }
         return ""
     } catch {
         return "parse"
@@ -139,38 +152,63 @@ pub fn keybindings_set(action str, key str, ctrl bool, alt bool, shift bool, rep
     let cur_raw str = keybindings_get()
     let cur = json.parse(cur_raw)
     let target_combo str = combo_text(k, ctrl, alt, shift)
+    var old_key str = ""
+    var old_ctrl bool = false
+    var old_alt bool = false
+    var old_shift bool = false
     var conflict_action str = ""
     for b in cur.bindings {
         let ba str = "" + b.action
+        let bk str = "" + b.key
         let bc bool = b.ctrl
         let bl bool = b.alt
         let bs bool = b.shift
-        let bk str = "" + b.key
-        if ba != action && combo_text(bk, bc, bl, bs) == target_combo {
-            conflict_action = ba
+        if ba == action {
+            old_key = bk
+            old_ctrl = bc
+            old_alt = bl
+            old_shift = bs
+        } else {
+            if combo_text(bk, bc, bl, bs) == target_combo {
+                conflict_action = ba
+            }
         }
     }
+    if old_key == "" { return "{\"ok\":false,\"error\":\"unknown_action\"}" }
     if conflict_action != "" && !replace {
         return "{\"ok\":false,\"error\":\"binding_conflict\",\"conflict_action\":\"" + json_escape(conflict_action) + "\"}"
     }
     var arr str = "["
     var n int = 0
-    for b in cur.bindings {
-        let ba str = "" + b.action
-        if ba != action && ba != conflict_action {
-            if n > 0 { arr = arr + "," }
-            let a2 str = "" + b.action
-            let k2 str = "" + b.key
-            let c2 bool = b.ctrl
-            let l2 bool = b.alt
-            let s2 bool = b.shift
-            arr = arr + binding_text(a2, k2, c2, l2, s2)
-            n = n + 1
+    let names = action_names().split(",")
+    for a0 in names {
+        let a str = "" + a0
+        if n > 0 { arr = arr + "," }
+        if a == action {
+            arr = arr + binding_text(a, k, ctrl, alt, shift)
+        } else {
+            for cb in cur.bindings {
+                let cba str = "" + cb.action
+                if cba == a {
+                    let cbk str = "" + cb.key
+                    let cbc bool = cb.ctrl
+                    let cbl bool = cb.alt
+                    let cbs bool = cb.shift
+                    if a == conflict_action {
+                        arr = arr + binding_text(a, old_key, old_ctrl, old_alt, old_shift)
+                    } else {
+                        arr = arr + binding_text(a, cbk, cbc, cbl, cbs)
+                    }
+                }
+            }
         }
+        n = n + 1
     }
-    if n > 0 { arr = arr + "," }
-    arr = arr + binding_text(action, k, ctrl, alt, shift) + "]"
+    arr = arr + "]"
     let doc str = "{\"version\":1,\"bindings\":" + arr + "}"
+    if validate_bindings_raw(doc) != "" {
+        return "{\"ok\":false,\"error\":\"binding_conflict\"}"
+    }
     if !write_bindings_raw(doc) { return "{\"ok\":false,\"error\":\"fs_error\"}" }
     return keybindings_get()
 }

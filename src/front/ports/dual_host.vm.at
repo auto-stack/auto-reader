@@ -1,0 +1,3 @@
+fn mountDualSurface(anchor_session_id str, dual_url str) ~str {
+    return "ok"
+}
