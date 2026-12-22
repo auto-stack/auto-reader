@@ -15,7 +15,7 @@ import time
 from playwright.sync_api import sync_playwright
 
 from reading015_harness import (
-    AVSession, Backend, Inputs, StaticUI, compact, seed_private_library, unwrap, sha_file,
+    AVSession, Backend, Inputs, StaticUI, compact, seed_private_library, unwrap, sha_file, get_pw, kill_browser_fast,
 )
 
 
@@ -51,14 +51,13 @@ def open_epub_ui(env, b, book_key="epub_a", work=None, only_self=True):
         sui = StaticUI(inputs["ui_dir"], inputs["ui"]["path"], b.base)
         sui.__enter__()
         ui.close_fns.append(lambda: sui.__exit__(None, None, None))
-        pw = sync_playwright().start()
-        ui.close_fns.append(lambda: pw.stop())
+        pw = get_pw()
         browser = pw.chromium.launch(
             executable_path=inputs["chrome"]["path"], headless=True,
             args=["--disable-gpu", "--no-proxy-server", "--enable-precise-memory-info",
                   "--disable-background-networking", "--disable-component-update",
                   "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"])
-        ui.close_fns.append(lambda: browser.close())
+        ui.close_fns.append(lambda: kill_browser_fast(browser))
         ctx = browser.new_context(viewport={"width": 1200, "height": 800})
         ctx.on("request", lambda r: ui.ext_reqs.append(r.url) if not r.url.startswith(("http://127.0.0.1", "data:", "blob:")) else None)
         page = ctx.new_page()

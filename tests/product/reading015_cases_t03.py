@@ -4,18 +4,11 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-from reading015_harness import Backend, Inputs, StaticUI, seed_private_library, compact
+from reading015_harness import Backend, Inputs, StaticUI, seed_private_library, compact, get_pw as _harness_get_pw, kill_browser_fast
 from reading015_cases_t02 import make_env_backend
 
 
-_PW_SINGLE = None
-
-
-def get_pw():
-    global _PW_SINGLE
-    if _PW_SINGLE is None:
-        _PW_SINGLE = sync_playwright().start()
-    return _PW_SINGLE
+get_pw = _harness_get_pw
 
 
 def open_surface_direct(env, b, bid, sh, pane=True, kind="epub", page_num=1):
@@ -42,19 +35,8 @@ def open_surface_direct(env, b, bid, sh, pane=True, kind="epub", page_num=1):
         url = f"{b.base}/api/reader/asset/native-host.html?doc={bid}&session={sid}&hash={sh}"
 
     if env.profile == "vm":
-        from reading015_harness import AVSession
-        ep_a = inputs["books"]["epub_a"]
-        lib_dir = Path(b.data_root)
-        av = AVSession(inputs, Path(b.data_root).parent / "av-015-t03", ep_a["book_id"],
-                       b.base, str(lib_dir), kind="pdf" if kind == "pdf" else "epub",
-                       extra_script="6:await-page:0:Back")
-        av.prefetch = "/"
-        page = av.__enter__()
-        page.goto(url, wait_until="commit", timeout=8000)
-        if kind == "pdf":
-            page.locator("body[data-page]").wait_for(timeout=5000)
-        else:
-            page.wait_for_function("() => !!(window.__reader && window.__reader.view && window.__reader.focus)", timeout=6000)
+        from reading015_harness import vm_open_url
+        page, av = vm_open_url(env.inputs, b, url, ready="pdf" if kind == "pdf" else "epub")
         page.set_default_timeout(2500)
         return page, lambda: av.stop(graceful=False), sid, epoch, av
 
@@ -70,10 +52,7 @@ def open_surface_direct(env, b, bid, sh, pane=True, kind="epub", page_num=1):
     else:
         page.wait_for_function("() => !!(window.__reader && window.__reader.view && window.__reader.focus)", timeout=6000)
     def close():
-        try:
-            browser.close()
-        except Exception:
-            pass
+        kill_browser_fast(browser)
     return page, close, sid, epoch, None
 
 
@@ -85,10 +64,8 @@ def open_shell_page(env, b):
     browser = pw.chromium.launch(executable_path=inputs["chrome"]["path"], headless=True,
                                 args=["--disable-gpu", "--no-proxy-server", "--disable-background-networking"])
     def close():
-        try:
-            browser.close()
-        finally:
-            sui.__exit__(None, None, None)
+        kill_browser_fast(browser)
+        sui.__exit__(None, None, None)
     return sui.url, browser, close
 
 

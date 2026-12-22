@@ -4,7 +4,7 @@ import time
 
 from playwright.sync_api import sync_playwright
 
-from reading015_harness import AVSession, StaticUI, compact, sha_file
+from reading015_harness import AVSession, StaticUI, compact, sha_file, kill_browser_fast
 from reading015_cases_t02 import make_env_backend
 from reading015_cases_t03 import open_shell_page, get_pw
 
@@ -20,14 +20,9 @@ def open_dual_page(env, b, p1, p2, url=None):
     inputs = env.inputs.data
     url = url or dual_surface_url(b.base, p1, p2)
     if env.profile == "vm":
-        ep_a = inputs["books"]["epub_a"]
-        lib_dir = Path(b.data_root)
-        av = AVSession(inputs, Path(b.data_root).parent / "av-dual", ep_a["book_id"],
-                       b.base, str(lib_dir), kind="epub", prefetch="/",
-                       extra_script="5:clickpagemsg:0:CardClick,6:await-page:0:Back")
-        page = av.__enter__()
+        from reading015_harness import vm_open_url
+        page, av = vm_open_url(inputs, b, url, ready="dual")
         page.set_default_timeout(3000)
-        page.goto(url, wait_until="commit", timeout=8000)
         return page, lambda: av.stop(graceful=False), av
     pw = get_pw()
     browser = pw.chromium.launch(executable_path=inputs["chrome"]["path"], headless=True,
@@ -36,10 +31,7 @@ def open_dual_page(env, b, p1, p2, url=None):
     page.set_default_timeout(3000)
     page.goto(url, wait_until="commit", timeout=8000)
     def close():
-        try:
-            browser.close()
-        except Exception:
-            pass
+        kill_browser_fast(browser)
     return page, close, None
 
 
@@ -138,24 +130,21 @@ def case_V_05b(env):
     assert page.evaluate("() => window.__dual.state.activePane") == "p1"
 
     # Explicit link: enable link, move active p1 to section 2 (index 1) -> one round only, no echo.
-    link_res = page.evaluate("""async () => {
+    page.evaluate("""async () => {
         const d = window.__dual
-        const sleep = ms => new Promise(r => setTimeout(r, ms))
         d.setLink(true)
         d.setActive('p1')
-        const r1 = d.childReader('p1')
-        await r1.view.goTo(1)
-        await sleep(600)
-        const mid = {rounds: d.state.linkRounds, p1sec: d.state.panes.p1.section, p2sec: d.state.panes.p2.section}
-        await sleep(800)
-        const later = {rounds: d.state.linkRounds, p1sec: d.state.panes.p1.section, p2sec: d.state.panes.p2.section}
-        // Link off: moving p1 back does not link p2.
-        d.setLink(false)
-        await r1.view.goTo(0)
-        await sleep(450)
-        const offSec = d.state.panes.p1.section
-        return {mid, later, offSec}
+        await d.childReader('p1').view.goTo(1)
     }""")
+    page.wait_for_function("() => window.__dual.state.panes.p1.section === 1 && window.__dual.state.linkRounds >= 1", timeout=3500)
+    page.wait_for_timeout(700)
+    mid_later = page.evaluate("() => ({rounds: window.__dual.state.linkRounds, p1sec: window.__dual.state.panes.p1.section, p2sec: window.__dual.state.panes.p2.section, active: window.__dual.state.activePane})")
+    page.evaluate("""async () => {
+        window.__dual.setLink(false)
+        await window.__dual.childReader('p1').view.goTo(0)
+    }""")
+    page.wait_for_function("() => window.__dual.state.panes.p1.section === 0", timeout=3000)
+    link_res = {"later": mid_later, "offSec": page.evaluate("() => window.__dual.state.panes.p1.section")}
     assert link_res["later"]["rounds"] == 1, link_res
     assert link_res["later"]["p1sec"] == 1, link_res
     assert link_res["offSec"] == 0, link_res
@@ -460,20 +449,15 @@ def case_V_06b(env):
         env.clock.measure("live_heartbeat", {"total_ms": live["total_ms"], "active": live["active_sessions"]})
         b.post("/api/reader/pane/close", session_id=pane_r["session_id"])
         hp.wait_for_function("() => window.__reader.disposed === true", timeout=3000)
-        br.close()
+        kill_browser_fast(br)
     else:
-        from reading015_harness import AVSession
-        ep_a = bks["epub_a"]
-        av = AVSession(env.inputs.data, Path(b.data_root).parent / "av-v06b", ep_a["book_id"], b.base, str(b.data_root), kind="epub", prefetch="/",
-                       extra_script="5:clickpagemsg:0:CardClick")
-        hp = av.__enter__()
-        hp.goto(url, wait_until="commit", timeout=6000)
-        hp.wait_for_function("() => !!(window.__reader && window.__reader.view)", timeout=5000)
-        hp.wait_for_timeout(2100)
+        from reading015_harness import vm_open_url
+        hp_page, av = vm_open_url(env.inputs, b, url, ready="epub")
+        hp_page.wait_for_timeout(2100)
         live = b.req("/api/reader/stats/query?book_id=" + bid_a)[1]
         env.clock.measure("live_heartbeat", {"total_ms": live["total_ms"], "active": live["active_sessions"]})
         b.post("/api/reader/pane/close", session_id=pane_r["session_id"])
-        hp.wait_for_function("() => window.__reader.disposed === true", timeout=3000)
+        hp_page.wait_for_function("() => window.__reader.disposed === true", timeout=3000)
         av.stop(graceful=False)
     assert live["total_ms"] > 0 and live["active_sessions"] >= 1, live
     after_stop = b.req("/api/reader/stats/query?book_id=" + bid_a)[1]

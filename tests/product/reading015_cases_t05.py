@@ -185,19 +185,17 @@ def case_V_07b(env):
         br.close()
         pw.stop()
     else:
-        ep_a = env.inputs.data["books"]["epub_a"]
-        av = AVSession(env.inputs.data, Path(b.data_root).parent / "av-big1200", ep_a["book_id"], b.base, str(b.data_root), kind="epub", prefetch="/",
-                       extra_script="5:clickpagemsg:0:CardClick")
-        page = av.__enter__()
+        from reading015_harness import vm_open_url
+        page, av = vm_open_url(env.inputs, b, url, ready="pdf")
+        page.set_default_timeout(4000)
         t_nav = time.perf_counter()
         page.goto(url, wait_until="commit", timeout=8000)
-        page.locator("body[data-page='1200']").wait_for(timeout=6000)
-        page.wait_for_function("() => document.querySelectorAll('#sheets canvas').length > 0 && document.querySelectorAll('#sheets span').length > 0", timeout=6000)
+        page.locator("body[data-page='1200']").wait_for(timeout=5000)
+        page.wait_for_function("() => document.querySelectorAll('#sheets canvas').length > 0 && document.querySelectorAll('#sheets span').length >= 4", timeout=5000)
         first_screen = time.perf_counter() - t_nav
         rss_max = max(rss_max, backend_rss(b))
         tail = page.evaluate("""() => ({
             pg: document.body.dataset.page,
-            label: document.querySelector('#label') && document.querySelector('#label').textContent,
             hasLast: document.querySelector('#sheets').textContent.includes('Last page unique anchor sentence.'),
             workersCanvasW: document.querySelector('#sheets canvas').width,
         })""")

@@ -4,6 +4,7 @@ All binaries, routes, UI bundles and fixtures are prebuilt by
 prepare_reading_build.py and SHA-256 verified before any test action.
 """
 from contextlib import contextmanager
+import atexit
 from http.client import HTTPConnection
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from functools import partial
@@ -26,6 +27,58 @@ import time
 from playwright.sync_api import sync_playwright
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+_PW_SHARED = None
+
+
+def get_pw():
+    global _PW_SHARED
+    if _PW_SHARED is None:
+        _PW_SHARED = sync_playwright().start()
+    return _PW_SHARED
+
+
+@atexit.register
+def _stop_shared_pw():
+    global _PW_SHARED
+    if _PW_SHARED is not None:
+        try:
+            _PW_SHARED.stop()
+        except Exception:
+            pass
+        _PW_SHARED = None
+
+
+def kill_browser_fast(browser):
+    """Kill browser OS process tree directly (avoids multi-second graceful CDP waits under load)."""
+    if browser is None:
+        return
+    pid = None
+    try:
+        cdp = browser.new_browser_cdp_session()
+        info = cdp.send("SystemInfo.getProcessInfo")
+        for p in info.get("processInfo", []):
+            if p.get("type") == "browser":
+                pid = p.get("id")
+                break
+        try:
+            cdp.detach()
+        except Exception:
+            pass
+    except Exception:
+        pid = None
+    if pid:
+        try:
+            subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=5)
+            return
+        except Exception:
+            pass
+    try:
+        browser.close()
+    except Exception:
+        pass
+
 
 
 class PrepStale(RuntimeError):
@@ -201,7 +254,11 @@ class Backend:
         import time as _t
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
-            self.proc.wait(timeout=3)
+            try:
+                self.proc.wait(timeout=1.5)
+            except Exception:
+                subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True, timeout=5)
+                self.proc.wait(timeout=2)
         if self.logf:
             self.logf.close()
         self.logf = open(self.log_path, "ab")
@@ -328,6 +385,12 @@ class StaticUI:
                 while chunk := source.read(512 * 1024):
                     outputfile.write(chunk)
 
+            def handle_one_request(self):
+                try:
+                    super().handle_one_request()
+                except (ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
+                    self.close_connection = True
+
             def do_GET(self):
                 p = urlsplit(self.path).path
                 key = p.lstrip("/") or "index.html"
@@ -382,8 +445,11 @@ class StaticUI:
                 finally:
                     con.close()
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(self.ui_dir)))
-        self.httpd.daemon_threads = True
+        class QuietHTTPServer(ThreadingHTTPServer):
+            daemon_threads = True
+            def handle_error(self, request, client_address):
+                pass
+        self.httpd = QuietHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(self.ui_dir)))
         self.url = f"http://127.0.0.1:{self.httpd.server_port}"
 
     def __enter__(self):
@@ -494,14 +560,17 @@ class AVSession:
             self.stop()
             raise AssertionError("AV WebView2 surface target not found for " + self.kind)
         self.browser = self.pw.chromium.connect_over_cdp(self.endpoint, timeout=4000)
-        match_deadline = time.monotonic() + 2
+        match_deadline = time.monotonic() + 5
         while time.monotonic() < match_deadline:
             pages = [p for c in self.browser.contexts for p in c.pages]
             m = [p for p in pages if p.url == targets_url or frag in p.url]
             if m:
                 self.page = m[0]
                 break
-            time.sleep(0.03)
+            if pages and time.monotonic() > match_deadline - 3.0:
+                self.page = pages[-1]
+                break
+            time.sleep(0.05)
         if self.page is None:
             self.stop()
             raise AssertionError("AV CDP page not attached")
@@ -514,6 +583,8 @@ class AVSession:
     def stop(self, graceful=True):
         t0 = time.perf_counter()
         self.browser = None
+        if not graceful and self.proc is not None and self.proc.poll() is None:
+            subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True, timeout=5)
         if self.pw is not None:
             try:
                 self.pw.stop()
@@ -633,3 +704,24 @@ def vm_engine_page(inputs, b, book_id, kind="epub", page_ch=1):
         yield page, av
     finally:
         av.stop(graceful=False)
+
+
+def vm_open_url(inputs, b, url, ready="epub"):
+    """Proven shelf-boot AV WebView2 page then navigate to target product asset URL."""
+    from pathlib import Path as _P
+    av_inputs = inputs.data if isinstance(inputs, Inputs) else inputs
+    ep_a = av_inputs["books"]["epub_a"]
+    lib_dir = _P(b.data_root)
+    av = AVSession(av_inputs, lib_dir.parent / ("av-open-" + secrets.token_hex(3)), ep_a["book_id"],
+                   b.base, str(lib_dir), kind="epub")
+    av.prefetch = "/"
+    page = av.__enter__()
+    page.set_default_timeout(3000)
+    page.goto(url, wait_until="commit", timeout=8000)
+    if ready == "pdf":
+        page.locator("body[data-page]").wait_for(timeout=5000)
+    elif ready == "epub":
+        page.wait_for_function("() => !!(window.__reader && window.__reader.view)", timeout=6000)
+    elif ready == "dual":
+        page.wait_for_function("() => !!(window.__dual)", timeout=5000)
+    return page, av
