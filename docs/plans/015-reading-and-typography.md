@@ -1,15 +1,15 @@
 ---
 plan_id: READER-015
-status: drafting
+status: executing
 feature_name: 专业阅读体验与排版
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 10
 base_branch: main
-base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
+base_commit: a882a1728a06a75c6fd1da39be767c05bafceb91
 depends_on: [READER-010, READER-011, READER-012, READER-014]
 supersedes_spec_components: [docs/specs/reader/reading-preferences.md, docs/specs/reader/epub-engine-reading.md, docs/specs/reader/pdf-reading.md, docs/specs/reader/readest-interface-parity.md, docs/specs/reader/notes-featurepack-host.md]
 new_spec_components: [docs/specs/reader/reading-sessions-and-statistics.md]
@@ -61,6 +61,8 @@ Reader 的 `.at` 服务与 AutoUI 页面，离线 Foliate 3d794195、PDF.js 6.2.
 
 所有新增或改版状态先用内置生图工具出稿，集中存到 `docs/design/reader-ui/`，在图册登记提示词、适用状态和版本，并在本节引用后再写界面。图 16 补充宽表、公式、跨页浮条、颜色编辑与窄窗恢复。其余未覆盖状态按同一规则补图。参考真实书的文字、控制命名及可达路径以本节和实际数据为准。验收另存实机截图与操作证据。
 
+补充图 [23 阅读细节补充](../design/reader-ui/23-reading-states.png) · [图册定位](../design/reader-ui/index.html#23-reading-states)（分支 `codex/reader-015-dev` 先行提交，merge 后入主检出路径）：左上对应 V-01/V-02 的 TTC 字面/WOFF2、缺失字体回退、简繁与横竖排/方向预览及取消零写入；右上对应 V-04 的阅读标尺、单源自动推进、互斥与退出路径；左下对应 V-06 的空日、按书明细与可取消清除确认；右下对应 V-07 的跨页浮条拒绝后草稿保留、零部分写入和大书导入限额反馈。本运行时未暴露 imagegen 工具，图 23 按 08/16 同一视觉 token 用 HTML/CSS 原型渲染并在图册 README 与 `plan-prompts.json` 明示非 AI 生图，其余既有生图稿原样复用。
+
 ### Readest 调用路径与 Reader 落点
 
 编号均省略 `RDT-`。表中 `app/reader`、`utils` 等路径相对于上游 `apps/readest-app/src/`。Reader 端前端目录为 `src/front/pages/`，服务为 `src/back/`，引擎为 `src/assets/engine-assets/`。
@@ -94,6 +96,17 @@ Reader 的 `.at` 服务与 AutoUI 页面，离线 Foliate 3d794195、PDF.js 6.2.
 | SD-04 | `docs/specs/reader/pdf-reading.md`、`docs/specs/reader/notes-featurepack-host.md` | 页内唯一锚与固定上限 → 大书限额、有版本页段、整组复核与旧服务反馈 | AC-04 |
 
 交付时另更新设计 10、路线 015、图册和能力分工。平台专属 C02-032～034、042～044、046～047、049～050、060 交 021，漫画 C02-029 交 016。记录保留的产品差异，不把整行自动标为完成。
+
+### T-00/T-01 冻结接口、限额与预算（2026-12-23 实测后冻结）
+
+1. **PDF 限额（单位写明）**：单文件最大字节 `67,108,864`（64 MiB）、物理页数上限 `2048` 页；非 PDF 书籍保留 30 MiB（`31,457,280` 字节）与旧 `too_large` 行为。PDF 超字节统一返回 `code="file_limit"`、超页统一 `code="page_limit"`（路径导入、上传票据 begin/finish、服务核验一致；原始流超限由受管 raw 通道拒绝且 finish 不落脏书目）。改造点含 `engine.rs`、`pdf.at`（`pdf_matches` 与文案）、`library.at` 路径导入预检（PDF 分流在通用 30 MiB 前判扩展名）、`uploads.at` `limit_for` 按文件名扩展名区分 PDF。页内正文流预算：`MAX_STREAM_TOTAL` 由 32 MiB 升至 `134,217,728`（128 MiB 全页解码内容流合计），`MAX_PAGE_STREAM` 由 4 MiB 升至 `8,388,608`（8 MiB）；`MAX_TEXT` 64 KiB/页、图像 16,777,216 像素、页边长 4096 pt、画布像素 `w*h <= 16,777,216` 且 `max(w,h) <= 8192` 全部不变（视图尺寸与画布栅格预算继续分离）。PDF.js `rangeChunkSize` 设为 `1,048,576`（1 MiB），受管 `original.pdf` 哈希校验按 `(路径, 大小, mtime)` 缓存（≤8 项，键不符重算），消除每个 206 Range 块重哈希整本书的根因；8 秒 `cleanupTimer` 装载预算保留。
+2. **限额边界与行为迁移**：保留 64 MiB−1、64 MiB、64 MiB+1 与 2048/2049 页上下对照；旧 16 MiB−1、16 MiB 仍合法，**16 MiB+1 与 513 页由拒绝迁移为合法**，旧 D-01/D-01-bytes/service 脚本同步改为新边界上下对照并在 SD-04 记录迁移。每个新日常用例（含大书用例）外层实测 ≤10.000 秒（用户 2026-11-14 测试纪律优先于 §6“单独计量”的歧义读法：单独计量指单独记录耗时，不豁免 10 秒上限）；大样本生成、后端/Vite 编译与 AV 路由准备全部放在显式预测试准备阶段，测试体内零构建。
+3. **大书资源预算**：64 MiB 大书导入+浏览+跨页核验期间 Reader 后端进程峰值 RSS 相对启动后基线增量 ≤256 MiB；首屏 PDF 表面从导航到正文画布就绪 ≤6.0 秒（低于 8 秒超时）；关书后 PDF 租约释放、视图销毁且 PDF.js worker 终止（以新 32 会话池不被旧会话占用及 CDP/租约读回核验）。跨页组单次服务核验在预热后 ≤2.0 秒。实测超预算必须优化或具名失败，不改预算数字。
+4. **跨页来源 v2（不改 Notes 冻结 schema，已用真实 Notes 二进制验证）**：`source` 7 键（`book_id, source_hash, title, author, quote, chapter, locator`），`locator` 3 键（`kind="pdf_segments", v=2, value`）。`value` 为紧凑 JSON 字符串：`{"kind":"pdf_segments","version":2,"pages":[{"p":页索引,"r":旋转,"s":UTF8起,"e":UTF8止,"q":引文,"o":页内序号,"x":前缀,"y":后缀,"f":[首字坐标],"l":[末字坐标]},...]}`，UTF-8 ≤1024 字节；`2 ≤ 页段数 ≤ 16` 且 `p` 严格递增；`chapter` 为首段 `p+1`；`source.quote` 为各段 `q` 以 `
+` 精确连接且 ≤256 UTF-8 字节（超出报 `locator_limit`/`quote_limit` 并在前端保留草稿）。每段复用 v1 `check_range` 全项校验（旋转、逐字区间、前后文、出现序号、坐标），混入无文字扫描页、替换任一页、错坐标、错摘要或旧会话整条拒绝，旧 `pdf_text` v1 字节格式与行为不变。Notes 冻结校验实测已接受该信封且 `get`/`update`/`import` 无损（证据 `t00/t00-probe-results.json`）。
+5. **窗格会话与命令接口（T-01 冻结）**：窗格 ID `pane_id ∈ {"p1","p2"}`（默认 `p1`），会话键为 `(book_id, source_hash, pane_id, session_id)`，另有每窗格持久单调 `epoch`（存 `data/reading-panes.json`，备份协议写入）和每会话单调命令 `seq`。`POST /api/reader/pane/open` 入参 `{pane_id, book_id, source_hash, engine}` 返回 `{ok, session_id, pane_id, epoch}`：同 `pane_id` 开新会话先撤销旧 `session_id`（从活动会话移除、清理其命令队列、释放租约并使旧回执失效）；同一本书已有另一可写窗格打开时拒绝 `same_book_writable`。`POST /api/reader/pane/close` `{session_id}` 撤销会话；此后命令与回执拒绝。`POST /api/reader/pane/command` `{session_id, op, payload}`（白名单 `goto|prefs|display|focus|settings|flow|annotate|unannotate`）校验活动会话后分配递增 `seq`，返回 `{ok, seq, epoch}`。引擎面轮询响应增加 `active`（会话被撤销即 `false`，适配器立即清理定时器、监听器和推进源）和 `epoch`。回执/进度写 `POST /api/reader/pane/event` `{session_id, epoch, event_seq, type, payload}` 校验当前活动 `(session_id, epoch)` 且 `event_seq` 严格递增，旧会话、旧 epoch 或旧 `event_seq` 拒绝 `stale_session_or_seq`。双书模式阅读页只用一个 `doc-surface` 装载 `/api/reader/asset/dual-host.html?...`（左右两个独立子表面：EPUB/文本用独立 `mountProbe` 或受管容器、PDF 用独立 `pdf-host.html` iframe，键鼠只投给活动窗格；窄屏显示两书切换标签与“位置未找到/手动定位”），桌面 AV 与 Vue 均不依赖两个原生 `doc-surface` 同时存在。
+6. **专注与推进**：`src/back/reading_focus.at` 管快捷键绑定/冲突/还原（`settings.at` 为偏好设置页入口或保留其面板，绑定数据经后端模块校验持久化到 `data/keybindings.json`；`settings.at` 同步展示/编辑冲突与还原）；`onKey` 与 `pdf-host.js` 按键共享同一动作表解析语义（输入框、IME `isComposing`/`keyCode==229`、选区与拖图优先）。专注推进源 `ruler|paragraph|rsvp|autoscroll` 互斥，任何时刻至多一个活动推进计时器，TTS/朗读接管事件先暂停当前推进；隐藏、切书、关窗或会话撤销立即停止推进。
+7. **阅读统计**：`src/back/reading_stats.at` 仅存时长/日期统计（不含正文、进度或笔记）。事件携带 `(session_id, event_seq)` 去重，按单调增量与墙上时间上限取小计入本地日期（跨午夜按日期切分，空闲/隐藏/后台/非活动窗格不计），仅活动且可见窗格计时。清除需显式确认参数，仅删除统计文件/记录，绝不触碰书目、进度文件和 Notes。测试时钟仅在隔离测试服务进程显式设置环境变量时启用，正常路径用服务时钟。
 
 ## 6. 测试设计
 
@@ -137,7 +150,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 
 主检出记账。拟在 `D:/autostack/.wt/reader-015/auto-reader`、`codex/reader-015-dev` 顺序实施和独立复审。开始时核实实际路径、分支、基线和依赖。在任务跟踪器可用时逐项登记以下 ID、责任、依赖与证据。
 
-- [ ] T-00 · work · 无前置。复查 009 §12.2、012 报告和 §5 上游入口，完成大书、颜色与共享页段可行性试验，冻结样本和预算。AC-00。
+- [x] T-00 · work · 无前置。复查 009 §12.2、012 报告和 §5 上游入口，完成大书、颜色与共享页段可行性试验，冻结样本和预算。AC-00。
 - [ ] T-01 · work · 依赖 T-00。补齐并引用各状态设计图。冻结 `reading_page.at` 窗格接口，新增 `tests/product/verify_professional_reading.py` 及 V-01～08 样本、反例与清单。AC-00。
 - [ ] T-02 · work · 依赖 T-01。实现 `prefs.at`、`.PrefFontImport`、`prefsCss`、原文映射及浮层。运行 V-01～03，更新 SD-01。AC-01。
 - [ ] T-03 · work · 依赖 T-02。在 `onKey`、`settings.at` 与新增 `reading_focus.at` 接入专注、沉浸和续读。V-04、SD-02、AC-02。
@@ -151,6 +164,9 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 ## 9. 复审记录
 
 - 2026-12-22 · stage: new | plan_id: READER-015 | plan_revision: 1 | outcome: pass | next: work T-00。仅完成草案，依据本计划 §1～8 和 §4 固定版本。尚未实施、复审或验收。
+- 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: executing（T-00 开始） | owner: 本会话 auto-plan-goal（PLAN-015，无其他活动 dispatcher；已核 `git worktree list` 无 015 树） | worktree: `D:/autostack/.wt/reader-015/auto-reader` | branch: `codex/reader-015-dev` | base_commit: `a882a1728a06a75c6fd1da39be767c05bafceb91`（`base_commit` 前值为起草时主线 ed89488，本计划文件与 015 设计图均在 `a882a17` 入册，故实施基线取实际 main HEAD；原起草基线保留于本条说明） | siblings: `../auto-notes` 独立工作树 `codex/reader-015-notes-dev` @ `380ee25`（`380ee25` 为 012 后端 `70cc02828` 的后代且 `src/front/components` 与 `e49ec762d` 零差异），`../auto-down` 分离头 `7bb7b35` | scratch: `D:/autostack/plan-artifacts/plan-015` | main_dirty_note: 主检出他人未提交的 07～09 设计/路线/古籍材料改动原样保留，不在本计划提交内暂存 | dependencies_verified: 010（9e89fce）、011（ebd62c8）、012（ff75afa，r2 8/8）、014（cbd2f57）归档回执均在册 | next: T-00 限额测量、Notes 跨页来源协商、样本与预算冻结。
+- 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: **T-00 pass（AC-00）** | worktree: `D:/autostack/.wt/reader-015/auto-reader`（`codex/reader-015-dev`） | dependencies: 010 `9e89fce`、011 `ebd62c8`、012 `ff75afa`（r2 8/8）、014 `cbd2f57` 回执核实；Notes 工作树 `380ee25`（为 `70cc02828` 后代、组件与 `e49ec762d` 同字节），AutoDown `7bb7b35` | toolchain: 012 固定 `tool-94fe5f566.exe`（sha256 `1559f541…`）、`ui216-land` AutoLang/AutoWeb 源树与 `Cargo.lock`（首次离线解析漂移 13 个包版本，改绑 012 lock 后热 target dev 编译 **22.973 s**；首次 `gen-vue` **161.412 s**；Vite dev **21.305 s**；PDF 与基线 AV 路由准备 59～72 s/个） | baseline_checks: 预构建产物跑 `run_pdf_group.py`：service `D-01` 1.468s PASS、`D-01-bytes` 1.485s PASS，vue `web-routes` 5.503s PASS，桌面 WebView2 `D-02-text` 6.401s PASS、`desktop-lifetime` 5.821s PASS（初始两次失败均留证：`--project` 快照/工作树身份不一致导致 `ace.prepared: project identity` 及缺 `ACE_NODE_DESKTOP_*` 环境，非产品失败；后续统一路由对权威工作树准备）。占用实测 CPU 48～82%、另有他仓 rustc 任务时串行运行 | samples_frozen: `plan-015/samples/` 下 `scan-real-pages-78p.pdf`（31.529 MiB、真实纯图像报告页原流×2、sha256 `72f37961…`）、`scan-real-pages-117p.pdf`（47.294 MiB、×3、sha256 `8ab5bf92…`）、`text-1200p.pdf`（1200 页、sha256 `2797188d…`）、`cross-4p.pdf`（含旋转页/重复句跨页，3404 B、sha256 `82c9b01c…`），另实测真实报告 25.73 MiB（sha256 `3273485b…`，仅外部参照不入仓）；永久测试样本由准备阶段确定性重建并以清单 SHA-256 绑定，不引用用户私人目录 | limit_rootcause: 实测 PDF.js 64 KiB range 分块下 16 MiB/512 页文件 8 s `cleanupTimer` 内未出正文画布（大量 206 循环请求）；根因为 `pdf_matches` 每次 Range 请求整文件 `hash.file_sha256`（约 0.10～0.15 s/请求），且外层 `library.at` 30 MiB 先于 PDF 16 MiB 拦截 >30 MiB 扫描件（实测 31.53/47.29 MiB 报 `too_large`、25.73 MiB 报 `file_limit`、1200 页报 `page_limit`）。新限额、缓存/分块、预算及旧阈值迁移见 §5 冻结表 | notes_negotiation: 真实 Notes 服务（二进制 sha256 `2feb2c0b…`）实测 v2 `pdf_segments`（326 B locator value）capture/get 原文一致、update 后 source 不变、receipt committed、`import` 新 ID committed、第 8 顶层键精确拒绝；Reader 当前 v1 capture 成功、v2 拒绝 `invalid_locator` 且 `/api/fp/draft` 草稿原样保留，错来源 `import-shared` 整笔拒绝零写入。故 **T-05 的 Notes 来源支持无需改 Notes 仓**（`notes.fpack/1` 既有不透明来源面已满足），T-05 依赖解除 | 009_handoff: 机器清单落 `docs/plans/evidence/015/009-reparent-triage.json`（家族行合计 43 = 26+1+3+4+5+2+2；S11 dark×2 与 dark22 叶重叠，唯一叶 41，另纳 3 个历史收敛兄弟叶共覆盖 44 个独立叶；W-08 六叶全部由 015 当前路径在 T-06 出新证据，其余家族保留原 owner/021 复核） | design: 图 23 四态补齐并登记图册/README/prompts（如实标注 HTML 原型渲染，非 imagegen），T-01 引用后才开始 UI 实现 | next: T-01 预构建器、多书样本与 AV 路由准备、`verify_professional_reading.py` V-01～08 骨架与冻结窗格后端骨架。
+
 
 ## 10. 待澄清事项
 
