@@ -20,6 +20,7 @@
 | [15 手机竖屏](15-portrait.png) · [图册](index.html#15-portrait) | 竖屏书架、夜读选区、排版抽屉 | [READER-021](../../plans/021-platforms-and-parity.md) |
 | [16 排版细节](16-layout.png) · [图册](index.html#16-layout) | 宽表与公式、跨页标注、纸色编辑、窄窗切书 | [READER-015](../../plans/archived/015-reading-and-typography.md) |
 | [17 格式例外](17-import.png) · [图册](index.html#17-import) | 压缩包选书、坏页恢复、网页净化提示、替换音轨 | [READER-016](../../plans/016-document-formats.md) |
+| [24 格式补充状态](24-format-states.png) · [图册](index.html#24-format-states) | 纯图像页与能力清单、缺音轨与未配对、版本失配重定位、混合导入逐书回执 | [READER-016](../../plans/016-document-formats.md) |
 | [18 助读设置](18-services.png) · [图册](index.html#18-services) | 导入本地词典、发送选区确认、翻译额度、离线语音设置 | [READER-017](../../plans/017-assisted-reading.md) |
 | [19 笔记管理](19-notes.png) · [图册](index.html#19-notes) | 元数据差异、批注导入冲突、清除批注确认、交给 Jade | [READER-018](../../plans/018-library-and-notebook.md) |
 | [20 传输恢复](20-recovery.png) · [图册](index.html#20-recovery) | 目录授权、取消传输、恢复失败、深色传输队列 | [READER-019](../../plans/019-sources-and-backup.md) |
@@ -33,6 +34,8 @@
 
 
 **图 23 来源说明（2026-12-23 · READER-015）**　图 08 与图 16 已覆盖直排、双书、统计日历、自动滚动、宽表公式、跨页成功浮条、纸色取消/应用与窄窗手动定位。图 23 补齐上述四张未单独呈现的交互状态。当前运行时未向执行代理暴露内置 imagegen 生图工具，为遵守“先设计稿、后写界面”且如实标注来源的规则，本图按 08/16 同一暖纸、松绿、宋体正文与无衬线控件规范，用固定 HTML/CSS 稿经 Playwright Chromium 渲染（1536×1024，2×2 网格），不是 AI 生图。完整 HTML 原型与提示词登记在 `plan-prompts.json` 的 `23-reading-states` 键，实机验收另存产品运行截图，绝不以本原型替代实机结果。图中文字、书名、时长和数量仅为排版示意。
+
+> **图 24 来源说明（2026-12-23 · READER-016 T-01）**　图 09 与图 17 已覆盖漫画双页/条漫、格式导入、音轨配对以及 ZIP 选书、坏页恢复、网页净化提示、替换音轨。图 24 补齐纯图像页能力清单工具裁剪、缺音轨/未配对继续读、parser_version 失配重定位和混合导入逐书回执四个新增状态。当前运行时未向执行代理暴露内置 imagegen 生图工具，按 015 图 23 同一先例用固定 HTML/CSS 稿经 Playwright Chromium 渲染（1536×1024，2×2 网格），不是 AI 生图。原型与说明登记在 plan-prompts.json 的 `24-format-states` 键；实机验收另存产品运行截图，不以本原型替代。
 
 ## 首轮设计与实机对照
 

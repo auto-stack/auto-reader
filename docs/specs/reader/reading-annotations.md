@@ -202,3 +202,14 @@ Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Read
 载荷上限为 8 MiB、200 条。无效条目不写入，其他合格条目可继续提交给 Notes，
 结果按逐条回执汇总。冲突策略为 `skip` 或 `replace`，回收站条目返回 `trashed`。
 不得用本地标注回导绕过 Notes 的身份、权限或修订规则。
+
+## READER-016 SD-03 新格式来源、局部锚与回导验证（旧文件可读）
+
+- 仍沿用 `reader-locator` `version:1`（`schema:"reader-locator"`）与 JSON 词法门 `jsonx.valid_ann_locator` / `valid_locator_document`，新增三种 `kind`（不把引擎生成的非 EPUB 位置伪装成 `epubcfi(...)`）：
+  - `fmt_text`（MOBI/AZW/AZW3/FB2/FBZ/HTML/HTM/MHTML/MHT 文本）：含 `resource.spine_index`（1 基章号）、`resource.href`（服务端 `sec-N` 资源 ID）、`range.start.cfi` 恒为空串、`quote`（服务端章正文逐字非空子串）、`context.before/after`（服务端从章正文重算，不信引擎自报）、`occurrence{scope:"book",index}`、`created_at` 及必填顶层 `format` 与 `parser_version`（当前 `reader016-fmt-1`）。
+  - `page_image`（漫画页书签/页内点）：`resource.spine_index = page_index+1`、`resource.href = "page-<page_index>"`、顶层整数 `page_index`（0 基）与归一化十进制字符串 `nx`/`ny`（`"0"`、`"1"` 或 `"0.<digits>"`），`quote` 为空串，`occurrence` 固定 `{scope:"resource",index:1}`。
+  - `audio_point`（音轨偏移点）：`track_sha256`（64 位小写 hex）与非负整数 `start_ms`，`resource.spine_index=1`、`resource.href="audio"`，`occurrence` 同上。
+- 录入环：`reader_locator_select` 对非 EPUB 重排/网页格式放行并沿用会话/书/源版本/章域/quote 长度/逐字出现核验与 seq 单调提案门；`loc` 由服务端 `fmt_text_locator` 装配，`cfi` 忽略不写库。批注创建（含 `annotations-styled` 与 `annotations-v2`）经 `locator_verify_str` 与 `locator_cross_err`（quote 与 `spine_index == chapter_number` 同一性）；纯图像漫画仅允许带 `locator_json` 的 `bookmark`，其他 kind 拒绝 `capability_denied`。
+- 回访环 `locator_verify_str` → `locator_verify_core`：新 kind 走 `locator_emit` canonical 重建；`fmt_text` 额外核对 `source_hash`、`format` 与当前投影 `parser_version`（`parser_version` 不一致返回 `needs_relocate: parser_version mismatch`，不静默跳第一处），章正文由受管原件现取并复用原句/前后文/occurrence 验证；`page_image` 核对页号/资源 href/原件摘要与归一化范围；`audio_point` 核对本地配对中该轨道摘要与毫秒偏移范围。`locator_verify_str` 只对 `epub_range` 追加 `cfi_deep_err`，绝不把非 EPUB 锚送进 EPUB CFI 解析器。
+- 导出与回导：`exportv2` 与 `importann` 经同一 `locator_emit`/`locator_verify_str`；Markdown 导出读到 `range.start.cfi` 为空串安全输出。JSON 回导到不同书或源摘要已变的书按原件复核拒绝（整条或具名原因，不错绑他书）；跨 `parser_version` 变更不冒称旧 CFI。旧 EPUB/TXT/MD/PDF/AutoDown 锚格式与读取路径不变，冷升级后原 locator 与 PDF 页状态/AutoDown 卡片锚均可复核。
+- Notes 共享边界（§10 协商结论）：新格式本地批注与 JSON 回导闭环完整；向 Notes 写入新类型共享来源前须具备类型协商与授权支持，未获支持时保持本地草稿并具名说明（不伪称共享成功、不阻塞本地读写）。

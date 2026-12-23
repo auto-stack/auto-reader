@@ -181,3 +181,7 @@ docs/design/02-epub-engine-reading.md。
 - 阅读器查看器 `viewerOpenAt` 位于 `mountProbe` 闭包内时通过 `ov.__show` 调用内部
   显示函数，支持 `invert` 图像反色开关与关闭焦点返还；修复了 010 遗留的局部 `show`
   未定义 `ReferenceError`。
+
+## READER-016 SD-02 多格式表面分派与 EPUB 兼容保留
+
+EPUB 入口、CFI/Locator 兼容、内嵌脚本拒绝与 015 显示变换保持不变；EPUB 仍传 `product.epub` 语义名（adapter 按格式给正确文件名/MIME 且 `reader_document_response` 对 EPUB 给 `application/epub+zip`），内嵌字体与 SVG 封面走 Foliate 原装载链并在 F-05 实测。非 EPUB 的新格式（MOBI/AZW/AZW3、FB2/FBZ、HTML/HTM/MHTML/MHT、CBZ/CBR）经 `format-adapter-016.js` 按服务端书目 `format` 与能力清单装载，详见 [document-formats](document-formats.md) 与 [audiobook-pairing](audiobook-pairing.md)。EPUB 内嵌 Media Overlays（SMIL `<par>` 文本锚与 `clipBegin/clipEnd`）由 sidecar 解析为 017 可消费的轨道/片段索引，不在本计划改写 EPUB 正文原件。
