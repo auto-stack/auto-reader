@@ -1089,7 +1089,7 @@ def main_prebuilt(args):
             av = AVSession(d, os.path.join(out_dir, "av-prebuilt"), ep_a["book_id"],
                            b.base, str(b.data_root), kind="epub",
                            prefetch=f"/book/{ep_a['book_id']}/chapter/1",
-                           extra_script="5:clickpagemsg:0:CardClick")
+                           extra_script="30:clickpagemsg:0:CardClick,60:clickpagemsg:0:CardClick,90:clickpagemsg:0:CardClick,120:clickpagemsg:0:CardClick")
             page = av.__enter__()
             page.set_default_timeout(5000)
             record("P-00.window", "PASS", f"vm AV WebView2 prebuilt route surface attached (port {av.port})")
