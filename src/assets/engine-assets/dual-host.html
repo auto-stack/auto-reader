@@ -76,6 +76,7 @@ body[data-narrow="1"] #divider{display:none}
     return mkUrl(p.kind, p.sessionId, p.bookId, p.hash)
   }
 
+  function otherPane(id) { return id === 'p1' ? 'p2' : 'p1' }
   function setActive(id) {
     if (id !== 'p1' && id !== 'p2') return
     state.activePane = id
@@ -176,14 +177,14 @@ body[data-narrow="1"] #divider{display:none}
           if (p.section !== -1) p.navCount++
           p.section = sec
           p.posLabel = '第 ' + (sec + 1) + ' 节'
-          if (state.link && !applyingLink && state.activePane === id && p.section !== -1 && Date.now() > suppressUntil[id]) {
+          if (state.link && !applyingLink && Date.now() > suppressUntil[id] && Date.now() > suppressUntil[otherPane(id)]) {
             // Only suggest corresponding chapter index; target pane resolves its own real section.
             const other = id === 'p1' ? 'p2' : 'p1'
             if (!state.closed.includes(other)) {
               applyingLink = true
               state.lastLinkFrom = id
               state.linkRounds++
-              suppressUntil[other] = Date.now() + 1500
+              suppressUntil[other] = Date.now() + 2000
               try {
                 const rr = frames[other].contentWindow && frames[other].contentWindow.__reader
                 if (rr && rr.view) rr.view.goTo(sec)

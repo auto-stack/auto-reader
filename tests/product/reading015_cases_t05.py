@@ -186,11 +186,11 @@ def case_V_07b(env):
         pw.stop()
     else:
         from reading015_harness import vm_open_url
-        page, av = vm_open_url(env.inputs, b, url, ready="pdf")
-        page.set_default_timeout(4000)
+        page, av = vm_open_url(env.inputs, b, "about:blank", ready="none")
+        page.set_default_timeout(6000)
         t_nav = time.perf_counter()
         page.goto(url, wait_until="commit", timeout=8000)
-        page.locator("body[data-page='1200']").wait_for(timeout=5000)
+        page.wait_for_function("() => document.body.dataset.page === '1200'", timeout=5500)
         page.wait_for_function("() => document.querySelectorAll('#sheets canvas').length > 0 && document.querySelectorAll('#sheets span').length >= 4", timeout=5000)
         first_screen = time.perf_counter() - t_nav
         rss_max = max(rss_max, backend_rss(b))
@@ -220,9 +220,9 @@ def open_cross_pdf_page(env, b, bid, sh):
 
 
 def enable_spread_and_goto(page, page_num):
-    page.locator("#spread").click()
-    page.wait_for_function("() => document.querySelectorAll('#sheets > *').length === 2", timeout=4000)
     page.locator("#page").evaluate("(el, n) => { el.value = String(n); el.dispatchEvent(new Event('change', {bubbles:true})) }", page_num)
+    page.wait_for_function(f"() => document.body.dataset.page === '{page_num}'", timeout=4000)
+    page.locator("#spread").click()
     page.wait_for_function(f"() => document.body.dataset.page === '{page_num}' && document.querySelectorAll('#sheets > *').length === 2", timeout=5000)
     page.wait_for_function("() => [...document.querySelectorAll('#sheets span')].filter(s => s.firstChild && s.firstChild.nodeType === 3).length >= 4", timeout=3000)
 

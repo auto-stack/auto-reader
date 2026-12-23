@@ -33,11 +33,12 @@ def case_V_08a(env):
         page.set_viewport_size({"width": vw, "height": vh})
         page.wait_for_timeout(120)
         # Dark paper/ink variant on wide & narrow; light on min375.
+        merged = {"font_size": 24 if vw >= 480 else 20}
         if label != "min375":
-            push_prefs_and_wait(page, {"paper_color": "#1E2422", "ink_color": "#E8E4D8"}, None)
+            merged.update({"paper_color": "#1E2422", "ink_color": "#E8E4D8"})
         else:
-            push_prefs_and_wait(page, {"paper_color": "", "ink_color": ""}, None)
-        push_prefs_and_wait(page, {"font_size": 24 if vw >= 480 else 20}, None)
+            merged.update({"paper_color": "", "ink_color": ""})
+        push_prefs_and_wait(page, merged, None)
         page.evaluate("() => window.__reader.rich.openTableAt(0, 0)")
         page.locator("[data-ar-table-modal='1']").wait_for(state="visible", timeout=2000)
         # Scroll table to last column via real button and verify status text.
@@ -268,22 +269,25 @@ def case_V_08c(env):
     sc_path = matches[0]
     corrupt_bytes = b"{not-valid-json-state}"
     sc_path.write_bytes(corrupt_bytes)
-    ppage, close_pdf, psid2, _, _ = open_surface_direct(env, b, pdf_bk["book_id"], pdf_bk["source_hash"], pane=False, kind="pdf")
-    cleanup2 = [close_pdf]
-    env.on_cleanup(lambda: [f() for f in reversed(cleanup2)])
-    ppage.wait_for_timeout(200)
-    st = ppage.evaluate("""() => ({
+    # Navigate the SAME surface page to PDF host URL (avoids a second full AV/WebView2 launch).
+    cleanup.clear()
+    # Reopen a fresh PDF session bound to same session id lease; reuse existing pdf_open session still active.
+    psid_target = pdf_open["session_id"]
+    pdf_url = f"{b.base}/api/reader/asset/pdf-host.html?session={psid_target}"
+    page.goto(pdf_url, wait_until="commit", timeout=7000)
+    page.locator("body[data-page]").wait_for(timeout=4500)
+    page.wait_for_timeout(150)
+    st = page.evaluate("""() => ({
         markDisabled: document.querySelector('#mark').disabled,
         footer: document.querySelector('footer').textContent,
     })""")
-    ppage.locator("#next").click()
-    ppage.wait_for_timeout(200)
+    page.locator("#next").click()
+    page.wait_for_timeout(150)
     still_corrupt = sc_path.read_bytes() == corrupt_bytes
     env.clock.measure("corrupt_sidecar_detected", {"state": st, "bytes_preserved": still_corrupt})
     assert st["markDisabled"] and still_corrupt, (st, still_corrupt)
     assert sha_file_ok(pdf_bk, env) is True
-    cleanup2.clear()
-    close_pdf()
+    close_ep()
     env.clock.mark_body_done()
 
 

@@ -412,7 +412,6 @@ def case_V_02a(env):
     frame = section_frame(page, "p", timeout_s=2.0)
     n_ev0 = page.evaluate("() => window.__reader.events.filter(e => e.msg && e.msg.kind === 'locator_select').length")
     drag_paragraph_substring(page, frame, "第二次出现", q_orig, 1)
-    page.wait_for_timeout(450)
     page.wait_for_function(f"() => window.__reader.events.filter(e => e.msg && e.msg.kind === 'locator_select').length > {n_ev0}", timeout=2000)
     msg1 = page.evaluate("() => { const es = window.__reader.events.filter(e => e.msg && e.msg.kind === 'locator_select'); return es[es.length-1].msg }")
     assert msg1["text_quote"] == q_orig and msg1["occurrence"] == 2, msg1
@@ -428,7 +427,7 @@ def case_V_02a(env):
     # 2. Switch to s2t via prefs (phrase-level OpenCC).
     set_prefs(b, bid, "global", {"text_variant": "s2t"})
     push_prefs_and_wait(page, {"text_variant": "s2t"}, "() => window.__reader.displayTransform && window.__reader.displayTransform.variant === 's2t'")
-    page.wait_for_timeout(250)
+    page.wait_for_timeout(80)
     q_disp = page.evaluate("""(qOrig) => import('/api/reader/asset/opencc-full.esm.js').then(m => (m.default || m).Converter({from: 'cn', to: 't'})(qOrig))""", q_orig)
     disp_info = page.evaluate("""() => {
         for (const c of window.__reader.view.renderer.getContents()) {
@@ -445,7 +444,6 @@ def case_V_02a(env):
     frame2 = section_frame(page, "p", timeout_s=1.5)
     n_ev1 = page.evaluate("() => window.__reader.events.filter(e => e.msg && e.msg.kind === 'locator_select').length")
     drag_paragraph_substring(page, frame2, "第二次", q_disp, 1)
-    page.wait_for_timeout(450)
     page.wait_for_function(f"() => window.__reader.events.filter(e => e.msg && e.msg.kind === 'locator_select').length > {n_ev1}", timeout=2000)
     last_ev = page.evaluate("() => { const es = window.__reader.events.filter(e => e.msg && e.msg.kind === 'locator_select'); return es[es.length-1].msg }")
     env.clock.measure("last_msg_quote_occ_cfi", {k: last_ev.get(k) for k in ("text_quote", "occurrence", "cfi")})
