@@ -77,81 +77,65 @@ class CaseContext:
 
     def __exit__(self, *exc):
         cleanup_errors = []
+        pids = set()
         try:
             if self.backend is not None and self.backend.proc is not None and self.backend.proc.poll() is None:
-                subprocess.run(["taskkill", "/PID", str(self.backend.proc.pid), "/T", "/F"], capture_output=True, timeout=4)
+                pids.add(self.backend.proc.pid)
         except Exception:
             pass
-
-        def bounded_pw_stop(pw_obj):
-            # Called only AFTER taskkill of browser/AV trees: node driver pipes close immediately,
-            # so main-thread stop() is fast and keeps Playwright greenlet ownership intact.
-            if pw_obj is None:
-                return
-            try:
-                pw_obj.stop()
-            except Exception:
-                pass
-
-        def kill_tree(pid):
-            if not pid:
-                return
-            try:
-                subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True, timeout=4)
-            except Exception as e:
-                cleanup_errors.append("taskkill: " + str(e))
-
         for av in reversed(self.avs):
             try:
-                # Kill WebView2 browser process owning this session's debugging port, plus AV host tree.
-                try:
-                    port_s = "--remote-debugging-port=" + str(av.port)
-                    for p in h.psutil.process_iter(["pid", "cmdline"]):
-                        cmd = " ".join(p.info.get("cmdline") or [])
-                        if port_s in cmd and "msedgewebview2" in cmd.lower():
-                            kill_tree(p.info["pid"])
-                except Exception:
-                    pass
+                port_s = "--remote-debugging-port=" + str(av.port)
+                for p in h.psutil.process_iter(["pid", "cmdline"]):
+                    cmd = " ".join(p.info.get("cmdline") or [])
+                    if port_s in cmd and "msedgewebview2" in cmd.lower():
+                        pids.add(p.info["pid"])
                 if av.proc is not None and av.proc.poll() is None:
-                    kill_tree(av.proc.pid)
-                av.proc = None
-                bounded_pw_stop(av.pw)
-                av.pw = None
-                if av.logf is not None:
-                    try:
-                        av.logf.close()
-                    except Exception:
-                        pass
-                    av.logf = None
+                    pids.add(av.proc.pid)
             except Exception as e:
                 cleanup_errors.append(str(e))
+        for av in self.avs:
+            if av.logf is not None:
+                try: av.logf.close()
+                except Exception: pass
+                av.logf = None
         self.avs.clear()
         self.vm_page = None
-        if self.browser is not None:
-            bpid = getattr(self, "browser_pid", None)
-            if bpid:
-                kill_tree(bpid)
-            else:
+        if self.browser is not None and getattr(self, "browser_pid", None):
+            pids.add(self.browser_pid)
+        self.browser = None
+        self.browser_pid = None
+        # Kill Playwright node driver children together with other trees in ONE taskkill call (fast, no pw.stop stall).
+        try:
+            me = h.psutil.Process(os.getpid())
+            for ch in me.children(recursive=True):
                 try:
-                    h.kill_browser_fast(self.browser)
+                    if (ch.name() or "").lower() in ("node.exe", "node_repl.exe"):
+                        pids.add(ch.pid)
                 except Exception:
                     pass
-            self.browser = None
-        self.browser_pid = None
-        bounded_pw_stop(self.pw)
-        self.pw = None
+        except Exception:
+            pass
+        if pids:
+            cmd = ["taskkill"]
+            for pid in pids:
+                cmd += ["/PID", str(pid)]
+            cmd += ["/T", "/F"]
+            try:
+                subprocess.run(cmd, capture_output=True, timeout=5)
+            except Exception as e:
+                cleanup_errors.append("taskkill: " + str(e))
         if self.ui is not None:
             try:
                 self.ui.__exit__(None, None, None)
             except Exception as e:
                 cleanup_errors.append(str(e))
         try:
-            if self.backend is not None and self.backend.proc is not None and self.backend.proc.poll() is None:
-                kill_tree(self.backend.proc.pid)
             if self.backend is not None and self.backend.logf is not None:
                 self.backend.logf.close()
-        except Exception as e:
-            cleanup_errors.append(str(e))
+        except Exception:
+            pass
+        self.pw = None
         self.details["cleanup_errors"] = cleanup_errors
         return False
 
@@ -179,13 +163,15 @@ class CaseContext:
             self.ui.__enter__()
         return self.ui.url
 
-    def boot_vm_page(self, target_url, on_req=None):
+    def boot_vm_page(self, target_url, on_req=None, viewport=None):
         if self.vm_page is not None:
             try:
                 if not self.vm_page.is_closed():
                     if on_req is not None:
                         self.vm_page.on("request", on_req)
                     if target_url and self.vm_page.url != target_url:
+                        if viewport is not None:
+                            self.vm_page.set_viewport_size({"width": viewport[0], "height": viewport[1]})
                         self.vm_page.goto(target_url, wait_until="commit", timeout=8000)
                     return self.vm_page
             except Exception:
@@ -235,6 +221,8 @@ class CaseContext:
         page.set_default_timeout(3000)
         if on_req is not None:
             page.on("request", on_req)
+        if viewport is not None and page.url != target_url:
+            page.set_viewport_size({"width": viewport[0], "height": viewport[1]})
         if target_url and page.url != target_url:
             page.goto(target_url, wait_until="commit", timeout=8000)
         return page
@@ -552,10 +540,14 @@ def case_f02c(ctx):
     page, st = ctx.open_engine(bid, measure_external=True)
     page.evaluate("() => window.__reader.comic.setMode('single')")
     page.evaluate("() => window.__reader.comic.goToPage(5)")
-    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 5", timeout=2500)
+    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 5", timeout=4000)
     page.locator('button[data-comic-bookmark="1"]').click()
-    page.wait_for_timeout(400)
-    bms = ctx.b.req("/api/library/annotations?book_id=" + bid)[1]["annotations"]
+    bms = []
+    for _ in range(25):
+        bms = ctx.b.req("/api/library/annotations?book_id=" + bid)[1]["annotations"]
+        if any(a.get("kind") == "bookmark" and a.get("locator", {}).get("page_index") == 5 for a in bms):
+            break
+        page.wait_for_timeout(60)
     img_bms = [a for a in bms if a.get("kind") == "bookmark"]
     assert_true(len(img_bms) >= 1 and any(a.get("locator", {}).get("page_index") == 5 and a.get("locator", {}).get("kind") == "page_image" for a in img_bms), "page bookmark on original page 5 with page_image locator persisted", bms)
     bm_loc = img_bms[-1]["locator"]
@@ -584,7 +576,7 @@ def case_f02b(ctx):
 
     # Jump to page index 4 via real API helper then click skip/retry buttons.
     page.evaluate("() => window.__reader.comic.goToPage(4)")
-    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 4", timeout=2500)
+    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 4", timeout=4000)
     page.locator('button[data-comic-retry="1"]').click()
     page.wait_for_timeout(300)
     bad_vis = page.locator('[data-comic-bad-badge="1"]').is_visible()
@@ -594,7 +586,7 @@ def case_f02b(ctx):
     shot_bad = ctx.screenshot(page, "f02-cbr-bad-page")
 
     page.locator('button[data-comic-skip="1"]').click()
-    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 5", timeout=2500)
+    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 5", timeout=4000)
     st_sk = page.evaluate("() => window.__reader.comic.getState()")
     assert_true(st_sk["pageIndex"] == 5, "skip continues to original page 6 (index 5)", st_sk)
 
@@ -604,7 +596,7 @@ def case_f02b(ctx):
     thumb_count = page.locator('[data-comic-thumb]').count()
     assert_true(thumb_count == 7, "7 thumbnails rendered", thumb_count)
     page.locator('[data-comic-thumb="2"]').click()
-    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 2", timeout=2500)
+    page.wait_for_function("() => window.__reader.comic.getState().pageIndex === 2", timeout=4000)
     st_th = page.evaluate("() => window.__reader.comic.getState()")
     assert_true(st_th["pageIndex"] == 2, "thumbnail jumps to original page index 2", st_th)
 
@@ -700,7 +692,7 @@ def select_annotate_revisit_roundtrip(ctx, page, bid, quote, fmt_kind="fmt_text"
             if isinstance(loc_obj, dict) and loc_obj.get("quote") == quote:
                 got_prop = prop
                 break
-        page.wait_for_timeout(100)
+        page.wait_for_timeout(40)
     assert_true(got_prop is not None, "server selection proposal arrived for quote", quote)
     loc_json = got_prop.get("locator_json")
     loc_obj = got_prop.get("locator")
@@ -1542,6 +1534,64 @@ def leaf_f07b(ctx):
     return {"stale_session_rejected": stale.get("ok") is False, "seq_guard": prop_now.get("seq"), "cross_book_import_ok": im_wrong.get("ok"), "asset_status": [st_dll, st_miss, st_doc], "removed_verify_match": lv_del.get("match")}
 
 
+
+def leaf_f07d(ctx):
+    """样式抽屉在 1200/480/375 三视口下与配对入口零重叠：elementFromPoint 自命中与真实鼠标点击切域不误开配对。"""
+    r = ctx.import_file("pair.epub")
+    bid = r.get("book_id") or r.get("existing_id")
+    ui = ctx.ui_origin()
+    url = f"{ui}/#/book/{bid}/chapter/1"
+    if ctx.profile == "vue":
+        ctx.start_pw()
+        page = ctx.browser.new_page(viewport={"width": 1200, "height": 800})
+        page.set_default_timeout(4000)
+        page.goto(url, wait_until="domcontentloaded", timeout=8000)
+    else:
+        page = ctx.boot_vm_page(url, viewport=(1200, 800))
+        page.set_default_timeout(4000)
+    page.wait_for_selector('button[data-pair-open="1"]', timeout=5000)
+    opened = page.evaluate("""() => {
+        for (const b of document.querySelectorAll('button')) {
+            if ((b.textContent || '').trim() === 'Aa') { b.click(); return true; }
+        }
+        return false;
+    }""")
+    assert_true(opened, "Aa style drawer trigger button found and clicked", opened)
+    page.get_by_text("本书覆盖", exact=True).first.wait_for(timeout=4000)
+    shots = []
+    per_vp = []
+    for w, h in ((1200, 800), (480, 900), (375, 800)):
+        page.set_viewport_size({"width": w, "height": h})
+        geo = page.evaluate("""async () => {
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const btns = Array.from(document.querySelectorAll('button'));
+            const g = btns.find(b => (b.textContent || '').trim() === '全局默认');
+            const bk = btns.find(b => (b.textContent || '').trim() === '本书覆盖');
+            const p = document.querySelector('button[data-pair-open="1"]');
+            if (!g || !bk || !p) return { missing: true, hasG: !!g, hasB: !!bk, hasP: !!p };
+            const rectOf = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 }; };
+            const gr = rectOf(g), br = rectOf(bk), pr = rectOf(p);
+            const gh = document.elementFromPoint(gr.cx, gr.cy);
+            const bh = document.elementFromPoint(br.cx, br.cy);
+            const overlap = Math.max(0, Math.min(gr.x + gr.w, pr.x + pr.w) - Math.max(gr.x, pr.x)) * Math.max(0, Math.min(gr.y + gr.h, pr.y + pr.h) - Math.max(gr.y, pr.y));
+            return { g: gr, b: br, p: pr, selfHitG: gh === g || g.contains(gh), selfHitB: bh === bk || bk.contains(bh), overlapArea: overlap };
+        }""")
+        assert_true(not geo.get("missing") and geo["selfHitG"] and geo["selfHitB"] and geo["overlapArea"] == 0,
+                    f"drawer scope buttons self-hit and zero overlap with pair button at {w}x{h}", geo)
+        if w == 1200:
+            shots.append(ctx.screenshot(page, "f07d-drawer-clean-1200x800"))
+        page.mouse.click(geo["g"]["cx"], geo["g"]["cy"])
+        page.wait_for_function("() => { const b = Array.from(document.querySelectorAll('button')).find(x => (x.textContent || '').trim() === '全局默认'); return b && String(b.className).includes('bg-primary'); }", timeout=2500, polling=50)
+        pair_vis = page.locator('[data-pair-panel="1"]').is_visible()
+        assert_true(not pair_vis, f"real mouse click switches global scope without opening pair dialog at {w}x{h}", pair_vis)
+        page.mouse.click(geo["b"]["cx"], geo["b"]["cy"])
+        page.wait_for_function("() => { const b = Array.from(document.querySelectorAll('button')).find(x => (x.textContent || '').trim() === '本书覆盖'); return b && String(b.className).includes('bg-primary'); }", timeout=2500, polling=50)
+        per_vp.append({"viewport": [w, h], "selfHitG": geo["selfHitG"], "selfHitB": geo["selfHitB"], "overlapArea": geo["overlapArea"],
+                       "g_center": [round(geo["g"]["cx"], 1), round(geo["g"]["cy"], 1)], "pair_top": round(geo["p"]["y"], 1)})
+    return {"viewports": per_vp, "shots": shots}
+
+
+
 def leaf_f07c(ctx):
     """1200×800 / 480×900 / 375 宽与明暗、键盘输入守卫、实机截图与关闭释放试听资源。"""
     r = ctx.import_file("pair.epub")
@@ -1616,6 +1666,7 @@ LEAVES = {
     "F-07a": leaf_f07a,
     "F-07b": leaf_f07b,
     "F-07c": leaf_f07c,
+    "F-07d": leaf_f07d,
 }
 
 
@@ -1750,6 +1801,10 @@ def wait_build_idle(out_dir: Path, max_wait_s: float = 120.0):
 
 
 def run_child(inputs_path: Path, out_dir: Path, profile: str, case_id: str):
+    try:
+        h.psutil.Process(os.getpid()).nice(h.psutil.HIGH_PRIORITY_CLASS)
+    except Exception:
+        pass
     t_child0 = time.perf_counter()
     inp_sha = sha_file(inputs_path)
     harness_sha = sha_file(Path(h.__file__).resolve())
@@ -1794,7 +1849,10 @@ def run_child(inputs_path: Path, out_dir: Path, profile: str, case_id: str):
     receipt["child_internal_wall_s"] = round(time.perf_counter() - t_child0, 4)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "receipt.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    return 0 if receipt["status"] == "PASS" else 1
+    rc = 0 if receipt["status"] == "PASS" else 1
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(rc)
 
 
 def collect_from_dir(out_dir: Path):

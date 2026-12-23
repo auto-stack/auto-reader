@@ -608,11 +608,11 @@ export function installFormat016Features(ctx) {
     let pairDraftId = ''
     let pairApi = null
     const pairBar = document.createElement('div')
-    pairBar.style.cssText = 'position:absolute;right:10px;top:8px;z-index:56;'
-    host.appendChild(pairBar)
-    uiLayers.push(pairBar)
+    pairBar.style.cssText = 'position:absolute;left:12px;bottom:64px;z-index:20;'
 
     if (fmt === 'epub') {
+        host.appendChild(pairBar)
+        uiLayers.push(pairBar)
         makeButton(pairBar, { 'data-pair-open': '1' }, '有声书配对', () => openPairPanel())
 
         const openPairPanel = async () => {
