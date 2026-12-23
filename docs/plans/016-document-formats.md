@@ -1,12 +1,12 @@
 ---
 plan_id: READER-016
-status: executing
+status: execution_done
 feature_name: 全格式阅读引擎与有声书配对
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 1
+current_step: 7
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -171,12 +171,12 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 计划簿记在主检出。拟用 `D:/autostack/.wt/reader-016/auto-reader`、`codex/reader-016-dev`，实施和独立复审顺序使用同一树。开始时核实实际工作位、基线与依赖。任务跟踪器可用时按下列 ID 登记责任、前置和结果。
 
 - [x] T-00 · work · 无前置。核 §5 固定源码与本机依赖。用 CBR、KF8、FB2、MHTML 和 M4B 样本试验双端读取、许可、资源限额、书库写入与 015/017 接口。AC-00。
-- [ ] T-01 · work · 依赖 T-00。按 §5 先补设计图，冻结格式字段、能力表、定位和样本。新增 `tests/product/verify_document_formats.py`，建立 F-01～07 及拒绝对照。AC-00。
-- [ ] T-02 · work · 依赖 T-01。实现 `formats.at`、`valid_name`、`import_book_named_json`、选择器与 ZIP 事务，跑 F-01。SD-01、AC-01。
-- [ ] T-03 · work · 依赖 T-02。实现 `comic.at` 与 `mountProbe` 的固定版式分支，核页序、条漫、资源回收 F-02。SD-02、AC-02。
-- [ ] T-04 · work · 依赖 T-02。新增 `reflow_formats.at`、`web_archive.at`，扩展 `toc_json`、`locator_emit` 与搜索、批注和回导。F-03～05、SD-02～03、AC-03。
-- [ ] T-05 · work · 依赖 T-01。新增 `audio_pairing.at` 与配对界面，串行接入阅读页，输出真实音轨时轴和试听证据。F-06、SD-04、AC-04。
-- [ ] T-06 · work · 依赖 T-03～05。重建受管资产和双端样本，跑 F-01～07 与受影响旧格式回归，写 `docs/reports/reader-016.md`。SD-05、AC-05。
+- [x] T-01 · work · 依赖 T-00。按 §5 先补设计图，冻结格式字段、能力表、定位和样本。新增 `tests/product/verify_document_formats.py`，建立 F-01～07 及拒绝对照。AC-00。
+- [x] T-02 · work · 依赖 T-01。实现 `formats.at`、`valid_name`、`import_book_named_json`、选择器与 ZIP 事务，跑 F-01。SD-01、AC-01。
+- [x] T-03 · work · 依赖 T-02。实现 `comic.at` 与 `mountProbe` 的固定版式分支，核页序、条漫、资源回收 F-02。SD-02、AC-02。
+- [x] T-04 · work · 依赖 T-02。新增 `reflow_formats.at`、`web_archive.at`，扩展 `toc_json`、`locator_emit` 与搜索、批注和回导。F-03～05、SD-02～03、AC-03。
+- [x] T-05 · work · 依赖 T-01。新增 `audio_pairing.at` 与配对界面，串行接入阅读页，输出真实音轨时轴和试听证据。F-06、SD-04、AC-04。
+- [x] T-06 · work · 依赖 T-03～05。重建受管资产和双端样本，跑 F-01～07 与受影响旧格式回归，写 `docs/reports/reader-016.md`。SD-05、AC-05。
 - [ ] T-07 · review · 依赖 T-06。暂停写入，独立复演并在 `docs/reviews/reader-016-r1.md` 记录提交与裁决。AC-06。
 - [ ] T-08 · merge · 依赖 T-07。合并后复验共同入口、规范增量与导航，记录交付提交并归档。AC-07。
 - [ ] T-09 · merge · 依赖 T-08。核主干、留存样本与原始证据，按保护检查处理本计划工作树并如实登记清理结果。AC-07。
@@ -186,6 +186,8 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 - 2026-12-22 · stage: new | plan_id: READER-016 | plan_revision: 1 | outcome: pass | next: work T-00。仅完成草案，以本计划 §1～8 和 §4 固定提交为输入。实施、验收和独立复审均待执行。
 
 - 2026-12-23 · stage: work | plan_id: READER-016 | plan_revision: 1 | task: T-00 | outcome: pass | next: T-01。worktree=`D:/autostack/.wt/reader-016/auto-reader`，branch=`codex/reader-016-dev`，实际基线 `9c631da`（含已交付 015；原 `base_commit=ed89488` 保留溯源）。① Readest 固定提交 `3cc39ad7` 的 §5 全部 41 处行号经 `git show` 逐行核验命中（证据 `plan-artifacts/reader-016/t00/readest-source-lines.json`）。② 工具与许可探针：离线依赖 `cargo check --offline` 11.67s 通过；自包含 sidecar `engine.rs` 在 scratch 驱动 `dep-probe` 中 `cargo run --offline` 编译 4.67s、全样本断言探针运行约 1.2s，**42/42 PASS、0 FAIL**（驱动日志 `plan-artifacts/reader-016/t00/probe-run.log`）。③ CBR 实证：纯 Python RAR4 stored 多页生成器（带正确 13B 主头、`LONG_BLOCK` 32B 文件头与 CRC）生成 7 图 CBR（33,161 B），`unrar.dll`（v8，SHA-256 `82c85d0c…` 匹配）经单遍 `UCM_PROCESSDATA` 回调按上限流式提取逐字节与源一致，独立 `7z t`（23.01）校验通过；CBZ/CBR `comic_project` 均约 90–130ms 输出同序 7 页（`0-cover,1,2,3-wide,4-bad,5,10`），第 5 页损坏图原位标记 `ok:false`，其余 6 页 PNG 全量像素解码尺寸正确，坏页重试具名 `bad_page`、好页重试成功。④ MOBI 实测：Calibre 生成 MOBI6(`book6.mobi` v6 PalmDOC)、AZW(v6)、中文 KF8(`chinese.azw3` v8)、组合容器(`combo.mobi` boundary=9) 及 777KB 大书，sidecar 解析原句/脚注/章节标题正确（组合容器选中 KF8 part），DRM 加密位补丁负控具名 `drm_protected`。⑤ 文本与网页：FB2/FBZ（精确选 `content/real.fb2` 不回退首项）、HTML、GBK `HTM`、MHTML/MHT（CID 与 Content-Location 映射、重复资源去重计数）原句命中且 XHTML 无 `<script>`/on* /外部 URL；XXE DTD 拒绝 `unsafe_xml`。⑥ 音频与旁白：MP3 3 个与 M4A 2 个时长在生成窗口内（3239/3631/4127ms、3400/3800ms）；含 4 章 `chapters.m4b` 解出 0/4000/8000/12000ms 边界与 PyAV 18 独立章节 oracle 逐毫秒一致；`media-overlay.epub` 提取 1 轨 3 段 SMIL（含文本锚与毫秒偏移）。⑦ ZIP/负控预算与分类码实测：空包 `empty_archive`、越界 `unsafe_member`、原始中央目录重名 `duplicate_member`、炸弹 `entry_limit`、非内容后缀错配拒绝、无图 CBZ `no_images`、无 FB2 成员 FBZ `fbz_member_missing` 全部命中。⑧ 预算、能力清单、locator 新 kind、015 表面与 017 音轨 JSON 接口已冻结于 §5 上表；Notes 新类型共享来源按 §10 规则采用本地优先边界（未获 Notes 类型协商支持前保持本地草稿并具名说明）。测试纪律：上述编译与样本生成均在显式准备/探针阶段执行；探针本体为一次性命令非产品测试函数，后续正式 F-01～07 用例由 T-01 在 `verify_document_formats.py` 中落地并按 ≤10.000s/叶计量。
+
+- 2026-12-23 · stage: work | plan_id: READER-016 | plan_revision: 1 | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | next: T-07 final independent review. worktree=`D:/autostack/.wt/reader-016/auto-reader`，branch=`codex/reader-016-dev`，base `9c631da`（原 `base_commit=ed89488` 溯源保留），work 交接 HEAD=`5d43f707072a7c263f74b70cc1b707b41236e177`（含实现、测试、规范、报告与固化截图证据，工作树提交时 `git status` 干净）。 正式预构建：`prepare_document_build.py` 干净无 `--skip` 全量 `b08`（`resource_wait_s=160.0s`、gen-vue 305.220s、cargo dev 40.594s、Vite 23.305s、AV 158.392s）；正式统一双端 `verify_document_formats.py`（`script_sha256=875fb105…`、`harness_sha256=55059711…`、`inputs_sha256=46c1b2b5…`、`binary_sha256=555e8cc1…` 双轨一致）：`vm` 26/26 PASS（7 父组全 PASS、not_run=0、最大外层叶 9.7371s、统一总墙钟 152.518s），`vue` 26/26 PASS（最大外层叶 5.6883s、总墙钟 86.894s），两轨 `--collect` 独立复核均 exit=0，`--self-test` 8/8 反例 PASS。旧回归预构建实测：`verify_import_transport` 新增 `--server-bin` 零构建 30/30 PASS（exit 0）、PDF 三组 11+7+5=23/23 PASS（三组 `collect` 均 exit 0）、AutoDown API 16/16 与浏览器 6/6 PASS；旧 `verify_epub.py` 双档各 21/22（仅旧 `zipfx.zip` 期望码 `unsupported` 与 016 容器内容级具名码 `zip_no_books` 之差，包仍拒绝且零写入），旧 `verify_reading_preferences.py` 双档各 25/28（`P-02` 三项 UI 切域步进腿失败，已实测后端偏好 API 正常、016 对抽屉代码零 diff，详见报告 §6 归因，未改旧 oracle）。`verify_epub_product.py`/`test_reader_import_budget.py` 因体内 `auto run -r vm` 退役构建车道未原样运行，按 015 §5 先例登记并以预构建组覆盖。详见工作树 `docs/reports/reader-016.md` 与 `docs/plans/evidence/016/`。待 review 门：AC-06 独立终审；待 merge 门：AC-07 合并、`roadmap-v0.6.md` 与 `ownership.md` 归档链接更新、归档与 `wt-guard` 清理。
 
 ## 10. 待澄清事项
 
