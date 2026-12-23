@@ -1,0 +1,752 @@
+{
+  "delivery_manifest_path_scratch": "D:/autostack/plan-artifacts/reader-016/builds/b08/d01-delivery.json",
+  "delivery_manifest_sha256": "46c1b2b51baca048d4e87f27080289c1c8867faa19b5ba968d51c9fc846e8882",
+  "source_fingerprint": "8663d25d07dd45a99b405ffafa28e1ded7059cf5b37e4dd7c10b311ec566b4cf",
+  "binary_sha256": "555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095",
+  "ui_manifest_sha256": "2d6cba709da926dec7be1bb84f8c51aa7999b89adf0aa741c19a95233918a2c7",
+  "engine_manifest_sha256": "b0fa92a5ea2b66d318acdfb7fb657af8ae7f7358ad5cdc7d1d44a40d0d2161c2",
+  "cargo_lock_sha256": "2417845e6bcd77a8236f280edc60f51cd17ff633a18f8dee631ce0f6fa263f39",
+  "av_routes_sha256": "c4d4e6969ee167595e3297cf625b0dffcff0f5081352ebf9edaf2bc28323bf27",
+  "tool_sha256": "1559f541fe05c16d6d8813e55b73cdcb28a0e1b7651adc4f061fc236ebec201a",
+  "prep_meta": {
+    "resource_wait_s": 160.0,
+    "total_wall_s": 734.836,
+    "rc": 0,
+    "cmd": [
+      "C:\\Python314\\python.exe",
+      "-u",
+      "-B",
+      "tests/product/prepare_document_build.py",
+      "--out-root",
+      "D:\\autostack\\plan-artifacts\\reader-016\\builds\\b08",
+      "--name",
+      "d01"
+    ]
+  },
+  "prep_stage_seconds": {
+    "gen_vue": 305.220376,
+    "cargo_dev": 40.593831,
+    "vite_dev": 23.304913,
+    "fixtures15_gen": 10.764,
+    "fixtures16_gen": 10.487,
+    "av_all_routes_from_log": 158.392
+  },
+  "formal_unified": {
+    "vm": {
+      "status": "PASS",
+      "exit_code": 0,
+      "counts": {
+        "expected": 26,
+        "receipts": 26,
+        "pass": 26,
+        "fail": 0,
+        "not_run": 0
+      },
+      "script_sha256": "875fb105c1ec01315a560731694354249403d427da2cf05b12392df76e2b7b55",
+      "harness_sha256": "55059711357083227ced543e051343bf13ddd4fd2824e1c4a41c1cd5e3d6584f",
+      "inputs_sha256": "46c1b2b51baca048d4e87f27080289c1c8867faa19b5ba968d51c9fc846e8882",
+      "binary_sha256": "555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095",
+      "summary_json_sha256": "fbae0159d0caba942ae5f0a27c4d8e29b136ad8df45f1ac95f9c286641fb6d6d",
+      "unified_run_log_line": "SUMMARY profile=vm status=PASS parents=F-01:PASS,F-02:PASS,F-03:PASS,F-04:PASS,F-05:PASS,F-06:PASS,F-07:PASS total_wall_s=152.518 exit=0",
+      "cases": {
+        "F-01a": {
+          "parent": "F-01",
+          "status": "PASS",
+          "outer_wall_s": 2.1269,
+          "child_body_s": 0.8182,
+          "prep_s": 0.1137,
+          "cleanup_s": 0.2344,
+          "child_exit_code": 0
+        },
+        "F-01b": {
+          "parent": "F-01",
+          "status": "PASS",
+          "outer_wall_s": 7.6365,
+          "child_body_s": 5.5291,
+          "prep_s": 0.1236,
+          "cleanup_s": 0.8854,
+          "child_exit_code": 0
+        },
+        "F-01c": {
+          "parent": "F-01",
+          "status": "PASS",
+          "outer_wall_s": 2.2041,
+          "child_body_s": 0.829,
+          "prep_s": 0.1413,
+          "cleanup_s": 0.2655,
+          "child_exit_code": 0
+        },
+        "F-02a": {
+          "parent": "F-02",
+          "status": "PASS",
+          "outer_wall_s": 8.9192,
+          "child_body_s": 6.7465,
+          "prep_s": 0.1402,
+          "cleanup_s": 1.0597,
+          "child_exit_code": 0
+        },
+        "F-02b": {
+          "parent": "F-02",
+          "status": "PASS",
+          "outer_wall_s": 8.7697,
+          "child_body_s": 6.8773,
+          "prep_s": 0.1499,
+          "cleanup_s": 0.7858,
+          "child_exit_code": 0
+        },
+        "F-02c": {
+          "parent": "F-02",
+          "status": "PASS",
+          "outer_wall_s": 7.2008,
+          "child_body_s": 5.0412,
+          "prep_s": 0.1335,
+          "cleanup_s": 1.0544,
+          "child_exit_code": 0
+        },
+        "F-03a": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 1.7457,
+          "child_body_s": 0.3957,
+          "prep_s": 0.1408,
+          "cleanup_s": 0.2257,
+          "child_exit_code": 0
+        },
+        "F-03b": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 9.7371,
+          "child_body_s": 7.5148,
+          "prep_s": 0.1357,
+          "cleanup_s": 0.9238,
+          "child_exit_code": 0
+        },
+        "F-03c": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 3.0193,
+          "child_body_s": 1.5589,
+          "prep_s": 0.131,
+          "cleanup_s": 0.2273,
+          "child_exit_code": 0
+        },
+        "F-03d": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 6.5037,
+          "child_body_s": 4.1441,
+          "prep_s": 0.1196,
+          "cleanup_s": 1.229,
+          "child_exit_code": 0
+        },
+        "F-03e": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 2.8228,
+          "child_body_s": 1.4888,
+          "prep_s": 0.1486,
+          "cleanup_s": 0.2287,
+          "child_exit_code": 0
+        },
+        "F-03f": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 9.0919,
+          "child_body_s": 7.2021,
+          "prep_s": 0.134,
+          "cleanup_s": 0.7728,
+          "child_exit_code": 0
+        },
+        "F-03g": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 8.4831,
+          "child_body_s": 6.3055,
+          "prep_s": 0.124,
+          "cleanup_s": 1.0733,
+          "child_exit_code": 0
+        },
+        "F-04a": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 6.601,
+          "child_body_s": 4.4292,
+          "prep_s": 0.1431,
+          "cleanup_s": 1.0,
+          "child_exit_code": 0
+        },
+        "F-04b": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 9.2199,
+          "child_body_s": 7.3017,
+          "prep_s": 0.1365,
+          "cleanup_s": 0.8029,
+          "child_exit_code": 0
+        },
+        "F-04c": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 6.3083,
+          "child_body_s": 4.326,
+          "prep_s": 0.1229,
+          "cleanup_s": 0.9034,
+          "child_exit_code": 0
+        },
+        "F-04d": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 6.3689,
+          "child_body_s": 4.3895,
+          "prep_s": 0.1923,
+          "cleanup_s": 0.824,
+          "child_exit_code": 0
+        },
+        "F-04e": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 6.3327,
+          "child_body_s": 4.4671,
+          "prep_s": 0.1479,
+          "cleanup_s": 0.7685,
+          "child_exit_code": 0
+        },
+        "F-05a": {
+          "parent": "F-05",
+          "status": "PASS",
+          "outer_wall_s": 6.9076,
+          "child_body_s": 5.0506,
+          "prep_s": 0.1321,
+          "cleanup_s": 0.7705,
+          "child_exit_code": 0
+        },
+        "F-05b": {
+          "parent": "F-05",
+          "status": "PASS",
+          "outer_wall_s": 2.2437,
+          "child_body_s": 0.9663,
+          "prep_s": 0.123,
+          "cleanup_s": 0.2083,
+          "child_exit_code": 0
+        },
+        "F-06a": {
+          "parent": "F-06",
+          "status": "PASS",
+          "outer_wall_s": 1.6152,
+          "child_body_s": 0.3128,
+          "prep_s": 0.1309,
+          "cleanup_s": 0.2224,
+          "child_exit_code": 0
+        },
+        "F-06b": {
+          "parent": "F-06",
+          "status": "PASS",
+          "outer_wall_s": 1.5428,
+          "child_body_s": 0.216,
+          "prep_s": 0.1487,
+          "cleanup_s": 0.2132,
+          "child_exit_code": 0
+        },
+        "F-06c": {
+          "parent": "F-06",
+          "status": "PASS",
+          "outer_wall_s": 7.3841,
+          "child_body_s": 5.4823,
+          "prep_s": 0.122,
+          "cleanup_s": 0.7818,
+          "child_exit_code": 0
+        },
+        "F-07a": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 7.8264,
+          "child_body_s": 5.6443,
+          "prep_s": 0.117,
+          "cleanup_s": 1.1015,
+          "child_exit_code": 0
+        },
+        "F-07b": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 3.6533,
+          "child_body_s": 2.3449,
+          "prep_s": 0.1332,
+          "cleanup_s": 0.2201,
+          "child_exit_code": 0
+        },
+        "F-07c": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 7.96,
+          "child_body_s": 5.7841,
+          "prep_s": 0.1312,
+          "cleanup_s": 1.1118,
+          "child_exit_code": 0
+        }
+      }
+    },
+    "vue": {
+      "status": "PASS",
+      "exit_code": 0,
+      "counts": {
+        "expected": 26,
+        "receipts": 26,
+        "pass": 26,
+        "fail": 0,
+        "not_run": 0
+      },
+      "script_sha256": "875fb105c1ec01315a560731694354249403d427da2cf05b12392df76e2b7b55",
+      "harness_sha256": "55059711357083227ced543e051343bf13ddd4fd2824e1c4a41c1cd5e3d6584f",
+      "inputs_sha256": "46c1b2b51baca048d4e87f27080289c1c8867faa19b5ba968d51c9fc846e8882",
+      "binary_sha256": "555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095",
+      "summary_json_sha256": "6691871de1d8607832a71a7a6b95b9cba5a6faff85a754976424345f1d9db9ef",
+      "unified_run_log_line": "SUMMARY profile=vue status=PASS parents=F-01:PASS,F-02:PASS,F-03:PASS,F-04:PASS,F-05:PASS,F-06:PASS,F-07:PASS total_wall_s=86.894 exit=0",
+      "cases": {
+        "F-01a": {
+          "parent": "F-01",
+          "status": "PASS",
+          "outer_wall_s": 2.2038,
+          "child_body_s": 0.8879,
+          "prep_s": 0.1501,
+          "cleanup_s": 0.2193,
+          "child_exit_code": 0
+        },
+        "F-01b": {
+          "parent": "F-01",
+          "status": "PASS",
+          "outer_wall_s": 4.3018,
+          "child_body_s": 2.5631,
+          "prep_s": 0.1694,
+          "cleanup_s": 0.623,
+          "child_exit_code": 0
+        },
+        "F-01c": {
+          "parent": "F-01",
+          "status": "PASS",
+          "outer_wall_s": 2.1644,
+          "child_body_s": 0.8522,
+          "prep_s": 0.1306,
+          "cleanup_s": 0.2061,
+          "child_exit_code": 0
+        },
+        "F-02a": {
+          "parent": "F-02",
+          "status": "PASS",
+          "outer_wall_s": 4.3316,
+          "child_body_s": 2.6548,
+          "prep_s": 0.1441,
+          "cleanup_s": 0.5855,
+          "child_exit_code": 0
+        },
+        "F-02b": {
+          "parent": "F-02",
+          "status": "PASS",
+          "outer_wall_s": 3.6537,
+          "child_body_s": 1.9939,
+          "prep_s": 0.1128,
+          "cleanup_s": 0.6122,
+          "child_exit_code": 0
+        },
+        "F-02c": {
+          "parent": "F-02",
+          "status": "PASS",
+          "outer_wall_s": 4.7873,
+          "child_body_s": 1.8596,
+          "prep_s": 0.1246,
+          "cleanup_s": 1.8277,
+          "child_exit_code": 0
+        },
+        "F-03a": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 1.893,
+          "child_body_s": 0.3891,
+          "prep_s": 0.1531,
+          "cleanup_s": 0.3525,
+          "child_exit_code": 0
+        },
+        "F-03b": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 5.5581,
+          "child_body_s": 3.5367,
+          "prep_s": 0.116,
+          "cleanup_s": 0.6069,
+          "child_exit_code": 0
+        },
+        "F-03c": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 2.9267,
+          "child_body_s": 1.5789,
+          "prep_s": 0.1385,
+          "cleanup_s": 0.2264,
+          "child_exit_code": 0
+        },
+        "F-03d": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 2.6637,
+          "child_body_s": 0.8859,
+          "prep_s": 0.2049,
+          "cleanup_s": 0.5751,
+          "child_exit_code": 0
+        },
+        "F-03e": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 2.7698,
+          "child_body_s": 1.4827,
+          "prep_s": 0.132,
+          "cleanup_s": 0.206,
+          "child_exit_code": 0
+        },
+        "F-03f": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 5.6883,
+          "child_body_s": 3.8993,
+          "prep_s": 0.2051,
+          "cleanup_s": 0.6552,
+          "child_exit_code": 0
+        },
+        "F-03g": {
+          "parent": "F-03",
+          "status": "PASS",
+          "outer_wall_s": 4.1921,
+          "child_body_s": 2.3396,
+          "prep_s": 0.1382,
+          "cleanup_s": 0.7301,
+          "child_exit_code": 0
+        },
+        "F-04a": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 3.0082,
+          "child_body_s": 1.1326,
+          "prep_s": 0.1139,
+          "cleanup_s": 0.7876,
+          "child_exit_code": 0
+        },
+        "F-04b": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 5.3677,
+          "child_body_s": 3.587,
+          "prep_s": 0.1506,
+          "cleanup_s": 0.6193,
+          "child_exit_code": 0
+        },
+        "F-04c": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 2.4397,
+          "child_body_s": 0.7951,
+          "prep_s": 0.1256,
+          "cleanup_s": 0.5812,
+          "child_exit_code": 0
+        },
+        "F-04d": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 2.5311,
+          "child_body_s": 0.8974,
+          "prep_s": 0.1496,
+          "cleanup_s": 0.5618,
+          "child_exit_code": 0
+        },
+        "F-04e": {
+          "parent": "F-04",
+          "status": "PASS",
+          "outer_wall_s": 2.6764,
+          "child_body_s": 0.9097,
+          "prep_s": 0.1306,
+          "cleanup_s": 0.6562,
+          "child_exit_code": 0
+        },
+        "F-05a": {
+          "parent": "F-05",
+          "status": "PASS",
+          "outer_wall_s": 3.5483,
+          "child_body_s": 1.7593,
+          "prep_s": 0.1263,
+          "cleanup_s": 0.6713,
+          "child_exit_code": 0
+        },
+        "F-05b": {
+          "parent": "F-05",
+          "status": "PASS",
+          "outer_wall_s": 2.2728,
+          "child_body_s": 0.9815,
+          "prep_s": 0.1245,
+          "cleanup_s": 0.2253,
+          "child_exit_code": 0
+        },
+        "F-06a": {
+          "parent": "F-06",
+          "status": "PASS",
+          "outer_wall_s": 1.5431,
+          "child_body_s": 0.1772,
+          "prep_s": 0.1517,
+          "cleanup_s": 0.2159,
+          "child_exit_code": 0
+        },
+        "F-06b": {
+          "parent": "F-06",
+          "status": "PASS",
+          "outer_wall_s": 1.5145,
+          "child_body_s": 0.1786,
+          "prep_s": 0.1285,
+          "cleanup_s": 0.2612,
+          "child_exit_code": 0
+        },
+        "F-06c": {
+          "parent": "F-06",
+          "status": "PASS",
+          "outer_wall_s": 3.4587,
+          "child_body_s": 1.7407,
+          "prep_s": 0.1264,
+          "cleanup_s": 0.6165,
+          "child_exit_code": 0
+        },
+        "F-07a": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 3.2971,
+          "child_body_s": 1.5641,
+          "prep_s": 0.141,
+          "cleanup_s": 0.5713,
+          "child_exit_code": 0
+        },
+        "F-07b": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 3.863,
+          "child_body_s": 2.5371,
+          "prep_s": 0.1261,
+          "cleanup_s": 0.2405,
+          "child_exit_code": 0
+        },
+        "F-07c": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 4.2023,
+          "child_body_s": 2.3064,
+          "prep_s": 0.1526,
+          "cleanup_s": 0.7218,
+          "child_exit_code": 0
+        }
+      }
+    }
+  },
+  "screenshots": [
+    {
+      "file": "screenshots/f02-cbz-webtoon-vm.png",
+      "profile": "vm",
+      "case": "F-02a",
+      "sha256": "096b28682d50095406ee96c2c6b38bd0b0c250ae65cfe48e4fc5257e7b1baa15",
+      "bytes": 46899,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02a/screenshots/f02-cbz-webtoon-vm.png"
+    },
+    {
+      "file": "screenshots/f02-cbr-bad-page-vm.png",
+      "profile": "vm",
+      "case": "F-02b",
+      "sha256": "e9516f20946ba134d97e2c8e17d5b11657c4b0366bb1df20cb4695ab5e351e60",
+      "bytes": 46210,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02b/screenshots/f02-cbr-bad-page-vm.png"
+    },
+    {
+      "file": "screenshots/f02-cbr-reopen-vm.png",
+      "profile": "vm",
+      "case": "F-02b",
+      "sha256": "e9c6fdf05ecdc76f77b782982c5121972cd3a09cab0e8b8c17596a5072034f6d",
+      "bytes": 41744,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02b/screenshots/f02-cbr-reopen-vm.png"
+    },
+    {
+      "file": "screenshots/f02-bookmark-capability-vm.png",
+      "profile": "vm",
+      "case": "F-02c",
+      "sha256": "631a086b45bd03c48e7b1c4e31c5ef359ebaef52450d1c4075985fa1f59116e4",
+      "bytes": 42035,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02c/screenshots/f02-bookmark-capability-vm.png"
+    },
+    {
+      "file": "screenshots/f03-big-mobi-surface-vm.png",
+      "profile": "vm",
+      "case": "F-03g",
+      "sha256": "b6981907ad2c38cf84b78da897543ef60a15b4c6d485aa5aef0b5b64b344054f",
+      "bytes": 95925,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-03g/screenshots/f03-big-mobi-surface-vm.png"
+    },
+    {
+      "file": "screenshots/f04-fb2-image-surface-vm.png",
+      "profile": "vm",
+      "case": "F-04a",
+      "sha256": "479eaca1304f36b0188cbb5cd3e0208928b9c1736b489b13b6a6e8a9f647e67e",
+      "bytes": 67846,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-04a/screenshots/f04-fb2-image-surface-vm.png"
+    },
+    {
+      "file": "screenshots/f04-fbz-member-surface-vm.png",
+      "profile": "vm",
+      "case": "F-04d",
+      "sha256": "9073591fd3cb976ebb3add0eed44be21dd25bb96b5192ed6414fd4658573289c",
+      "bytes": 67764,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-04d/screenshots/f04-fbz-member-surface-vm.png"
+    },
+    {
+      "file": "screenshots/f04-html-sanitize-banner-vm.png",
+      "profile": "vm",
+      "case": "F-04e",
+      "sha256": "d3b3e9f6b2c165dd9a1f58905dab7fa65ef945a0ea6ac4fd13c7deff338d2ce1",
+      "bytes": 95894,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-04e/screenshots/f04-html-sanitize-banner-vm.png"
+    },
+    {
+      "file": "screenshots/f06-pairing-dialog-vm.png",
+      "profile": "vm",
+      "case": "F-06c",
+      "sha256": "e534edc7c819bf6ebcf3e7956569309c423d5599175f82c3884d189d51253c1a",
+      "bytes": 166523,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-06c/screenshots/f06-pairing-dialog-vm.png"
+    },
+    {
+      "file": "screenshots/f07-rapid-switch-vm.png",
+      "profile": "vm",
+      "case": "F-07a",
+      "sha256": "e4add831c815cf51b1fa925e4a09630cea2e918e6c916069b87ad1a44dca813b",
+      "bytes": 36083,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07a/screenshots/f07-rapid-switch-vm.png"
+    },
+    {
+      "file": "screenshots/f07-narrow-375-dark-vm.png",
+      "profile": "vm",
+      "case": "F-07c",
+      "sha256": "d542aa111d3fa7a7464fbdd271aacd00f5efb41d10198c5f4fa9e3229b407257",
+      "bytes": 24114,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07c/screenshots/f07-narrow-375-dark-vm.png"
+    },
+    {
+      "file": "screenshots/f07-narrow-480-pairing-vm.png",
+      "profile": "vm",
+      "case": "F-07c",
+      "sha256": "5fcbd034cc71d7296397adf11b3b64c18bcbe3fc6beb4fd453c52482022b48d2",
+      "bytes": 26911,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07c/screenshots/f07-narrow-480-pairing-vm.png"
+    },
+    {
+      "file": "screenshots/f07-wide-1200-light-vm.png",
+      "profile": "vm",
+      "case": "F-07c",
+      "sha256": "e0696ccc07282fa64c7d8c193eb86779c3fafe2469d21c1b4418327ec2b090f0",
+      "bytes": 58193,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07c/screenshots/f07-wide-1200-light-vm.png"
+    },
+    {
+      "file": "screenshots/f02-cbz-webtoon-vue.png",
+      "profile": "vue",
+      "case": "F-02a",
+      "sha256": "94b796fc4589b65ac153b32787f096c7110d6392882498684104f25e37f97468",
+      "bytes": 13923,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02a/screenshots/f02-cbz-webtoon-vue.png"
+    },
+    {
+      "file": "screenshots/f02-cbr-bad-page-vue.png",
+      "profile": "vue",
+      "case": "F-02b",
+      "sha256": "4271298d56384d23e0c2ac07c28b2dc3259b562264d192b1d25d4add2b8f41cb",
+      "bytes": 24342,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02b/screenshots/f02-cbr-bad-page-vue.png"
+    },
+    {
+      "file": "screenshots/f02-cbr-reopen-vue.png",
+      "profile": "vue",
+      "case": "F-02b",
+      "sha256": "ea5b06f5c90f1c9636dccf11f030079ff3ada0ee3f3af44bfe9eefaf9a43eba4",
+      "bytes": 14546,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02b/screenshots/f02-cbr-reopen-vue.png"
+    },
+    {
+      "file": "screenshots/f02-bookmark-capability-vue.png",
+      "profile": "vue",
+      "case": "F-02c",
+      "sha256": "febca682d71d50114c8900562ba58936ad3649eacb96a42bf35edba24f8c890e",
+      "bytes": 14133,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02c/screenshots/f02-bookmark-capability-vue.png"
+    },
+    {
+      "file": "screenshots/f03-big-mobi-surface-vue.png",
+      "profile": "vue",
+      "case": "F-03g",
+      "sha256": "0bf6c7b31fd802360f88ee63fded50cb49894cea5c3c8ca511b788282c65be8b",
+      "bytes": 30464,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-03g/screenshots/f03-big-mobi-surface-vue.png"
+    },
+    {
+      "file": "screenshots/f04-fb2-image-surface-vue.png",
+      "profile": "vue",
+      "case": "F-04a",
+      "sha256": "219f512a48d3f06930ae70638cdd1e00ac6667ff037ea58eb0636b1fb6fa34b1",
+      "bytes": 26562,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-04a/screenshots/f04-fb2-image-surface-vue.png"
+    },
+    {
+      "file": "screenshots/f04-fbz-member-surface-vue.png",
+      "profile": "vue",
+      "case": "F-04d",
+      "sha256": "ba1dfde50cb391cf0e2cd37301f07e7e9c72fea77d5a1236663dc51bace0a7db",
+      "bytes": 26549,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-04d/screenshots/f04-fbz-member-surface-vue.png"
+    },
+    {
+      "file": "screenshots/f04-html-sanitize-banner-vue.png",
+      "profile": "vue",
+      "case": "F-04e",
+      "sha256": "4dc6b815a0204c840c49a7061a8cc59162755c97d0f021baa4ad1e9f703b06df",
+      "bytes": 36380,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-04e/screenshots/f04-html-sanitize-banner-vue.png"
+    },
+    {
+      "file": "screenshots/f06-pairing-dialog-vue.png",
+      "profile": "vue",
+      "case": "F-06c",
+      "sha256": "5628d73f2b6f88b38bb0eff90b736db1ca357ce58cc317627c78c7a95122406b",
+      "bytes": 52972,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-06c/screenshots/f06-pairing-dialog-vue.png"
+    },
+    {
+      "file": "screenshots/f07-rapid-switch-vue.png",
+      "profile": "vue",
+      "case": "F-07a",
+      "sha256": "9d28d8e2f6cb324186ad42989c9d1e25f0555bb49ebfc0d1c686629fe0344902",
+      "bytes": 12413,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07a/screenshots/f07-rapid-switch-vue.png"
+    },
+    {
+      "file": "screenshots/f07-narrow-375-dark-vue.png",
+      "profile": "vue",
+      "case": "F-07c",
+      "sha256": "12db2bbf2a7ba0bd5b5534d4306b9a0dffb5ef36ace696636326f14cb7a8494d",
+      "bytes": 16437,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07c/screenshots/f07-narrow-375-dark-vue.png"
+    },
+    {
+      "file": "screenshots/f07-narrow-480-pairing-vue.png",
+      "profile": "vue",
+      "case": "F-07c",
+      "sha256": "2a21e0d697922feb5a7c637b8879f45c62bafb8428f249308978612b09c84683",
+      "bytes": 27106,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07c/screenshots/f07-narrow-480-pairing-vue.png"
+    },
+    {
+      "file": "screenshots/f07-wide-1200-light-vue.png",
+      "profile": "vue",
+      "case": "F-07c",
+      "sha256": "ca6ed51592a11278d072787ab9296f700428327ef818125793c28a1f601b4b2a",
+      "bytes": 23893,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07c/screenshots/f07-wide-1200-light-vue.png"
+    }
+  ]
+}
