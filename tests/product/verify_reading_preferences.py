@@ -1039,6 +1039,7 @@ def p05(args, out_dir, page, bid):
 # ─────────────────────── main ───────────────────────
 
 def main_prebuilt(args):
+    from pathlib import Path
     """Prebuilt-only execution: zero `auto run` / cargo / npm.
 
     vue: prebuilt Reader binary + prebuilt Vite StaticUI + Chromium.
