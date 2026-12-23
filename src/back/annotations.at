@@ -630,6 +630,12 @@ pub fn put_annotations_json(book_id str, op str, annotation_id str, kind str, ch
     let arr = items.annotations
     var now int = time.now_sec()
     if op == "create" {
+        let bfmt_c str = "" + rec.format
+        if bfmt_c == "cbz" || bfmt_c == "cbr" {
+            if kind != "bookmark" || locator_json == "" {
+                return ann_err("capability_denied: 漫画纯图像页仅支持带页锚的页书签")
+            }
+        }
         if !kind_ok(kind) {
             return ann_err("invalid kind")
         }

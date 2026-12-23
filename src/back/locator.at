@@ -179,6 +179,9 @@ pub fn locator_emit(loc JsonValue) str {
     } catch {
         return ""
     }
+    if kind == "fmt_text" || kind == "page_image" || kind == "audio_point" {
+        return fmt_loc_emit_dispatch(loc, kind, bid, shash)
+    }
     try {
         if kind == "autodown_anchor" { return ad_emit(loc) }
         let res = loc.resource
@@ -279,14 +282,34 @@ pub fn locator_emit(loc JsonValue) str {
 // separate from the target: several cards can share the same paragraph.
 pub fn ad_locator(book_id str, digest str, n int, work str, edition str, chapter str, target str, card str, quote str, before str, after str, created int) str {
     var out str = "{\"schema\":\"reader-locator\",\"version\":1,\"kind\":\"autodown_anchor\""
-    out = out + ",\"book_id\":\"" + json_escape(book_id) + "\",\"source_hash\":\"" + json_escape(digest)
-    out = out + "\",\"resource\":{\"spine_index\":" + n.to_string() + ",\"href\":\"" + json_escape(chapter)
-    out = out + "\",\"work\":\"" + json_escape(work) + "\",\"edition\":\"" + json_escape(edition)
+    out = out + ",\"book_id\":\""
+    out = out + json_escape(book_id)
+    out = out + "\",\"source_hash\":\""
+    out = out + json_escape(digest)
+    out = out + "\",\"resource\":{\"spine_index\":"
+    out = out + n.to_string()
+    out = out + ",\"href\":\""
+    out = out + json_escape(chapter)
+    out = out + "\",\"work\":\""
+    out = out + json_escape(work)
+    out = out + "\",\"edition\":\""
+    out = out + json_escape(edition)
     out = out + "\"},\"engine\":{\"name\":\"autodown\",\"revision\":\"autodown-reading/1\"}"
-    out = out + ",\"range\":{\"start\":{\"target_id\":\"" + json_escape(target) + "\",\"card_id\":\"" + json_escape(card)
-    out = out + "\"}},\"quote\":\"" + json_escape(quote) + "\",\"context\":{\"before\":\"" + json_escape(before)
-    out = out + "\",\"after\":\"" + json_escape(after) + "\"},\"occurrence\":{\"scope\":\"resource\",\"index\":1}"
-    return out + ",\"created_at\":" + created.to_string() + "}"
+    out = out + ",\"range\":{\"start\":{\"target_id\":\""
+    out = out + json_escape(target)
+    out = out + "\",\"card_id\":\""
+    out = out + json_escape(card)
+    out = out + "\"}},\"quote\":\""
+    out = out + json_escape(quote)
+    out = out + "\",\"context\":{\"before\":\""
+    out = out + json_escape(before)
+    out = out + "\",\"after\":\""
+    out = out + json_escape(after)
+    out = out + "\"},\"occurrence\":{\"scope\":\"resource\",\"index\":1}"
+    var _ret str = out
+    _ret = _ret + ",\"created_at\":"
+    _ret = _ret + created.to_string()
+    return _ret + "}"
 }
 
 fn ad_emit(loc JsonValue) str {
@@ -298,4 +321,155 @@ fn ad_emit(loc JsonValue) str {
     let stamp int = loc.created_at
     return ad_locator("" + loc.book_id, "" + loc.source_hash, n, "" + res.work, "" + res.edition, "" + res.href,
                       "" + pt.target_id, "" + pt.card_id, "" + loc.quote, "" + loc.context.before, "" + loc.context.after, stamp)
+}
+
+
+fn unit_frac_str_ok(s str) bool {
+    if s == "0" || s == "1" { return true }
+    if !s.starts_with("0.") { return false }
+    if s.len() < 3 || s.len() > 15 { return false }
+    var i int = 2
+    while i < s.len() {
+        if "0123456789".find(s.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn fmt_text_locator(book_id str, src_hash str, spine int, href str, ename str, erev str, quote str, ctx_b str, ctx_a str, oidx int, created int, fmt_name str, pver str) str {
+    var s str = "{\"schema\":\"reader-locator\",\"version\":1,\"kind\":\"fmt_text\",\"book_id\":\""
+    s = s + json_escape(book_id)
+    s = s + "\",\"source_hash\":\""
+    s = s + json_escape(src_hash)
+    s = s + "\",\"resource\":{\"spine_index\":"
+    s = s + spine.to_string()
+    s = s + ",\"href\":\""
+    s = s + json_escape(href)
+    s = s + "\"},\"engine\":{\"name\":\""
+    s = s + json_escape(ename)
+    s = s + "\",\"revision\":\""
+    s = s + json_escape(erev)
+    s = s + "\"},\"range\":{\"start\":{\"cfi\":\"\"}},\"quote\":\""
+    s = s + json_escape(quote)
+    s = s + "\",\"context\":{\"before\":\""
+    s = s + json_escape(ctx_b)
+    s = s + "\",\"after\":\""
+    s = s + json_escape(ctx_a)
+    s = s + "\"},\"occurrence\":{\"scope\":\"book\",\"index\":"
+    s = s + oidx.to_string()
+    s = s + "},\"created_at\":"
+    s = s + created.to_string()
+    s = s + ",\"format\":\""
+    s = s + json_escape(fmt_name)
+    s = s + "\",\"parser_version\":\""
+    s = s + json_escape(pver)
+    s = s + "\"}"
+    return s
+}
+
+fn fmt_loc_emit_dispatch(loc JsonValue, kind str, bid str, shash str) str {
+    var spine int = 0
+    var href str = ""
+    var ename str = ""
+    var erev str = ""
+    var quote str = ""
+    var ctx_b str = ""
+    var ctx_a str = ""
+    var oidx int = 0
+    var created int = 0
+    try {
+        let rs str = "" + loc.resource.spine_index
+        spine = rs.to_int()
+        if rs != spine.to_string() { return "" }
+        href = "" + loc.resource.href
+        ename = "" + loc.engine.name
+        erev = "" + loc.engine.revision
+        quote = "" + loc.quote
+        ctx_b = "" + loc.context.before
+        ctx_a = "" + loc.context.after
+        let os str = "" + loc.occurrence.index
+        oidx = os.to_int()
+        if os != oidx.to_string() { return "" }
+        let cs str = "" + loc.created_at
+        created = cs.to_int()
+        if cs != created.to_string() { return "" }
+    } catch {
+        return ""
+    }
+    if quote.len() > 8192 || ctx_b.len() > 2048 || ctx_a.len() > 2048 { return "" }
+    if ename == "" || erev == "" { return "" }
+    if kind == "fmt_text" {
+        var fname str = ""
+        var pver str = ""
+        try {
+            fname = "" + loc.format
+            pver = "" + loc.parser_version
+        } catch { return "" }
+        if spine < 1 || href == "" || quote == "" || oidx < 1 || fname == "" || pver == "" { return "" }
+        return fmt_text_locator(bid, shash, spine, href, ename, erev, quote, ctx_b, ctx_a, oidx, created, fname, pver)
+    }
+    if kind == "page_image" {
+        var page_index int = 0
+        var nx str = ""
+        var ny str = ""
+        try {
+            let ps str = "" + loc.page_index
+            page_index = ps.to_int()
+            if ps != page_index.to_string() { return "" }
+            nx = "" + loc.nx
+            ny = "" + loc.ny
+        } catch { return "" }
+        if page_index < 0 || spine != page_index + 1 || href == "" { return "" }
+        if !unit_frac_str_ok(nx) || !unit_frac_str_ok(ny) { return "" }
+        var s str = "{\"schema\":\"reader-locator\",\"version\":1,\"kind\":\"page_image\",\"book_id\":\""
+        s = s + json_escape(bid)
+        s = s + "\",\"source_hash\":\""
+        s = s + json_escape(shash)
+        s = s + "\",\"resource\":{\"spine_index\":"
+        s = s + spine.to_string()
+        s = s + ",\"href\":\""
+        s = s + json_escape(href)
+        s = s + "\"},\"engine\":{\"name\":\""
+        s = s + json_escape(ename)
+        s = s + "\",\"revision\":\""
+        s = s + json_escape(erev)
+        s = s + "\"},\"range\":{\"start\":{\"cfi\":\"\"}},\"quote\":\"\",\"context\":{\"before\":\"\",\"after\":\"\"},\"occurrence\":{\"scope\":\"resource\",\"index\":1},\"created_at\":"
+        s = s + created.to_string()
+        s = s + ",\"page_index\":"
+        s = s + page_index.to_string()
+        s = s + ",\"nx\":\""
+        s = s + json_escape(nx)
+        s = s + "\",\"ny\":\""
+        s = s + json_escape(ny)
+        s = s + "\"}"
+        return s
+    }
+    if kind == "audio_point" {
+        var tsha str = ""
+        var start_ms int = 0
+        try {
+            tsha = "" + loc.track_sha256
+            let ms str = "" + loc.start_ms
+            start_ms = ms.to_int()
+            if ms != start_ms.to_string() { return "" }
+        } catch { return "" }
+        if tsha.len() != 64 || start_ms < 0 { return "" }
+        var s2 str = "{\"schema\":\"reader-locator\",\"version\":1,\"kind\":\"audio_point\",\"book_id\":\""
+        s2 = s2 + json_escape(bid)
+        s2 = s2 + "\",\"source_hash\":\""
+        s2 = s2 + json_escape(shash)
+        s2 = s2 + "\",\"resource\":{\"spine_index\":1,\"href\":\"audio\"},\"engine\":{\"name\":\""
+        s2 = s2 + json_escape(ename)
+        s2 = s2 + "\",\"revision\":\""
+        s2 = s2 + json_escape(erev)
+        s2 = s2 + "\"},\"range\":{\"start\":{\"cfi\":\"\"}},\"quote\":\"\",\"context\":{\"before\":\"\",\"after\":\"\"},\"occurrence\":{\"scope\":\"resource\",\"index\":1},\"created_at\":"
+        s2 = s2 + created.to_string()
+        s2 = s2 + ",\"track_sha256\":\""
+        s2 = s2 + json_escape(tsha)
+        s2 = s2 + "\",\"start_ms\":"
+        s2 = s2 + start_ms.to_string()
+        s2 = s2 + "}"
+        return s2
+    }
+    return ""
 }

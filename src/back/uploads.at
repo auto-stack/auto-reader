@@ -2,6 +2,8 @@
 // All paths are derived from data_dir and a server-issued UUID. A cancellation
 // tombstone is separate from mutable state, so a late receive cannot revive it.
 use pathx: join, mkdirs, json_escape, ext_of, stem_of, parent, basename, normalize
+use formats: import_zip_members_batch
+use audio_pairing
 use library: data_dir, verified_write, import_book_named_json
 use catalog: catalog_set_cover_json
 use pdf: pdf_enabled
@@ -47,6 +49,7 @@ fn limit_for(kind str, name str) int {
     if kind == "book" { return 31457280 }
     if kind == "cover" { return 8388608 }
     if kind == "font" { return 20971520 }
+    if kind == "audio" { return 536870912 }
     return 0
 }
 
@@ -56,7 +59,17 @@ fn valid_name(name str, kind str) bool {
     if name.contains("\n") || name.contains("\r") || name.contains("\t") { return false }
     let extension str = ext_of(name).lower()
     if kind == "book" {
-        return extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub" || (extension == ".pdf" && pdf_enabled()) || extension == ".ad"
+        if extension == ".txt" || extension == ".md" || extension == ".markdown" || extension == ".epub" { return true }
+        if (extension == ".pdf" && pdf_enabled()) || extension == ".ad" { return true }
+        if extension == ".cbz" || extension == ".cbr" || extension == ".mobi" || extension == ".azw" || extension == ".azw3" { return true }
+        if extension == ".fb2" || extension == ".fbz" || extension == ".html" || extension == ".htm" { return true }
+        if extension == ".mhtml" || extension == ".mht" || extension == ".zip" { return true }
+        return false
+    }
+    if kind == "audio" {
+        if extension == ".mp3" { return true }
+        if extension == ".m4a" { return true }
+        return extension == ".m4b"
     }
     if kind == "cover" {
         return extension == ".png" || extension == ".jpg" || extension == ".jpeg" || extension == ".webp"
@@ -206,7 +219,8 @@ fn cleanup_orphans(now int) str {
         if created == 0 || tail.len() < 39 { return "上传缓存含未知文件，已保留" }
         let handle str = tail.substr(0, 36)
         let extension str = tail.substr(36, tail.len() - 36)
-        if !valid_handle(handle) || (!valid_name("orphan" + extension, "book") && !valid_name("orphan" + extension, "cover")) {
+        let _is_audio_orphan bool = valid_name("orphan" + extension, "audio")
+        if !valid_handle(handle) || (!valid_name("orphan" + extension, "book") && !valid_name("orphan" + extension, "cover") && !_is_audio_orphan) {
             return "上传缓存文件名无效，已保留"
         }
         if now - created > 900 && !fs.exists(ticket_path(handle)) {
@@ -414,6 +428,15 @@ pub fn finish_book(handle str, author str, force bool) str {
         let ignored int = set_state(handle, raw, "received")
         return result
     }
+    if code == "need_selection" {
+        // Preserve uploaded ZIP bytes so the reader can pick members and submit them next.
+        let st_rc int = set_state(handle, raw, "received")
+        let _strc int = st_rc
+        var ns str = result.substr(0, result.len() - 1)
+        ns = ns + ",\"handle\":\""
+        ns = ns + handle + "\"}"
+        return ns
+    }
     let cleanup str = remove_owned(handle, name, created)
     // A cleanup failure must be observable; committed book identity is retained.
     if cleanup != "" {
@@ -485,4 +508,41 @@ pub fn finish_font(handle str, dest_dir str, font_id str) str {
         out = out + ",\"cleanup_warning\":\"" + json_escape(cleanup) + "\""
     }
     return out + "}"
+}
+
+
+pub fn finish_book_members(handle str, members_json str, author str, force bool) str {
+    let raw str = ready_ticket(handle, "book")
+    if raw.starts_with("!") { return failure("upload_not_ready", raw) }
+    let ticket = json.parse(raw)
+    let created int = ticket.created_at
+    let name str = "" + ticket.name
+    let path str = object_path(handle, name, created)
+    if set_state(handle, raw, "consuming") != 0 { return failure("io_error", "上传票据写入失败") }
+    let result str = import_zip_members_batch(path, members_json, author, force)
+    let cleanup str = remove_owned(handle, name, created)
+    if cleanup != "" {
+        var out str = result.substr(0, result.len() - 1)
+        out = out + ",\"cleanup_warning\":\"" + json_escape(cleanup) + "\"}"
+        return out
+    }
+    return result
+}
+
+pub fn finish_audio(handle str) str {
+    let raw str = ready_ticket(handle, "audio")
+    if raw.starts_with("!") { return failure("upload_not_ready", raw) }
+    let ticket = json.parse(raw)
+    let created int = ticket.created_at
+    let name str = "" + ticket.name
+    let path str = object_path(handle, name, created)
+    if set_state(handle, raw, "consuming") != 0 { return failure("io_error", "上传票据写入失败") }
+    let result str = audio_pairing.register_managed_audio_file(path)
+    let cleanup str = remove_owned(handle, name, created)
+    if cleanup != "" {
+        var out str = result.substr(0, result.len() - 1)
+        out = out + ",\"cleanup_warning\":\"" + json_escape(cleanup) + "\"}"
+        return out
+    }
+    return result
 }

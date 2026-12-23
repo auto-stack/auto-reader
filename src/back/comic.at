@@ -1,0 +1,177 @@
+use auto.json: JsonValue
+// comic.at — CBZ/CBR 页清单、按页字节服务、坏页重试与页元数据。
+
+use pathx: join, json_escape, ext_of
+use library: book_json, engine_assets_root
+use formats: load_fmt_meta, bid36_ok, fmt_meta_replace_pages
+use reader_formats: format_engine
+
+fn idx_valid(idx_str str) bool {
+    if idx_str == "" || idx_str.len() > 7 { return false }
+    var i int = 0
+    while i < idx_str.len() {
+        if "0123456789".find(idx_str.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn bool_txt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn comic_mime(name str) str {
+    let e str = ext_of(name).lower()
+    if e == ".png" { return "image/png" }
+    if e == ".jpg" || e == ".jpeg" { return "image/jpeg" }
+    if e == ".gif" { return "image/gif" }
+    if e == ".webp" { return "image/webp" }
+    if e == ".bmp" { return "image/bmp" }
+    return "application/octet-stream"
+}
+
+fn page_field_of(pages_s str, idx int, key int) str {
+    try {
+        let arr = json.parse(pages_s)
+        for p in arr {
+            let pi int = p.index
+            if pi == idx {
+                if key == 1 { return "" + p.file }
+                return "" + p.name
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn comic_meta_json(bid str) str {
+    if !bid36_ok(bid) { return "{\"ok\":false,\"error\":\"bad_book_id\"}" }
+    let bj str = book_json(bid)
+    let mr str = load_fmt_meta(bid)
+    if bj == "" || mr == "" { return "{\"ok\":false,\"error\":\"comic_meta_missing\"}" }
+    let rec = json.parse(bj)
+    let fmt str = "" + rec.format
+    if fmt != "cbz" && fmt != "cbr" { return "{\"ok\":false,\"error\":\"not_comic\"}" }
+    let m = json.parse(mr)
+    let pages_s str = "" + m.pages_s
+    var out str = "{\"ok\":true,\"book_id\":\""
+    out = out + json_escape(bid)
+    out = out + "\",\"title\":\""
+    out = out + json_escape("" + m.title)
+    out = out + "\",\"format\":\""
+    out = out + fmt
+    out = out + "\",\"page_count\":"
+    out = out + m.chapter_count.to_string()
+    out = out + ",\"pages\":"
+    if pages_s == "" {
+        out = out + "[]"
+    } else {
+        out = out + pages_s
+    }
+    return out + "}"
+}
+
+pub fn comic_page_response(bid str, idx_str str) FileResponse {
+    var root str = engine_assets_root()
+    var rel str = "comic-bad-page.svg"
+    var ct str = "image/svg+xml"
+    if bid36_ok(bid) && idx_valid(idx_str) {
+        let idx int = idx_str.to_int()
+        let bj str = book_json(bid)
+        let mr str = load_fmt_meta(bid)
+        if bj != "" && mr != "" {
+            let m = json.parse(mr)
+            let pdir str = "" + m.proj_dir
+            let ps str = "" + m.pages_s
+            let fname str = page_field_of(ps, idx, 1)
+            if fname != "" && fs.exists(join(pdir, fname)) {
+                root = pdir
+                rel = fname
+                ct = comic_mime(fname)
+            }
+        }
+    }
+    var opts str = "{\"content_type\":\""
+    opts = opts + ct
+    opts = opts + "\"}"
+    return http.file_response(root, rel, opts)
+}
+
+fn page_item_json(pi int, name str, file str, w int, h int, sz int, sha str, ok bool, err str) str {
+    var s str = "{\"index\":"
+    s = s + pi.to_string()
+    s = s + ",\"page_number\":"
+    s = s + (pi + 1).to_string()
+    s = s + ",\"name\":\""
+    s = s + json_escape(name)
+    s = s + "\",\"file\":\""
+    s = s + json_escape(file)
+    s = s + "\",\"width\":"
+    s = s + w.to_string()
+    s = s + ",\"height\":"
+    s = s + h.to_string()
+    s = s + ",\"size\":"
+    s = s + sz.to_string()
+    s = s + ",\"sha256\":\""
+    s = s + json_escape(sha)
+    s = s + "\",\"ok\":"
+    s = s + bool_txt(ok)
+    s = s + ",\"error\":\""
+    s = s + json_escape(err)
+    s = s + "\"}"
+    return s
+}
+
+pub fn comic_page_retry_json(bid str, index int) str {
+    let bj str = book_json(bid)
+    let mr str = load_fmt_meta(bid)
+    if bj == "" || mr == "" { return "{\"ok\":false,\"code\":\"book_not_found\",\"message\":\"书目不存在\"}" }
+    let rec = json.parse(bj)
+    let fmt str = "" + rec.format
+    if fmt != "cbz" && fmt != "cbr" { return "{\"ok\":false,\"code\":\"not_comic\",\"message\":\"非漫画书目\"}" }
+    let m = json.parse(mr)
+    let ps str = "" + m.pages_s
+    let mname str = page_field_of(ps, index, 2)
+    if mname == "" { return "{\"ok\":false,\"code\":\"bad_index\",\"message\":\"页码越界\"}" }
+    let mp str = "" + rec.managed_path
+    let pdir str = "" + m.proj_dir
+    let dll str = join(engine_assets_root(), "unrar.dll")
+    var input str = "{\"dest_dir\":\""
+    input = input + json_escape(pdir)
+    input = input + "\",\"dll_path\":\""
+    input = input + json_escape(dll)
+    input = input + "\",\"name\":\""
+    input = input + json_escape(mname)
+    input = input + "\",\"index\":"
+    input = input + index.to_string()
+    input = input + "}"
+    let rr str = format_engine("comic_page_retry", mp, input)
+    var rok bool = false
+    try { rok = json.parse(rr).ok } catch { rok = false }
+    if rok {
+        let rj = json.parse(rr)
+        let new_file str = "" + rj.file
+        let nsize int = fs.file_size(join(pdir, new_file))
+        let nsha str = hash.file_sha256(join(pdir, new_file))
+        let arr = json.parse(ps)
+        var rebuilt str = "["
+        var k int = 0
+        for pg in arr {
+            let pi int = pg.index
+            if k > 0 { rebuilt = rebuilt + "," }
+            if pi == index {
+                rebuilt = rebuilt + page_item_json(pi, "" + pg.name, new_file, rj.width, rj.height, nsize, nsha, true, "")
+            } else {
+                rebuilt = rebuilt + page_item_json(pi, "" + pg.name, "" + pg.file, pg.width, pg.height, pg.size, "" + pg.sha256, pg.ok, "" + pg.error)
+            }
+            k = k + 1
+        }
+        rebuilt = rebuilt + "]"
+        let wrc int = fmt_meta_replace_pages(bid, rebuilt)
+        if wrc != 0 {
+            return "{\"ok\":false,\"code\":\"io_error\",\"message\":\"页重试元数据写回失败\"}"
+        }
+    }
+    return rr
+}

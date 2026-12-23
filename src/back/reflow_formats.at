@@ -1,0 +1,55 @@
+// reflow_formats.at — MOBI/AZW/AZW3/FB2/FBZ 的正文、目录与投影资源读取。
+// 服务正文与定位均从受管原件现取（sidecar reflow_chapter），不信页面自述。
+
+use library: book_json, chapter_json_raw, verified_write
+use pathx: json_escape, join
+use formats: load_fmt_meta, is_reflow_fmt
+use reader_formats: format_engine
+
+pub fn reflow_chapter_json(book_id str, number int) str {
+    let bj str = book_json(book_id)
+    if bj == "" { return chapter_json_raw(number, "章节不存在", "", 0) }
+    let rec = json.parse(bj)
+    let fmt str = "" + rec.format
+    if !is_reflow_fmt(fmt) { return chapter_json_raw(number, "章节不存在", "", 0) }
+    let meta_raw str = load_fmt_meta(book_id)
+    if meta_raw == "" { return chapter_json_raw(number, "索引缺失", "", 0) }
+    let meta = json.parse(meta_raw)
+    let nch int = meta.chapter_count
+    if number < 1 || number > nch { return chapter_json_raw(number, "章节不存在", "", 0) }
+    let mp str = "" + rec.managed_path
+    if !fs.exists(mp) { return chapter_json_raw(number, "内容缺失", "", 0) }
+    if hash.file_sha256(mp) != "" + meta.outer_sha256 {
+        return chapter_json_raw(number, "内容缺失", "", 0)
+    }
+    let pdir str = "" + meta.proj_dir
+    let cache_p str = join(pdir, "ch_" + number.to_string() + ".body.v1.json")
+    if pdir != "" && fs.exists(cache_p) {
+        let cached str = fs.read_text(cache_p)
+        if cached.starts_with("{") { return cached }
+    }
+    let member str = "" + meta.member
+    var input str = "{\"format\":\""
+    input = input + json_escape(fmt)
+    input = input + "\",\"member\":\""
+    input = input + json_escape(member)
+    input = input + "\",\"chapter\":"
+    input = input + number.to_string()
+    input = input + "}"
+    let rj str = format_engine("reflow_chapter", mp, input)
+    var ok bool = false
+    try { ok = json.parse(rj).ok } catch { ok = false }
+    if !ok {
+        return chapter_json_raw(number, "内容缺失", "", 0)
+    }
+    let r = json.parse(rj)
+    let t str = "" + r.title
+    let b str = "" + r.body
+    let wc int = r.word_count
+    let out_j str = chapter_json_raw(number, t, b, wc)
+    if pdir != "" && fs.exists(pdir) {
+        let wrc int = verified_write(cache_p, out_j)
+        let _keep int = wrc
+    }
+    return out_j
+}

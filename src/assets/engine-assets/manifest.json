@@ -8,10 +8,12 @@
     "LICENSE-opencc-apache-2.0.txt": "b534e465949558eec2597b04f5092b5e161236a68dfbfd04d547592ac3964308",
     "LICENSE-opencc-js.txt": "960f7fc16d8baa126802316a7df9078a383af4fb6bc60033adb28e85c08d5e5e",
     "LICENSE-prism.txt": "2b947f0901a7ffcf08a89957da9783c0e9c6e72cb6ce8e959f501ab5409e4d2b",
+    "LICENSE-unrar.txt": "6ecc1687808b7d66b24f874755abfed7464d9751ed0001cd4e8e5d9bf397ff8a",
     "THIRD_PARTY-opencc-js.md": "42c7dbe71c178fcca97ba945e9ac9ff360fb69bbfea4cb50556f6c65bfa59806",
     "adoptedStyleSheets.js": "bfbc1259349a0a9ca85cc0b5ba7b9d72d7fc7475f85a7cdc064f24b41c8819e0",
+    "comic-bad-page.svg": "7ffb4eadd39429350a98143ad0c3e8ded65ce37a2e4a00b5a990f7e5d089f74b",
     "dual-host.html": "a2dd340411009bcb3bd5186c1d66cded8a2ed455829328231d8181002039ceac",
-    "engine-adapter.js": "990aa46c24d470d823767955e0ed3b305c8be0e48333c03f35e7c4387c4f27a8",
+    "engine-adapter.js": "0e0782ae3e13d8c342ac77d30ac0020d989724e75a6d5ffd0bf5ce2ae2cc3dfc",
     "foliate-comic-book.js": "e6902bb03e6b6e0bb1f51154cabef5a3919ce1cf2499e3212503c95a0c19f8ff",
     "foliate-dict.js": "9c5f7d9d87ebec302594178f8960539a4573830f9ef84c8a915f599047dcc4aa",
     "foliate-epub.js": "1e59b578cfae580ce32d1818c69d9f3965c9d71ef0cc2f4c9cf527de2d88de7f",
@@ -37,6 +39,7 @@
     "foliate-vendor-fflate.js": "130855b45faa6e69c12b21180de843a3c1d714e1597d37ed92cec8d1af53b85d",
     "foliate-vendor-zip.js": "983ce42f4461c9d718c7f84cdce43dedb8215e1dbb3ce0f60008e315f5351269",
     "foliate-view.js": "2f1dc0a70063140b999fd34bd03356abb5106402334e5480ab026e875bafa725",
+    "format-adapter-016.js": "878ee825d5b25c56ac51fad9788d988aa356cbb81aa87274d9150a7c7d4ba109",
     "katex-font-KaTeX_AMS-Regular.woff2": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
     "katex-font-KaTeX_Caligraphic-Bold.woff2": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",
     "katex-font-KaTeX_Caligraphic-Regular.woff2": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b",
@@ -268,13 +271,14 @@
     "pdfjs/standard_fonts/LiberationSans-Regular.ttf": "f8ace1f892b2bd9dc1792ba7f097fa7588f84fed48321480e04de5390828221f",
     "pdfjs/text_layer_builder.css": "2be9205c98964559f0fb63bac692d002171cee13b1c0da38f7e7ef1966c622b5",
     "prism-reader.esm.js": "ddb4c77c2c82369a00489c78ffaa8323dbb4fdce15704ce09aacda59bfb23b82",
-    "reader-focus.js": "9e97fca98cd276897c412f7d105a35d28a653fceaf3630b50b4e757ed0805dae",
+    "reader-focus.js": "712b75ee6dbde6507f8403b153a327b117a3bfc33b2490525fa1a4a0003aaa58",
     "reader-landscape.png": "471b1b8e046c0d4582da3acabd056e15d8f7f7280b900e112bb4d73dfab611a9",
     "reader-pine.png": "fb03b1ba2e9a0302159233d671fbcc41e731d09980bee19c09b46dbd945f94c8",
     "reader-plum.png": "c9eeb6a64eb2687eec7d9bfba54fdda691ac5180574305ea22bb215cfd6940ba",
     "reader-rich.js": "be5ecec6881ced477b1d0d4f3ef1fad926259f33d90ce80e340a0746b6c7fe5d",
     "reader-river.png": "828d4d51b40a315155f0f741d3689b0c4443aa5fead171624424ef26d62c48af",
     "reader-transform.js": "083fb2239889516a51838f5ac7cd209407a455e438ade16dcb79e7ea89719479",
+    "unrar.dll": "82c85d0c099e3db20bae426f9476fba0b328296013d15c347ea63b6ee0893735",
     "vendor-015.json": "03642df5bded0a7f5cf3c40fb95cf5abab661c811bd59252f9f0010934074fed"
   },
   "pdfjs": {
@@ -287,5 +291,12 @@
   "vendor_015": {
     "provenance": "vendor-015.json",
     "files_count": 30
+  },
+  "reader_016_unrar": {
+    "version": "6.24",
+    "dll_version": 8,
+    "license": "LICENSE-unrar.txt",
+    "sha256": "82c85d0c099e3db20bae426f9476fba0b328296013d15c347ea63b6ee0893735",
+    "source": "Calibre2 bundled UnRAR 6.24 x64 (RAR_DLL_VERSION=8), redistribution permitted by UnRAR license"
   }
 }

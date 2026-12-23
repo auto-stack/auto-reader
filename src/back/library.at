@@ -38,10 +38,14 @@ use hashx: ph1
 use pdf: pdf_import, pdf_enabled, pdf_original, pdf_assets_missing
 use reader_pdf: pdf_lease, font_engine
 use jsonx: valid_index, valid_state, valid_removed_entry, valid_locator_document
-use importers: parse_book_json, format_of, scan_meta_json
+use importers: parse_book_json, format_of, scan_meta_json, md_meta_title, md_meta_author
 use epub: epub_import_json, epub_import_named_json, epub_toc_json, epub_chapter_json, epub_img_type_of, epub_href_at
 use cficheck: cfi_deep_err
 use locator: count_occurrences, count_occurrences_fast, locator_canonical, locator_emit, has_locator
+use locator: fmt_text_locator
+use formats: is_format_book_fmt, is_format_book_path, is_comic_fmt, is_reflow_fmt, fmt_import_named, fmt_meta_toc_json, fmt_meta_href, fmt_meta_parser_version
+use reflow_formats: reflow_chapter_json
+use audio_pairing: verify_audio_point_obj
 
 fn empty_str() str {
     return ""
@@ -475,6 +479,7 @@ pub fn toc_json(book_id str) str {
         let toc str = "" + m.toc
         return epub_toc_json(hrefs, toc)
     }
+    if is_format_book_fmt(fmt) { return fmt_meta_toc_json(book_id) }
     let mp str = "" + r.managed_path
     if !fs.exists(mp) {
         return "[]"
@@ -561,6 +566,14 @@ pub fn chapter_json(book_id str, number int) str {
         let mp str = "" + r.managed_path
         return epub_chapter_json(book_id, mp, opf_dir, hrefs, number, titles)
     }
+    if is_comic_fmt(fmt) {
+        let cn int = r.chapter_count
+        if number < 1 || number > cn { return chapter_json_raw(number, "章节不存在", "", 0) }
+        let t1 str = "第 " + number.to_string()
+        let t2 str = t1 + " 页"
+        return chapter_json_raw(number, t2, "", 0)
+    }
+    if is_reflow_fmt(fmt) { return reflow_chapter_json(book_id, number) }
     let mp str = "" + r.managed_path
     if !fs.exists(mp) {
         return chapter_json_raw(number, "内容缺失", "", 0)
@@ -770,8 +783,8 @@ pub fn import_book_named_json(path str, author str, force bool, source_name str,
         return epub_import_named_json(p, author, force, source_name)
     }
     if lower_p.ends_with(".ad") { return ad_import(p, author, source_name) }
-    if !lower_p.ends_with(".txt") && !lower_p.ends_with(".md") && !lower_p.ends_with(".markdown") {
-        return "{\"code\":\"unsupported\",\"message\":\"支持 TXT、Markdown、EPUB、PDF、AutoDown 与书包目录\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    if is_format_book_path(p) {
+        return fmt_import_named(p, author, force, source_name, title_hint, "")
     }
     // 头部 64KB 解码检查（envelope total==-1 = 非法 UTF-8/IO 失败）
     let head_env str = File.read_text_range(p, 0, 65536)
@@ -787,10 +800,18 @@ pub fn import_book_named_json(path str, author str, force bool, source_name str,
     let fmt str = format_of(p)
     let base str = basename(p)
     var title str = stem_of(base)
+    if fmt == "md" && title_hint == "" {
+        let mt str = md_meta_title(text)
+        if mt != "" { title = mt }
+    }
     if title_hint != "" {
         title = title_hint
     }
     var who str = author
+    if who.trim() == "" && fmt == "md" {
+        let ma str = md_meta_author(text)
+        if ma != "" { who = ma }
+    }
     if who.trim() == "" {
         who = "未知"
     }
@@ -1743,6 +1764,10 @@ pub fn reader_asset_ok(name str) bool {
     if name.find("..") >= 0 {
         return false
     }
+    // Native helper DLLs in engine-assets are loaded by the server sidecar only, never over HTTP.
+    if name.lower().ends_with(".dll") {
+        return false
+    }
     var i int = 0
     while i < name.len() {
         let c str = name.substr(i, 1)
@@ -1901,7 +1926,21 @@ pub fn reader_document_response(bid str) FileResponse {
             rel = "__missing__"
         }
     }
-    return http.file_response(root, rel, "{\"content_type\":\"application/epub+zip\"}")
+    var ct str = "application/epub+zip"
+    if rel != "__missing__" {
+        let rj2 str = book_json(bid)
+        if rj2 != "" {
+            let f2 str = "" + json.parse(rj2).format
+            if f2 == "mobi" || f2 == "azw" || f2 == "azw3" { ct = "application/x-mobipocket-ebook" }
+            if f2 == "fb2" { ct = "application/x-fictionbook+xml" }
+            if f2 == "fbz" { ct = "application/x-zip-compressed-fb2" }
+            if f2 == "cbz" { ct = "application/vnd.comicbook+zip" }
+            if f2 == "html" || f2 == "htm" { ct = "text/html" }
+            if f2 == "mhtml" || f2 == "mht" { ct = "multipart/related" }
+        }
+    }
+    let opts str = "{\"content_type\":\"" + ct + "\"}"
+    return http.file_response(root, rel, opts)
 }
 
 // ── 产品会话（数据目录 sessions.json；T-01 §4.2 身份链的运行时面） ──
@@ -2579,8 +2618,24 @@ pub fn epub_open_url(book_id str, source_hash str) str {
     let response str = reader_session_put(sid, book_id, source_hash, "foliate-js@3d794195")
     let saved = json.parse(response)
     if saved.ok != true { return response }
-    let url str = surface_base() + "/api/reader/asset/native-host.html?doc=" + book_id + "&session=" + sid + "&hash=" + source_hash
-    return "{\"ok\":true,\"session_id\":\"" + sid + "\",\"url\":\"" + json_escape(url) + "\"}"
+    var bfmt str = "epub"
+    let bj2 str = book_json(book_id)
+    if bj2 != "" { bfmt = "" + json.parse(bj2).format }
+    var url str = surface_base()
+    url = url + "/api/reader/asset/native-host.html?doc="
+    url = url + book_id
+    url = url + "&session="
+    url = url + sid
+    url = url + "&hash="
+    url = url + source_hash
+    url = url + "&fmt="
+    url = url + bfmt
+    var resp str = "{\"ok\":true,\"session_id\":\""
+    resp = resp + sid
+    resp = resp + "\",\"url\":\""
+    resp = resp + json_escape(url)
+    resp = resp + "\"}"
+    return resp
 }
 
 pub fn reader_surface_url() str {
@@ -2673,7 +2728,7 @@ fn chapter_body_or_empty(book_id str, ch int) str {
 fn spine_href_of(book_id str, spine int) str {
     let meta str = load_epub_meta(book_id)
     if meta == "" {
-        return ""
+        return fmt_meta_href(book_id, spine)
     }
     let m = json.parse(meta)
     let hrefs str = "" + m.spine
@@ -2906,8 +2961,10 @@ pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash 
         return loc_err("rejected_bad_document: source_hash mismatch (source revised)")
     }
     let fmt str = "" + rec.format
-    if fmt != "epub" {
-        return loc_err("rejected_bad_document: locator v2 anchors are epub-only (TXT/MD stay v1)")
+    let is_epub_sel bool = fmt == "epub"
+    let is_fmt_sel bool = is_reflow_fmt(fmt)
+    if !is_epub_sel && !is_fmt_sel {
+        return loc_err("rejected_bad_document: text locator unsupported for this format")
     }
     let ch_total int = rec.chapter_count
     let ql int = text_quote.len()
@@ -2924,18 +2981,20 @@ pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash 
         return loc_err("rejected_bad_resource: spine out of range")
     }
     let spine int = resource_index + 1
-    if !cfi.starts_with("epubcfi(") {
-        return loc_err("rejected_bad_cfi: shape")
-    }
-    if cfi.len() > 512 {
-        return loc_err("rejected_bad_cfi: too long")
-    }
-    if range_cfi != "" {
-        if !range_cfi.starts_with("epubcfi(") {
-            return loc_err("rejected_bad_cfi: range shape")
+    if is_epub_sel {
+        if !cfi.starts_with("epubcfi(") {
+            return loc_err("rejected_bad_cfi: shape")
         }
-        if range_cfi.len() > 512 {
-            return loc_err("rejected_bad_cfi: range too long")
+        if cfi.len() > 512 {
+            return loc_err("rejected_bad_cfi: too long")
+        }
+        if range_cfi != "" {
+            if !range_cfi.starts_with("epubcfi(") {
+                return loc_err("rejected_bad_cfi: range shape")
+            }
+            if range_cfi.len() > 512 {
+                return loc_err("rejected_bad_cfi: range too long")
+            }
         }
     }
     if occurrence < 1 {
@@ -2964,7 +3023,13 @@ pub fn reader_locator_select(kind str, session_id str, book_id str, source_hash 
     let ctx_b str = "" + c.before
     let ctx_a str = "" + c.after
     let now int = time.now_sec()
-    let loc str = locator_canonical("epub_range", book_id, source_hash, spine, href, ename, erev, cfi, range_cfi, text_quote, ctx_b, ctx_a, "book", occurrence, now)
+    var loc str = ""
+    if is_fmt_sel {
+        let pver_sel str = fmt_meta_parser_version(book_id)
+        loc = fmt_text_locator(book_id, source_hash, spine, href, ename, erev, text_quote, ctx_b, ctx_a, occurrence, now, fmt, pver_sel)
+    } else {
+        loc = locator_canonical("epub_range", book_id, source_hash, spine, href, ename, erev, cfi, range_cfi, text_quote, ctx_b, ctx_a, "book", occurrence, now)
+    }
     // T-06：会话级最新选区提案（canonical locator）落盘——页面消费面
     // （GET /api/reader/locator?session_id）与 adapter 回传解耦（引擎表面
     // 与页面不同文档，无共享 JS 上下文）。非用户数据：注释/阅读状态零触碰；
@@ -3688,6 +3753,8 @@ pub fn locator_verify_core(book_id str, locator_raw str) str {
         return "rejected_bad_locator: canonical rebuild failed"
     }
     if parsed.kind == "autodown_anchor" { return ad_verify(book_id, parsed) }
+    if parsed.kind == "page_image" { return fmt_page_point_verify(book_id, parsed) }
+    if parsed.kind == "audio_point" { return verify_audio_point_obj(book_id, parsed) }
     var lbid str = ""
     var lhash str = ""
     var kind str = ""
@@ -3725,6 +3792,19 @@ pub fn locator_verify_core(book_id str, locator_raw str) str {
     let cur_hash str = "" + rec.source_hash
     if lhash != cur_hash {
         return "needs_relocate: source_hash mismatch (source revised)"
+    }
+    if kind == "fmt_text" {
+        var loc_fmt str = ""
+        var loc_pv str = ""
+        try {
+            loc_fmt = "" + parsed.format
+            loc_pv = "" + parsed.parser_version
+        } catch {
+            return "rejected_bad_locator: fmt_text fields"
+        }
+        let bfmt_v str = "" + rec.format
+        if loc_fmt != bfmt_v { return "needs_relocate: format mismatch" }
+        if loc_pv != fmt_meta_parser_version(book_id) { return "needs_relocate: parser_version mismatch" }
     }
     let ch_total int = rec.chapter_count
     if spine < 1 {
@@ -4057,3 +4137,53 @@ pub fn locator_verify_json(book_id str, locator_raw str) str {
 // importers 自包含测试不受影响）。
 // 本模块行为由 tests/spec/t01_library_spec.as（脚本模式，跨模块无此缺陷）
 // 与运行中应用的 HTTP 端点验证共同覆盖。
+
+
+fn unit_frac_s_ok(s str) bool {
+    if s == "0" || s == "1" { return true }
+    if !s.starts_with("0.") { return false }
+    if s.len() < 3 || s.len() > 15 { return false }
+    var i int = 2
+    while i < s.len() {
+        if "0123456789".find(s.substr(i, 1)) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn fmt_page_point_verify(book_id str, lobj JsonValue) str {
+    var lbid str = ""
+    var lsh str = ""
+    var spine int = 0
+    var href str = ""
+    var pidx int = 0
+    var nx str = ""
+    var ny str = ""
+    try {
+        lbid = "" + lobj.book_id
+        lsh = "" + lobj.source_hash
+        let rs str = "" + lobj.resource.spine_index
+        spine = rs.to_int()
+        href = "" + lobj.resource.href
+        let ps str = "" + lobj.page_index
+        pidx = ps.to_int()
+        nx = "" + lobj.nx
+        ny = "" + lobj.ny
+    } catch {
+        return "rejected_bad_locator: page_image fields"
+    }
+    if lbid != book_id { return "rejected_book_mismatch" }
+    let rj str = book_json(book_id)
+    if rj == "" { return "rejected_bad_document: book not found" }
+    let rec = json.parse(rj)
+    let r_shv str = "" + rec.source_hash
+    if lsh != r_shv { return "needs_relocate: source_hash mismatch" }
+    let rfmt str = "" + rec.format
+    if !is_comic_fmt(rfmt) { return "rejected_bad_resource: not a comic page" }
+    let rc_nch int = rec.chapter_count
+    if pidx < 0 || pidx >= rc_nch { return "needs_relocate: page_index out of range" }
+    if spine != pidx + 1 { return "rejected_bad_resource: page spine mismatch" }
+    if href != spine_href_of(book_id, spine) { return "needs_relocate: page resource href mismatch" }
+    if !unit_frac_s_ok(nx) || !unit_frac_s_ok(ny) { return "rejected_bad_locator: nx/ny outside [0,1]" }
+    return ""
+}

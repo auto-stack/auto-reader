@@ -4,7 +4,7 @@
 
 use api: Book, Chapter
 use library
-use library: books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_pdf_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
+use library: data_dir, books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_pdf_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
 use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
 use searchv2: search_book_v2_json
 use exportv2: export_annotations_v2_json
@@ -14,6 +14,10 @@ use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_creat
 use uploads
 use uploads: finish_font
 use reader_pdf: font_engine
+use formats
+use comic
+use web_archive
+use audio_pairing
 
 // ═══════════════════════════════════════════════════════════
 // In-memory storage
@@ -509,4 +513,131 @@ pub fn library_upload_receive(handle str) str {
 
 pub fn library_cover_upload(handle str, book_id str) str {
     return uploads.finish_cover(handle, book_id)
+}
+
+
+// ── READER-016 wrappers (keep api -> db delegation uniform) ──
+
+fn hook_book_from_json(rj str) str {
+    if rj == "" { return rj }
+    try {
+        let r = json.parse(rj)
+        if "" + r.code == "ok" {
+            let bid str = "" + r.book_id
+            if bid != "" {
+                let h str = catalog_after_import_json(bid)
+                let _h str = h
+            }
+        }
+    } catch { }
+    return rj
+}
+
+pub fn library_book_capabilities(id str) str {
+    return formats.capabilities_json(id)
+}
+
+pub fn library_import_zip_member(path str, member str, author str, force bool) str {
+    let rj str = formats.import_zip_single_member(path, member, author, force)
+    return hook_book_from_json(rj)
+}
+
+pub fn library_import_zip_members(path str, members_json str, author str, force bool) str {
+    let rj str = formats.import_zip_members_batch(path, members_json, author, force)
+    try {
+        let r = json.parse(rj)
+        if "" + r.code == "batch_done" {
+            for item in r.results {
+                if "" + item.code == "ok" {
+                    let bid str = "" + item.book_id
+                    let h str = catalog_after_import_json(bid)
+                    let _h str = h
+                }
+            }
+        }
+    } catch { }
+    return rj
+}
+
+pub fn library_import_upload_members(handle str, members_json str, author str, force bool) str {
+    let rj str = uploads.finish_book_members(handle, members_json, author, force)
+    try {
+        let r = json.parse(rj)
+        if "" + r.code == "batch_done" {
+            for item in r.results {
+                if "" + item.code == "ok" {
+                    let bid str = "" + item.book_id
+                    let h str = catalog_after_import_json(bid)
+                    let _h str = h
+                }
+            }
+        }
+    } catch { }
+    return rj
+}
+
+pub fn reader_audio_import_upload(handle str) str {
+    return uploads.finish_audio(handle)
+}
+
+pub fn reader_comic_meta(book_id str) str {
+    return comic.comic_meta_json(book_id)
+}
+
+pub fn reader_comic_page(bid str, idx str) FileResponse {
+    return comic.comic_page_response(bid, idx)
+}
+
+pub fn reader_comic_retry(book_id str, page_index int) str {
+    return comic.comic_page_retry_json(book_id, page_index)
+}
+
+pub fn reader_format_doc(bid str, n str) FileResponse {
+    let num int = n.to_int()
+    if num < 1 { return http.file_response(data_dir(), "__missing__", "{}") }
+    return formats.format_doc_response(bid, num)
+}
+
+pub fn reader_format_media(bid str, name str) FileResponse {
+    return formats.format_media_response(bid, name)
+}
+
+pub fn reader_format_fbz_member(bid str) FileResponse {
+    return formats.fbz_member_response(bid)
+}
+
+pub fn reader_web_sanitize(book_id str) str {
+    return web_archive.sanitize_info_json(book_id)
+}
+
+pub fn reader_audiobook_get(book_id str) str {
+    return audio_pairing.pairing_get_json(book_id)
+}
+
+pub fn reader_audiobook_probe_paths(paths_json str) str {
+    return audio_pairing.probe_audio_paths_json(paths_json)
+}
+
+pub fn reader_audiobook_prepare(book_id str, tracks_json str, anchor_chapter int, anchor_track_index int, anchor_audio_chapter int) str {
+    return audio_pairing.prepare_pairing(book_id, tracks_json, anchor_chapter, anchor_track_index, anchor_audio_chapter)
+}
+
+pub fn reader_audiobook_confirm(book_id str, draft_id str) str {
+    return audio_pairing.confirm_pairing(book_id, draft_id)
+}
+
+pub fn reader_audiobook_cancel_draft(book_id str, draft_id str) str {
+    return audio_pairing.cancel_draft_pairing(book_id, draft_id)
+}
+
+pub fn reader_audiobook_unpair(book_id str, book_chapter int) str {
+    return audio_pairing.unpair_json(book_id, book_chapter)
+}
+
+pub fn reader_audio_stream(book_id str, track_index int) FileResponse {
+    return audio_pairing.audio_stream_response(book_id, track_index)
+}
+
+pub fn reader_audio_preview(book_id str, draft_id str, track_index int) FileResponse {
+    return audio_pairing.audio_preview_response(book_id, draft_id, track_index)
 }

@@ -1111,3 +1111,111 @@ pub fn fp_draft_delete(draft_key str) str {
     }
     return "{\"ok\":true}"
 }
+
+
+// ── READER-016 routes (all delegate through db.at) ──
+
+#[api(method = "GET", path = "/api/library/books/:id/capabilities")]
+pub fn library_book_capabilities(id str) str {
+    return db.library_book_capabilities(id)
+}
+
+#[api(method = "GET", path = "/api/library/books/:id/formats-capabilities")]
+pub fn library_book_formats_capabilities(id str) str {
+    return db.library_book_capabilities(id)
+}
+
+#[api(method = "POST", path = "/api/library/import-zip-member")]
+pub fn library_import_zip_member(path str, member str, author str, force bool) str {
+    return db.library_import_zip_member(path, member, author, force)
+}
+
+#[api(method = "POST", path = "/api/library/import-zip-members")]
+pub fn library_import_zip_members(path str, members_json str, author str, force bool) str {
+    return db.library_import_zip_members(path, members_json, author, force)
+}
+
+#[api(method = "POST", path = "/api/library/import-upload-members")]
+pub fn library_import_upload_members(handle str, members_json str, author str, force bool) str {
+    return db.library_import_upload_members(handle, members_json, author, force)
+}
+
+#[api(method = "POST", path = "/api/reader/audio/import-upload")]
+pub fn reader_audio_import_upload(handle str) str {
+    return db.reader_audio_import_upload(handle)
+}
+
+#[api(method = "GET", path = "/api/reader/comic/meta")]
+pub fn reader_comic_meta(book_id str) str {
+    return db.reader_comic_meta(book_id)
+}
+
+#[api(method = "GET", path = "/api/reader/comic/page/:bid/:idx")]
+pub fn reader_comic_page(bid str, idx str) FileResponse {
+    return db.reader_comic_page(bid, idx)
+}
+
+#[api(method = "POST", path = "/api/reader/comic/retry")]
+pub fn reader_comic_retry(book_id str, page_index int) str {
+    return db.reader_comic_retry(book_id, page_index)
+}
+
+#[api(method = "GET", path = "/api/reader/format-doc/:bid/:n")]
+pub fn reader_format_doc(bid str, n str) FileResponse {
+    return db.reader_format_doc(bid, n)
+}
+
+#[api(method = "GET", path = "/api/reader/format-media/:bid/:name")]
+pub fn reader_format_media(bid str, name str) FileResponse {
+    return db.reader_format_media(bid, name)
+}
+
+#[api(method = "GET", path = "/api/reader/format-member/:bid")]
+pub fn reader_format_member(bid str) FileResponse {
+    return db.reader_format_fbz_member(bid)
+}
+
+#[api(method = "GET", path = "/api/reader/web-sanitize")]
+pub fn reader_web_sanitize(book_id str) str {
+    return db.reader_web_sanitize(book_id)
+}
+
+#[api(method = "GET", path = "/api/reader/audiobook")]
+pub fn reader_audiobook_get(book_id str) str {
+    return db.reader_audiobook_get(book_id)
+}
+
+#[api(method = "POST", path = "/api/reader/audiobook/probe-paths")]
+pub fn reader_audiobook_probe_paths(paths_json str) str {
+    return db.reader_audiobook_probe_paths(paths_json)
+}
+
+#[api(method = "POST", path = "/api/reader/audiobook/prepare")]
+pub fn reader_audiobook_prepare(book_id str, tracks_json str, anchor_chapter int, anchor_track_index int, anchor_audio_chapter int) str {
+    return db.reader_audiobook_prepare(book_id, tracks_json, anchor_chapter, anchor_track_index, anchor_audio_chapter)
+}
+
+#[api(method = "POST", path = "/api/reader/audiobook/confirm")]
+pub fn reader_audiobook_confirm(book_id str, draft_id str) str {
+    return db.reader_audiobook_confirm(book_id, draft_id)
+}
+
+#[api(method = "POST", path = "/api/reader/audiobook/cancel-draft")]
+pub fn reader_audiobook_cancel_draft(book_id str, draft_id str) str {
+    return db.reader_audiobook_cancel_draft(book_id, draft_id)
+}
+
+#[api(method = "POST", path = "/api/reader/audiobook/unpair")]
+pub fn reader_audiobook_unpair(book_id str, book_chapter int) str {
+    return db.reader_audiobook_unpair(book_id, book_chapter)
+}
+
+#[api(method = "GET", path = "/api/reader/audio/stream")]
+pub fn reader_audio_stream(book_id str, track_index int) FileResponse {
+    return db.reader_audio_stream(book_id, track_index)
+}
+
+#[api(method = "GET", path = "/api/reader/audio/preview")]
+pub fn reader_audio_preview(book_id str, draft_id str, track_index int) FileResponse {
+    return db.reader_audio_preview(book_id, draft_id, track_index)
+}

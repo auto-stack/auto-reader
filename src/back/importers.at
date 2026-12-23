@@ -77,6 +77,91 @@ pub fn make_chapter(number int, title str, body str) ChapterData {
 }
 
 /// 从行数组组章。fallback_title：无任何章头时的单章标题（文件主名）。
+fn repeat_spaces(n int) str {
+    var out str = ""
+    var i int = 0
+    while i < n {
+        out = out + " "
+        i = i + 1
+    }
+    return out
+}
+
+/// 等字节长度空格遮罩 YAML frontmatter（首行 --- 到闭合 ---）：
+/// 每行替换为等 byte_len 的空格行、换行位置不变，既有切分循环把其当空行跳过，
+/// scan_meta_json 的 body_off/body_len 字节游标保持不变，旧章号完全兼容。
+pub fn mask_md_frontmatter(text str, is_md bool) str {
+    if !is_md { return text }
+    if !text.starts_with("---") { return text }
+    let lines = text.split("\n")
+    if lines.len() < 3 { return text }
+    let first str = ("" + lines[0]).trim()
+    if first != "---" { return text }
+    var close_idx int = -1
+    var j int = 1
+    while j < lines.len() && j <= 80 {
+        let ln str = ("" + lines[j]).trim()
+        if ln == "---" {
+            close_idx = j
+            j = lines.len()
+        } else {
+            j = j + 1
+        }
+    }
+    if close_idx < 0 { return text }
+    var out_lines []str = []
+    var k int = 0
+    while k < lines.len() {
+        if k <= close_idx {
+            let orig str = "" + lines[k]
+            out_lines.push(repeat_spaces(orig.byte_len()))
+        } else {
+            out_lines.push(lines[k])
+        }
+        k = k + 1
+    }
+    var joined str = ""
+    var m int = 0
+    while m < out_lines.len() {
+        if m > 0 { joined = joined + "\n" }
+        joined = joined + out_lines[m]
+        m = m + 1
+    }
+    return joined
+}
+
+fn md_front_value(text str, key str) str {
+    if !text.starts_with("---") { return "" }
+    let lines = text.split("\n")
+    if lines.len() < 3 { return "" }
+    let first str = ("" + lines[0]).trim()
+    if first != "---" { return "" }
+    let prefix str = key + ":"
+    var i int = 1
+    while i < lines.len() && i <= 80 {
+        let raw str = "" + lines[i]
+        let t str = raw.trim()
+        if t == "---" { return "" }
+        if t.starts_with(prefix) {
+            var v str = t.substr(prefix.len(), t.len() - prefix.len()).trim()
+            if v.starts_with("\"") && v.ends_with("\"") && v.len() >= 2 {
+                v = v.substr(1, v.len() - 2)
+            }
+            return v
+        }
+        i = i + 1
+    }
+    return ""
+}
+
+pub fn md_meta_title(text str) str {
+    return md_front_value(text, "title")
+}
+
+pub fn md_meta_author(text str) str {
+    return md_front_value(text, "author")
+}
+
 fn group_chapters(lines List<str>, is_md bool, fallback_title str) []ChapterData {
     var out []ChapterData = []
     var cur_title str = ""
@@ -132,7 +217,8 @@ fn group_chapters(lines List<str>, is_md bool, fallback_title str) []ChapterData
 
 /// 统一入口：按 format 选择切分器（"md"/"markdown" → Markdown；其余 TXT）。
 pub fn parse_book(text str, format str, fallback_title str) []ChapterData {
-    let lines = text.split("\n")
+    let masked str = mask_md_frontmatter(text, format == "md" || format == "markdown")
+    let lines = masked.split("\n")
     if format == "md" || format == "markdown" {
         return group_chapters(lines, true, fallback_title)
     }
@@ -171,7 +257,8 @@ pub fn format_of(path str) str {
 /// 逐字校验兜底）。
 /// 返回 {"chapters":[{"number":n,"title":t,"body":b,"word_count":w},...]}
 pub fn parse_book_json(text str, format str, fallback_title str) str {
-    let lines = text.split("\n")
+    let masked str = mask_md_frontmatter(text, format == "md" || format == "markdown")
+    let lines = masked.split("\n")
     let is_md bool = format == "md" || format == "markdown"
     var out str = "{\"chapters\":["
     var n_out int = 0
@@ -248,7 +335,8 @@ pub fn parse_book_json(text str, format str, fallback_title str) str {
 /// cur_body 逐字节相等（trim/word_count 语义由消费端 chapter_json_raw
 /// 保持）。受管副本不可变 + source_hash 钉死 ⇒ 索引永免失效。
 pub fn scan_meta_json(text str, format str, fallback_title str, source_hash str) str {
-    let lines = text.split("\n")
+    let masked str = mask_md_frontmatter(text, format == "md" || format == "markdown")
+    let lines = masked.split("\n")
     let is_md bool = format == "md" || format == "markdown"
     let total int = text.byte_len()
     var entries str = ""

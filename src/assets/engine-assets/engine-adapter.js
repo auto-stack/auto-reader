@@ -11,6 +11,7 @@ import { Overlayer } from './foliate-overlayer.js'
 import { createDisplayTransform } from './reader-transform.js'
 import { setupRichContent } from './reader-rich.js'
 import { setupFocusModes } from './reader-focus.js'
+import { openFormatBook, hardenSectionSanitizer, installFormat016Features, isComicFormat } from './format-adapter-016.js'
 
 const ENGINE_REVISION = 'foliate-js@3d794195'
 
@@ -152,15 +153,44 @@ export async function mountProbe(opts) {
     } = opts
     const say = m => { try { onStatus(m) } catch (e) { /* noop */ } }
 
-    say('fetching document bytes…')
     const apiRoot = new URL(locatorUrl, location.href).pathname.replace(/\/api\/reader\/locator$/, '')
+    const apiOrigin = new URL(locatorUrl, location.href).origin
+    const reqStats = { inflight: 0, pageInflight: 0, pagePeak: 0, controllers: new Set() }
+    const fetchTracked = (url, fopts = {}) => {
+        const ctl = new AbortController()
+        reqStats.controllers.add(ctl)
+        reqStats.inflight++
+        return fetch(url, { ...(fopts || {}), signal: ctl.signal }).finally(() => {
+            reqStats.controllers.delete(ctl)
+            reqStats.inflight = Math.max(0, reqStats.inflight - 1)
+        })
+    }
+    say('reading book format…')
+    let bookRec = null
+    try {
+        const br = await fetch(`${apiRoot}/api/library/books/${encodeURIComponent(bookId)}`)
+        let bv = await br.json()
+        for (let i = 0; i < 2 && typeof bv === 'string'; i++) bv = JSON.parse(bv)
+        bookRec = bv
+    } catch (e) { bookRec = null }
+    const fmt016 = String((bookRec && bookRec.format) || new URLSearchParams(location.search).get('fmt') || 'epub')
+    const isComic016 = isComicFormat(fmt016)
+    const textSelectionEnabled016 = !isComic016
+
+    say('fetching document bytes…')
     const resp = await fetch(documentUrl)
     if (!resp.ok) throw new Error('document fetch failed: ' + resp.status)
     const blob = await resp.blob()
-    const file = new File([blob], 'product.epub', { type: 'application/epub+zip' })
+    const file = new File([blob], 'product.' + fmt016, { type: fmt016 === 'epub' ? 'application/epub+zip' : 'application/octet-stream' })
 
     say('makeBook (foliate-js)…')
-    const book = await makeBook(file)
+    let book = null
+    if (['cbz', 'cbr', 'fbz', 'mobi', 'azw', 'azw3', 'fb2', 'html', 'htm', 'mhtml', 'mht'].includes(fmt016)) {
+        const opened016 = await openFormatBook({ fmt: fmt016, blob, bookId, apiRoot, apiOrigin, bookRec: bookRec || {}, fetchTracked, reqStats })
+        if (opened016 && opened016.book) book = opened016.book
+    }
+    if (!book) book = await makeBook(file)
+    hardenSectionSanitizer(book, fmt016, apiOrigin)
     // ── T-08 受管渲染边界（设计 02 §2：书内活动脚本拒绝）──
     // 包装各 section 的 createDocument：脚本元素与 on* 内联处理器在文档
     // 进入渲染 DOM 前剥除（受管 adapter 是唯一转换接缝——不可信出版物
@@ -318,6 +348,7 @@ export async function mountProbe(opts) {
         return false
     }
     const onKey = e => {
+        if (keyTargetIsInput(e)) return
         if (focus.handleKey(e)) say('action key handled: ' + e.key)
     }
     window.addEventListener('keydown', onKey)
@@ -472,6 +503,7 @@ export async function mountProbe(opts) {
     window.__readerSelbar = { state: selbar, show: showSelBar, hide: hideSelBar }
 
     const onSectionMouseUp = async (index, doc) => {
+        if (!textSelectionEnabled016) return
         const sel = doc.getSelection()
         if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
         const range = sel.getRangeAt(0)
@@ -581,6 +613,7 @@ export async function mountProbe(opts) {
         subscribed.add(doc)
         // 键盘选择路径（Ctrl+A 真实输入时 selectionchange 触发回传）。
         doc.addEventListener('selectionchange', () => {
+            if (!textSelectionEnabled016) return
             const s = doc.getSelection()
             if (!s || s.isCollapsed || s.rangeCount === 0) { hideSelBar(); return }
             clearTimeout(doc.__selT)
@@ -592,6 +625,7 @@ export async function mountProbe(opts) {
         // 页面据 (resource_index, img_index) 映射本章受管图库打开查看浮层；
         // 映射失配由页面诚实提示（不假开）。
         doc.addEventListener('click', (ev) => {
+            if (isComic016) return
             const el = ev.target
             if (!el || el.tagName !== 'IMG') return
             const imgs = Array.from(doc.querySelectorAll('img'))
@@ -874,7 +908,7 @@ export async function mountProbe(opts) {
         }
         if (s.layout === 'narrow') view.renderer.setAttribute('max-inline-size', '480px')
         else if (s.layout === 'wide') view.renderer.setAttribute('max-inline-size', '800px')
-        else view.renderer.setAttribute('max-inline-size', '640px')
+        else if (s.layout === 'medium') view.renderer.setAttribute('max-inline-size', '640px')
         appliedSettings = { ...(appliedSettings || {}), ...s }
         window.__reader.appliedSettings = appliedSettings
         say('settings applied: ' + JSON.stringify(s))
@@ -1179,6 +1213,35 @@ export async function mountProbe(opts) {
     const statsTimer = setInterval(() => { void postStatsBeat() }, 1000)
     window.__reader.statsTimer = statsTimer
     window.addEventListener('pagehide', () => { clearInterval(statsTimer); void postStatsBeat('stop') })
+
+    const feat016 = installFormat016Features({
+        host, view, book, fmt: fmt016, bookId, sourceHash, apiRoot, apiOrigin,
+        apiFetch: unwrap, say, fetchTracked, reqStats,
+    })
+    window.__reader.format016 = fmt016
+    window.__reader.resourceStats = window.__reader.resourceStats || (() => ({
+        page_requests_inflight: reqStats.pageInflight,
+        page_requests_peak: reqStats.pagePeak,
+        tracked_requests_inflight: reqStats.inflight,
+        tracked_controllers: reqStats.controllers.size,
+        disposed: !!window.__reader.disposed,
+        mounted_frames: (() => { try { return view.renderer.getContents().length } catch (e) { return 0 } })(),
+    }))
+    const baseClose016 = view.close ? view.close.bind(view) : () => {}
+    let closed016 = false
+    view.close = () => {
+        if (!closed016) {
+            closed016 = true
+            try { window.__reader.disposed = true } catch (e) { }
+            for (const ctl of reqStats.controllers) { try { ctl.abort() } catch (e) { } }
+            reqStats.controllers.clear()
+            try { feat016.cleanup() } catch (e) { }
+            clearInterval(cmdTimer)
+            try { rich.dispose?.() } catch (e) { }
+        }
+        return baseClose016()
+    }
+    window.addEventListener('pagehide', () => { try { view.close() } catch (e) { } }, { once: true })
 
     return { view, book, loadMs, cmdTimer }
 }

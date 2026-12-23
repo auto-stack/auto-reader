@@ -404,7 +404,7 @@ export function setupFocusModes(ctx) {
     }
 
     function handleKey(e, fromSectionDoc) {
-        if (e.defaultPrevented) return false
+        if (e.defaultPrevented || isInputTarget(e.target)) return false
         // Selection has priority over turning pages for plain arrow keys.
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             const t = e.target

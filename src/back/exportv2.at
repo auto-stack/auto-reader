@@ -234,7 +234,6 @@ fn ex_src_ok(src_json str) bool {
             seen = seen + 1
         }
     } catch {
-        seen = seen
     }
     try {
         let v2 = src.source_hash
@@ -242,7 +241,6 @@ fn ex_src_ok(src_json str) bool {
             seen = seen + 1
         }
     } catch {
-        seen = seen
     }
     try {
         let v3 = src.title
@@ -250,7 +248,6 @@ fn ex_src_ok(src_json str) bool {
             seen = seen + 1
         }
     } catch {
-        seen = seen
     }
     try {
         let v4 = src.author
@@ -258,7 +255,6 @@ fn ex_src_ok(src_json str) bool {
             seen = seen + 1
         }
     } catch {
-        seen = seen
     }
     try {
         let v5 = src.quote
@@ -266,7 +262,6 @@ fn ex_src_ok(src_json str) bool {
             seen = seen + 1
         }
     } catch {
-        seen = seen
     }
     try {
         let v6 = src.locator
@@ -274,7 +269,6 @@ fn ex_src_ok(src_json str) bool {
             seen = seen + 1
         }
     } catch {
-        seen = seen
     }
     if seen == 6 {
         return true

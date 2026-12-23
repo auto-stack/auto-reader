@@ -1,0 +1,688 @@
+use auto.json: JsonValue
+// audio_pairing.at — READER-016 有声书配对、M4B 音轨章节、试听/确认/替换/解除与旁白交付。
+// 原件策略：本地路径音轨只引用用户文件（绝不删除/移动）；浏览器上传音轨复制到受管
+// 音频目录。配对与草稿写入均走 verified_write 原子写，确认失败保留旧映射。
+use pathx: join, mkdirs, json_escape, basename, ext_of, parent, normalize
+use library: book_json, data_dir, verified_write, load_epub_meta
+use epub: epub_href_at
+use formats: bid36_ok, fmt_meta_href
+use reader_formats: format_engine
+fn pair_dir() str {
+    return join(data_dir(), "audio-pairings")
+}
+fn pair_file(bid str) str {
+    return join(pair_dir(), bid + ".json")
+}
+fn draft_dir() str {
+    return join(data_dir(), "audio-pairing-drafts")
+}
+fn draft_file(bid str) str {
+    return join(draft_dir(), bid + ".json")
+}
+fn perr(code str, msg str) str {
+    var s str = "{\"ok\":false,\"code\":\""
+    s = s + json_escape(code)
+    s = s + "\",\"message\":\""
+    s = s + json_escape(msg)
+    s = s + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    return s
+}
+fn is_audio_ext(name str) bool {
+    let l str = name.lower()
+    return l.ends_with(".mp3") || l.ends_with(".m4a") || l.ends_with(".m4b")
+}
+fn audio_fmt_of(path str) str {
+    let l str = path.lower()
+    if l.ends_with(".m4b") { return "m4b" }
+    if l.ends_with(".m4a") { return "m4a" }
+    return "mp3"
+}
+fn audio_mime_of(path str) str {
+    if audio_fmt_of(path) == "mp3" { return "audio/mpeg" }
+    return "audio/mp4"
+}
+fn resource_href_of(bid str, n int) str {
+    let bj str = book_json(bid)
+    if bj == "" { return "" }
+    let rec = json.parse(bj)
+    let fmt str = "" + rec.format
+    if fmt == "epub" {
+        let meta str = load_epub_meta(bid)
+        if meta != "" {
+            try {
+                let m = json.parse(meta)
+                let sp str = "" + m.spine
+                let h str = epub_href_at(sp, n)
+                if h != "" { return h }
+            } catch { }
+        }
+    }
+    let fh str = fmt_meta_href(bid, n)
+    if fh != "" { return fh }
+    return "chapter-" + n.to_string()
+}
+fn chapters_array_text(probe_json str) str {
+    var out str = "["
+    try {
+        let pr = json.parse(probe_json)
+        let arr = pr.chapters
+        var i int = 0
+        for c in arr {
+            if i > 0 { out = out + "," }
+            let idx int = c.index
+            let st int = c.start_ms
+            let en int = c.end_ms
+            let title str = "" + c.title
+            out = out + "{\"index\":"
+            out = out + idx.to_string()
+            out = out + ",\"title\":\""
+            out = out + json_escape(title)
+            out = out + "\",\"start_ms\":"
+            out = out + st.to_string()
+            out = out + ",\"end_ms\":"
+            out = out + en.to_string()
+            out = out + "}"
+            i = i + 1
+        }
+    } catch { return "[]" }
+    return out + "]"
+}
+fn track_obj_json(track_index int, name str, fmt str, path str, origin_kind str, tsha str, size int, dur int, chapters_arr_text str) str {
+    var s str = "{\"track_index\":"
+    s = s + track_index.to_string()
+    s = s + ",\"name\":\""
+    s = s + json_escape(name)
+    s = s + "\",\"format\":\""
+    s = s + json_escape(fmt)
+    s = s + "\",\"path\":\""
+    s = s + json_escape(path)
+    s = s + "\",\"path_or_resource\":\""
+    s = s + json_escape(path)
+    s = s + "\",\"origin_kind\":\""
+    s = s + json_escape(origin_kind)
+    s = s + "\",\"track_sha256\":\""
+    s = s + json_escape(tsha)
+    s = s + "\",\"size\":"
+    s = s + size.to_string()
+    s = s + ",\"duration_ms\":"
+    s = s + dur.to_string()
+    s = s + ",\"chapters\":"
+    if chapters_arr_text == "" {
+        s = s + "[]"
+    } else {
+        s = s + chapters_arr_text
+    }
+    return s + "}"
+}
+pub fn probe_audio_paths_json(paths_json str) str {
+    var arr = null
+    try { arr = json.parse(paths_json) } catch { return perr("bad_tracks", "路径列表不是 JSON 数组") }
+    var results str = "["
+    var i int = 0
+    for x in arr {
+        if i >= 64 { break }
+        let p str = normalize(("" + x).trim())
+        if i > 0 { results = results + "," }
+        if !fs.exists(p) || fs.is_dir(p) || !is_audio_ext(p) {
+            results = results + "{\"ok\":false,\"code\":\"audio_invalid\",\"name\":\""
+            results = results + json_escape(basename(p))
+            results = results + "\",\"message\":\"音轨文件不存在或扩展名不受支持\"}"
+        } else {
+            let pr_json str = format_engine("audio_probe", p, "{}")
+            var aok bool = false
+            try { aok = json.parse(pr_json).ok } catch { aok = false }
+            if !aok {
+                results = results + "{\"ok\":false,\"code\":\"audio_invalid\",\"name\":\""
+                results = results + json_escape(basename(p))
+                results = results + "\",\"message\":\"音轨元数据无效\"}"
+            } else {
+                let pr = json.parse(pr_json)
+                let chs str = chapters_array_text(pr_json)
+                let tj str = track_obj_json(i, basename(p), audio_fmt_of(p), p, "path", "" + pr.track_sha256, pr.size, pr.duration_ms, chs)
+                results = results + "{\"ok\":true,\"track\":"
+                results = results + tj
+                results = results + "}"
+            }
+        }
+        i = i + 1
+    }
+    results = results + "]"
+    var _ret str = "{\"ok\":true,\"results\":"
+    _ret = _ret + results
+    return _ret + "}"
+}
+// Managed uploaded audio registration (called after uploads ticket verified).
+pub fn register_managed_audio_file(src_path str) str {
+    if !fs.exists(src_path) || !is_audio_ext(src_path) {
+        return perr("audio_invalid", "上传音轨不存在或类型不支持")
+    }
+    let sha str = hash.file_sha256(src_path)
+    if sha.len() != 64 { return perr("audio_invalid", "音轨摘要读取失败") }
+    let d str = join(data_dir(), "managed-audio")
+    if mkdirs(d) != 0 { return perr("io_error", "受管音频目录不可写") }
+    let fext str = ext_of(src_path).lower()
+    let dst str = join(d, sha + fext)
+    if !fs.exists(dst) {
+        let crc int = file.copy(src_path, dst)
+        if crc != 0 { return perr("io_error", "音轨受管复制失败") }
+    }
+    if hash.file_sha256(dst) != sha { return perr("io_error", "音轨受管复制校验失败") }
+    let pr_json str = format_engine("audio_probe", dst, "{}")
+    var aok bool = false
+    try { aok = json.parse(pr_json).ok } catch { aok = false }
+    if !aok { return perr("audio_invalid", "音轨元数据无效") }
+    let pr = json.parse(pr_json)
+    let chs str = chapters_array_text(pr_json)
+    let tj str = track_obj_json(0, basename(src_path), audio_fmt_of(dst), dst, "managed", sha, pr.size, pr.duration_ms, chs)
+    var _ret str = "{\"ok\":true,\"path\":\""
+    _ret = _ret + json_escape(dst)
+    return _ret + "\",\"track\":" + tj + "}"
+}
+fn mapping_for_chapter_exists(mappings_s str, ch int) bool {
+    let fence str = "|"
+    fence = fence + ch.to_string()
+    fence = fence + "|"
+    return mappings_s.find("|b:" + ch.to_string() + "|") >= 0
+}
+pub fn prepare_pairing(bid str, tracks_spec_json str, anchor_chapter int, anchor_track_index int, anchor_audio_chapter int) str {
+    if !bid36_ok(bid) { return perr("bad_book_id", "书目 ID 非法") }
+    let bj str = book_json(bid)
+    if bj == "" { return perr("book_not_found", "书目不存在") }
+    let rec = json.parse(bj)
+    let cur_sh str = "" + rec.source_hash
+    let book_nch int = rec.chapter_count
+    if book_nch < 1 { return perr("bad_book", "书目无可用章节") }
+    var arr = null
+    try { arr = json.parse(tracks_spec_json) } catch { return perr("bad_tracks", "音轨列表不是 JSON 数组") }
+    var ntracks int = 0
+    for x in arr { ntracks = ntracks + 1 }
+    if ntracks < 1 || ntracks > 64 { return perr("bad_tracks", "音轨数量须在 1..64 之间") }
+    if anchor_chapter < 1 || anchor_chapter > book_nch { return perr("anchor_out_of_range", "锚定书章超出目录范围") }
+    // Probe all candidate tracks BEFORE writing any draft. Any failure leaves old pairing & old draft untouched.
+    var tracks_arr str = "["
+    var ti int = 0
+    for item in arr {
+        let raw_path str = "" + item
+        let np str = normalize(raw_path.trim())
+        if !fs.exists(np) || fs.is_dir(np) || !is_audio_ext(np) {
+            return perr("audio_missing", "候选音轨不可读: " + basename(np))
+        }
+        let pr_json str = format_engine("audio_probe", np, "{}")
+        var aok bool = false
+        try { aok = json.parse(pr_json).ok } catch { aok = false }
+        if !aok {
+            return perr("audio_invalid", "候选音轨元数据无效: " + basename(np))
+        }
+        let pr = json.parse(pr_json)
+        let dur int = pr.duration_ms
+        if dur <= 0 { return perr("audio_invalid", "候选音轨时长无效") }
+        let chs str = chapters_array_text(pr_json)
+        if ti > 0 { tracks_arr = tracks_arr + "," }
+        tracks_arr = tracks_arr + track_obj_json(ti, basename(np), audio_fmt_of(np), np, "path", "" + pr.track_sha256, pr.size, dur, chs)
+        ti = ti + 1
+    }
+    tracks_arr = tracks_arr + "]"
+    // Compute anchor global audio chapter index and total audio chapter count from tracks_arr.
+    var total_ach int = 0
+    var anchor_gidx int = -1
+    let tlist = json.parse(tracks_arr)
+    for tr in tlist {
+        let tri int = tr.track_index
+        let chlist = tr.chapters
+        var ci int = 0
+        for c in chlist {
+            if tri == anchor_track_index && ci == anchor_audio_chapter {
+                anchor_gidx = total_ach
+            }
+            total_ach = total_ach + 1
+            ci = ci + 1
+        }
+    }
+    if anchor_track_index < 0 || anchor_track_index >= ntracks || anchor_audio_chapter < 0 || anchor_gidx < 0 {
+        return perr("anchor_out_of_range", "锚定音章索引超出音轨章节范围")
+    }
+    let offset int = (anchor_chapter - 1) - anchor_gidx
+    var mappings_arr str = "["
+    var m_count int = 0
+    var gidx int = 0
+    for tr in tlist {
+        let tri int = tr.track_index
+        let chlist = tr.chapters
+        for c in chlist {
+            let b0 int = gidx + offset
+            if b0 >= 0 && b0 < book_nch {
+                let bc int = b0 + 1
+                if m_count > 0 { mappings_arr = mappings_arr + "," }
+                mappings_arr = mappings_arr + "{\"book_chapter\":"
+                mappings_arr = mappings_arr + bc.to_string()
+                mappings_arr = mappings_arr + ",\"resource_id\":\""
+                mappings_arr = mappings_arr + json_escape(resource_href_of(bid, bc))
+                mappings_arr = mappings_arr + "\",\"track_index\":"
+                mappings_arr = mappings_arr + tri.to_string()
+                mappings_arr = mappings_arr + ",\"audio_chapter_index\":"
+                mappings_arr = mappings_arr + c.index.to_string()
+                mappings_arr = mappings_arr + ",\"audio_global_index\":"
+                mappings_arr = mappings_arr + gidx.to_string()
+                mappings_arr = mappings_arr + ",\"start_ms\":"
+                mappings_arr = mappings_arr + c.start_ms.to_string()
+                mappings_arr = mappings_arr + ",\"end_ms\":"
+                mappings_arr = mappings_arr + c.end_ms.to_string()
+                mappings_arr = mappings_arr + "}"
+                m_count = m_count + 1
+            }
+            gidx = gidx + 1
+        }
+    }
+    mappings_arr = mappings_arr + "]"
+    // Unpaired book chapters and unpaired audio chapters kept explicit.
+    var mapped_pipe str = "|"
+    let mlist = json.parse(mappings_arr)
+    for m in mlist {
+        mapped_pipe = mapped_pipe + m.book_chapter.to_string()
+        mapped_pipe = mapped_pipe + "|"
+    }
+    var unmapped_books str = "["
+    var ub_n int = 0
+    var bc int = 1
+    while bc <= book_nch {
+        let fence str = "|"
+        fence = fence + bc.to_string()
+        fence = fence + "|"
+        if mapped_pipe.find(fence) < 0 {
+            if ub_n > 0 { unmapped_books = unmapped_books + "," }
+            unmapped_books = unmapped_books + bc.to_string()
+            ub_n = ub_n + 1
+        }
+        bc = bc + 1
+    }
+    unmapped_books = unmapped_books + "]"
+    var unmapped_audio str = "["
+    var ua_n int = 0
+    let expected_chs int = book_nch - m_count
+    let _ec int = expected_chs
+    gidx = 0
+    for tr in tlist {
+        let tri int = tr.track_index
+        let chlist = tr.chapters
+        for c in chlist {
+            let b0 int = gidx + offset
+            if b0 < 0 || b0 >= book_nch {
+                if ua_n > 0 { unmapped_audio = unmapped_audio + "," }
+                unmapped_audio = unmapped_audio + "{\"track_index\":"
+                unmapped_audio = unmapped_audio + tri.to_string()
+                unmapped_audio = unmapped_audio + ",\"audio_chapter_index\":"
+                unmapped_audio = unmapped_audio + c.index.to_string()
+                unmapped_audio = unmapped_audio + ",\"title\":\""
+                unmapped_audio = unmapped_audio + json_escape("" + c.title)
+                unmapped_audio = unmapped_audio + "\",\"start_ms\":"
+                unmapped_audio = unmapped_audio + c.start_ms.to_string()
+                unmapped_audio = unmapped_audio + "}"
+                ua_n = ua_n + 1
+            }
+            gidx = gidx + 1
+        }
+    }
+    unmapped_audio = unmapped_audio + "]"
+    let draft_id str = str.uuid()
+    var draft_doc str = "{\"version\":1,\"draft_id\":\""
+    draft_doc = draft_doc + draft_id
+    draft_doc = draft_doc + "\",\"book_id\":\""
+    draft_doc = draft_doc + bid
+    draft_doc = draft_doc + "\",\"source_hash\":\""
+    draft_doc = draft_doc + json_escape(cur_sh)
+    draft_doc = draft_doc + "\",\"created_at\":"
+    draft_doc = draft_doc + time.now_sec().to_string()
+    draft_doc = draft_doc + ",\"tracks\":"
+    draft_doc = draft_doc + tracks_arr
+    draft_doc = draft_doc + ",\"mappings\":"
+    draft_doc = draft_doc + mappings_arr
+    draft_doc = draft_doc + "}"
+    if mkdirs(draft_dir()) != 0 { return perr("io_error", "草稿目录不可写") }
+    let wrc int = verified_write(draft_file(bid), draft_doc)
+    if wrc != 0 { return perr("io_error", "配对草稿写入失败") }
+    var out str = "{\"ok\":true,\"draft_id\":\""
+    out = out + draft_id
+    out = out + "\",\"book_id\":\""
+    out = out + bid
+    out = out + "\",\"tracks\":"
+    out = out + tracks_arr
+    out = out + ",\"mappings\":"
+    out = out + mappings_arr
+    out = out + ",\"total_book_chapters\":"
+    out = out + book_nch.to_string()
+    out = out + ",\"mapped_count\":"
+    out = out + m_count.to_string()
+    out = out + ",\"unmapped_book\":"
+    out = out + unmapped_books
+    out = out + ",\"unmapped_audio\":"
+    var _ret str = out
+    _ret = _ret + unmapped_audio
+    return _ret + "}"
+}
+fn narration_for_book(bid str) str {
+    let bj str = book_json(bid)
+    if bj == "" { return "{\"tracks\":[],\"segments\":[]}" }
+    let rec = json.parse(bj)
+    let fmt str = "" + rec.format
+    if fmt != "epub" { return "{\"tracks\":[],\"segments\":[]}" }
+    let mp str = "" + rec.managed_path
+    let nar str = format_engine("epub_narration", mp, "{}")
+    var ok bool = false
+    try { ok = json.parse(nar).ok } catch { ok = false }
+    if !ok { return "{\"tracks\":[],\"segments\":[]}" }
+    return nar
+}
+pub fn confirm_pairing(bid str, draft_id str) str {
+    let df str = draft_file(bid)
+    if !bid36_ok(bid) || !fs.exists(df) { return perr("draft_not_found", "没有可确认的配对草稿") }
+    let draw str = fs.read_text(df)
+    let d = json.parse(draw)
+    if "" + d.draft_id != draft_id { return perr("stale_draft", "草稿已过期或被替换，旧映射未变") }
+    let bj str = book_json(bid)
+    if bj == "" { return perr("book_not_found", "书目不存在") }
+    let rec = json.parse(bj)
+    if "" + rec.source_hash != "" + d.source_hash {
+        return perr("source_changed", "书目原件已变更，拒绝提交过期音轨草稿")
+    }
+    var old_rev int = 0
+    let pf str = pair_file(bid)
+    if fs.exists(pf) {
+        try { old_rev = json.parse(fs.read_text(pf)).revision } catch { old_rev = 0 }
+    }
+    let tracks_s str = "" + json_str_field(draw, "tracks")
+    let maps_s str = "" + json_str_field(draw, "mappings")
+    let nar_json str = narration_for_book(bid)
+    var doc str = "{\"version\":1,\"book_id\":\""
+    doc = doc + bid
+    doc = doc + "\",\"source_hash\":\""
+    doc = doc + json_escape("" + d.source_hash)
+    doc = doc + "\",\"revision\":"
+    doc = doc + (old_rev + 1).to_string()
+    doc = doc + ",\"updated_at\":"
+    doc = doc + time.now_sec().to_string()
+    doc = doc + ",\"tracks\":"
+    doc = doc + tracks_s
+    doc = doc + ",\"mappings\":"
+    doc = doc + maps_s
+    doc = doc + ",\"narration\":"
+    doc = doc + nar_json
+    doc = doc + "}"
+    if mkdirs(pair_dir()) != 0 { return perr("io_error", "配对目录不可写") }
+    let wrc int = verified_write(pf, doc)
+    if wrc != 0 { return perr("io_error", "配对写入失败，原配置已保留") }
+    let frc int = File.delete(df)
+    return pairing_get_json(bid)
+}
+// Extract raw JSON value text for a top-level array key by re-serializing known entries.
+fn json_str_field(raw str, key str) str {
+    let obj = json.parse(raw)
+    if key == "tracks" {
+        return tracks_text_from_obj(obj)
+    }
+    if key == "mappings" {
+        return mappings_text_from_obj(obj)
+    }
+    return "[]"
+}
+fn tracks_text_from_obj(obj JsonValue) str {
+    var out str = "["
+    let arr = obj.tracks
+    var i int = 0
+    for tr in arr {
+        if i > 0 { out = out + "," }
+        let ti int = tr.track_index
+        let size int = tr.size
+        let dur int = tr.duration_ms
+        out = out + track_obj_json(ti, "" + tr.name, "" + tr.format, "" + tr.path, "" + tr.origin_kind, "" + tr.track_sha256, size, dur, chapters_array_text_from_tr(tr))
+        i = i + 1
+    }
+    return out + "]"
+}
+fn chapters_array_text_from_tr(tr JsonValue) str {
+    var out str = "["
+    let arr = tr.chapters
+    var i int = 0
+    for c in arr {
+        if i > 0 { out = out + "," }
+        out = out + "{\"index\":"
+        out = out + c.index.to_string()
+        out = out + ",\"title\":\""
+        out = out + json_escape("" + c.title)
+        out = out + "\",\"start_ms\":"
+        out = out + c.start_ms.to_string()
+        out = out + ",\"end_ms\":"
+        out = out + c.end_ms.to_string()
+        out = out + "}"
+        i = i + 1
+    }
+    return out + "]"
+}
+fn mappings_text_from_obj(obj JsonValue) str {
+    var out str = "["
+    let arr = obj.mappings
+    var i int = 0
+    for m in arr {
+        if i > 0 { out = out + "," }
+        out = out + mapping_item_text(m)
+        i = i + 1
+    }
+    return out + "]"
+}
+fn mapping_item_text(m JsonValue) str {
+    var s str = "{\"book_chapter\":"
+    s = s + m.book_chapter.to_string()
+    s = s + ",\"resource_id\":\""
+    s = s + json_escape("" + m.resource_id)
+    s = s + "\",\"track_index\":"
+    s = s + m.track_index.to_string()
+    s = s + ",\"audio_chapter_index\":"
+    s = s + m.audio_chapter_index.to_string()
+    s = s + ",\"start_ms\":"
+    s = s + m.start_ms.to_string()
+    s = s + ",\"end_ms\":"
+    s = s + m.end_ms.to_string()
+    s = s + "}"
+    return s
+}
+pub fn cancel_draft_pairing(bid str, draft_id str) str {
+    let df str = draft_file(bid)
+    if bid36_ok(bid) && fs.exists(df) {
+        let d = json.parse(fs.read_text(df))
+        if "" + d.draft_id == draft_id {
+            let frc int = File.delete(df)
+        }
+    }
+    return "{\"ok\":true,\"code\":\"draft_cancelled\"}"
+}
+pub fn unpair_json(bid str, book_chapter int) str {
+    let pf str = pair_file(bid)
+    if !bid36_ok(bid) || !fs.exists(pf) { return perr("no_pairing", "本书尚未保存配对") }
+    let raw str = fs.read_text(pf)
+    let obj = json.parse(raw)
+    let old_maps = obj.mappings
+    var kept str = "["
+    var kept_n int = 0
+    for m in old_maps {
+        let bc int = m.book_chapter
+        if book_chapter != -1 && bc != book_chapter {
+            if kept_n > 0 { kept = kept + "," }
+            kept = kept + mapping_item_text(m)
+            kept_n = kept_n + 1
+        }
+    }
+    kept = kept + "]"
+    let tracks_s str = tracks_text_from_obj(obj)
+    let nar_json str = narration_for_book(bid)
+    let rev int = obj.revision
+    var doc str = "{\"version\":1,\"book_id\":\""
+    doc = doc + bid
+    doc = doc + "\",\"source_hash\":\""
+    doc = doc + json_escape("" + obj.source_hash)
+    doc = doc + "\",\"revision\":"
+    doc = doc + (rev + 1).to_string()
+    doc = doc + ",\"updated_at\":"
+    doc = doc + time.now_sec().to_string()
+    doc = doc + ",\"tracks\":"
+    doc = doc + tracks_s
+    doc = doc + ",\"mappings\":"
+    doc = doc + kept
+    doc = doc + ",\"narration\":"
+    doc = doc + nar_json
+    doc = doc + "}"
+    let wrc int = verified_write(pf, doc)
+    if wrc != 0 { return perr("io_error", "解除配对写入失败") }
+    return pairing_get_json(bid)
+}
+fn chapter_count_of_track(t JsonValue) int {
+    var n int = 0
+    for c in t.chapters { n = n + 1 }
+    return n
+}
+pub fn pairing_get_json(bid str) str {
+    if !bid36_ok(bid) { return perr("bad_book_id", "书目 ID 非法") }
+    let bj str = book_json(bid)
+    if bj == "" { return perr("book_not_found", "书目不存在") }
+    let rec = json.parse(bj)
+    let cur_sh str = "" + rec.source_hash
+    let nar_live str = narration_for_book(bid)
+    let pf str = pair_file(bid)
+    if !fs.exists(pf) {
+        var empty_s str = "{\"ok\":true,\"found\":false,\"book_id\":\""
+        empty_s = empty_s + bid
+        empty_s = empty_s + "\",\"source_hash\":\""
+        empty_s = empty_s + json_escape(cur_sh)
+        var _ret str = empty_s
+        _ret = _ret + "\",\"revision\":0,\"tracks\":[],\"mappings\":[],\"narration\":"
+        _ret = _ret + nar_live
+        return _ret + "}"
+    }
+    let obj = json.parse(fs.read_text(pf))
+    let tarr = obj.tracks
+    var tracks_out str = "["
+    var ti int = 0
+    for tr in tarr {
+        if ti > 0 { tracks_out = tracks_out + "," }
+        let tp str = "" + tr.path
+        var missing bool = false
+        var errcode str = ""
+        if !fs.exists(tp) || fs.is_dir(tp) {
+            missing = true
+            errcode = "missing"
+        } else {
+            let tr_sz int = tr.size
+            if fs.file_size(tp) != tr_sz {
+                missing = true
+                errcode = "size_mismatch"
+            } else {
+                let tr_sha str = "" + tr.track_sha256
+                if hash.file_sha256(tp) != tr_sha {
+                    missing = true
+                    errcode = "digest_mismatch"
+                }
+            }
+        }
+        let tsingle str = track_obj_json(tr.track_index, "" + tr.name, "" + tr.format, tp, "" + tr.origin_kind, "" + tr.track_sha256, tr.size, tr.duration_ms, chapters_array_text_from_tr(tr))
+        // Insert availability fields before final closing brace.
+        var prefix str = tsingle.substr(0, tsingle.len() - 1)
+        prefix = prefix + ",\"missing\":"
+        if missing { prefix = prefix + "true" } else { prefix = prefix + "false" }
+        prefix = prefix + ",\"error\":\""
+        prefix = prefix + json_escape(errcode)
+        prefix = prefix + "\"}"
+        tracks_out = tracks_out + prefix
+        ti = ti + 1
+    }
+    tracks_out = tracks_out + "]"
+    let maps_s str = mappings_text_from_obj(obj)
+    var out str = "{\"ok\":true,\"found\":true,\"book_id\":\""
+    out = out + bid
+    out = out + "\",\"source_hash\":\""
+    out = out + json_escape("" + obj.source_hash)
+    out = out + "\",\"source_stale\":"
+    if "" + obj.source_hash != cur_sh { out = out + "true" } else { out = out + "false" }
+    out = out + ",\"revision\":"
+    out = out + obj.revision.to_string()
+    out = out + ",\"tracks\":"
+    out = out + tracks_out
+    out = out + ",\"mappings\":"
+    out = out + maps_s
+    out = out + ",\"narration\":"
+    out = out + nar_live
+    out = out + "}"
+    return out
+}
+fn safe_stream_file(path str, expected_sha str, size int) FileResponse {
+    let root str = parent(path)
+    let rel str = basename(path)
+    var ok bool = false
+    if path != "" && fs.exists(path) && !fs.is_dir(path) {
+        if fs.file_size(path) == size {
+            if hash.file_sha256(path) == expected_sha { ok = true }
+        }
+    }
+    if !ok {
+        return http.file_response(data_dir(), "__missing_audio__", "{\"content_type\":\"application/octet-stream\"}")
+    }
+    var opts str = "{\"content_type\":\""
+    opts = opts + audio_mime_of(path)
+    opts = opts + "\"}"
+    return http.file_response(root, rel, opts)
+}
+pub fn audio_stream_response(bid str, track_index int) FileResponse {
+    let pf str = pair_file(bid)
+    if !bid36_ok(bid) || track_index < 0 || !fs.exists(pf) {
+        return http.file_response(data_dir(), "__missing_audio__", "{}")
+    }
+    let obj = json.parse(fs.read_text(pf))
+    for tr in obj.tracks {
+        let ti int = tr.track_index
+        if ti == track_index {
+            let tp str = "" + tr.path
+            return safe_stream_file(tp, "" + tr.track_sha256, tr.size)
+        }
+    }
+    return http.file_response(data_dir(), "__missing_audio__", "{}")
+}
+pub fn audio_preview_response(bid str, draft_id str, track_index int) FileResponse {
+    let df str = draft_file(bid)
+    if !bid36_ok(bid) || track_index < 0 || !fs.exists(df) {
+        return http.file_response(data_dir(), "__missing_audio__", "{}")
+    }
+    let obj = json.parse(fs.read_text(df))
+    if "" + obj.draft_id != draft_id {
+        return http.file_response(data_dir(), "__missing_audio__", "{}")
+    }
+    for tr in obj.tracks {
+        let ti int = tr.track_index
+        if ti == track_index {
+            let tp str = "" + tr.path
+            return safe_stream_file(tp, "" + tr.track_sha256, tr.size)
+        }
+    }
+    return http.file_response(data_dir(), "__missing_audio__", "{}")
+}
+pub fn verify_audio_point_obj(book_id str, lobj JsonValue) str {
+    let pf str = pair_file(book_id)
+    if book_id == "" { return "rejected_bad_document" }
+    var l_bid str = ""
+    try { l_bid = "" + lobj.book_id } catch { return "rejected_bad_locator: book_id" }
+    if l_bid != book_id { return "rejected_book_mismatch" }
+    let rj str = book_json(book_id)
+    if rj == "" { return "rejected_bad_document" }
+    let rec = json.parse(rj)
+    let lsh str = "" + lobj.source_hash
+    if "" + rec.source_hash != lsh { return "needs_relocate: source_hash mismatch" }
+    if !fs.exists(pf) { return "needs_relocate: audio pairing removed" }
+    let obj = json.parse(fs.read_text(pf))
+    let tsha str = "" + lobj.track_sha256
+    let ms int = lobj.start_ms
+    for tr in obj.tracks {
+        let tsh str = "" + tr.track_sha256
+        if tsh == tsha {
+            let t_dur int = tr.duration_ms
+            if ms >= 0 && ms <= t_dur { return "" }
+            return "needs_relocate: audio start_ms out of range"
+        }
+    }
+    return "needs_relocate: audio track not in pairing"
+}

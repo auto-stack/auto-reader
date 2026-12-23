@@ -1317,7 +1317,6 @@ pub fn epub_chapter_json(bid str, managed str, opf_dir str, hrefs str, number in
         if body_lines != "" {
             let wrc int = fs.write_text(cpath, body_lines)
             if wrc != 0 {
-                body_lines = body_lines
             }
         }
     }

@@ -1,0 +1,955 @@
+use auto.json: JsonValue
+// formats.at — READER-016 内容识别、能力清单、事务化导入与格式元数据。
+// 纪律：无状态，JSON 字符串进出；写侧手工 json_escape，读侧 json.parse；
+// 拼接每步 ≤2 操作数；成员 List 不跨 fn 传参。解析与预算由自包含 sidecar
+// format_engine 从原件字节计算，不在页面内存解压整包。
+
+use pathx: join, mkdirs, json_escape, basename, stem_of, ext_of, normalize
+use epub: epub_import_named_json, epub_href_at
+use library: books_json, book_json, data_dir, record_json, write_library_file, hash_dir_of, verified_write, engine_assets_root
+use reader_formats: format_engine
+
+fn fmt_err(code str, msg str) str {
+    var m str = "{\"ok\":false,\"code\":\""
+    m = m + json_escape(code)
+    m = m + "\",\"message\":\""
+    m = m + json_escape(msg)
+    m = m + "\",\"book_id\":\"\",\"existing_id\":\"\"}"
+    return m
+}
+
+pub fn bid36_ok(bid str) bool {
+    if bid.len() != 36 { return false }
+    var i int = 0
+    while i < 36 {
+        let c str = bid.substr(i, 1)
+        if i == 8 || i == 13 || i == 18 || i == 23 {
+            if c != "-" { return false }
+        } else {
+            if "0123456789abcdef".find(c) < 0 { return false }
+        }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn is_format_book_fmt(fmt str) bool {
+    return fmt == "cbz" || fmt == "cbr" || fmt == "mobi" || fmt == "azw" || fmt == "azw3" || fmt == "fb2" || fmt == "fbz" || fmt == "html" || fmt == "htm" || fmt == "mhtml" || fmt == "mht"
+}
+
+pub fn is_format_book_path(path str) bool {
+    let p str = path.lower()
+    if p.ends_with(".zip") || p.ends_with(".cbz") || p.ends_with(".cbr") {
+        return true
+    }
+    if p.ends_with(".mobi") || p.ends_with(".azw") || p.ends_with(".azw3") {
+        return true
+    }
+    if p.ends_with(".fb2") || p.ends_with(".fbz") || p.ends_with(".html") {
+        return true
+    }
+    if p.ends_with(".htm") || p.ends_with(".mhtml") || p.ends_with(".mht") {
+        return true
+    }
+    return false
+}
+
+pub fn is_comic_fmt(fmt str) bool {
+    return fmt == "cbz" || fmt == "cbr"
+}
+
+pub fn is_reflow_fmt(fmt str) bool {
+    return fmt == "mobi" || fmt == "azw" || fmt == "azw3" || fmt == "fb2" || fmt == "fbz" || fmt == "html" || fmt == "htm" || fmt == "mhtml" || fmt == "mht"
+}
+
+fn fmt_file_ext(fmt str) str {
+    if fmt == "mobi" { return "mobi" }
+    if fmt == "azw" { return "azw" }
+    if fmt == "azw3" { return "azw3" }
+    if fmt == "cbz" { return "cbz" }
+    if fmt == "cbr" { return "cbr" }
+    if fmt == "fb2" { return "fb2" }
+    if fmt == "fbz" { return "fbz" }
+    if fmt == "html" { return "html" }
+    if fmt == "htm" { return "htm" }
+    if fmt == "mht" { return "mht" }
+    return "mhtml"
+}
+
+fn dll_path() str {
+    return join(engine_assets_root(), "unrar.dll")
+}
+
+fn probe_input(name str) str {
+    var s str = "{\"name\":\""
+    s = s + json_escape(name)
+    s = s + "\",\"dll_path\":\""
+    s = s + json_escape(dll_path())
+    return s + "\"}"
+}
+
+fn proj_input(dest_dir str, fmt str, member str) str {
+    var s str = "{\"dest_dir\":\""
+    s = s + json_escape(dest_dir)
+    s = s + "\",\"dll_path\":\""
+    s = s + json_escape(dll_path())
+    s = s + "\",\"format\":\""
+    s = s + json_escape(fmt)
+    s = s + "\",\"member\":\""
+    s = s + json_escape(member)
+    return s + "\"}"
+}
+
+fn fmt_meta_dir() str {
+    return join(data_dir(), "format-books")
+}
+
+fn fmt_meta_path(bid str) str {
+    if !bid36_ok(bid) { return join(fmt_meta_dir(), "__invalid__.json") }
+    return join(fmt_meta_dir(), bid + ".json")
+}
+
+pub fn load_fmt_meta(bid str) str {
+    let p str = fmt_meta_path(bid)
+    if !fs.exists(p) { return "" }
+    if fs.is_dir(p) { return "" }
+    return fs.read_text(p)
+}
+
+fn bool_txt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+pub fn fmt_meta_write(bid str, source_hash str, outer_sha str, size int, proj_dir str, proj_json str, title_fallback str, author_fallback str, book_fmt str) int {
+    let pj = json.parse(proj_json)
+    var fmt str = ""
+    var family str = ""
+    var title str = title_fallback
+    var author str = author_fallback
+    var nch int = 1
+    var hrefs str = "|"
+    var pver str = "reader016-fmt-1"
+    var toc_s str = "[]"
+    var pages_s str = "[]"
+    var member str = ""
+    var rtl bool = false
+    var pre_pag bool = false
+    try { fmt = "" + pj.format } catch { fmt = "" }
+    if book_fmt != "" { fmt = book_fmt }
+    try { family = "" + pj.family } catch { family = "" }
+    try {
+        let t str = "" + pj.title
+        if t != "" { title = t }
+    } catch { }
+    try {
+        let a str = "" + pj.author
+        if a != "" { author = a }
+    } catch { }
+    try { nch = pj.chapter_count } catch { nch = 1 }
+    try { hrefs = "" + pj.hrefs } catch { hrefs = "|" }
+    try { pver = "" + pj.parser_version } catch { pver = "reader016-fmt-1" }
+    try { toc_s = "" + pj.toc_s } catch { toc_s = "[]" }
+    try { pages_s = "" + pj.pages_s } catch { pages_s = "[]" }
+    try { member = "" + pj.member } catch { member = "" }
+    try { rtl = pj.rtl } catch { rtl = false }
+    try { pre_pag = pj.pre_paginated } catch { pre_pag = false }
+    let sanitize_json str = sidecar_sanitize_of(proj_json)
+    var out str = "{\"version\":1,\"format\":\""
+    out = out + json_escape(fmt)
+    out = out + "\",\"family\":\""
+    out = out + json_escape(family)
+    out = out + "\",\"source_hash\":\""
+    out = out + json_escape(source_hash)
+    out = out + "\",\"outer_sha256\":\""
+    out = out + json_escape(outer_sha)
+    out = out + "\",\"size\":"
+    out = out + size.to_string()
+    out = out + ",\"chapter_count\":"
+    out = out + nch.to_string()
+    out = out + ",\"hrefs\":\""
+    out = out + json_escape(hrefs)
+    out = out + "\",\"parser_version\":\""
+    out = out + json_escape(pver)
+    out = out + "\",\"proj_dir\":\""
+    out = out + json_escape(proj_dir)
+    out = out + "\",\"member\":\""
+    out = out + json_escape(member)
+    out = out + "\",\"title\":\""
+    out = out + json_escape(title)
+    out = out + "\",\"author\":\""
+    out = out + json_escape(author)
+    out = out + "\",\"rtl\":"
+    out = out + bool_txt(rtl)
+    out = out + ",\"pre_paginated\":"
+    out = out + bool_txt(pre_pag)
+    out = out + ",\"toc_s\":\""
+    out = out + json_escape(toc_s)
+    out = out + "\",\"pages_s\":\""
+    out = out + json_escape(pages_s)
+    out = out + "\",\"sanitize_s\":\""
+    out = out + json_escape(sanitize_json)
+    out = out + "\"}"
+    mkdirs(fmt_meta_dir())
+    return verified_write(fmt_meta_path(bid), out)
+}
+
+fn sidecar_sanitize_of(proj_json str) str {
+    // Extract sanitize as escaped string via parse -> re-read keys into compact canonical string.
+    var sjson str = "{}"
+    try {
+        let pj = json.parse(proj_json)
+        let sj = pj.sanitize
+        let ex str = "" + sj.extraction
+        var script_n int = 0
+        var evt_n int = 0
+        var ext_r int = 0
+        var js_n int = 0
+        var act_n int = 0
+        var form_n int = 0
+        var css_n int = 0
+        var st_n int = 0
+        var link_n int = 0
+        var dup_n int = 0
+        var fb bool = false
+        try { script_n = sj.script } catch { }
+        try { evt_n = sj.event_handler } catch { }
+        try { ext_r = sj.external_resource } catch { }
+        try { js_n = sj.javascript_url } catch { }
+        try { act_n = sj.active_embed } catch { }
+        try { form_n = sj.form } catch { }
+        try { css_n = sj.external_stylesheet } catch { }
+        try { st_n = sj.style_attr } catch { }
+        try { link_n = sj.external_link } catch { }
+        try { dup_n = sj.duplicate_resources } catch { }
+        try { fb = sj.fallback_body } catch { }
+        var out str = "{\"extraction\":\"" + json_escape(ex)
+        out = out + "\",\"script\":"
+        out = out + script_n.to_string()
+        out = out + ",\"event_handler\":"
+        out = out + evt_n.to_string()
+        out = out + ",\"external_resource\":"
+        out = out + ext_r.to_string()
+        out = out + ",\"javascript_url\":"
+        out = out + js_n.to_string()
+        out = out + ",\"active_embed\":"
+        out = out + act_n.to_string()
+        out = out + ",\"form\":"
+        out = out + form_n.to_string()
+        out = out + ",\"external_stylesheet\":"
+        out = out + css_n.to_string()
+        out = out + ",\"style_attr\":"
+        out = out + st_n.to_string()
+        out = out + ",\"external_link\":"
+        out = out + link_n.to_string()
+        out = out + ",\"duplicate_resources\":"
+        out = out + dup_n.to_string()
+        out = out + ",\"fallback_body\":"
+        out = out + bool_txt(fb)
+        out = out + "}"
+        sjson = out
+    } catch {
+        sjson = "{\"extraction\":\"unknown\"}"
+    }
+    return sjson
+}
+
+pub fn fmt_meta_href(bid str, n int) str {
+    let raw str = load_fmt_meta(bid)
+    if raw == "" { return "" }
+    try {
+        let m = json.parse(raw)
+        let hrefs str = "" + m.hrefs
+        return epub_href_at(hrefs, n)
+    } catch {
+        return ""
+    }
+}
+
+pub fn fmt_meta_parser_version(bid str) str {
+    let raw str = load_fmt_meta(bid)
+    if raw == "" { return "" }
+    try {
+        let m = json.parse(raw)
+        return "" + m.parser_version
+    } catch {
+        return ""
+    }
+}
+
+pub fn fmt_meta_member(bid str) str {
+    let raw str = load_fmt_meta(bid)
+    if raw == "" { return "" }
+    try {
+        let m = json.parse(raw)
+        return "" + m.member
+    } catch {
+        return ""
+    }
+}
+
+pub fn fmt_meta_toc_json(bid str) str {
+    let raw str = load_fmt_meta(bid)
+    if raw == "" { return "[]" }
+    try {
+        let m = json.parse(raw)
+        let ts str = "" + m.toc_s
+        let arr = json.parse(ts)
+        let nch int = m.chapter_count
+        var out str = "["
+        var k int = 1
+        while k <= nch {
+            if k > 1 { out = out + "," }
+            var title str = ""
+            for it in arr {
+                if title == "" {
+                    let it_num int = it.number
+                    if it_num == k {
+                        title = "" + it.title
+                    }
+                }
+            }
+            if title == "" {
+                let tp str = "第 "
+                let tp2 str = tp + k.to_string()
+                title = tp2 + " 节"
+            }
+            out = out + "{\"number\":"
+            out = out + k.to_string()
+            out = out + ",\"title\":\""
+            out = out + json_escape(title)
+            out = out + "\",\"level\":1}"
+            k = k + 1
+        }
+        out = out + "]"
+        return out
+    } catch {
+        return "[]"
+    }
+}
+
+fn cleanup_proj_dir(proj_dir str) str {
+    if !fs.exists(proj_dir) { return "" }
+    if !fs.is_dir(proj_dir) { return "" }
+    let names = fs.dir_names(proj_dir)
+    for n in names {
+        let p str = join(proj_dir, "" + n)
+        if !fs.is_dir(p) {
+            let rc int = File.delete(p)
+            let _ign int = rc
+        }
+    }
+    fs.remove_dir(proj_dir)
+    return ""
+}
+
+fn find_dup_id(source_hash str) str {
+    let cur str = books_json()
+    if cur == "" { return "" }
+    let parsed = json.parse(cur)
+    var dup str = ""
+    for b in parsed.books {
+        if "" + b.source_hash == source_hash {
+            if dup == "" { dup = "" + b.book_id }
+        }
+    }
+    return dup
+}
+
+fn book_title_of(bid str) str {
+    let bj str = book_json(bid)
+    if bj == "" { return "" }
+    let b = json.parse(bj)
+    return "" + b.title
+}
+
+fn member_sha_of(probe_json str, member str) str {
+    try {
+        let pv = json.parse(probe_json)
+        let mlist = pv.members
+        for m in mlist {
+            if "" + m.name == member {
+                return "" + m.sha256
+            }
+        }
+    } catch { }
+    return ""
+}
+
+fn member_ext_of(member str) str {
+    let e str = ext_of(member).lower()
+    if e == ".epub" || e == ".fb2" || e == ".mobi" || e == ".azw" || e == ".azw3" || e == ".cbz" || e == ".fbz" {
+        return e
+    }
+    return ".bin"
+}
+
+fn import_selected_zip_member(path str, member str, probe_json str, author str, force bool, outer_label str) str {
+    if !zip_member_in_list(probe_json, member) {
+        return fmt_err("unsafe_member", "所选成员不在已核验的 ZIP 成员清单中")
+    }
+    let msha str = member_sha_of(probe_json, member)
+    let stage_dir str = join(data_dir(), "import-staging-016")
+    if mkdirs(stage_dir) != 0 { return fmt_err("io_error", "导入暂存目录不可写") }
+    let uid str = str.uuid()
+    let st_path str = join(stage_dir, uid + member_ext_of(member))
+    var ex_in str = "{\"member\":\""
+    ex_in = ex_in + json_escape(member)
+    ex_in = ex_in + "\",\"dest\":\""
+    ex_in = ex_in + json_escape(st_path)
+    ex_in = ex_in + "\",\"expected_sha256\":\""
+    ex_in = ex_in + json_escape(msha)
+    ex_in = ex_in + "\",\"max_bytes\":25165824,\"dll_path\":\""
+    ex_in = ex_in + json_escape(dll_path()) + "\"}"
+    let ex_out str = format_engine("extract_member", path, ex_in)
+    let exr = json.parse(ex_out)
+    var ex_ok bool = false
+    try { ex_ok = exr.ok } catch { ex_ok = false }
+    if !ex_ok {
+        return ex_out
+    }
+    let mbase str = basename(member)
+    let origin str = "zip:" + outer_label + "!" + mbase
+    let inner_name str = origin
+    let ip_in str = probe_input(member)
+    let inner_probe str = format_engine("probe", st_path, ip_in)
+    var iok bool = false
+    try { iok = json.parse(inner_probe).ok } catch { iok = false }
+    var res str = ""
+    if !iok {
+        res = inner_probe
+    } else {
+        let ipk = json.parse(inner_probe)
+        let ikind str = "" + ipk.kind
+        if ikind == "delegate_epub" {
+            res = epub_import_named_json(st_path, author, force, origin)
+        } else if ikind == "zip_books" {
+            res = fmt_err("nested_zip", "ZIP 内嵌套通用 ZIP 容器不支持自动解包，请选择明确内层书")
+        } else {
+            res = import_single_fmt(st_path, inner_probe, author, force, inner_name, "", "")
+        }
+    }
+    let frc int = File.delete(st_path)
+    let _frc int = frc
+    return res
+}
+
+fn zip_member_in_list(probe_json str, member str) bool {
+    try {
+        let pv = json.parse(probe_json)
+        let mlist = pv.members
+        for m in mlist {
+            if "" + m.name == member { return true }
+        }
+    } catch { return false }
+    return false
+}
+
+pub fn import_zip_members_batch(path str, members_json str, author str, force bool) str {
+    let iv str = probe_input(path)
+    let probe_json str = format_engine("probe", path, iv)
+    let pv = json.parse(probe_json)
+    var pok bool = false
+    try { pok = pv.ok } catch { pok = false }
+    if !pok { return probe_json }
+    let kind str = "" + pv.kind
+    if kind != "zip_books" {
+        return fmt_err("unsupported", "成员批量导入仅用于通用 ZIP 书籍容器")
+    }
+    var arr = null
+    try {
+        arr = json.parse(members_json)
+    } catch {
+        return fmt_err("bad_selection", "成员选择不是合法 JSON 数组")
+    }
+    var total int = 0
+    for x in arr { total = total + 1 }
+    if total < 1 { return fmt_err("empty_selection", "未勾选任何书籍成员") }
+    if total > 64 { return fmt_err("entry_count", "单次勾选成员数超过 64 上限") }
+    var results str = "["
+    var idx int = 0
+    var ok_n int = 0
+    var fail_n int = 0
+    for x in arr {
+        let mn str = "" + x
+        let rj str = import_selected_zip_member(path, mn, probe_json, author, force, path)
+        var code str = ""
+        var bid str = ""
+        var eid str = ""
+        var msg str = ""
+        try { code = "" + json.parse(rj).code } catch { code = "parse_error" }
+        try { bid = "" + json.parse(rj).book_id } catch { bid = "" }
+        try { eid = "" + json.parse(rj).existing_id } catch { eid = "" }
+        try { msg = "" + json.parse(rj).message } catch { msg = "" }
+        if code == "ok" { ok_n = ok_n + 1 } else { fail_n = fail_n + 1 }
+        if idx > 0 { results = results + "," }
+        results = results + "{\"name\":\""
+        results = results + json_escape(mn)
+        results = results + "\",\"code\":\""
+        results = results + json_escape(code)
+        results = results + "\",\"book_id\":\""
+        results = results + json_escape(bid)
+        results = results + "\",\"existing_id\":\""
+        results = results + json_escape(eid)
+        results = results + "\",\"message\":\""
+        results = results + json_escape(msg)
+        results = results + "\"}"
+        idx = idx + 1
+    }
+    results = results + "]"
+    var out str = "{\"ok\":true,\"code\":\"batch_done\",\"message\":\"批量导入完成\",\"total\":"
+    out = out + total.to_string()
+    out = out + ",\"succeeded\":"
+    out = out + ok_n.to_string()
+    out = out + ",\"failed\":"
+    out = out + fail_n.to_string()
+    out = out + ",\"results\":"
+    out = out + results
+    out = out + "}"
+    return out
+}
+
+pub fn import_zip_single_member(path str, member str, author str, force bool) str {
+    let iv str = probe_input(path)
+    let probe_json str = format_engine("probe", path, iv)
+    let pv = json.parse(probe_json)
+    var pok bool = false
+    try { pok = pv.ok } catch { pok = false }
+    if !pok { return probe_json }
+    if "" + pv.kind != "zip_books" {
+        return fmt_err("unsupported", "单成员 ZIP 接口仅用于通用 ZIP 书籍容器")
+    }
+    return import_selected_zip_member(path, member, probe_json, author, force, path)
+}
+
+fn import_single_fmt(path str, probe_json str, author str, force bool, source_name str, title_hint str, member str) str {
+    let pv = json.parse(probe_json)
+    var fmt str = "" + pv.format
+    let kind str = "" + pv.kind
+    let outer_sha str = "" + pv.source_sha256
+    var size int = 0
+    try { size = pv.size } catch { size = fs.file_size(path) }
+    var source_hash str = "sha256:" + outer_sha
+    var eff_member str = ""
+    if kind == "fbz" {
+        eff_member = member
+        if eff_member == "" { eff_member = "" + pv.member }
+        let msha str = member_sha_of(probe_json, eff_member)
+        if msha == "" { return fmt_err("fbz_member_missing", "所选 FB2 成员不在核验清单中") }
+        source_hash = "sha256:" + msha
+    }
+    let dup_id str = find_dup_id(source_hash)
+    if dup_id != "" && !force {
+        var dm str = "{\"code\":\"duplicate\",\"message\":\"已存在相同内容的书: "
+        dm = dm + json_escape(book_title_of(dup_id))
+        dm = dm + "\",\"book_id\":\"\",\"existing_id\":\""
+        var _ret str = dm
+        _ret = _ret + json_escape(dup_id)
+        return _ret + "\"}"
+    }
+    let bid str = str.uuid()
+    let proj_dir str = join(join(data_dir(), "format-proj"), bid)
+    if mkdirs(proj_dir) != 0 {
+        return fmt_err("io_error", "投影暂存目录创建失败")
+    }
+    var proj_in str = ""
+    var proj_json str = ""
+    if kind == "comic" {
+        proj_in = proj_input(proj_dir, "", "")
+        proj_json = format_engine("comic_project", path, proj_in)
+    } else {
+        proj_in = proj_input(proj_dir, fmt, eff_member)
+        proj_json = format_engine("reflow_project", path, proj_in)
+    }
+    var proj_ok bool = false
+    try { proj_ok = json.parse(proj_json).ok } catch { proj_ok = false }
+    if !proj_ok {
+        cleanup_proj_dir(proj_dir)
+        return proj_json
+    }
+    let hdir str = hash_dir_of(source_hash)
+    let mdir str = join(join(data_dir(), "books"), hdir)
+    if mkdirs(mdir) != 0 {
+        cleanup_proj_dir(proj_dir)
+        return fmt_err("io_error", "受管书籍目录创建失败")
+    }
+    let ext_clean str = fmt_file_ext(fmt)
+    var managed str = join(mdir, "original." + ext_clean)
+    if fs.exists(managed) && hash.file_sha256(managed) != outer_sha {
+        managed = join(mdir, "original-" + bid + "." + ext_clean)
+    }
+    if !fs.exists(managed) {
+        let crc int = file.copy(path, managed)
+        if crc != 0 {
+            cleanup_proj_dir(proj_dir)
+            return fmt_err("io_error", "受管副本拷贝失败 rc=" + crc.to_string())
+        }
+    }
+    if hash.file_sha256(managed) != outer_sha {
+        cleanup_proj_dir(proj_dir)
+        return fmt_err("io_error", "受管副本 SHA-256 读回校验不符")
+    }
+    var title str = title_hint
+    var pj_title str = ""
+    var pj_author str = ""
+    try { pj_title = "" + json.parse(proj_json).title } catch { pj_title = "" }
+    try { pj_author = "" + json.parse(proj_json).author } catch { pj_author = "" }
+    var nm_stem str = path
+    if source_name != "" { nm_stem = source_name }
+    if title == "" {
+        if pj_title != "" {
+            title = pj_title
+        } else {
+            title = stem_of(basename(nm_stem))
+        }
+    }
+    var who str = author
+    if who.trim() == "" {
+        if pj_author != "" { who = pj_author } else { who = "未知" }
+    }
+    let mrc int = fmt_meta_write(bid, source_hash, outer_sha, size, proj_dir, proj_json, title, who, fmt)
+    if mrc != 0 {
+        cleanup_proj_dir(proj_dir)
+        return fmt_err("io_error", "格式元数据写入失败 rc=" + mrc.to_string())
+    }
+    let bj str = book_json(bid)
+    if bj != "" {
+        // Never happens (fresh uuid); protect record uniqueness regardless.
+        return fmt_err("io_error", "书 ID 冲突")
+    }
+    let nch int = json.parse(load_fmt_meta(bid)).chapter_count
+    var origin str = path
+    if source_name != "" { origin = source_name }
+    let nrj str = record_json(bid, source_hash, title, who, fmt, origin, managed, size, nch, 1, time.now_sec())
+    let cur str = books_json()
+    if cur == "" {
+        let _md int = File.delete(fmt_meta_path(bid))
+        cleanup_proj_dir(proj_dir)
+        return fmt_err("io_error", "书库索引不可读，已回滚未发布对象")
+    }
+    var payload str = cur.substr(0, cur.len() - 2)
+    if payload.ends_with("[") == false { payload = payload + "," }
+    payload = payload + nrj
+    payload = payload + "]}"
+    let src_rc int = write_library_file(payload)
+    if src_rc != 0 {
+        let _md2 int = File.delete(fmt_meta_path(bid))
+        cleanup_proj_dir(proj_dir)
+        return fmt_err("io_error", "书库索引写入失败，已回滚受管外投影与元数据 rc=" + src_rc.to_string())
+    }
+    var okm str = "{\"code\":\"ok\",\"message\":\"导入成功\",\"book_id\":\""
+    okm = okm + bid
+    okm = okm + "\",\"existing_id\":\""
+    okm = okm + json_escape(dup_id)
+    okm = okm + "\",\"format\":\""
+    okm = okm + fmt
+    okm = okm + "\",\"source_hash\":\""
+    okm = okm + json_escape(source_hash)
+    var _ret str = okm
+    _ret = _ret + "\",\"title\":\""
+    _ret = _ret + json_escape(title)
+    return _ret + "\"}"
+}
+
+pub fn fmt_import_named(path str, author str, force bool, source_name str, title_hint str, member str) str {
+    var probe_name str = path
+    if source_name != "" { probe_name = source_name }
+    let probe_json str = format_engine("probe", path, probe_input(probe_name))
+    var pv = json.parse(probe_json)
+    var pok bool = false
+    try { pok = pv.ok } catch { pok = false }
+    if !pok {
+        return probe_json
+    }
+    let kind str = "" + pv.kind
+    if kind == "delegate_epub" {
+        let lp_lower str = path.lower()
+        if !lp_lower.ends_with(".epub") {
+            return fmt_err("format_mismatch", "EPUB 内容应使用 .epub 扩展名")
+        }
+        return epub_import_named_json(path, author, force, source_name)
+    }
+    if kind == "delegate_text" {
+        return fmt_err("unsupported", "纯文本扩展名不匹配，已拒绝按富文本格式导入")
+    }
+    if kind == "zip_books" {
+        if member != "" {
+            return import_selected_zip_member(path, member, probe_json, author, force, probe_name)
+        }
+        var auto_sel bool = false
+        try { auto_sel = pv.auto_select } catch { auto_sel = false }
+        if auto_sel {
+            var first_m str = ""
+            let mlist = pv.members
+            for m in mlist {
+                if first_m == "" { first_m = "" + m.name }
+            }
+            if first_m != "" {
+                return import_selected_zip_member(path, first_m, probe_json, author, force, probe_name)
+            }
+        }
+        let mtxt str = members_json_of(probe_json)
+        var out str = "{\"ok\":false,\"code\":\"need_selection\",\"message\":\"压缩包含多本书，请勾选要导入的成员\",\"book_id\":\"\",\"existing_id\":\"\",\"members\":"
+        var _ret str = out
+        _ret = _ret + mtxt
+        return _ret + "}"
+    }
+    if kind != "comic" && kind != "mobi" && kind != "fb2" && kind != "html" && kind != "mhtml" && kind != "fbz" {
+        return fmt_err("unsupported", "该内容不能作为图书导入")
+    }
+    return import_single_fmt(path, probe_json, author, force, source_name, title_hint, member)
+}
+
+fn members_json_of(probe_json str) str {
+    var out str = "["
+    try {
+        let pv = json.parse(probe_json)
+        var i int = 0
+        let mlist = pv.members
+        for m in mlist {
+            if i > 0 { out = out + "," }
+            out = out + "{\"name\":\""
+            out = out + json_escape("" + m.name)
+            out = out + "\",\"size\":"
+            out = out + m.size.to_string()
+            out = out + ",\"sha256\":\""
+            out = out + json_escape("" + m.sha256)
+            out = out + "\",\"format\":\""
+            out = out + json_escape("" + m.format)
+            out = out + "\"}"
+            i = i + 1
+        }
+    } catch { return "[]" }
+    return out + "]"
+}
+
+fn app_kv_str(acc str, key str, val str, first bool) str {
+    var out str = acc
+    if !first { out = out + "," }
+    let kpart str = "\""
+    kpart = kpart + json_escape(key)
+    kpart = kpart + "\":\""
+    out = out + kpart
+    out = out + json_escape(val)
+    out = out + "\""
+    return out
+}
+
+pub fn fmt_meta_replace_pages(bid str, new_pages_s str) int {
+    let raw str = load_fmt_meta(bid)
+    if raw == "" { return -1 }
+    let m = json.parse(raw)
+    let _chk = json.parse(new_pages_s)
+    var nch int = 0
+    let arr = json.parse(new_pages_s)
+    for x in arr { nch = nch + 1 }
+    var out str = "{"
+    out = app_kv_str(out, "format", "" + m.format, true)
+    out = app_kv_str(out, "family", "" + m.family, false)
+    out = app_kv_str(out, "source_hash", "" + m.source_hash, false)
+    out = app_kv_str(out, "outer_sha256", "" + m.outer_sha256, false)
+    out = out + ",\"size\":"
+    out = out + m.size.to_string()
+    out = out + ",\"chapter_count\":"
+    out = out + nch.to_string()
+    out = app_kv_str(out, "hrefs", "" + m.hrefs, false)
+    out = app_kv_str(out, "parser_version", "" + m.parser_version, false)
+    out = app_kv_str(out, "proj_dir", "" + m.proj_dir, false)
+    out = app_kv_str(out, "member", "" + m.member, false)
+    out = app_kv_str(out, "title", "" + m.title, false)
+    out = app_kv_str(out, "author", "" + m.author, false)
+    out = out + ",\"rtl\":"
+    out = out + bool_txt(m.rtl)
+    out = out + ",\"pre_paginated\":"
+    out = out + bool_txt(m.pre_paginated)
+    out = app_kv_str(out, "toc_s", "" + m.toc_s, false)
+    out = app_kv_str(out, "pages_s", new_pages_s, false)
+    out = app_kv_str(out, "sanitize_s", "" + m.sanitize_s, false)
+    out = out + "}"
+    mkdirs(fmt_meta_dir())
+    return verified_write(fmt_meta_path(bid), out)
+}
+
+pub fn capabilities_json(bid str) str {
+    let bj str = book_json(bid)
+    if bj == "" {
+        return "{\"ok\":false,\"error\":\"book_not_found\"}"
+    }
+    let b = json.parse(bj)
+    let fmt str = "" + b.format
+    var read_c bool = true
+    var toc_c bool = true
+    var search_c bool = true
+    var sel_c bool = true
+    var ann_c bool = true
+    var pb_c bool = false
+    var spread_c bool = false
+    var webtoon_c bool = false
+    var narr_c bool = false
+    var pair_c bool = false
+    var family str = "reflow"
+    if fmt == "pdf" {
+        pb_c = true
+        family = "pdf"
+    } else if fmt == "txt" || fmt == "md" || fmt == "markdown" {
+        pb_c = true
+        family = "text"
+    } else if fmt == "ad" {
+        pb_c = false
+        family = "autodown"
+    } else if is_comic_fmt(fmt) {
+        search_c = false
+        sel_c = false
+        ann_c = false
+        pb_c = true
+        spread_c = true
+        webtoon_c = true
+        family = "comic"
+    } else if fmt == "epub" {
+        pb_c = true
+        pair_c = true
+        family = "epub"
+        let mp str = "" + b.managed_path
+        let nar str = format_engine("epub_narration", mp, "{}")
+        try {
+            let nv = json.parse(nar)
+            let segs = nv.segments
+            var cnt int = 0
+            for s in segs { cnt = cnt + 1 }
+            if cnt > 0 { narr_c = true }
+        } catch { narr_c = false }
+    } else {
+        let fm str = load_fmt_meta(bid)
+        try {
+            family = "" + json.parse(fm).family
+        } catch {
+            family = "reflow"
+        }
+        if is_comic_fmt(fmt) {
+            search_c = false
+            sel_c = false
+            ann_c = false
+            pb_c = true
+            spread_c = true
+            webtoon_c = true
+        }
+    }
+    var out str = "{\"ok\":true,\"book_id\":\"" + json_escape(bid)
+    out = out + "\",\"format\":\""
+    out = out + json_escape(fmt)
+    out = out + "\",\"family\":\""
+    out = out + json_escape(family)
+    out = out + "\",\"parser_version\":\""
+    out = out + json_escape(fmt_meta_parser_version(bid))
+    out = out + "\",\"capabilities\":{"
+    out = out + "\"read\":"
+    out = out + bool_txt(read_c)
+    out = out + ",\"toc\":"
+    out = out + bool_txt(toc_c)
+    out = out + ",\"search\":"
+    out = out + bool_txt(search_c)
+    out = out + ",\"text_selection\":"
+    out = out + bool_txt(sel_c)
+    out = out + ",\"annotation\":"
+    out = out + bool_txt(ann_c)
+    out = out + ",\"page_bookmark\":"
+    out = out + bool_txt(pb_c)
+    out = out + ",\"spread_rtl\":"
+    out = out + bool_txt(spread_c)
+    out = out + ",\"webtoon\":"
+    out = out + bool_txt(webtoon_c)
+    out = out + ",\"narration\":"
+    out = out + bool_txt(narr_c)
+    out = out + ",\"pairing\":"
+    out = out + bool_txt(pair_c)
+    out = out + "}}"
+    return out
+}
+
+pub fn format_doc_response(bid str, n int) FileResponse {
+    var root str = data_dir()
+    var rel str = "__missing_xhtml__"
+    if bid36_ok(bid) && n >= 1 {
+        let bj str = book_json(bid)
+        let meta_raw str = load_fmt_meta(bid)
+        if bj != "" && meta_raw != "" {
+            let rec = json.parse(bj)
+            let meta = json.parse(meta_raw)
+            let nch int = meta.chapter_count
+            if n <= nch {
+                let mp str = "" + rec.managed_path
+                if fs.exists(mp) && hash.file_sha256(mp) == "" + meta.outer_sha256 {
+                    let pdir str = "" + meta.proj_dir
+                    let cand str = "ch_"
+                    cand = cand + n.to_string()
+                    cand = cand + ".xhtml"
+                    if fs.exists(join(pdir, cand)) {
+                        root = pdir
+                        rel = cand
+                    }
+                }
+            }
+        }
+    }
+    return http.file_response(root, rel, "{\"content_type\":\"application/xhtml+xml\"}")
+}
+
+pub fn format_media_response(bid str, name str) FileResponse {
+    var root str = data_dir()
+    var rel str = "__missing_media__"
+    var name_ok bool = true
+    if name.len() < 7 || name.len() > 120 { name_ok = false }
+    if name.starts_with("media_") == false { name_ok = false }
+    if name.contains("..") || name.contains("/") || name.contains("\\") { name_ok = false }
+    if name_ok {
+        var i int = 0
+        while i < name.len() {
+            let c str = name.substr(i, 1)
+            if "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ._-".find(c) < 0 {
+                name_ok = false
+                i = name.len()
+            } else {
+                i = i + 1
+            }
+        }
+    }
+    if name_ok && bid36_ok(bid) {
+        let meta_raw str = load_fmt_meta(bid)
+        if meta_raw != "" {
+            let meta = json.parse(meta_raw)
+            let pdir str = "" + meta.proj_dir
+            if fs.exists(join(pdir, name)) {
+                root = pdir
+                rel = name
+            }
+        }
+    }
+    let fext str = ext_of(rel).lower()
+    var ct str = "application/octet-stream"
+    if fext == ".png" { ct = "image/png" }
+    if fext == ".jpg" || fext == ".jpeg" { ct = "image/jpeg" }
+    if fext == ".gif" { ct = "image/gif" }
+    if fext == ".webp" { ct = "image/webp" }
+    return http.file_response(root, rel, "{\"content_type\":\"" + ct + "\"}")
+}
+
+pub fn fbz_member_response(bid str) FileResponse {
+    var root str = data_dir()
+    var rel str = "__missing_fbz_member__"
+    if bid36_ok(bid) {
+        let bj str = book_json(bid)
+        let meta_raw str = load_fmt_meta(bid)
+        if bj != "" && meta_raw != "" {
+            let rec = json.parse(bj)
+            if "" + rec.format == "fbz" {
+                let meta = json.parse(meta_raw)
+                let pdir str = "" + meta.proj_dir
+                if fs.exists(join(pdir, "fbz_member.fb2")) {
+                    root = pdir
+                    rel = "fbz_member.fb2"
+                }
+            }
+        }
+    }
+    return http.file_response(root, rel, "{\"content_type\":\"application/x-fictionbook+xml\"}")
+}

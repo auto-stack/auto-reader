@@ -1,0 +1,82 @@
+// web_archive.at — 网页/网页存档净化摘要与删除类别解释（图 17 左下净化提示数据源）。
+// 净化与资源映射本身在 sidecar 完成，本模块只读受管元数据生成解释，不改原件。
+
+use pathx: json_escape
+use library: book_json
+use formats: load_fmt_meta
+
+fn json_str_of(o JsonValue) str {
+    return "" + o
+}
+
+pub fn sanitize_info_json(bid str) str {
+    let bj str = book_json(bid)
+    let mr str = load_fmt_meta(bid)
+    if bj == "" || mr == "" { return "{\"ok\":false,\"error\":\"not_found\"}" }
+    let m = json.parse(mr)
+    let ss str = "" + m.sanitize_s
+    let sj = json.parse(ss)
+    var ex str = "body"
+    try { ex = "" + sj.extraction } catch { ex = "body" }
+    var fb bool = false
+    try { fb = sj.fallback_body } catch { fb = false }
+    var n_script int = 0
+    var n_ext_r int = 0
+    var n_evt int = 0
+    var n_js int = 0
+    var n_act int = 0
+    var n_form int = 0
+    var n_css int = 0
+    var n_link int = 0
+    var n_dup int = 0
+    try { n_script = sj.script } catch { }
+    try { n_ext_r = sj.external_resource } catch { }
+    try { n_evt = sj.event_handler } catch { }
+    try { n_js = sj.javascript_url } catch { }
+    try { n_act = sj.active_embed } catch { }
+    try { n_form = sj.form } catch { }
+    try { n_css = sj.external_stylesheet } catch { }
+    try { n_link = sj.external_link } catch { }
+    try { n_dup = sj.duplicate_resources } catch { }
+    var total int = n_script + n_ext_r
+    total = total + n_evt
+    total = total + n_js
+    total = total + n_act
+    total = total + n_form
+    total = total + n_css
+    total = total + n_link
+    total = total + n_dup
+    total = total + n_ext_r
+    total = total + n_evt
+    total = total + n_js
+    total = total + n_act
+    var exp str = ""
+    if ex == "article" { exp = "正文提取自 article 主体，导航与页脚未并入。" }
+    if ex == "main" { exp = "正文提取自 main 主体，导航与页脚未并入。" }
+    if ex == "body" { exp = "正文来自净化后的页面主体（未识别独立 article 容器）。" }
+    if n_script > 0 { exp = exp + "移除脚本 " + n_script.to_string() + " 处；" }
+    if n_ext_r > 0 { exp = exp + "移除外部或无法映射的图片资源 " + n_ext_r.to_string() + " 处（断网不发起外网请求）；" }
+    if n_evt > 0 { exp = exp + "移除内联事件处理器 " + n_evt.to_string() + " 处；" }
+    if n_js > 0 { exp = exp + "移除 javascript 伪协议链接 " + n_js.to_string() + " 处；" }
+    if n_act > 0 { exp = exp + "移除 iframe/对象嵌入 " + n_act.to_string() + " 处；" }
+    if n_form > 0 { exp = exp + "移除表单及输入控件 " + n_form.to_string() + " 处；" }
+    if n_css > 0 { exp = exp + "移除外部样式表或内联样式块 " + n_css.to_string() + " 处；" }
+    if n_link > 0 { exp = exp + "保留外链文字但去除外部跳转 " + n_link.to_string() + " 处；" }
+    if n_dup > 0 { exp = exp + "重名包内资源去重（保留首次） " + n_dup.to_string() + " 项；" }
+    if total == 0 { exp = exp + "未发现活动脚本或外部资源；内容仍经标签与属性白名单净化。" }
+    exp = exp + "已审计净化类别：脚本、外部资源、内联事件、嵌入、表单与外链。"
+    var out str = "{\"ok\":true,\"book_id\":\""
+    out = out + json_escape(bid)
+    out = out + "\",\"extraction\":\""
+    out = out + json_escape(ex)
+    out = out + "\",\"fallback_body\":"
+    out = out + fb.to_string()
+    out = out + ",\"removed_total\":"
+    out = out + total.to_string()
+    out = out + ",\"explanation\":\""
+    out = out + json_escape(exp)
+    out = out + "\",\"sanitize\":"
+    out = out + ss
+    out = out + "}"
+    return out
+}

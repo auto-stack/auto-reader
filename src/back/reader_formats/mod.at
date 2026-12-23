@@ -1,0 +1,3 @@
+// Native format engine ABI supplied by rust_sidecar.
+pub fn format_engine(op str, path str, input str) str;
+pub fn format_dll_version(dll_path str) str;

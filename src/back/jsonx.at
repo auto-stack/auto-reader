@@ -1307,6 +1307,18 @@ pub fn valid_ann_locator(t str, start int, end int) str {
     var empty_quote bool = false
     var ad_kind bool = false
     var ad_point bool = false
+    var fmt_kind bool = false
+    var text_fmt_kind bool = false
+    var page_fmt_kind bool = false
+    var audio_fmt_kind bool = false
+    var allow_empty_fmt bool = false
+    var seen_format_k int = 0
+    var seen_pver int = 0
+    var seen_page_index int = 0
+    var seen_nx int = 0
+    var seen_ny int = 0
+    var seen_track_sha int = 0
+    var seen_start_ms int = 0
     var seen_range int = 0
     var seen_quote int = 0
     var seen_context int = 0
@@ -1384,7 +1396,21 @@ pub fn valid_ann_locator(t str, start int, end int) str {
             }
             let kv str = unquote(t.substr(j, ve - j))
             if kv == "autodown_anchor" { ad_kind = true }
-            if kv != "epub_range" && !ad_kind {
+            if kv == "fmt_text" {
+                fmt_kind = true
+                text_fmt_kind = true
+            }
+            if kv == "page_image" {
+                fmt_kind = true
+                page_fmt_kind = true
+                allow_empty_fmt = true
+            }
+            if kv == "audio_point" {
+                fmt_kind = true
+                audio_fmt_kind = true
+                allow_empty_fmt = true
+            }
+            if kv != "epub_range" && !ad_kind && !fmt_kind {
                 if kv != "legacy_paragraph" {
                     return "locator kind invalid"
                 }
@@ -1413,6 +1439,41 @@ pub fn valid_ann_locator(t str, start int, end int) str {
             if ve - j - 2 < 1 {
                 return "locator source_hash must be non-empty"
             }
+        }
+        if key == "format" {
+            if seen_format_k == 1 { return "locator duplicate key: format" }
+            seen_format_k = 1
+            if value_kind(t, j) != "str" { return "locator format must be string" }
+        }
+        if key == "parser_version" {
+            if seen_pver == 1 { return "locator duplicate key: parser_version" }
+            seen_pver = 1
+            if value_kind(t, j) != "str" { return "locator parser_version must be string" }
+        }
+        if key == "page_index" {
+            if seen_page_index == 1 { return "locator duplicate key: page_index" }
+            seen_page_index = 1
+            if value_kind(t, j) != "num" || !span_is_int(t.substr(j, ve - j)) || t.substr(j, ve - j).to_int() < 0 { return "locator page_index must be int >= 0" }
+        }
+        if key == "nx" {
+            if seen_nx == 1 { return "locator duplicate key: nx" }
+            seen_nx = 1
+            if value_kind(t, j) != "str" { return "locator nx must be string" }
+        }
+        if key == "ny" {
+            if seen_ny == 1 { return "locator duplicate key: ny" }
+            seen_ny = 1
+            if value_kind(t, j) != "str" { return "locator ny must be string" }
+        }
+        if key == "track_sha256" {
+            if seen_track_sha == 1 { return "locator duplicate key: track_sha256" }
+            seen_track_sha = 1
+            if value_kind(t, j) != "str" || ve - j - 2 != 64 { return "locator track_sha256 must be 64-char string" }
+        }
+        if key == "start_ms" {
+            if seen_start_ms == 1 { return "locator duplicate key: start_ms" }
+            seen_start_ms = 1
+            if value_kind(t, j) != "num" || !span_is_int(t.substr(j, ve - j)) || t.substr(j, ve - j).to_int() < 0 { return "locator start_ms must be int >= 0" }
         }
         if key == "resource" {
             if seen_resource == 1 {
@@ -1583,7 +1644,7 @@ pub fn valid_ann_locator(t str, start int, end int) str {
     if seen_engine == 0 {
         return "locator missing engine"
     }
-    if empty_quote && !ad_kind { return "locator quote must be non-empty" }
+    if empty_quote && !ad_kind && !allow_empty_fmt { return "locator quote must be non-empty" }
     if ad_kind != ad_point { return "locator point does not match kind" }
     if seen_range == 0 {
         return "locator missing range"
@@ -1597,6 +1658,9 @@ pub fn valid_ann_locator(t str, start int, end int) str {
     if seen_created == 0 {
         return "locator missing created_at"
     }
+    if text_fmt_kind && (seen_format_k == 0 || seen_pver == 0 || seen_context == 0) { return "fmt_text locator missing fields" }
+    if page_fmt_kind && (seen_page_index == 0 || seen_nx == 0 || seen_ny == 0 || seen_context == 0) { return "page_image locator missing fields" }
+    if audio_fmt_kind && (seen_track_sha == 0 || seen_start_ms == 0 || seen_context == 0) { return "audio_point locator missing fields" }
     return ""
 }
 
