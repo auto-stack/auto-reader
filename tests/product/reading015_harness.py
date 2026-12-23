@@ -53,24 +53,37 @@ def _stop_shared_pw():
 
 
 
-def boost_own_tree(root_proc, stop_event=None):
-    try:
-        root_proc.nice(psutil.HIGH_PRIORITY_CLASS)
-    except Exception:
-        pass
+def boost_own_tree(root_proc, stop_event=None, udf_marker=None):
+    marker = str(udf_marker or "")
+    boosted = set()
+    def _one_pass():
+        try:
+            procs = [root_proc] + root_proc.children(recursive=True)
+        except Exception:
+            procs = []
+        if marker:
+            try:
+                for p in psutil.process_iter(['name', 'cmdline']):
+                    if p.pid not in boosted:
+                        args = p.info['cmdline'] or []
+                        for a in args:
+                            if isinstance(a, str) and marker in a:
+                                procs.append(p)
+                                break
+            except Exception:
+                pass
+        for pr in procs:
+            try:
+                pr.nice(psutil.HIGH_PRIORITY_CLASS)
+                boosted.add(pr.pid)
+            except Exception:
+                pass
+    _one_pass()
     if stop_event is None:
         return
     while not stop_event.is_set():
-        try:
-            procs = [root_proc] + root_proc.children(recursive=True)
-            for pr in procs:
-                try:
-                    pr.nice(psutil.HIGH_PRIORITY_CLASS)
-                except Exception:
-                    pass
-        except Exception:
-            pass
-        stop_event.wait(0.15)
+        _one_pass()
+        stop_event.wait(0.12)
 
 
 def kill_browser_fast(browser):
@@ -575,7 +588,7 @@ class AVSession:
                                      creationflags=NO_WINDOW)
         self._boost_stop = Event()
         from threading import Thread as _BThread
-        _BThread(target=boost_own_tree, args=(psutil.Process(self.proc.pid), self._boost_stop), daemon=True).start()
+        _BThread(target=boost_own_tree, args=(psutil.Process(self.proc.pid), self._boost_stop, str(self.work / "webview")), daemon=True).start()
         self.pw = sync_playwright().start()
         frag = {"epub": "/api/reader/asset/native-host.html?", "pdf": "/api/reader/asset/pdf-host.html?",
                 "dual": "/api/reader/asset/dual-host.html"}.get(self.kind, self.kind)
@@ -747,11 +760,19 @@ def vm_engine_page(inputs, b, book_id, kind="epub", page_ch=1):
 
 
 def vm_open_url(inputs, b, url, ready="epub"):
-    """Boot proven AV WebView2 EPUB surface (single-card shelf + CardClick), restore catalog, goto target URL."""
+    """Boot proven AV WebView2 surface (single-card shelf + CardClick), restore catalog, goto target URL."""
     from pathlib import Path as _P
     av_inputs = inputs.data if isinstance(inputs, Inputs) else inputs
     ep_a = av_inputs["books"]["epub_a"]
     lib_dir = _P(b.data_root)
+    boot_pdf = (ready == "pdf")
+    target_card = ep_a
+    if boot_pdf:
+        cr = av_inputs["books"]["cross"]
+        _, rec = b.req("/api/library/books/" + cr["book_id"])
+        if not isinstance(rec, dict) or not rec.get("book_id"):
+            b.post("/api/library/import", path=av_inputs["fixtures"]["cross"]["path"], author="Reader015", force=False)
+        target_card = cr
     backups = {}
     for name in ("library.json", "library-catalog.json"):
         f = lib_dir / name
@@ -760,11 +781,12 @@ def vm_open_url(inputs, b, url, ready="epub"):
             backups[name] = raw
             doc = json.loads(raw)
             if isinstance(doc.get("books"), list):
-                doc["books"] = [x for x in doc["books"] if x.get("book_id") == ep_a["book_id"]]
+                doc["books"] = [x for x in doc["books"] if x.get("book_id") == target_card["book_id"]]
                 f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
-    av = AVSession(av_inputs, lib_dir.parent / ("av-open-" + secrets.token_hex(3)), ep_a["book_id"],
-                   b.base, str(lib_dir), kind="epub")
-    av.prefetch = "/"
+    av = AVSession(av_inputs, lib_dir.parent / ("av-open-" + secrets.token_hex(3)), target_card["book_id"],
+                   b.base, str(lib_dir), kind="pdf" if boot_pdf else "epub")
+    av.prefetch = ("/book/" + target_card["book_id"] + "/chapter/0") if boot_pdf else "/"
+    # Use default CardClick script to navigate from shelf to the single prebuilt card route.
     try:
         page = av.__enter__()
     except Exception:

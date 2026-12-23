@@ -375,6 +375,7 @@ def case_V_07c(env):
         if m1_sel:
             break
     assert m1_sel, "could not establish verified page0 segment on mixed PDF via service"
+    m_seg0 = {"p": 0, "r": m1_sel["rotation"], "s": m1_sel["start"], "e": m1_sel["end"], "q": m1_sel["quote"], "o": m1_sel["occurrence"], "x": m1_sel["prefix"], "y": m1_sel["suffix"]}
     mix_v2 = {"kind": "pdf_segments", "version": 2, "pages": [m_seg0, {"p": 1, "r": 0, "s": 0, "e": 4, "q": "abcd", "o": 1, "x": "", "y": ""}]}
     mix_v2_res = b.post("/api/reader/pdf/range", session_id=mix_sid, book_id=mix_bid, source_hash=mix_sh, op="resolve", input=compact(mix_v2))
     assert mix_v2_res.get("ok") is not True and mix_v2_res.get("error") == "no_text", mix_v2_res
