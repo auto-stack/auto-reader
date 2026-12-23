@@ -2486,6 +2486,8 @@ widget reading_page {
                     return
                 }
                 .is_epub = pfmt == "epub"
+                if pfmt == "cbz" || pfmt == "cbr" || pfmt == "mobi" || pfmt == "azw" || pfmt == "azw3" { .is_epub = true }
+                if pfmt == "fb2" || pfmt == "fbz" || pfmt == "html" || pfmt == "htm" || pfmt == "mhtml" || pfmt == "mht" { .is_epub = true }
             }
             // 先取默认值，再读书级进度。显式中号、舒适也应优先于新默认值。
             .font_size = text_default("br-font-size", "medium")

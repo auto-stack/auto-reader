@@ -29,7 +29,8 @@ fn stats_bundle_text(filter_bid str) str {
     let tsec int = d.total_seconds
     let asess int = d.active_sessions
     var summary str = "累计 "
-    summary = summary + tsec.to_string() + " 秒 · 活动会话 "
+    summary = summary + tsec.to_string()
+    summary = summary + " 秒 · 活动会话 "
     summary = summary + asess.to_string()
     var dlines str = ""
     var n int = 0
@@ -37,8 +38,10 @@ fn stats_bundle_text(filter_bid str) str {
         let dt str = "" + day.date
         let sec int = day.seconds
         if n > 0 { dlines = dlines + "\n" }
-        dlines = dlines + dt + "："
-        dlines = dlines + sec.to_string() + " 秒"
+        dlines = dlines + dt
+        dlines = dlines + "："
+        dlines = dlines + sec.to_string()
+        dlines = dlines + " 秒"
         n = n + 1
     }
     if n == 0 { dlines = "暂无有效阅读时长（空日 0 秒）" }
@@ -48,9 +51,12 @@ fn stats_bundle_text(filter_bid str) str {
         for bk in day2.books {
             let bid str = "" + bk.book_id
             let bsec int = bk.seconds
-            blines = blines + dt2 + " "
-            blines = blines + bid + "："
-            blines = blines + bsec.to_string() + " 秒\n"
+            blines = blines + dt2
+            blines = blines + " "
+            blines = blines + bid
+            blines = blines + "："
+            blines = blines + bsec.to_string()
+            blines = blines + " 秒\n"
         }
     }
     if blines == "" { blines = "无书目明细" }
@@ -135,7 +141,8 @@ fn bulk_summary(payload str, requested str, expected_count int) str {
             if bid == "" || fence.find(marker) < 0 || seen.find(marker) >= 0 {
                 return "逐书结果不匹配，请重新加载书库确认"
             }
-            seen = seen + bid + ","
+            seen = seen + bid
+            seen = seen + ","
             if item.ok == true { good = good + 1 } else {
                 failed = failed + 1
                 if errors != "" { errors = errors + "；" }
@@ -145,20 +152,105 @@ fn bulk_summary(payload str, requested str, expected_count int) str {
         }
         if total != expected_count { return "逐书结果不完整，请重新加载书库确认" }
         var out str = "成功 " + good.to_string()
-        out = out + " 本，失败 " + failed.to_string() + " 本"
+        out = out + " 本，失败 "
+        out = out + failed.to_string()
+        out = out + " 本"
         if errors != "" { out = out + "：" + errors }
         return out
     } catch { return "无法确认逐书结果，请重新加载书库" }
     return "无法确认逐书结果，请重新加载书库"
 }
 
+
+fn zip_summary_text(resp_raw str) str {
+    var out str = ""
+    try {
+        let r = json.parse(resp_raw)
+        for m in r.members {
+            let mn str = "" + m.name
+            let mf str = "" + m.format
+            out = out + mn
+            out = out + "（"
+            out = out + mf
+            out = out + "）\n"
+        }
+    } catch { }
+    return out
+}
+
+fn zip_names_text(resp_raw str) str {
+    var out str = ""
+    try {
+        let r = json.parse(resp_raw)
+        for m in r.members {
+            let mn str = "" + m.name
+            out = out + mn
+            out = out + "\n"
+        }
+    } catch { }
+    return out.trim()
+}
+
+fn zip_checked_array_text(text str) str {
+    var arr str = "["
+    var first_n int = 0
+    let lines = text.split("\n")
+    for raw in lines {
+        let item str = ("" + raw).trim()
+        if item != "" {
+            if first_n > 0 { arr = arr + "," }
+            let eq str = esc_json(item)
+            arr = arr + "\""
+            arr = arr + eq
+            arr = arr + "\""
+            first_n = first_n + 1
+        }
+    }
+    arr = arr + "]"
+    return arr
+}
+
+fn append_line_text(a str, b str) str {
+    if a == "" { return b }
+    if b == "" { return a }
+    let t str = a + "\n"
+    return t + b
+}
+
+fn zip_batch_result_lines(resp_str str) str {
+    var out str = ""
+    try {
+        let r = json.parse(resp_str)
+        for item in r.results {
+            let mn str = "" + item.name
+            let code str = "" + item.code
+            var lbl str = ""
+            if code == "ok" {
+                lbl = "已导入"
+            } else {
+                if code == "duplicate" {
+                    lbl = "已存在（重复）"
+                } else {
+                    let im str = "" + item.message
+                    lbl = "导入失败：" + im
+                }
+            }
+            let line str = "成员 " + mn + "：" + lbl
+            out = append_line_text(out, line)
+        }
+    } catch {
+        out = "成员导入响应解析失败"
+    }
+    return out
+}
+
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk }
 
     model {
         var picker_open bool = false
-        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub", "pdf", "ad"]}]
+        var book_picker_filters = [{id: "books", label: "书籍", extensions: ["txt", "md", "markdown", "epub", "pdf", "ad", "cbz", "cbr", "mobi", "azw", "azw3", "fb2", "fbz", "html", "htm", "mhtml", "mht", "zip"]}]
         var show_add bool = false
         var new_title str = ""
         var new_author str = ""
@@ -168,6 +260,13 @@ widget bookshelf {
         var import_force bool = false
         var import_result str = ""
         var import_results str = ""
+        var zip_select_open bool = false
+        var zip_source_kind str = ""
+        var zip_source_path str = ""
+        var zip_source_handle str = ""
+        var zip_members_summary str = ""
+        var zip_members_all_lines str = ""
+        var zip_checked_text str = ""
         var is_importing bool = false
         var cancel_import bool = false
         var select_mode bool = false
@@ -243,6 +342,43 @@ widget bookshelf {
                 }
             }
 
+            if .zip_select_open {
+                col {
+                    style: "p-3 rounded-xl border border-border bg-card text-card-foreground gap-2 shadow-lg shrink-0"
+                    text "选择要导入的 ZIP 书籍成员（每行一个成员路径，可删减勾选）" { style: "text-sm font-semibold text-foreground" }
+                    text .zip_members_summary { style: "text-xs text-muted-foreground whitespace-pre-wrap max-h-28 overflow-y-auto" }
+                    textarea {
+                        value: .zip_checked_text
+                        oninput: .ZipMembersChanged
+                        height: 96
+                        placeholder: "成员路径，每行一个"
+                        style: "w-full px-2 py-1.5 rounded border border-border bg-background text-xs font-mono"
+                    }
+                    row {
+                        style: "gap-2 justify-end flex-wrap"
+                        button {
+                            onclick: .ZipSelectAllMembers
+                            style: "px-3 py-1.5 border border-border rounded text-xs"
+                            text "全选" {}
+                        }
+                        button {
+                            onclick: .ZipClearMembers
+                            style: "px-3 py-1.5 border border-border rounded text-xs"
+                            text "清空" {}
+                        }
+                        button {
+                            onclick: .ZipCancelMembers
+                            style: "px-3 py-1.5 border border-border rounded text-xs"
+                            text "取消" {}
+                        }
+                        button {
+                            onclick: .ZipConfirmMembers
+                            style: "px-3 py-1.5 bg-primary text-primary-foreground rounded text-xs"
+                            text "导入选中成员" {}
+                        }
+                    }
+                }
+            }
             if .import_results != "" {
                 col {
                     style: "p-3 rounded-lg bg-muted text-sm text-foreground max-h-32 overflow-y-auto shrink-0"
@@ -881,7 +1017,9 @@ widget bookshelf {
                                     }
                                 } catch { found_b = false }
                                 if found_b {
-                                    var dest_r str = "/book/" + lb + "/chapter/1"
+                                    var dest_r str = "/book/"
+                                    dest_r = dest_r + lb
+                                    dest_r = dest_r + "/chapter/1"
                                     if bfmt == "pdf" { dest_r = "/book/" + lb + "/chapter/0" }
                                     router.push(dest_r)
                                 } else {
@@ -1260,7 +1398,28 @@ widget bookshelf {
                                     if code == "duplicate" {
                                         label = "书库中已存在"
                                     } else {
-                                        label = "导入失败：" + result.message
+                                        if code == "need_selection" {
+                                            label = "待勾选成员"
+                                            .zip_select_open = true
+                                            .zip_source_kind = "path"
+                                            .zip_source_path = path
+                                            .zip_source_handle = ""
+                                            if path == "" {
+                                                .zip_source_kind = "upload"
+                                                .zip_source_path = ""
+                                                try {
+                                                    let hh str = "" + result.handle
+                                                    .zip_source_handle = hh
+                                                } catch { }
+                                            }
+                                            let ss str = zip_summary_text(unwrap_resp(response))
+                                            let ns str = zip_names_text(unwrap_resp(response))
+                                            .zip_members_summary = ss
+                                            .zip_checked_text = ns
+                                            .zip_members_all_lines = ns
+                                        } else {
+                                            label = "导入失败：" + result.message
+                                        }
                                     }
                                 }
                             }
@@ -1277,6 +1436,38 @@ widget bookshelf {
             if count == 0 { .import_results = "已取消文件选择" }
             .is_importing = false
             store.Reload()
+        }
+        .ZipMembersChanged -> { }
+        .ZipClearMembers -> { .zip_checked_text = "" }
+        .ZipSelectAllMembers -> { .zip_checked_text = .zip_members_all_lines }
+        .ZipCancelMembers -> {
+            .zip_select_open = false
+            .zip_source_handle = ""
+            .import_results = append_line_text(.import_results, "已取消 ZIP 成员导入（未写入未选成员）")
+        }
+        .ZipConfirmMembers -> {
+            let arr_s str = zip_checked_array_text(.zip_checked_text)
+            if arr_s == "[]" {
+                .zip_select_open = false
+                .import_results = append_line_text(.import_results, "未选择成员，未执行导入")
+            } else {
+                try {
+                    var response str = ""
+                    if .zip_source_kind == "upload" && .zip_source_handle != "" {
+                        response = Http.post_json("/api/library/import-upload-members", json.from_value({ handle: .zip_source_handle, members_json: arr_s, author: "", force: false }))
+                    } else {
+                        response = Http.post_json("/api/library/import-zip-members", json.from_value({ path: .zip_source_path, members_json: arr_s, author: "", force: false }))
+                    }
+                    let r_lines str = zip_batch_result_lines(unwrap_resp(response))
+                    .import_results = append_line_text(.import_results, r_lines)
+                    .zip_select_open = false
+                    .zip_source_handle = ""
+                    store.Reload()
+                } catch {
+                    .import_results = append_line_text(.import_results, "成员导入请求失败，请重试")
+                    .is_importing = false
+                }
+            }
         }
         .ShowAdd -> {
             .show_add = true
@@ -1313,18 +1504,36 @@ widget bookshelf {
             if .import_path != "" {
                 store.ImportBook(.import_path, .import_author, .import_force)
                 var r = null
-                try { r = json.parse(store.last_import) } catch { }
+                let raw_imp str = unwrap_resp(store.last_import)
+                try { r = json.parse(raw_imp) } catch { }
                 if r == null {
                     .import_result = "导入失败：后端不可达"
                 } else {
-                    if r.code == "ok" {
-                        .import_result = "导入成功，已入书架"
-                        .import_path = ""
+                    let rc_imp str = "" + r.code
+                    if rc_imp == "need_selection" {
+                        .show_import = false
+                        .import_result = ""
+                        .zip_select_open = true
+                        .zip_source_kind = "path"
+                        .zip_source_path = .import_path
+                        .zip_source_handle = ""
+                        let ss str = zip_summary_text(raw_imp)
+                        let ns str = zip_names_text(raw_imp)
+                        .zip_members_summary = ss
+                        .zip_checked_text = ns
+                        .zip_members_all_lines = ns
+                        store.Reload()
                     } else {
-                        if r.code == "duplicate" {
-                            .import_result = "书库中已有相同内容：可关闭本框打开已有书目，或勾选「同内容仍导入独立副本」。"
+                        if rc_imp == "ok" {
+                            .import_result = "导入成功，已入书架"
+                            .import_path = ""
                         } else {
-                            .import_result = "导入失败：" + r.message
+                            if rc_imp == "duplicate" {
+                                .import_result = "书库中已有相同内容：可关闭本框打开已有书目，或勾选「同内容仍导入独立副本」。"
+                            } else {
+                                let rm str = "" + r.message
+                                .import_result = "导入失败：" + rm
+                            }
                         }
                     }
                 }
