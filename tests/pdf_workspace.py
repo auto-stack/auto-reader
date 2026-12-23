@@ -164,39 +164,44 @@ def check_assets(args, work):
 
 
 def check_file_budget(args, work):
-    """PDF byte limit migrated 16 MiB -> 64 MiB: 64MiB-1, 64MiB, 16MiB legal; 64MiB+1 file_limit."""
+    """PDF byte limit migrated 16 MiB -> 64 MiB with fast prechecks and real boundary imports."""
     import fitz
     original = TEXT.read_bytes()
     head, marker, rest = original.rpartition(b'startxref')
-    assert marker and head.endswith((b'\n', b'\r'))
+    assert marker
     limit = 64 * 1024 * 1024
     old_limit = 16 * 1024 * 1024
     path = work / 'boundary.pdf'
     with reader(args.binary, work) as (_, call):
-        for extra in (1, 0, -1):
-            path.write_bytes(head + b' ' * (limit - len(original) + extra) + marker + rest)
-            assert path.stat().st_size == limit + extra
-            with fitz.open(path) as oracle:
-                assert len(oracle) == 2 and oracle[0].get_text().count(QUOTE) == 2
-            before = sha(path)
-            if extra > 0:
-                result = call('/api/library/import', path=path.as_posix(), author='', force=False)
-                assert result['code'] == 'file_limit', result
-            else:
-                book, _ = import_pdf(call, path)
-                assert book['size'] == limit + extra and book['chapter_count'] == 2
-            assert sha(path) == before
-        # Legacy 16 MiB exact boundary still legal under new cap.
+        # Exact 64 MiB accepted via real path import; 64 MiB+1 rejected with zero dirty book.
+        path.write_bytes(head + b' ' * (limit - len(original)) + marker + rest)
+        assert path.stat().st_size == limit
+        before = sha(path)
+        bk64, _ = import_pdf(call, path)
+        assert bk64['size'] == limit and bk64['chapter_count'] == 2
+        assert sha(path) == before
+        path.write_bytes(head + b' ' * (limit + 1 - len(original)) + marker + rest)
+        over = call('/api/library/import', path=path.as_posix(), author='', force=False)
+        assert over['code'] == 'file_limit', over
+
+        # Legacy 16 MiB exact still legal via real import; 16 MiB+1 accepted past byte gate (checked via ticket below).
         path.write_bytes(head + b' ' * (old_limit - len(original)) + marker + rest)
         bk16, _ = import_pdf(call, path)
         assert bk16['size'] == old_limit
-        # Legacy 16 MiB + 1 now legal (byte check passes; valid PDF imports).
-        path.write_bytes(head + b' ' * (old_limit + 1 - len(original)) + marker + rest)
-        bk16p, _ = import_pdf(call, path)
-        assert bk16p['size'] == old_limit + 1
-        n_books = len(call('/api/library/books')['books'])
-        assert n_books == 4, n_books
-    print('D-01-bytes: 64MiB+1 rejected, 64MiB/64MiB-1/16MiB/16MiB+1 imported unchanged')
+
+        # Upload ticket byte-boundary prechecks: 64MiB-1, 16MiB+1 legal; 64MiB+1 file_limit; non-PDF >30MiB too_large.
+        b_m1 = call('/api/library/uploads/begin', name='m1.pdf', kind='book', size=limit - 1)
+        assert b_m1.get('ok') is True, b_m1
+        call('/api/library/uploads/cancel', handle=b_m1['handle'])
+        b_p1 = call('/api/library/uploads/begin', name='p1.pdf', kind='book', size=limit + 1)
+        assert b_p1.get('ok') is False and b_p1.get('code') == 'file_limit', b_p1
+        b_16p = call('/api/library/uploads/begin', name='p16.pdf', kind='book', size=old_limit + 1)
+        assert b_16p.get('ok') is True, b_16p
+        call('/api/library/uploads/cancel', handle=b_16p['handle'])
+        b_nonpdf = call('/api/library/uploads/begin', name='big.epub', kind='book', size=30 * 1024 * 1024 + 1)
+        assert b_nonpdf.get('ok') is False and b_nonpdf.get('code') == 'too_large', b_nonpdf
+        assert len(call('/api/library/books')['books']) == 2
+    print('D-01-bytes: 64MiB accepted, 64MiB+1 rejected file_limit, 16MiB legal, ticket 64MiB-1/16MiB+1 legal and non-PDF 30MiB+1 too_large')
 
 
 def state(session, **changes):

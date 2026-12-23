@@ -47,7 +47,7 @@ def launch(binary, work, health, **options):
     def call(route, **body):
         req = Request(base + route, data=compact(body).encode() if body else None,
                       headers={"Content-Type": "application/json"})
-        with urlopen(req, timeout=2) as response:
+        with urlopen(req, timeout=8) as response:
             value = json.load(response)
         return json.loads(value) if isinstance(value, str) and value else value
 

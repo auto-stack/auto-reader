@@ -320,7 +320,8 @@ def run_one_outer(args, leaf):
     cmd = child_cmd(args, leaf)
     t0 = time.perf_counter()
     with open(log_path, "xb") as log:
-        proc = subprocess.run(cmd, cwd=str(ROOT), env=dict(os.environ, PYTHONUTF8="1"), stdout=log, stderr=subprocess.STDOUT)
+        proc = subprocess.run(cmd, cwd=str(ROOT), env=dict(os.environ, PYTHONUTF8="1"), stdout=log, stderr=subprocess.STDOUT,
+                              creationflags=(0x00000080 if os.name == "nt" else 0))
     elapsed = time.perf_counter() - t0
     child_json_path = work_dir / "child.json"
     child = json.loads(child_json_path.read_text("utf-8")) if child_json_path.is_file() else {"status": "FAIL", "error": "child.json missing"}

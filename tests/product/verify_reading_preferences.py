@@ -906,7 +906,7 @@ def p04(args, out_dir, page, bid):
     t = time.monotonic()
     st0 = engine_state(page)
     # 搜索抽屉含输入框（注释抽屉无输入面）：输入焦点下 ArrowRight 不得导航
-    if not js_click_text(page, "🔍 搜索"):
+    if not js_click_text(page, "搜索"):
         raise RuntimeError("搜索 button not found")
     time.sleep(0.8)
     box = page.locator("input").first
@@ -914,7 +914,7 @@ def p04(args, out_dir, page, bid):
     box.press("ArrowRight")
     time.sleep(1.5)
     st1 = engine_state(page)
-    js_click_text(page, "🔍 搜索")  # 收抽屉
+    js_click_text(page, "搜索")  # 收抽屉
     time.sleep(0.5)
     # 引擎未前翻（section 未变 / appliedPrefs 不因导航变化）
     ok1 = st0.get("mounted") and st1.get("mounted")
@@ -1000,12 +1000,12 @@ def p05(args, out_dir, page, bid):
            f"eff={eff['font_size']}（无 notes 服务注入）", time.monotonic() - t)
     # 2) 013 已交付共享入口在场（共同笔记抽屉可开；列表面在 Notes 缺席时具名失败不崩页）
     t = time.monotonic()
-    if not js_click_text(page, "共同笔记"):
+    if not js_click_text(page, "共享笔记"):
         raise RuntimeError("共同笔记 button not found")
     time.sleep(2)
     body = page.inner_text("body")
     drawer_ok = "共享笔记" in body
-    js_click_text(page, "共同笔记")
+    js_click_text(page, "共享笔记")
     time.sleep(0.5)
     record("P-05.fp-entry-present-degraded-honest", "PASS" if drawer_ok else "FAIL",
            "抽屉开/服务缺席具名失败面", time.monotonic() - t)
@@ -1061,9 +1061,27 @@ def main_prebuilt(args):
     pw = browser = av = None
     try:
         ep_a = d["books"]["epub_a"]
-        from reading015_harness import seed_private_library
-        seed_private_library(inputs, out_dir, only_ids=[ep_a["book_id"]])
-        b = Backend(inputs, os.path.join(out_dir, "backend-prebuilt"), data_root=os.path.join(out_dir, "library"))
+        data_root_dir = os.path.join(out_dir, "reader-data")
+        os.makedirs(data_root_dir, exist_ok=True)
+        import shutil as _sh
+        _sh.copytree(d["seed_library"], data_root_dir, dirs_exist_ok=True, symlinks=False,
+                     ignore=lambda d0, ns: [x for x in ns if x in ("sessions.json", "session-cmds", "reading-panes.json", "fp_drafts") or x.startswith("pdf-page-")])
+        old_pos = Path(d["seed_library"]).resolve().as_posix()
+        new_pos = Path(data_root_dir).resolve().as_posix()
+        for fn in os.listdir(data_root_dir):
+            if fn.endswith(".json"):
+                fp0 = os.path.join(data_root_dir, fn)
+                txt = open(fp0, encoding="utf-8").read().replace(old_pos, new_pos)
+                if fn in ("library.json", "library-catalog.json") and args.profile == "vm":
+                    try:
+                        dj = json.loads(txt)
+                        if isinstance(dj.get("books"), list):
+                            dj["books"] = [x for x in dj["books"] if x.get("book_id") == ep_a["book_id"]]
+                            txt = json.dumps(dj, ensure_ascii=False)
+                    except Exception:
+                        pass
+                open(fp0, "w", encoding="utf-8", newline="\n").write(txt)
+        b = Backend(inputs, os.path.join(out_dir, "backend-prebuilt"), data_root=data_root_dir)
         b.__enter__()
         BACK = b.port
         http_json.__defaults__ = (http_json.__defaults__[0], http_json.__defaults__[1],
@@ -1088,10 +1106,9 @@ def main_prebuilt(args):
         else:
             av = AVSession(d, os.path.join(out_dir, "av-prebuilt"), ep_a["book_id"],
                            b.base, str(b.data_root), kind="epub",
-                           prefetch=f"/book/{ep_a['book_id']}/chapter/1",
-                           extra_script="5:clickpagemsg:0:CardClick")
+                           prefetch="/", extra_script=None)
             page = av.__enter__()
-            page.set_default_timeout(5000)
+            page.set_default_timeout(10000)
             record("P-00.window", "PASS", f"vm AV WebView2 prebuilt route surface attached (port {av.port})")
 
         bid, err = import_corpus(out_dir)

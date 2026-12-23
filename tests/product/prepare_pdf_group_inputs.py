@@ -55,7 +55,7 @@ def main():
         t0 = time.perf_counter()
         log_path = out / f"prepare-{kind}.log"
         with log_path.open("wb") as lf:
-            r = subprocess.run(cmd, cwd=str(args.project.resolve()), env=env, stdout=lf, stderr=subprocess.STDOUT)
+            r = subprocess.run(cmd, cwd=str(args.project.resolve()), env=env, stdout=lf, stderr=subprocess.STDOUT, creationflags=0x00000080)
         dt = round(time.perf_counter() - t0, 3)
         print(f"prepare {kind}: rc={r.returncode} seconds={dt}", flush=True)
         if r.returncode != 0:

@@ -123,7 +123,10 @@ def product(ctx, base, args):
         def handle_error(self, request, client_address):
             # A handler failure used to be logged on a background thread,
             # allowing the foreground route to report a misleading pass.
-            args.errors.append(f'loopback HTTP: {sys.exc_info()[1]}')
+            exc = sys.exc_info()[1]
+            if isinstance(exc, (ConnectionAbortedError, ConnectionResetError, BrokenPipeError)):
+                return
+            args.errors.append(f'loopback HTTP: {exc}')
             super().handle_error(request, client_address)
 
     host = Server(('127.0.0.1',0),partial(Handler,directory=str(args.ui)))

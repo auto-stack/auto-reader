@@ -3006,7 +3006,7 @@ widget reading_page {
                 if loc.starts_with("{") {
                     let pl str = real_payload(.route_id, chapter, -1, "", .font_size, .line_height, .layout, .theme)
                     let resp str = unwrap_resp(Http.post_json("/api/library/progress-v2", json.from_value({ book_id: .route_id, payload: pl, para_text: "", locator: loc })))
-                    if resp.find("\"ok\":true") >= 0 { ok = true }
+                    if unwrap_resp(resp).find("\"ok\":true") >= 0 { ok = true }
                 }
             } catch {
                 ok = false
@@ -3237,7 +3237,7 @@ widget reading_page {
                         var save_ok bool = false
                         try {
                             let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
-                            if resp.find("\"ok\":true") >= 0 {
+                            if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                                 save_ok = true
                             }
                         } catch { }
@@ -3290,7 +3290,7 @@ widget reading_page {
                     var save_ok bool = false
                     try {
                         let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
-                        if resp.find("\"ok\":true") >= 0 {
+                        if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
                     } catch { }
@@ -3342,7 +3342,7 @@ widget reading_page {
                     var save_ok bool = false
                     try {
                         let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
-                        if resp.find("\"ok\":true") >= 0 {
+                        if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
                     } catch { }
@@ -3378,7 +3378,7 @@ widget reading_page {
             var save_ok bool = false
             try {
                 let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     save_ok = true
                 }
             } catch { }
@@ -3466,7 +3466,7 @@ widget reading_page {
             if resp == "" {
                 .search_note = "搜索失败：后端未响应，请重试"
             } else {
-                if resp.find("\"ok\":true") < 0 {
+                if unwrap_resp(resp).find("\"ok\":true") < 0 {
                     var msg str = "搜索被拒绝"
                     try {
                         let e = json.parse(resp)
@@ -3611,7 +3611,7 @@ widget reading_page {
                 var save_ok bool = false
                 try {
                     let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
-                    if resp.find("\"ok\":true") >= 0 {
+                    if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
                 } catch { }
@@ -3779,7 +3779,7 @@ widget reading_page {
             } catch {
                 resp = ""
             }
-            if resp.find("\"ok\":true") >= 0 {
+            if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                 .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
                 .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
                 .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
@@ -5364,7 +5364,7 @@ widget reading_page {
                 } catch {
                     resp = ""
                 }
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
@@ -5425,7 +5425,7 @@ widget reading_page {
                 } catch {
                     resp = ""
                 }
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
@@ -5497,7 +5497,7 @@ widget reading_page {
                 } catch {
                     resp = ""
                 }
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
@@ -5524,7 +5524,7 @@ widget reading_page {
             } catch {
                 resp = ""
             }
-            if resp.find("\"ok\":true") >= 0 {
+            if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                 .pref_note = "已重置"
             } else {
                 var msg str = "重置失败"
@@ -5596,7 +5596,7 @@ widget reading_page {
             }
             .fonts_list = []
             if resp != "" {
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     let w = json.parse(library_json_input(resp))
                     if w != null {
                         if w.fonts != nil {
@@ -5681,7 +5681,7 @@ widget reading_page {
                 } catch {
                     resp = ""
                 }
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     .pref_note = "已保存"
                     if .is_epub {
                         if .epub_sid != "" {
@@ -5706,7 +5706,7 @@ widget reading_page {
             } catch {
                 resp = ""
             }
-            if resp.find("\"ok\":true") >= 0 {
+            if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                 if .pf_font_family == "custom:" + fid {
                     .pf_font_family = "serif"
                     let vj2 str = pref_kv("font_family", "\"serif\"")
@@ -5716,7 +5716,7 @@ widget reading_page {
                     } catch {
                         resp2 = ""
                     }
-                    if resp2.find("\"ok\":true") >= 0 {
+                    if unwrap_resp(resp2).find("\"ok\":true") >= 0 {
                         if .is_epub {
                             if .epub_sid != "" {
                                 Http.post_json("/api/reader/command/prefs", json.from_value({ session_id: .epub_sid, values_json: vj2 }))
@@ -5851,7 +5851,7 @@ widget reading_page {
             if resp == "" {
                 .img_note = "保存失败：后端未响应"
             } else {
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     var w = json.parse(resp)
                     var t str = "" + w
                     if t.substr(0, 1) != "{" {
@@ -5919,7 +5919,7 @@ widget reading_page {
                 } catch {
                     resp = ""
                 }
-                if resp.find("\"ok\":true") >= 0 {
+                if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     .ann_dialog = false
                     .ann_edit_id = ""
                     .ann_locator = ""
@@ -5955,7 +5955,7 @@ widget reading_page {
             if iresp == "" {
                 .imp_note = "导入失败：后端未响应"
             } else {
-                if iresp.find("\"ok\":true") < 0 {
+                if unwrap_resp(iresp).find("\"ok\":true") < 0 {
                     var imsg str = "导入被拒绝（未写入）"
                     try {
                         let ie = json.parse(iresp)
@@ -6097,7 +6097,7 @@ widget reading_page {
             if resp == "" {
                 .ann_note = "导出失败：后端未响应，请重试"
             } else {
-                if resp.find("\"ok\":true") < 0 {
+                if unwrap_resp(resp).find("\"ok\":true") < 0 {
                     var msg str = "导出失败"
                     try {
                         let e = json.parse(resp)
