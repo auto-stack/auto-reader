@@ -1,0 +1,1174 @@
+// translation.at — READER-017 选区/全文双语翻译与语境词典。
+// 提供商独立配置/额度/超时/授权/用量；限额或失败保留原文，绝不暗中切服务。
+
+use auto.json: JsonValue
+use pathx: join, json_escape, mkdirs
+use library: book_json, data_dir, write_with_backup
+use assist_common: ac_err, ac_sha256, ac_engine, ac_book_source_err, ac_cache_dir
+use assist_settings: assist_setting_int, authorize_request
+use dictionaries: assist_lookup_run
+
+fn tr_cfg_path() str {
+    let d str = join(data_dir(), "translation-settings.json")
+    return d
+}
+
+fn tr_cfg_default() str {
+    return "{\"version\":1,\"active_provider\":\"mymemory\",\"mm_base_url\":\"\",\"mm_timeout_ms\":12000,\"mm_monthly_char_limit\":0,\"mm_usage_chars\":0,\"mm_usage_month\":\"\",\"mm_quota_exhausted\":0,\"co_base_url\":\"\",\"co_model\":\"local-assist\",\"co_api_key\":\"\",\"co_prompt_template\":\"\",\"co_monthly_char_limit\":0,\"co_timeout_ms\":15000,\"co_usage_chars\":0,\"co_usage_month\":\"\",\"co_usage_tokens\":0,\"default_src\":\"en\",\"default_tgt\":\"zh-CN\"}"
+}
+
+fn tr_int(o JsonValue, k str, def int) int {
+    var v int = def
+    try {
+        if k == "mm_timeout_ms" { v = o.mm_timeout_ms }
+        else if k == "mm_monthly_char_limit" { v = o.mm_monthly_char_limit }
+        else if k == "mm_usage_chars" { v = o.mm_usage_chars }
+        else if k == "mm_quota_exhausted" { v = o.mm_quota_exhausted }
+        else if k == "co_monthly_char_limit" { v = o.co_monthly_char_limit }
+        else if k == "co_timeout_ms" { v = o.co_timeout_ms }
+        else if k == "co_usage_chars" { v = o.co_usage_chars }
+        else if k == "co_usage_tokens" { v = o.co_usage_tokens }
+    } catch { v = def }
+    return v
+}
+
+fn tr_str(o JsonValue, k str, def str) str {
+    var v str = def
+    try {
+        if k == "active_provider" { v = "" + o.active_provider }
+        else if k == "mm_base_url" { v = "" + o.mm_base_url }
+        else if k == "mm_usage_month" { v = "" + o.mm_usage_month }
+        else if k == "co_base_url" { v = "" + o.co_base_url }
+        else if k == "co_model" { v = "" + o.co_model }
+        else if k == "co_api_key" { v = "" + o.co_api_key }
+        else if k == "co_prompt_template" { v = "" + o.co_prompt_template }
+        else if k == "co_usage_month" { v = "" + o.co_usage_month }
+        else if k == "default_src" { v = "" + o.default_src }
+        else if k == "default_tgt" { v = "" + o.default_tgt }
+    } catch { v = def }
+    return v
+}
+
+fn tr_norm(raw str) str {
+    let o = json.parse(raw)
+    let d = json.parse(tr_cfg_default())
+    var active str = tr_str(o, "active_provider", "mymemory")
+    if active != "custom_openai" { active = "mymemory" }
+    let mm_base str = tr_str(o, "mm_base_url", "")
+    var mm_tmo int = tr_int(o, "mm_timeout_ms", 12000)
+    if mm_tmo < 1000 || mm_tmo > 20000 { mm_tmo = 12000 }
+    let mm_lim int = tr_int(o, "mm_monthly_char_limit", 0)
+    let mm_use int = tr_int(o, "mm_usage_chars", 0)
+    let mm_mon str = tr_str(o, "mm_usage_month", "")
+    let mm_qe int = tr_int(o, "mm_quota_exhausted", 0)
+    let co_base str = tr_str(o, "co_base_url", "")
+    var co_model str = tr_str(o, "co_model", "local-assist")
+    if co_model == "" { co_model = "local-assist" }
+    let co_key str = tr_str(o, "co_api_key", "")
+    let co_tpl str = tr_str(o, "co_prompt_template", "")
+    let co_lim int = tr_int(o, "co_monthly_char_limit", 0)
+    var co_tmo int = tr_int(o, "co_timeout_ms", 15000)
+    if co_tmo < 1000 || co_tmo > 20000 { co_tmo = 15000 }
+    let co_use int = tr_int(o, "co_usage_chars", 0)
+    let co_mon str = tr_str(o, "co_usage_month", "")
+    let co_tok int = tr_int(o, "co_usage_tokens", 0)
+    let dsrc str = tr_str(o, "default_src", "en")
+    let dtgt str = tr_str(o, "default_tgt", "zh-CN")
+
+    var out str = "{\"version\":1,\"active_provider\":\""
+    out = out + active
+    out = out + "\",\"mm_base_url\":\""
+    out = out + json_escape(mm_base)
+    out = out + "\""
+    out = out + ",\"mm_timeout_ms\":"
+    out = out + mm_tmo.to_string()
+    out = out + ",\"mm_monthly_char_limit\":"
+    out = out + mm_lim.to_string()
+    out = out + ",\"mm_usage_chars\":"
+    out = out + mm_use.to_string()
+    out = out + ",\"mm_usage_month\":\""
+    out = out + mm_mon
+    out = out + "\""
+    out = out + ",\"mm_quota_exhausted\":"
+    out = out + mm_qe.to_string()
+    out = out + ",\"co_base_url\":\""
+    out = out + json_escape(co_base)
+    out = out + "\""
+    out = out + ",\"co_model\":\""
+    out = out + json_escape(co_model)
+    out = out + "\""
+    out = out + ",\"co_prompt_template\":\""
+    out = out + json_escape(co_tpl)
+    out = out + "\""
+    out = out + ",\"co_has_key\":"
+    if co_key == "" {
+        out = out + "0"
+    } else {
+        out = out + "1"
+    }
+    out = out + ",\"co_monthly_char_limit\":"
+    out = out + co_lim.to_string()
+    out = out + ",\"co_timeout_ms\":"
+    out = out + co_tmo.to_string()
+    out = out + ",\"co_usage_chars\":"
+    out = out + co_use.to_string()
+    out = out + ",\"co_usage_month\":\""
+    out = out + co_mon
+    out = out + "\""
+    out = out + ",\"co_usage_tokens\":"
+    out = out + co_tok.to_string()
+    out = out + ",\"default_src\":\""
+    out = out + json_escape(dsrc)
+    out = out + "\",\"default_tgt\":\""
+    out = out + json_escape(dtgt)
+    out = out + "\"}"
+    return out
+}
+
+pub fn translation_config_get() str {
+    let p str = tr_cfg_path()
+    if !fs.exists(p) {
+        let def str = tr_cfg_default()
+        let _ int = write_with_backup(p, def)
+        return tr_norm(def)
+    }
+    return tr_norm(fs.read_text(p))
+}
+
+// Internal config JSON including api_key for server-side execution only (never returned by API).
+fn tr_cfg_internal() str {
+    let p str = tr_cfg_path()
+    if !fs.exists(p) {
+        return tr_cfg_default()
+    }
+    return fs.read_text(p)
+}
+
+fn tr_key_internal() str {
+    let p str = tr_cfg_path()
+    if !fs.exists(p) { return "" }
+    let o = json.parse(fs.read_text(p))
+    let k str = tr_str(o, "co_api_key", "")
+    return k
+}
+
+pub fn translation_config_set(input_json str) str {
+    let cur_raw str = tr_cfg_internal()
+    let cur = json.parse(cur_raw)
+    let o = json.parse(input_json)
+    var active str = tr_str(o, "active_provider", tr_str(cur, "active_provider", "mymemory"))
+    if active != "custom_openai" { active = "mymemory" }
+    let mm_base str = tr_str(o, "mm_base_url", tr_str(cur, "mm_base_url", ""))
+    let mm_tmo int = tr_int(o, "mm_timeout_ms", tr_int(cur, "mm_timeout_ms", 12000))
+    let mm_lim int = tr_int(o, "mm_monthly_char_limit", tr_int(cur, "mm_monthly_char_limit", 0))
+    let mm_use int = tr_int(o, "mm_usage_chars", tr_int(cur, "mm_usage_chars", 0))
+    let mm_mon str = tr_str(o, "mm_usage_month", tr_str(cur, "mm_usage_month", ""))
+    let mm_qe int = tr_int(o, "mm_quota_exhausted", tr_int(cur, "mm_quota_exhausted", 0))
+    let co_base str = tr_str(o, "co_base_url", tr_str(cur, "co_base_url", ""))
+    let co_model str = tr_str(o, "co_model", tr_str(cur, "co_model", "local-assist"))
+    let co_key str = tr_str(o, "co_api_key", tr_key_internal())
+    let co_tpl str = tr_str(o, "co_prompt_template", tr_str(cur, "co_prompt_template", ""))
+    let co_lim int = tr_int(o, "co_monthly_char_limit", tr_int(cur, "co_monthly_char_limit", 0))
+    let co_tmo int = tr_int(o, "co_timeout_ms", tr_int(cur, "co_timeout_ms", 15000))
+    let co_use int = tr_int(o, "co_usage_chars", tr_int(cur, "co_usage_chars", 0))
+    let co_mon str = tr_str(o, "co_usage_month", tr_str(cur, "co_usage_month", ""))
+    let co_tok int = tr_int(o, "co_usage_tokens", tr_int(cur, "co_usage_tokens", 0))
+    let dsrc str = tr_str(o, "default_src", tr_str(cur, "default_src", "en"))
+    let dtgt str = tr_str(o, "default_tgt", tr_str(cur, "default_tgt", "zh-CN"))
+    if mm_tmo < 1000 || mm_tmo > 20000 || co_tmo < 1000 || co_tmo > 20000 {
+        return ac_err("bad_timeout", "翻译超时须在 1000..20000ms")
+    }
+    if mm_lim < 0 || co_lim < 0 {
+        return ac_err("bad_quota_limit", "月度字符额度不能为负")
+    }
+    let raw str = "{\"version\":1,\"active_provider\":\""
+    raw = raw + active
+    raw = raw + "\",\"mm_base_url\":\""
+    raw = raw + json_escape(mm_base)
+    raw = raw + "\""
+    raw = raw + ",\"mm_timeout_ms\":"
+    raw = raw + mm_tmo.to_string()
+    raw = raw + ",\"mm_monthly_char_limit\":"
+    raw = raw + mm_lim.to_string()
+    raw = raw + ",\"mm_usage_chars\":"
+    raw = raw + mm_use.to_string()
+    raw = raw + ",\"mm_usage_month\":\""
+    raw = raw + json_escape(mm_mon)
+    raw = raw + "\""
+    raw = raw + ",\"mm_quota_exhausted\":"
+    raw = raw + mm_qe.to_string()
+    raw = raw + ",\"co_base_url\":\""
+    raw = raw + json_escape(co_base)
+    raw = raw + "\""
+    raw = raw + ",\"co_model\":\""
+    raw = raw + json_escape(co_model)
+    raw = raw + "\""
+    raw = raw + ",\"co_api_key\":\""
+    raw = raw + json_escape(co_key)
+    raw = raw + "\""
+    raw = raw + ",\"co_prompt_template\":\""
+    raw = raw + json_escape(co_tpl)
+    raw = raw + "\""
+    raw = raw + ",\"co_monthly_char_limit\":"
+    raw = raw + co_lim.to_string()
+    raw = raw + ",\"co_timeout_ms\":"
+    raw = raw + co_tmo.to_string()
+    raw = raw + ",\"co_usage_chars\":"
+    raw = raw + co_use.to_string()
+    raw = raw + ",\"co_usage_month\":\""
+    raw = raw + json_escape(co_mon)
+    raw = raw + "\""
+    raw = raw + ",\"co_usage_tokens\":"
+    raw = raw + co_tok.to_string()
+    raw = raw + ",\"default_src\":\""
+    raw = raw + json_escape(dsrc)
+    raw = raw + "\",\"default_tgt\":\""
+    raw = raw + json_escape(dtgt)
+    raw = raw + "\"}"
+    let wrc int = write_with_backup(tr_cfg_path(), raw)
+    if wrc != 0 {
+        return ac_err("config_write_failed", "翻译配置写入失败")
+    }
+    return tr_norm(raw)
+}
+
+fn current_month_tag() str {
+    // Local YYYY-MM via PowerShell-free epoch approximation? Use OS env? Simpler: day index by now_sec/86400 grouped by 30 days is not calendar month.
+    // Use calendar month via sys/time or fixed rolling bucket of 30 days: return bucket string stable for 30 days.
+    let now int = time.now_sec()
+    let days int = now / 86400
+    let bucket int = days / 30
+    let __rets0 str = "30d-"
+    __rets0 = __rets0 + bucket.to_string()
+    return __rets0
+}
+
+fn usage_reset_if_new_month(raw_cfg str, key_pfx str) int {
+    let cur_mon str = current_month_tag()
+    let o = json.parse(raw_cfg)
+    var saved_mon str = ""
+    if key_pfx == "mm" {
+        saved_mon = tr_str(o, "mm_usage_month", "")
+    } else {
+        saved_mon = tr_str(o, "co_usage_month", "")
+    }
+    if saved_mon != cur_mon { return 1 }
+    return 0
+}
+
+// Per-book language and shortcut intent persistence.
+fn tr_book_pref_path(book_id str) str {
+    let h str = ac_sha256(book_id)
+    let parent_dir str = join(data_dir(), "tr-book-prefs")
+    let _m int = mkdirs(parent_dir)
+    let fnm str = h.substr(0, 24)
+    fnm = fnm + ".json"
+    return join(parent_dir, fnm)
+}
+
+pub fn translation_book_pref_get(book_id str) str {
+    let bid str = book_id
+    if bid == "" || book_json(bid) == "" {
+        return ac_err("book_not_found", "书目不存在")
+    }
+    let pp str = tr_book_pref_path(bid)
+    let c = translation_config_get()
+    if !fs.exists(pp) {
+        var out str = "{\"ok\":true,\"found\":false,\"book_id\":\""
+        out = out + json_escape(bid)
+        let co = json.parse(c)
+        out = out + "\",\"src_lang\":\""
+        out = out + tr_str(co, "default_src", "en")
+        out = out + "\",\"tgt_lang\":\""
+        out = out + tr_str(co, "default_tgt", "zh-CN")
+        out = out + "\",\"shortcut_translate\":\"\",\"shortcut_bilingual\":\"\",\"provider\":\"\"}"
+        return out
+    }
+    let o = json.parse(fs.read_text(pp))
+    let src str = tr_str(o, "src_lang", "en")
+    let tgt str = tr_str(o, "tgt_lang", "zh-CN")
+    let st str = tr_str(o, "shortcut_translate", "")
+    let sb str = tr_str(o, "shortcut_bilingual", "")
+    let pv str = tr_str(o, "provider", "")
+    var out str = "{\"ok\":true,\"found\":true,\"book_id\":\""
+    out = out + json_escape(bid)
+    out = out + "\",\"src_lang\":\""
+    out = out + json_escape(src)
+    out = out + "\",\"tgt_lang\":\""
+    out = out + json_escape(tgt)
+    out = out + "\",\"shortcut_translate\":\""
+    out = out + json_escape(st)
+    out = out + "\",\"shortcut_bilingual\":\""
+    out = out + json_escape(sb)
+    out = out + "\",\"provider\":\""
+    out = out + json_escape(pv)
+    out = out + "\"}"
+    return out
+}
+
+pub fn translation_book_pref_set(input_json str) str {
+    let o = json.parse(input_json)
+    let bid str = ""
+    bid = bid + o.book_id
+    if bid == "" || book_json(bid) == "" {
+        return ac_err("book_not_found", "书目不存在")
+    }
+    let src str = tr_str(o, "src_lang", "en")
+    let tgt str = tr_str(o, "tgt_lang", "zh-CN")
+    let st str = tr_str(o, "shortcut_translate", "")
+    let sb str = tr_str(o, "shortcut_bilingual", "")
+    let pv str = tr_str(o, "provider", "")
+    let pp str = tr_book_pref_path(bid)
+    let raw str = "{\"version\":1,\"book_id\":\""
+    raw = raw + json_escape(bid)
+    raw = raw + "\",\"src_lang\":\""
+    raw = raw + json_escape(src)
+    raw = raw + "\",\"tgt_lang\":\""
+    raw = raw + json_escape(tgt)
+    raw = raw + "\",\"shortcut_translate\":\""
+    raw = raw + json_escape(st)
+    raw = raw + "\",\"shortcut_bilingual\":\""
+    raw = raw + json_escape(sb)
+    raw = raw + "\",\"provider\":\""
+    raw = raw + json_escape(pv)
+    raw = raw + "\"}"
+    if write_with_backup(pp, raw) != 0 {
+        return ac_err("pref_write_failed", "逐书翻译偏好写入失败")
+    }
+    return translation_book_pref_get(bid)
+}
+
+// Build exact provider request JSON via sidecar online_build (shared by preview & execution).
+pub fn tr_build_request(provider str, text str, src str, tgt str) str {
+    let p str = provider
+    let t str = text
+    let s str = src
+    let g str = tgt
+    if p == "mymemory" {
+        let raw_cfg str = tr_cfg_internal()
+        let co = json.parse(raw_cfg)
+        let burl str = tr_str(co, "mm_base_url", "")
+        let inb str = "{\"text\":\""
+        inb = inb + json_escape(t)
+        inb = inb + "\",\"source_lang\":\""
+        inb = inb + json_escape(s)
+        inb = inb + "\",\"target_lang\":\""
+        inb = inb + json_escape(g)
+        inb = inb + "\""
+        if burl != "" {
+            inb = inb + ",\"base_url\":\""
+            inb = inb + json_escape(burl)
+            inb = inb + "\""
+        }
+        inb = inb + "}"
+        return ac_engine("online_build", "mymemory", inb)
+    }
+    if p == "custom_openai" {
+        let raw_cfg str = tr_cfg_internal()
+        let co = json.parse(raw_cfg)
+        let burl str = tr_str(co, "co_base_url", "")
+        let model str = tr_str(co, "co_model", "local-assist")
+        let tpl str = tr_str(co, "co_prompt_template", "")
+        if burl == "" {
+            return ac_err("provider_config_missing", "自定义翻译端点 base_url 未配置")
+        }
+        let inb2 str = "{\"base_url\":\""
+        inb2 = inb2 + json_escape(burl)
+        inb2 = inb2 + "\",\"model\":\""
+        inb2 = inb2 + json_escape(model)
+        inb2 = inb2 + "\",\"prompt_template\":\""
+        inb2 = inb2 + json_escape(tpl)
+        inb2 = inb2 + "\",\"text\":\""
+        inb2 = inb2 + json_escape(t)
+        inb2 = inb2 + "\",\"source_lang\":\""
+        inb2 = inb2 + json_escape(s)
+        inb2 = inb2 + "\",\"target_lang\":\""
+        inb2 = inb2 + json_escape(g)
+        inb2 = inb2 + "\"}"
+        return ac_engine("online_build", "custom_openai_translate", inb2)
+    }
+    return ac_err("unknown_translator", "未知翻译供应商")
+}
+
+pub fn translation_consent_preview(provider str, text str, src str, tgt str) str {
+    let bj str = tr_build_request(provider, text, src, tgt)
+    let b = json.parse(bj)
+    if b.ok != true { return bj }
+    let u str = ""
+    u = u + b.url
+    var body str = ""
+    try { body = "" + b.body } catch { body = "" }
+    let l1 str = u
+    l1 = l1 + "\n"
+    let full_r str = l1 + body
+    let rsha str = ac_sha256(full_r)
+    let out str = "{\"ok\":true,\"provider\":\""
+    out = out + provider
+    out = out + "\",\"url\":\""
+    out = out + json_escape(u)
+    out = out + "\",\"body\":\""
+    out = out + json_escape(body)
+    out = out + "\",\"text_to_send\":\""
+    out = out + json_escape(text)
+    out = out + "\",\"text_kind\":\"selection\",\"purpose\":\"翻译选区文本\""
+    out = out + ",\"request_sha256\":\""
+    out = out + rsha
+    out = out + "\"}"
+    return out
+}
+
+fn tr_quota_limit(provider str, cfg_raw str) int {
+    let o = json.parse(cfg_raw)
+    if provider == "custom_openai" {
+        return tr_int(o, "co_monthly_char_limit", 0)
+    }
+    return tr_int(o, "mm_monthly_char_limit", 0)
+}
+
+fn tr_usage_chars(provider str, cfg_raw str) int {
+    let o = json.parse(cfg_raw)
+    if provider == "custom_openai" {
+        return tr_int(o, "co_usage_chars", 0)
+    }
+    return tr_int(o, "mm_usage_chars", 0)
+}
+
+fn tr_mark_usage(provider str, add_chars int, add_tokens int, set_quota_exhausted int) str {
+    let cfg_raw str = tr_cfg_internal()
+    if provider == "custom_openai" {
+        let u0 str = tr_usage_chars("custom_openai", cfg_raw)
+        u0 = u0 + add_chars
+        let t0 str = tr_int(json.parse(cfg_raw), "co_usage_tokens", 0)
+        t0 = t0 + add_tokens
+        let mon str = current_month_tag()
+        let patch str = "{\"co_usage_chars\":"
+        patch = patch + u0.to_string()
+        patch = patch + ",\"co_usage_month\":\""
+        patch = patch + mon
+        patch = patch + "\",\"co_usage_tokens\":"
+        patch = patch + t0.to_string()
+        patch = patch + "}"
+        return translation_config_set(patch)
+    }
+    let u1 str = tr_usage_chars("mymemory", cfg_raw)
+    u1 = u1 + add_chars
+    let qe int = set_quota_exhausted
+    let mon1 str = current_month_tag()
+    let patch1 str = "{\"mm_usage_chars\":"
+    patch1 = patch1 + u1.to_string()
+    patch1 = patch1 + ",\"mm_usage_month\":\""
+    patch1 = patch1 + mon1
+    patch1 = patch1 + "\",\"mm_quota_exhausted\":"
+    patch1 = patch1 + qe.to_string()
+    patch1 = patch1 + "}"
+    return translation_config_set(patch1)
+}
+
+fn tr_one_call(provider str, text str, src str, tgt str, grant_id str) str {
+    let prov str = provider
+    let t str = text
+    let cfg0 str = tr_cfg_internal()
+    // Monthly rollover resets usage counters automatically on read for gate check.
+    let roll_mm bool = usage_reset_if_new_month(cfg0, "mm") == 1
+    let roll_co bool = usage_reset_if_new_month(cfg0, "co") == 1
+    if prov == "mymemory" && roll_mm {
+        let _rmm str = tr_mark_usage("mymemory", -tr_usage_chars("mymemory", cfg0), 0, 0)
+    }
+    if prov == "custom_openai" && roll_co {
+        let _rco str = tr_mark_usage("custom_openai", -tr_usage_chars("custom_openai", cfg0), 0, 0)
+    }
+    let cfg1 str = tr_cfg_internal()
+    let lim int = tr_quota_limit(prov, cfg1)
+    let used int = tr_usage_chars(prov, cfg1)
+    if lim > 0 && used + t.len() > lim {
+        var qo str = "{\"ok\":false,\"code\":\"quota_exhausted\",\"external_sent\":false,\"usage_chars\":"
+        qo = qo + used.to_string()
+        qo = qo + ",\"monthly_char_limit\":"
+        qo = qo + lim.to_string()
+        qo = qo + ",\"message\":\"本地额度门已触发，未向该供应商发送超限请求\"}"
+        return qo
+    }
+    if prov == "mymemory" && tr_int(json.parse(cfg1), "mm_quota_exhausted", 0) == 1 {
+        return "{\"ok\":false,\"code\":\"quota_exhausted\",\"external_sent\":false,\"message\":\"上游额度已耗尽标记仍生效\"}"
+    }
+
+    let bj str = tr_build_request(prov, t, src, tgt)
+    let b = json.parse(bj)
+    if b.ok != true { return bj }
+    let u str = ""
+    u = u + b.url
+    var body str = ""
+    try { body = "" + b.body } catch { body = "" }
+    var method str = "GET"
+    try { method = "" + b.method } catch { method = "GET" }
+    let auth_r str = authorize_request(prov, u, body, "selection", grant_id)
+    let ao = json.parse(auth_r)
+    var gmode str = "provider_flag"
+    try { gmode = "" + ao.grant_mode } catch { gmode = "provider_flag" }
+    if ao.ok != true {
+        var code str = "provider_not_authorized"
+        var msg str = "未获翻译授权"
+        try { code = "" + ao.code } catch { }
+        try { msg = "" + ao.message } catch { }
+        return ac_err(code, msg)
+    }
+    var tmo int = 12000
+    if prov == "custom_openai" {
+        tmo = tr_int(json.parse(cfg1), "co_timeout_ms", 15000)
+    } else {
+        tmo = tr_int(json.parse(cfg1), "mm_timeout_ms", 12000)
+    }
+    let hreq str = "{\"method\":\""
+    hreq = hreq + method
+    hreq = hreq + "\",\"timeout_ms\":"
+    hreq = hreq + tmo.to_string()
+    hreq = hreq + ",\"headers\":{\"Content-Type\":\"application/json\"}"
+    if prov == "custom_openai" {
+        let key str = tr_key_internal()
+        if key != "" {
+            hreq = hreq + ",\"bearer\":\""
+            hreq = hreq + json_escape(key)
+            hreq = hreq + "\""
+        }
+    }
+    hreq = hreq + ",\"body\":\""
+    hreq = hreq + json_escape(body)
+    hreq = hreq + "\"}"
+    let hraw str = ac_engine("http_req", u, hreq)
+    let hr = json.parse(hraw)
+    if hr.ok != true {
+        var hcode str = "network_error"
+        var hmsg str = "翻译请求失败"
+        try { hcode = "" + hr.code } catch { }
+        try { hmsg = "" + hr.message } catch { }
+        if hcode == "http_status" {
+            let st0 int = hr.status
+            if st0 == 429 {
+                let _qm str = tr_mark_usage(prov, 0, 0, 1)
+                return ac_err("quota_exhausted", "HTTP 429 触发额度上限")
+            }
+        }
+        return ac_err(hcode, hmsg)
+    }
+    let st int = hr.status
+    if st < 200 || st >= 300 {
+        if st == 429 {
+            let _qm2 str = tr_mark_usage(prov, 0, 0, 1)
+            return ac_err("quota_exhausted", "HTTP 429 触发额度上限")
+        }
+        return ac_err("http_status", "翻译服务 HTTP 非成功状态")
+    }
+    let pkind str = "openai_chat"
+    if prov == "mymemory" { pkind = "mymemory" }
+    let pin str = "{\"body_text\":\""
+    pin = pin + json_escape("" + hr.body)
+    pin = pin + "\"}"
+    pin = pin + ",\"status\":"
+    pin = pin + st.to_string()
+    pin = pin + "}"
+    let praw str = ac_engine("online_parse", pkind, pin)
+    let po = json.parse(praw)
+    if po.ok != true {
+        var pcode str = "provider_error"
+        var pmsg str = "翻译结果解析失败"
+        try { pcode = "" + po.code } catch { }
+        try { pmsg = "" + po.message } catch { }
+        if pcode == "quota_exhausted" {
+            let _qm3 str = tr_mark_usage(prov, 0, 0, 1)
+            return ac_err("quota_exhausted", "供应商返回额度耗尽")
+        }
+        return ac_err(pcode, pmsg)
+    }
+    let translated str = ""
+    translated = translated + po.translated_text
+    var tok int = 0
+    try { tok = po.usage_tokens } catch { tok = 0 }
+    let _uok str = tr_mark_usage(prov, t.len(), tok, 0)
+    let out str = "{\"ok\":true,\"translated\":\""
+    out = out + json_escape(translated)
+    out = out + "\",\"grant_mode\":\""
+    out = out + gmode
+    out = out + "\",\"usage_tokens\":"
+    out = out + tok.to_string()
+    out = out + "}"
+    return out
+}
+
+// ── Translation cache with integrity hash ───────────────────────────────────
+
+fn tr_cache_key(provider str, model str, src str, tgt str, text str) str {
+    let cfg str = tr_cfg_internal()
+    let mdl str = model
+    var m_use str = mdl
+    if m_use == "" {
+        let co = json.parse(cfg)
+        m_use = tr_str(co, "co_model", "default")
+        if provider == "mymemory" { m_use = "mymemory-mt" }
+    }
+    let raw str = "017-tr-v1|"
+    raw = raw + provider
+    raw = raw + "|"
+    raw = raw + m_use
+    raw = raw + "|"
+    raw = raw + src
+    raw = raw + "|"
+    raw = raw + tgt
+    raw = raw + "|"
+    raw = raw + text
+    return ac_sha256(raw)
+}
+
+fn tr_cache_read(key str, text str, provider str) str {
+    let dir_s str = ac_cache_dir("tr")
+    let fnm str = key
+    fnm = fnm + ".json"
+    let p str = join(dir_s, fnm)
+    if !fs.exists(p) {
+        return "{\"hit\":false}"
+    }
+    let raw str = fs.read_text(p)
+    try {
+        let o = json.parse(raw)
+        let tr str = ""
+        tr = tr + o.translated
+        let saved_sha str = ""
+        saved_sha = saved_sha + o.integrity
+        let es_a str = "tr-int-v1|"
+        let es_b str = es_a + key
+        let es_c str = es_b
+        es_c = es_c + "|"
+        let es_d str = es_c + tr
+        let es_full str = es_d
+        es_full = es_full + "|"
+        let expect_sha str = ac_sha256(es_full + provider)
+        if saved_sha == expect_sha && ac_sha256(tr) != "" {
+            let out str = "{\"hit\":true,\"translated\":\""
+            out = out + json_escape(tr)
+            out = out + "\"}"
+            return out
+        }
+    } catch { }
+    let _del int = File.delete(p)
+    return "{\"hit\":false,\"rebuilt\":true}"
+}
+
+fn tr_cache_write(key str, tr_text str, provider str) str {
+    let dir_s str = ac_cache_dir("tr")
+    let fnm str = key
+    fnm = fnm + ".json"
+    let p str = join(dir_s, fnm)
+    let int_a str = "tr-int-v1|"
+    let int_b str = int_a + key
+    let int_c str = int_b
+    int_c = int_c + "|"
+    let int_d str = int_c + tr_text
+    let int_e str = int_d
+    int_e = int_e + "|"
+    let integ str = ac_sha256(int_e + provider)
+    let out str = "{\"version\":1,\"key\":\""
+    out = out + json_escape(key)
+    out = out + "\",\"translated\":\""
+    out = out + json_escape(tr_text)
+    out = out + "\",\"integrity\":\""
+    out = out + integ
+    out = out + "\"}"
+    let _w int = write_with_backup(p, out)
+    return out
+}
+
+pub fn translation_cache_corrupt_for_test(text str, provider str) str {
+    // Maintenance/test support: corrupts only the matching derived cache entry to verify bad-cache rebuild.
+    let key str = tr_cache_key(provider, "", "en", "zh-CN", text)
+    let p str = join(ac_cache_dir("tr"), key + ".json")
+    if fs.exists(p) {
+        let _w int = write_with_backup(p, "{\"corrupt\":true}")
+    }
+    let __rets1 str = "{\"ok\":true,\"corrupted_key\":\""
+    __rets1 = __rets1 + key
+    __rets1 = __rets1 + "\"}"
+    return __rets1
+}
+
+fn item_tag_skipped(tag str, kind str) bool {
+    if kind == "skip" || kind == "code" || kind == "math" { return true }
+    if tag == "pre" || tag == "code" || tag == "math" || tag == "script" || tag == "style" || tag == "katex" { return true }
+    return false
+}
+
+fn string_list_has(arr_json str, val str) bool {
+    let arr = json.parse(arr_json)
+    for x in arr {
+        if ("" + x) == val {
+            return true
+        }
+    }
+    return false
+}
+
+fn string_list_add(arr_json str, val str) str {
+    if string_list_has(arr_json, val) {
+        return arr_json
+    }
+    let escv str = json_escape(val)
+    if arr_json == "[]" {
+        let __rets2 str = "["
+        __rets2 = __rets2 + escv
+        __rets2 = __rets2 + "]"
+        return __rets2
+    }
+    let base str = arr_json.substr(0, arr_json.len() - 1)
+    let joined str = base
+    joined = joined + ","
+    joined = joined + escv
+    let __rets3 str = joined
+    __rets3 = __rets3 + "]"
+    return __rets3
+}
+
+pub fn translation_batch(input_json str) str {
+    let o = json.parse(input_json)
+    var bid str = ""
+    var bsh str = ""
+    var sid str = ""
+    var items_raw str = "[]"
+    var only_ids str = ""
+    var provider str = ""
+    var grant_id str = ""
+    var batch_id str = str.uuid()
+    try { bid = "" + o.book_id } catch { bid = "" }
+    try { bsh = "" + o.source_hash } catch { bsh = "" }
+    try { sid = "" + o.session_id } catch { sid = "" }
+    try { items_raw = "" + o.items_json } catch { items_raw = "[]" }
+    try { only_ids = "" + o.only_ids_json } catch { only_ids = "" }
+    try { provider = "" + o.provider } catch { provider = "" }
+    try { grant_id = "" + o.grant_id } catch { grant_id = "" }
+    try { let b0 str = "" + o.batch_id; if b0 != "" { batch_id = b0 } } catch { }
+    if bid == "" {
+        return ac_err("book_not_found", "book_id 必填")
+    }
+    let berr str = ac_book_source_err(bid, bsh)
+    if berr != "" {
+        return ac_err(berr, "书目或原件指纹不符")
+    }
+    let cfg str = translation_config_get()
+    let co = json.parse(cfg)
+    var active_p str = tr_str(co, "active_provider", "mymemory")
+    var use_p str = provider
+    if use_p == "" { use_p = active_p }
+    if use_p != "mymemory" && use_p != "custom_openai" {
+        return ac_err("unknown_translator", "不支持的翻译供应商")
+    }
+    var src str = tr_str(co, "default_src", "en")
+    var tgt str = tr_str(co, "default_tgt", "zh-CN")
+    try { let s0 str = "" + o.src_lang; if s0 != "" { src = s0 } } catch { }
+    try { let t0 str = "" + o.tgt_lang; if t0 != "" { tgt = t0 } } catch { }
+
+    var results str = "["
+    var completed_ids str = "[]"
+    var failed_ids str = "[]"
+    var remaining_ids str = "[]"
+    var ri int = 0
+    var stopped_reason str = ""
+    var skipped_cnt int = 0
+    var cache_hits int = 0
+    var items = json.parse(items_raw)
+    // First pass to know remaining unprocessed ids on stop
+    for it in items {
+        let id0 str = ""
+        id0 = id0 + it.id
+        var text0 str = ""
+        try { text0 = "" + it.text } catch { text0 = "" }
+        var tag0 str = ""
+        try { tag0 = "" + it.tag } catch { tag0 = "" }
+        var kind0 str = "body"
+        try { kind0 = "" + it.kind } catch { kind0 = "body" }
+        if item_tag_skipped(tag0, kind0) {
+            if ri > 0 { results = results + "," }
+            let sr str = "{\"id\":\""
+            sr = sr + json_escape(id0)
+            sr = sr + "\",\"ok\":true,\"skipped\":true}"
+            results = results + sr
+            skipped_cnt = skipped_cnt + 1
+            ri = ri + 1
+            continue
+        }
+        if stopped_reason != "" {
+            remaining_ids = string_list_add(remaining_ids, id0)
+            if ri > 0 { results = results + "," }
+            let rr str = "{\"id\":\""
+            rr = rr + json_escape(id0)
+            rr = rr + "\",\"ok\":false,\"pending\":true,\"code\":\"not_sent_after_stop\"}"
+            results = results + rr
+            ri = ri + 1
+            continue
+        }
+        if only_ids != "" && only_ids != "[]" && !string_list_has(only_ids, id0) {
+            if ri > 0 { results = results + "," }
+            let orow str = "{\"id\":\""
+            orow = orow + json_escape(id0)
+            orow = orow + "\",\"ok\":true,\"skipped\":true,\"filtered_by_retry\":true}"
+            results = results + orow
+            ri = ri + 1
+            continue
+        }
+        if batch_id != "" {
+            let chk_c str = ac_engine("req_check", batch_id, "")
+            let cc = json.parse(chk_c)
+            if cc.cancelled == true {
+                stopped_reason = "cancelled"
+                remaining_ids = string_list_add(remaining_ids, id0)
+                if ri > 0 { results = results + "," }
+                let cr str = "{\"id\":\""
+                cr = cr + json_escape(id0)
+                cr = cr + "\",\"ok\":false,\"pending\":true,\"code\":\"cancelled\"}"
+                results = results + cr
+                ri = ri + 1
+                continue
+            }
+        }
+        var text str = text0
+        if text == "" {
+            if ri > 0 { results = results + "," }
+            results = results + "{\"id\":\""
+            results = results + id0
+            results = results + "\",\"ok\":false,\"code\":\"empty_text\"}"
+            failed_ids = string_list_add(failed_ids, id0)
+            ri = ri + 1
+            continue
+        }
+        if text.len() > 12000 {
+            if ri > 0 { results = results + "," }
+            results = results + "{\"id\":\""
+            results = results + id0
+            results = results + "\",\"ok\":false,\"code\":\"segment_too_long\"}"
+            failed_ids = string_list_add(failed_ids, id0)
+            ri = ri + 1
+            continue
+        }
+        let ckey str = tr_cache_key(use_p, "", src, tgt, text)
+        let craw str = tr_cache_read(ckey, text, use_p)
+        let cpo = json.parse(craw)
+        if cpo.hit == true {
+            cache_hits = cache_hits + 1
+            completed_ids = string_list_add(completed_ids, id0)
+            if ri > 0 { results = results + "," }
+            let chrow str = "{\"id\":\""
+            chrow = chrow + id0
+            chrow = chrow + "\",\"ok\":true,\"cache_hit\":true,\"cache_rebuilt\":false,\"translated\":\""
+            chrow = chrow + json_escape("" + cpo.translated)
+            chrow = chrow + "\"}"
+            results = results + chrow
+            ri = ri + 1
+            continue
+        }
+        var cache_rebuilt_str str = "false"
+        try { let rb0 = "" + cpo.rebuilt; cache_rebuilt_str = rb0 } catch { }
+        // Apply only one grant on first uncached non-cached call for target provider
+        let gid_use str = grant_id
+        let call_r str = tr_one_call(use_p, text, src, tgt, gid_use)
+        if gid_use != "" { grant_id = "" }
+        let co_r = json.parse(call_r)
+        if co_r.ok != true {
+            var ecode str = "provider_error"
+            try { ecode = "" + co_r.code } catch { }
+            var emsg str = "翻译失败"
+            try { emsg = "" + co_r.message } catch { }
+            failed_ids = string_list_add(failed_ids, id0)
+            if ri > 0 { results = results + "," }
+            let erow str = "{\"id\":\""
+            erow = erow + id0
+            erow = erow + "\",\"ok\":false,\"code\":\""
+            erow = erow + ecode
+            erow = erow + "\",\"message\":\""
+            erow = erow + json_escape(emsg)
+            erow = erow + "\"}"
+            results = results + erow
+            if ecode == "quota_exhausted" {
+                stopped_reason = "quota_exhausted"
+            }
+            ri = ri + 1
+            continue
+        }
+        let tr_text str = ""
+        tr_text = tr_text + co_r.translated
+        let _cw str = tr_cache_write(ckey, tr_text, use_p)
+        completed_ids = string_list_add(completed_ids, id0)
+        if ri > 0 { results = results + "," }
+        let okrow str = "{\"id\":\""
+        okrow = okrow + id0
+        okrow = okrow + "\",\"ok\":true,\"cache_hit\":false,\"cache_rebuilt\":"
+        okrow = okrow + cache_rebuilt_str
+        okrow = okrow + ",\"translated\":\""
+        okrow = okrow + json_escape(tr_text)
+        okrow = okrow + "\"}"
+        results = results + okrow
+        ri = ri + 1
+    }
+    results = results + "]"
+
+    let usage_cfg str = translation_config_get()
+    var um_chars int = tr_int(json.parse(usage_cfg), "mm_usage_chars", 0)
+    var um_lim int = tr_int(json.parse(usage_cfg), "mm_monthly_char_limit", 0)
+    if use_p == "custom_openai" {
+        um_chars = tr_int(json.parse(usage_cfg), "co_usage_chars", 0)
+        um_lim = tr_int(json.parse(usage_cfg), "co_monthly_char_limit", 0)
+    }
+    let out str = "{\"ok\":true,\"batch_id\":\""
+    out = out + batch_id
+    out = out + "\",\"provider\":\""
+    out = out + use_p
+    out = out + "\",\"active_provider\":\""
+    out = out + active_p
+    out = out + "\",\"results\":"
+    out = out + results
+    out = out + ",\"completed_ids\":"
+    out = out + completed_ids
+    out = out + ",\"failed_ids\":"
+    out = out + failed_ids
+    out = out + ",\"remaining_ids\":"
+    out = out + remaining_ids
+    out = out + ",\"batch_stopped_reason\":\""
+    out = out + stopped_reason
+    out = out + "\",\"usage_chars\":"
+    out = out + um_chars.to_string()
+    out = out + ",\"monthly_char_limit\":"
+    out = out + um_lim.to_string()
+    out = out + ",\"cache_hits\":"
+    out = out + cache_hits.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn translation_cancel(batch_id str) str {
+    if batch_id == "" {
+        return ac_err("bad_batch_id", "batch_id 必填")
+    }
+    let r str = ac_engine("req_cancel", batch_id, "")
+    return r
+}
+
+// ── Context dictionary (C05-007) ────────────────────────────────────────────
+
+fn local_context_fallback(word str, before str, after str, reason str) str {
+    let lq str = "{\"query\":\""
+    lq = lq + json_escape(word)
+    lq = lq + "\",\"only_provider\":\"local\"}"
+    let lr_raw str = assist_lookup_run(lq)
+    var glosses str = ""
+    var found_n int = 0
+    try {
+        let lr = json.parse(lr_raw)
+        for pr in lr.local_results {
+            for m in pr.matches {
+                let d str = ""
+                d = d + m.definition
+                if d != "" {
+                    if found_n > 0 { glosses = glosses + "\n" }
+                    glosses = glosses + d
+                    found_n = found_n + 1
+                }
+            }
+        }
+    } catch { }
+    if glosses == "" {
+        glosses = "本地词典未收录该词；以下为原句上下文"
+    }
+    var out str = "{\"ok\":true,\"context_mode\":\"local_offline\",\"word\":\""
+    out = out + json_escape(word)
+    out = out + "\",\"before\":\""
+    out = out + json_escape(before)
+    out = out + "\",\"after\":\""
+    out = out + json_escape(after)
+    out = out + "\",\"meaning\":\""
+    out = out + json_escape(glosses)
+    out = out + "\",\"fallback_reason\":\""
+    out = out + json_escape(reason)
+    out = out + "\",\"external_sent\":false}"
+    return out
+}
+
+pub fn context_request_build(word str, before str, after str) str {
+    let cfg str = tr_cfg_internal()
+    let co = json.parse(cfg)
+    let burl str = tr_str(co, "co_base_url", "")
+    if burl == "" {
+        return ac_err("provider_config_missing", "语境自定义兼容端点未配置 base_url")
+    }
+    let model str = tr_str(co, "co_model", "local-assist")
+    let tpl str = tr_str(co, "co_prompt_template", "")
+    let inb str = "{\"base_url\":\""
+    inb = inb + json_escape(burl)
+    inb = inb + "\",\"model\":\""
+    inb = inb + json_escape(model)
+    inb = inb + "\""
+    if tpl != "" {
+        inb = inb + ",\"prompt_template\":\""
+        inb = inb + json_escape(tpl)
+        inb = inb + "\""
+    }
+    inb = inb + ",\"word\":\""
+    inb = inb + json_escape(word)
+    inb = inb + "\",\"before\":\""
+    inb = inb + json_escape(before)
+    inb = inb + "\",\"after\":\""
+    inb = inb + json_escape(after)
+    inb = inb + "\"}"
+    return ac_engine("online_build", "custom_openai_context", inb)
+}
+
+pub fn context_consent_preview(word str, before str, after str) str {
+    let bj str = context_request_build(word, before, after)
+    let b = json.parse(bj)
+    if b.ok != true { return bj }
+    let u str = ""
+    u = u + b.url
+    var body str = ""
+    try { body = "" + b.body } catch { body = "" }
+    let l1 str = u
+    l1 = l1 + "\n"
+    let full_r str = l1 + body
+    let rsha str = ac_sha256(full_r)
+    let cw str = before + word
+    let ctx_txt str = cw + after
+    var out str = "{\"ok\":true,\"provider\":\"custom_openai\",\"url\":\""
+    out = out + json_escape(u)
+    out = out + "\",\"body\":\""
+    out = out + json_escape(body)
+    out = out + "\",\"text_to_send\":\""
+    out = out + json_escape(ctx_txt)
+    out = out + "\",\"text_kind\":\"selection_context\",\"purpose\":\"语境词典（需发送前后文）\""
+    out = out + ",\"request_sha256\":\""
+    out = out + rsha
+    out = out + "\"}"
+    return out
+}
+
+pub fn context_lookup_run(input_json str) str {
+    let o = json.parse(input_json)
+    let word str = ""
+    word = word + o.word
+    if word.trim() == "" {
+        return ac_err("no_text", "语境查询词为空")
+    }
+    var before str = ""
+    var after str = ""
+    var mode str = "auto"
+    var grant_id str = ""
+    var sid str = "global"
+    var sel_seq int = 0
+    var req_id str = str.uuid()
+    try { before = "" + o.before } catch { before = "" }
+    try { after = "" + o.after } catch { after = "" }
+    try { let m0 str = "" + o.mode; if m0 != "" { mode = m0 } } catch { mode = "auto" }
+    try { grant_id = "" + o.grant_id } catch { grant_id = "" }
+    try { let s0 str = "" + o.session_id; if s0 != "" { sid = s0 } } catch { }
+    try { sel_seq = o.sel_seq } catch { sel_seq = 0 }
+    try { let r0 str = "" + o.request_id; if r0 != "" { req_id = r0 } } catch { }
+    if before.len() > 600 {
+        before = before.substr(before.len() - 600, 600)
+    }
+    if after.len() > 600 {
+        after = after.substr(0, 600)
+    }
+
+    let slot_key str = sid
+    slot_key = slot_key + "|context"
+    let rb_in str = "{\"sel_seq\":"
+    rb_in = rb_in + sel_seq.to_string()
+    rb_in = rb_in + ",\"request_id\":\""
+    rb_in = rb_in + req_id
+    rb_in = rb_in + "\"}"
+    let rb = json.parse(ac_engine("req_begin", slot_key, rb_in))
+    if rb.ok != true {
+        return ac_err("stale_request", "语境请求已被更新选区取代")
+    }
+
+    var want_online bool = true
+    if mode == "local" {
+        want_online = false
+    }
+    if want_online {
+        let bj str = context_request_build(word, before, after)
+        let b = json.parse(bj)
+        if b.ok != true {
+            if mode == "online" {
+                return bj
+            }
+        } else {
+            let u str = ""
+            u = u + b.url
+            var body str = ""
+            try { body = "" + b.body } catch { body = "" }
+            let auth_s str = authorize_request("custom_openai", u, body, "selection_context", grant_id)
+            let ao = json.parse(auth_s)
+            if ao.ok != true {
+                var acode str = "provider_not_authorized"
+                try { acode = "" + ao.code } catch { }
+                if mode == "online" {
+                    return auth_s
+                }
+                let out_auto str = local_context_fallback(word, before, after, acode)
+                return out_auto
+            }
+            var hreq str = "{\"method\":\"POST\",\"timeout_ms\":15000,\"headers\":{\"Content-Type\":\"application/json\"},\"body\":\""
+            hreq = hreq + json_escape(body)
+            hreq = hreq + "\"}"
+            let key str = tr_key_internal()
+            if key != "" {
+                let hk str = ",\"bearer\":\""
+                hk = hk + json_escape(key)
+                hk = hk + "\"}"
+                hreq = hreq.substr(0, hreq.len() - 1) + hk
+            }
+            let hraw str = ac_engine("http_req", u, hreq)
+            let hr = json.parse(hraw)
+            if hr.ok == true {
+                let st int = hr.status
+                if st >= 200 && st < 300 {
+                    let pin str = "{\"body_text\":\""
+                    pin = pin + json_escape("" + hr.body)
+                    pin = pin + "\"}"
+                    pin = pin + "}"
+                    let praw str = ac_engine("online_parse", "openai_chat", pin)
+                    let po = json.parse(praw)
+                    if po.ok == true {
+                        let mean str = ""
+                        mean = mean + po.content
+                        let exc1 str = before + word
+                        let exc str = exc1 + after
+                        var okout str = "{\"ok\":true,\"context_mode\":\"llm\",\"word\":\""
+                        okout = okout + json_escape(word)
+                        okout = okout + "\",\"before\":\""
+                        okout = okout + json_escape(before)
+                        okout = okout + "\",\"after\":\""
+                        okout = okout + json_escape(after)
+                        okout = okout + "\",\"meaning\":\""
+                        okout = okout + json_escape(mean)
+                        okout = okout + "\",\"excerpt\":\""
+                        okout = okout + json_escape(exc)
+                        okout = okout + "\",\"external_sent\":true}"
+                        let commit_in str = "{\"request_id\":\""
+                        commit_in = commit_in + req_id
+                        commit_in = commit_in + "\",\"result_json\":\""
+                        commit_in = commit_in + json_escape(okout)
+                        commit_in = commit_in + "\"}"
+                        let cr = json.parse(ac_engine("req_commit", slot_key, commit_in))
+                        if cr.ok != true {
+                            return ac_err("stale_request", "迟到语境结果被丢弃")
+                        }
+                        return okout
+                    }
+                }
+                if mode == "online" {
+                    return ac_err("context_provider_error", "语境服务返回失败")
+                }
+            } else if mode == "online" {
+                return ac_err("context_network_error", "语境网络请求失败")
+            }
+            if mode == "auto" {
+                return local_context_fallback(word, before, after, "online_context_failed")
+            }
+        }
+    }
+    return local_context_fallback(word, before, after, "local_mode")
+}

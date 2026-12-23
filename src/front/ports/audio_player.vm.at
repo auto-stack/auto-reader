@@ -1,0 +1,4 @@
+fn playAssistAudioUrl(url str) str {
+    let u str = url
+    return "synthesized_url_ready"
+}

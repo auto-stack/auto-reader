@@ -1,0 +1,873 @@
+// reading_query.at — READER-017 防剧透本书问答、语境证据与人物/术语分析。
+// 纪律：默认只读取 chapter <= effective_max 的章正文；不为「提示」检索未读章；
+// 每条引用返回前均过 locator_verify_core；本模块不导入也不调用任何 fp_note_* 写接口。
+
+use auto.json: JsonValue
+use pathx: join, json_escape, mkdirs
+use library: data_dir, book_json, chapter_json, write_with_backup, locator_verify_core, get_reading_json
+use assist_settings: authorize_request
+use assist_common: ac_err, ac_sha256, ac_engine, ac_chapter_count, ac_chapter_body, ac_count_occ, ac_window_at, ac_build_anchor_json, ac_urlencode
+
+fn scope_grant_dir() str {
+    let base str = join(data_dir(), "assist-scope-grants")
+    let _m int = mkdirs(base)
+    return base
+}
+
+fn audit_dir() str {
+    let base str = join(data_dir(), "assist-query-audit")
+    let _m int = mkdirs(base)
+    return base
+}
+
+fn progress_ch_of(book_id str) int {
+    let prj str = get_reading_json(book_id)
+    if prj == "" || prj == "{}" {
+        return 0
+    }
+    try {
+        let p = json.parse(prj)
+        // reading record may nest state/locator; extract chapter_number if present.
+        if p.chapter_number != null {
+            let cn int = p.chapter_number
+            return cn
+        }
+        if p.chapter != null {
+            let c2 int = p.chapter
+            return c2
+        }
+    } catch { }
+    return 0
+}
+
+pub fn query_scope_expand(input_json str) str {
+    let o = json.parse(input_json)
+    let bid str = ""
+    bid = bid + o.book_id
+    let req_ch int = o.requested_chapter
+    var confirm int = 0
+    try { confirm = o.confirm } catch { confirm = 0 }
+    if confirm != 1 {
+        return ac_err("scope_confirm_required", "扩大取证范围须显式确认 confirm=1")
+    }
+    let bj str = book_json(bid)
+    if bj == "" {
+        return ac_err("book_not_found", "书目不存在")
+    }
+    let total_ch int = ac_chapter_count(bid)
+    if req_ch < 1 || req_ch > total_ch {
+        return ac_err("bad_chapter_range", "目标章节超出本书范围")
+    }
+    let cur_ch int = progress_ch_of(bid)
+    if req_ch <= cur_ch && cur_ch > 0 {
+        return ac_err("scope_already_within_progress", "目标范围未超出当前阅读进度，无需扩展令牌")
+    }
+    let tok str = "sg-"
+    tok = tok + str.uuid()
+    let tp str = join(scope_grant_dir(), tok + ".json")
+    let doc str = "{\"token\":\""
+    doc = doc + tok
+    doc = doc + "\",\"book_id\":\""
+    doc = doc + bid
+    doc = doc + "\",\"max_chapter_allowed\":"
+    doc = doc + req_ch.to_string()
+    doc = doc + ",\"created_sec\":"
+    doc = doc + time.now_sec().to_string()
+    doc = doc + "}"
+    if write_with_backup(tp, doc) != 0 {
+        return ac_err("scope_grant_write_failed", "范围令牌写入失败")
+    }
+    let out str = "{\"ok\":true,\"scope_token\":\""
+    out = out + tok
+    out = out + "\",\"max_chapter_allowed\":"
+    out = out + req_ch.to_string()
+    out = out + "}"
+    return out
+}
+
+fn effective_max_chapter(book_id str, cur_chapter int, scope_token str) int {
+    let total int = ac_chapter_count(book_id)
+    if total < 1 { return 1 }
+    var mx int = cur_chapter
+    if mx < 1 { mx = 1 }
+    let pch int = progress_ch_of(book_id)
+    if pch > 0 && mx > pch {
+        mx = pch
+    }
+    if scope_token != "" {
+        let tp str = join(scope_grant_dir(), scope_token + ".json")
+        if fs.exists(tp) {
+            let t = json.parse(fs.read_text(tp))
+            let tb str = ""
+            tb = tb + t.book_id
+            let tmax int = t.max_chapter_allowed
+            if tb == book_id {
+                // Caller still supplies requested max via cur_chapter; permit up to token cap.
+                var want int = cur_chapter
+                if want > tmax { want = tmax }
+                if want > mx { mx = want }
+            }
+        }
+    }
+    if mx > total { mx = total }
+    if mx < 1 { mx = 1 }
+    return mx
+}
+
+// Token extraction for scoring: ASCII words + CJK bigrams (terms array as JSON string).
+fn query_terms_json(q str) str {
+    var out str = "["
+    var cnt int = 0
+    // ASCII runs
+    var cur_ascii str = ""
+    var i int = 0
+    while i < q.len() {
+        let ch str = q.substr(i, 1)
+        let code_ok bool = ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".find(ch) >= 0)
+        if code_ok {
+            cur_ascii = cur_ascii + ch
+        } else {
+            if cur_ascii.len() >= 2 {
+                if cnt > 0 { out = out + "," }
+                out = out + json_escape(cur_ascii.lower())
+                cnt = cnt + 1
+            }
+            cur_ascii = ""
+        }
+        i = i + 1
+    }
+    if cur_ascii.len() >= 2 {
+        if cnt > 0 { out = out + "," }
+        out = out + json_escape(cur_ascii.lower())
+        cnt = cnt + 1
+    }
+    // CJK bigrams: scan characters via substr units (non-ASCII runs of length>=2).
+    var cjk_run str = ""
+    i = 0
+    while i < q.len() {
+        let ch2 str = q.substr(i, 1)
+        let is_ascii_ch bool = ch2.len() == 1 && ("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ,.;:!?()（）\"'“”‘’、。，！？；：-\n\t".find(ch2) >= 0)
+        if !is_ascii_ch {
+            cjk_run = cjk_run + ch2
+        } else {
+            if cjk_run.len() >= 2 {
+                let rn int = cjk_run.len()
+                var k int = 0
+                while k < rn - 1 {
+                    let bg str = cjk_run.substr(k, 2)
+                    if cnt > 0 { out = out + "," }
+                    out = out + json_escape(bg)
+                    cnt = cnt + 1
+                    if cnt >= 24 { break }
+                    k = k + 1
+                }
+            }
+            cjk_run = ""
+        }
+        if cnt >= 24 { break }
+        i = i + 1
+    }
+    if cjk_run.len() >= 2 && cnt < 24 {
+        let rn2 int = cjk_run.len()
+        var k2 int = 0
+        while k2 < rn2 - 1 && cnt < 24 {
+            let bg2 str = cjk_run.substr(k2, 2)
+            if cnt > 0 { out = out + "," }
+            out = out + json_escape(bg2)
+            cnt = cnt + 1
+            k2 = k2 + 1
+        }
+    }
+    let __rets0 str = out
+    __rets0 = __rets0 + "]"
+    return __rets0
+}
+
+fn score_text(text str, terms_json str) int {
+    let lower_t str = text.lower()
+    let arr = json.parse(terms_json)
+    var score int = 0
+    for t in arr {
+        let term str = ""
+        term = term + t
+        let cnt int = ac_count_occ(lower_t, term)
+        score = score + cnt * term.len()
+    }
+    return score
+}
+
+// Build one verified citation object JSON string, or "" if verification fails.
+fn build_citation_json(book_id str, ch int, quote str, k_in_ch int, line_text str, occ_in_block int, block_match_idx int, score int, cid str) str {
+    let lj str = ac_build_anchor_json(book_id, ch, quote, k_in_ch)
+    if lj == "" {
+        return ""
+    }
+    let verr str = locator_verify_core(book_id, lj)
+    if verr != "" {
+        return ""
+    }
+    let body str = ac_chapter_body(book_id, ch)
+    let ctxj str = ac_window_at(body, quote, k_in_ch)
+    if ctxj == "" {
+        return ""
+    }
+    let lo = json.parse(lj)
+    let lq str = ""
+    lq = lq + lo.quote
+    if lq != quote {
+        return ""
+    }
+    let out str = "{\"citation_id\":\""
+    out = out + cid
+    out = out + "\",\"chapter\":"
+    out = out + ch.to_string()
+    out = out + ",\"spine_index\":"
+    out = out + ch.to_string()
+    out = out + ",\"quote\":\""
+    out = out + json_escape(quote)
+    out = out + "\",\"context\":"
+    out = out + ctxj
+    out = out + ",\"locator_json\":\""
+    out = out + json_escape(lj)
+    out = out + "\",\"line_text\":\""
+    out = out + json_escape(line_text)
+    out = out + "\",\"occ_in_block\":"
+    out = out + occ_in_block.to_string()
+    out = out + ",\"block_match_index\":"
+    out = out + block_match_idx.to_string()
+    out = out + ",\"score\":"
+    out = out + score.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn reading_query_run(input_json str) str {
+    let o = json.parse(input_json)
+    let bid str = ""
+    bid = bid + o.book_id
+    let bsh str = ""
+    bsh = bsh + o.source_hash
+    let q str = ""
+    q = q + o.query
+    var cur_ch int = 1
+    try { cur_ch = o.current_chapter } catch { cur_ch = 1 }
+    var scope_tok str = ""
+    try { scope_tok = "" + o.scope_token } catch { scope_tok = "" }
+    var use_llm int = 0
+    try { use_llm = o.use_llm } catch { use_llm = 0 }
+    var grant_id str = ""
+    try { grant_id = "" + o.grant_id } catch { grant_id = "" }
+    if q.trim() == "" {
+        return ac_err("empty_query", "问题不能为空")
+    }
+    if bid == "" || book_json(bid) == "" {
+        return ac_err("book_not_found", "书目不存在")
+    }
+    if bsh != "" {
+        let bo = json.parse(book_json(bid))
+        let cur_sh str = ""
+        cur_sh = cur_sh + bo.source_hash
+        if cur_sh != bsh {
+            return ac_err("source_hash_mismatch", "问题携带的原件指纹与当前书不符")
+        }
+    }
+    let max_ch int = effective_max_chapter(bid, cur_ch, scope_tok)
+    let terms str = query_terms_json(q)
+    let terms_arr = json.parse(terms)
+    let has_terms int = terms_arr.len()
+
+    // Build passages only from chapters 1..=max_ch.
+    var passages_json str = "["
+    var chunks_arr str = "["
+    var chapters_searched str = "["
+    var retrieval_input_text str = ""
+    var pcount int = 0
+    var ch int = 1
+    while ch <= max_ch {
+        let body str = ac_chapter_body(bid, ch)
+        if ch > 1 { chapters_searched = chapters_searched + "," }
+        chapters_searched = chapters_searched + ch.to_string()
+        if body != "" {
+            let lines = body.split("\n")
+            // Group lines into ~420-char passages while tracking starting line index.
+            var cur_block str = ""
+            var start_line int = 0
+            var lno int = 0
+            var total_lines int = lines.len()
+            for ln in lines {
+                let ltxt str = ""
+                ltxt = ltxt + ln
+                let trimmed str = ltxt.trim()
+                if trimmed != "" {
+                    if cur_block == "" {
+                        start_line = lno
+                    }
+                    if cur_block != "" && cur_block.len() > 360 {
+                        let psc int = score_text(cur_block, terms)
+                        if pcount > 0 { passages_json = passages_json + "," }
+                        var pj str = "{\"chapter\":"
+                        pj = pj + ch.to_string()
+                        pj = pj + ",\"start_line\":"
+                        pj = pj + start_line.to_string()
+                        pj = pj + ",\"text\":\""
+                        pj = pj + json_escape(cur_block)
+                        pj = pj + "\",\"score\":"
+                        pj = pj + psc.to_string()
+                        pj = pj + "}"
+                        passages_json = passages_json + pj
+                        if pcount < 200 {
+                            if pcount > 0 { chunks_arr = chunks_arr + "," }
+                            var cj0 str = "{\"chapter\":"
+                            cj0 = cj0 + ch.to_string()
+                            cj0 = cj0 + ",\"sha256\":\""
+                            cj0 = cj0 + ac_sha256(cur_block)
+                            cj0 = cj0 + "\"}"
+                            chunks_arr = chunks_arr + cj0
+                        }
+                        retrieval_input_text = retrieval_input_text + cur_block
+                        retrieval_input_text = retrieval_input_text + "\n"
+                        pcount = pcount + 1
+                        cur_block = ""
+                    }
+                    if cur_block == "" {
+                        cur_block = trimmed
+                    } else {
+                        cur_block = cur_block + "\n"
+                        cur_block = cur_block + trimmed
+                    }
+                }
+                lno = lno + 1
+            }
+            if cur_block != "" {
+                let psc2 int = score_text(cur_block, terms)
+                if pcount > 0 { passages_json = passages_json + "," }
+                var pj2 str = "{\"chapter\":"
+                pj2 = pj2 + ch.to_string()
+                pj2 = pj2 + ",\"start_line\":"
+                pj2 = pj2 + start_line.to_string()
+                pj2 = pj2 + ",\"text\":\""
+                pj2 = pj2 + json_escape(cur_block)
+                pj2 = pj2 + "\",\"score\":"
+                pj2 = pj2 + psc2.to_string()
+                pj2 = pj2 + "}"
+                passages_json = passages_json + pj2
+                retrieval_input_text = retrieval_input_text + cur_block
+                retrieval_input_text = retrieval_input_text + "\n"
+                pcount = pcount + 1
+            }
+        }
+        ch = ch + 1
+    }
+    chapters_searched = chapters_searched + "]"
+    if pcount < 200 { chunks_arr = chunks_arr + "]" } else { chunks_arr = "[]" }
+    passages_json = passages_json + "]"
+    let _dummy int = has_terms
+
+    // Select top 4 positive-score passages (simple selection sort over parsed array indices).
+    let pvals = json.parse(passages_json)
+    var picked str = "[]"
+    var used_idx str = "[]"
+    var pick_iter int = 0
+    while pick_iter < 4 {
+        var best_score int = 0
+        var best_p str = ""
+        for p in pvals {
+            let sc int = p.score
+            let chtmp int = p.chapter
+            let stmp int = p.start_line
+            let key_str str = chtmp.to_string()
+            key_str = key_str + ":"
+            key_str = key_str + stmp.to_string()
+            let already bool = string_list_has_simple(used_idx, key_str)
+            if !already && sc > best_score {
+                best_score = sc
+                var bp str = "{\"chapter\":"
+                bp = bp + chtmp.to_string()
+                bp = bp + ",\"start_line\":"
+                bp = bp + stmp.to_string()
+                bp = bp + ",\"text\":\""
+                bp = bp + json_escape("" + p.text)
+                bp = bp + "\",\"score\":"
+                bp = bp + sc.to_string()
+                bp = bp + "}"
+                best_p = bp
+            }
+        }
+        if best_p == "" { break }
+        let bo = json.parse(best_p)
+        let bkey str = bo.chapter.to_string()
+        bkey = bkey + ":"
+        bkey = bkey + bo.start_line.to_string()
+        used_idx = string_list_add_simple(used_idx, bkey)
+        if pick_iter > 0 { picked = picked + "," }
+        picked = picked + best_p
+        pick_iter = pick_iter + 1
+    }
+    picked = picked + "]"
+    return finish_query_answer(bid, max_ch, q, chapters_searched, retrieval_input_text, picked, cur_ch, use_llm, grant_id, chunks_arr)
+}
+
+fn string_list_has_simple(arr_json str, val str) bool {
+    let arr = json.parse(arr_json)
+    for x in arr {
+        if ("" + x) == val { return true }
+    }
+    return false
+}
+
+fn string_list_add_simple(arr_json str, val str) str {
+    if string_list_has_simple(arr_json, val) { return arr_json }
+    let e str = json_escape(val)
+    if arr_json == "[]" {
+        let ret_str str = "["
+        ret_str = ret_str + e
+        ret_str = ret_str + "]"
+        return ret_str
+    }
+    let b str = arr_json.substr(0, arr_json.len() - 1)
+    let m str = b
+    m = m + ","
+    m = m + e
+    let __rets1 str = m
+    __rets1 = __rets1 + "]"
+    return __rets1
+}
+
+
+fn best_sentence_piece(line_raw str, terms str) str {
+    let sep str = "。"
+    let dl int = sep.len()
+    let parts = line_raw.split(sep)
+    var off int = 0
+    var best_q str = ""
+    var best_off int = 0
+    var best_sc int = 0
+    for part in parts {
+        let plen int = part.len()
+        let cand str = part.trim()
+        if cand.len() >= 8 && cand.len() <= 240 {
+            // leading whitespace width in part (consistent units)
+            var lead int = 0
+            while lead < plen {
+                let ch str = part.substr(lead, 1)
+                if ch.trim() != "" { break }
+                lead = lead + 1
+            }
+            let sc int = score_text(cand, terms)
+            if sc > best_sc {
+                best_sc = sc
+                best_q = cand
+                best_off = off + lead
+            }
+        }
+        let __c0 str = off
+        __c0 = __c0 + plen
+        __c0 = __c0 + dl
+        off = __c0
+    }
+    if best_q == "" { return "" }
+    var out str = "{\"quote\":\"" + json_escape(best_q)
+    out = out + "\",\"off\":"
+    let __c1 str = out
+    __c1 = __c1 + best_off.to_string()
+    __c1 = __c1 + "}"
+    out = __c1
+    return out
+}
+fn pos_of_kth(body str, quote str, k int) int {
+    let hl int = body.len()
+    let nl int = quote.len()
+    let parts = body.split(quote)
+    let np int = parts.len()
+    if k < 1 || k >= np { return -1 }
+    var i int = 0
+    var pos int = 0
+    for p in parts {
+        if i + 1 == k {
+            pos = pos + p.len()
+            return pos
+        }
+        pos = pos + p.len() + nl
+        i = i + 1
+    }
+    let _unused int = hl
+    return -1
+}
+
+fn line_start_offset(body str, line_no int) int {
+    if line_no <= 0 { return 0 }
+    let parts = body.split("\n")
+    var i int = 0
+    var off int = 0
+    for p in parts {
+        if i >= line_no { break }
+        off = off + p.len()
+        off = off + 1
+        i = i + 1
+    }
+    return off
+}
+
+fn prior_line_text_matches(body str, line_no int, want_line str) int {
+    let parts = body.split("\n")
+    var i int = 0
+    var cnt int = 0
+    for p in parts {
+        if i >= line_no { break }
+        let pt str = ""
+        pt = pt + p
+        if pt.trim() == want_line {
+            cnt = cnt + 1
+        }
+        i = i + 1
+    }
+    let __rets2 str = cnt
+    __rets2 = __rets2 + 1
+    return __rets2
+}
+
+fn finish_query_answer(bid str, max_ch int, q str, chapters_searched str, retrieval_input_text str, picked str, cur_ch int, use_llm int, grant_id str, chunks_arr str) str {
+    let pvals = json.parse(picked)
+    var cites str = "["
+    var cc int = 0
+    var dropped int = 0
+    var cid_n int = 1
+
+    for p in pvals {
+        let ch int = p.chapter
+        let st_line int = p.start_line
+        let ptext str = ""
+        ptext = ptext + p.text
+        let body str = ac_chapter_body(bid, ch)
+        let plines = ptext.split("\n")
+        // Choose up to 2 best lines in this passage containing query terms.
+        var best_li int = -1
+        var best_ls int = 0
+        var second_li int = -1
+        var second_ls int = 0
+        var l_idx int = 0
+        for pl in plines {
+            let pls str = ""
+            pls = pls + pl
+            let tl str = pls.trim()
+            let sc int = score_text(tl, terms)
+            if tl.len() >= 8 && tl.len() <= 240 && sc > 0 {
+                if sc > best_ls {
+                    second_li = best_li
+                    second_ls = best_ls
+                    best_li = l_idx
+                    best_ls = sc
+                } else if sc > second_ls {
+                    second_li = l_idx
+                    second_ls = sc
+                }
+            }
+            l_idx = l_idx + 1
+        }
+        // Build chosen line indices in order best then second.
+        var order_lis str = "[]"
+        if best_li >= 0 {
+            order_lis = order_lis.replace("]", ("" + best_li.to_string()) + "]")
+        }
+        if second_li >= 0 && cc + 1 < 8 {
+            if order_lis == "[]" {
+                order_lis = order_lis + second_li.to_string()
+                order_lis = order_lis + "]"
+            } else {
+                let add_second str = ","
+                add_second = add_second + second_li.to_string()
+                let rep_second str = add_second
+                rep_second = rep_second + "]"
+                order_lis = order_lis.replace("]", rep_second)
+            }
+        }
+        for li_v in json.parse(order_lis) {
+            let li str = ""
+            li = li + li_v
+            var chosen_line_full str = ""
+            var fetch_i int = 0
+            for plx in plines {
+                if fetch_i == li { chosen_line_full = "" + plx }
+                fetch_i = fetch_i + 1
+            }
+            var chosen str = chosen_line_full.trim()
+            var off_in_line int = 0
+            let bpj str = best_sentence_piece(chosen_line_full, terms)
+            if bpj != "" {
+                try {
+                    let bpo = json.parse(bpj)
+                    let bq str = "" + bpo.quote
+                    let bo int = bpo.off
+                    if bq != "" {
+                        chosen = bq
+                        off_in_line = bo
+                    }
+                } catch { }
+            }
+            if chosen != "" && chosen.len() <= 256 {
+                // Compute exact chapter-local occurrence k of this specific occurrence.
+                let abs_line int = st_line + li
+                let raw_abs_lines = body.split("\n")
+                var raw_line str = chosen_line_full
+                var rli int = 0
+                for rl in raw_abs_lines {
+                    if rli == abs_line { raw_line = "" + rl }
+                    rli = rli + 1
+                }
+                let line_start int = line_start_offset(body, abs_line)
+                let pos_in_body int = line_start + off_in_line
+                var pos_ok bool = true
+                if pos_in_body < 0 || pos_in_body > body.len() { pos_ok = false }
+                var k_in_ch int = 1
+                var occ_in_blk int = 1
+                if pos_ok {
+                    let bprefix str = body.substr(0, pos_in_body)
+                    k_in_ch = ac_count_occ(bprefix, chosen) + 1
+                    let lprefix str = raw_line.substr(0, off_in_line)
+                    occ_in_blk = ac_count_occ(lprefix, chosen) + 1
+                }
+                if pos_ok && k_in_ch >= 1 {
+                    let bmatch_idx int = prior_line_text_matches(body, abs_line, line_txt)
+                    let cid str = "c" + cid_n.to_string()
+                    cid_n = cid_n + 1
+                    let cj str = build_citation_json(bid, ch, chosen, k_in_ch, line_txt, occ_in_blk, bmatch_idx, best_ls, cid)
+                    if cj == "" {
+                        dropped = dropped + 1
+                    } else {
+                        let cobj = json.parse(cj)
+                        let ckey str = "" + cobj.locator_json
+                        let dup bool = cites.contains(json_escape(ckey))
+                        if !dup {
+                            if cc > 0 { cites = cites + "," }
+                            cites = cites + cj
+                            cc = cc + 1
+                        }
+                    }
+                }
+            }
+        }
+    }
+    cites = cites + "]"
+    return build_final_query_json(bid, max_ch, q, chapters_searched, retrieval_input_text, cites, cc, dropped, cur_ch, use_llm, grant_id, chunks_arr)
+}
+
+fn build_final_query_json(bid str, max_ch int, q str, chapters_searched str, retrieval_input_text str, cites str, cc int, dropped int, cur_ch int, use_llm int, grant_id str, chunks_arr str) str {
+    let total_ch int = ac_chapter_count(bid)
+    let can_expand bool = max_ch < total_ch
+    var can_ex_s str = "false"
+    var has_ev_s str = "false"
+    if can_expand { can_ex_s = "true" }
+    var answer str = ""
+    var answer_mode str = "extractive_verified"
+    if cc == 0 {
+        answer = "在当前已读范围（第 1 至第 "
+        answer = answer + max_ch.to_string()
+        answer = answer + " 章）内未找到可核验原文依据；未引用未读章节。"
+    } else {
+        has_ev_s = "true"
+        var first_n int = 0
+        for c in json.parse(cites) {
+            if first_n >= 3 { break }
+            let q0 str = ""
+            q0 = q0 + c.quote
+            if first_n > 0 { answer = answer + "\n——\n" }
+            answer = answer + q0
+            first_n = first_n + 1
+        }
+    }
+
+    return finish_with_llm(bid, max_ch, q, chapters_searched, retrieval_input_text, cites, cc, dropped, can_ex_s, has_ev_s, answer, answer_mode, cur_ch, use_llm, grant_id, chunks_arr, total_ch)
+}
+
+
+fn finish_with_llm(bid str, max_ch int, q str, chapters_searched str, retrieval_input_text str, cites str, cc int, dropped int, can_ex_s str, has_ev_s str, answer_in str, answer_mode_in str, cur_ch int, use_llm int, grant_id str, chunks_arr str, total_ch int) str {
+    var answer str = answer_in
+    var answer_mode str = answer_mode_in
+    var llm_info str = "\"not_requested\""
+    if use_llm == 1 && cc > 0 {
+        // Build context strictly from verified citation quotes (all within max_ch).
+        var ctx_str str = ""
+        var cn int = 0
+        for c in json.parse(cites) {
+            if cn >= 4 { break }
+            if cn > 0 { ctx_str = ctx_str + "\n" }
+            ctx_str = ctx_str + ("" + c.quote)
+            cn = cn + 1
+        }
+        let tcfg_raw str = query_tr_cfg_raw()
+        let tco = json.parse(tcfg_raw)
+        let burl str = ""
+        burl = burl + tco.co_base_url
+        if burl != "" {
+            let inb str = "{\"base_url\":\""
+            inb = inb + json_escape(burl)
+            inb = inb + "\",\"model\":\""
+            inb = inb + json_escape(tr_field_str(tco, "co_model", "local-assist"))
+            inb = inb + "\",\"text\":\""
+            inb = inb + json_escape(q)
+            inb = inb + "\",\"context\":\""
+            inb = inb + json_escape(ctx_str)
+            inb = inb + "\"}"
+            let bj str = ac_engine("online_build", "custom_openai_qa", inb)
+            let b = json.parse(bj)
+            if b.ok == true {
+                let u str = ""
+                u = u + b.url
+                let body str = ""
+                body = body + b.body
+                let auth_r str = authorize_request("custom_openai", u, body, "selection", grant_id)
+                let ao = json.parse(auth_r)
+                if ao.ok == true {
+                    var hreq str = "{\"method\":\"POST\",\"timeout_ms\":15000,\"headers\":{\"Content-Type\":\"application/json\"},\"body\":\""
+                    hreq = hreq + json_escape(body)
+                    hreq = hreq + "\"}"
+                    let hraw str = ac_engine("http_req", u, hreq)
+                    let hr = json.parse(hraw)
+                    if hr.ok == true {
+                        let pin str = "{\"body_text\":\""
+                        pin = pin + json_escape("" + hr.body)
+                        pin = pin + "\"}"
+                        let praw str = ac_engine("online_parse", "openai_chat", pin)
+                        let po = json.parse(praw)
+                        if po.ok == true {
+                            let content str = ""
+                            content = content + po.content
+                            // Verify 「...」 claims against retrieved verified quotes only.
+                            var v_cnt int = 0
+                            var r_cnt int = 0
+                            let qparts = content.split("「")
+                            var qi int = 0
+                            for qp in qparts {
+                                if qi > 0 {
+                                    let qp_str str = ""
+                                    qp_str = qp_str + qp
+                                    let subp = qp_str.split("」")
+                                    let first_piece = subp.len() > 0
+                                    if first_piece {
+                                        var claimed str = ""
+                                        var ci2 int = 0
+                                        for cp in subp {
+                                            if ci2 == 0 { claimed = "" + cp }
+                                            ci2 = ci2 + 1
+                                        }
+                                        if claimed != "" && !ctx_str.contains(claimed) {
+                                            r_cnt = r_cnt + 1
+                                        } else if claimed != "" {
+                                            v_cnt = v_cnt + 1
+                                        }
+                                    }
+                                }
+                                qi = qi + 1
+                            }
+                            llm_info = "{\"mode\":\"llm_checked\",\"quotes_verified\":"
+                            llm_info = llm_info + v_cnt.to_string()
+                            llm_info = llm_info + ",\"quotes_rejected\":"
+                            llm_info = llm_info + r_cnt.to_string()
+                            llm_info = llm_info + "}"
+                            if r_cnt == 0 {
+                                answer = content
+                                answer_mode = "llm_quote_verified"
+                            } else {
+                                answer_mode = "llm_unverified_fell_back_extractive"
+                            }
+                        }
+                    }
+                } else {
+                    let ec str = ""
+                    ec = ec + ao.code
+                    llm_info = llm_info + ec
+                    llm_info = llm_info + "\""
+                }
+            }
+        } else {
+            llm_info = "\"llm_not_configured\""
+        }
+    }
+
+    let query_id str = "q-"
+    query_id = query_id + str.uuid()
+    // Persist retrieval input audit (chapters_searched + corpus text actually indexed) to isolated data dir.
+    let ad str = audit_dir()
+    let afn str = join(ad, query_id + ".json")
+    let adoc str = "{\"query_id\":\""
+    adoc = adoc + query_id
+    adoc = adoc + "\",\"book_id\":\""
+    adoc = adoc + bid
+    adoc = adoc + "\",\"max_chapter\":"
+    adoc = adoc + max_ch.to_string()
+    adoc = adoc + ",\"chapters_searched\":"
+    adoc = adoc + chapters_searched
+    adoc = adoc + ",\"retrieval_input_text\":\""
+    adoc = adoc + json_escape(retrieval_input_text)
+    adoc = adoc + "\",\"chunks\":"
+    adoc = adoc + chunks_arr
+    adoc = adoc + ",\"citations_count\":"
+    adoc = adoc + cc.to_string()
+    adoc = adoc + "}"
+    let _wa int = write_with_backup(afn, adoc)
+    let book_sh str = ac_sha256(bid)
+    let latest_name str = "latest-"
+    latest_name = latest_name + book_sh.substr(0, 24)
+    latest_name = latest_name + ".json"
+    let latest_p str = join(ad, latest_name)
+    let _wb int = write_with_backup(latest_p, adoc)
+
+    let out str = "{\"ok\":true,\"query_id\":\""
+    out = out + query_id
+    out = out + "\",\"has_evidence\":"
+    out = out + has_ev_s
+    out = out + ",\"max_chapter\":"
+    out = out + max_ch.to_string()
+    out = out + ",\"current_chapter\":"
+    out = out + cur_ch.to_string()
+    out = out + ",\"chapter_count\":"
+    out = out + total_ch.to_string()
+    out = out + ",\"chapters_searched\":"
+    out = out + chapters_searched
+    out = out + ",\"answer\":\""
+    out = out + json_escape(answer)
+    out = out + "\",\"answer_mode\":\""
+    out = out + answer_mode
+    out = out + "\",\"citations\":"
+    out = out + cites
+    out = out + ",\"citation_count\":"
+    out = out + cc.to_string()
+    out = out + ",\"dropped_citations\":"
+    out = out + dropped.to_string()
+    out = out + ",\"can_expand_scope\":"
+    out = out + can_ex_s
+    out = out + ",\"llm_check\":"
+    out = out + llm_info
+    out = out + ",\"notes_written\":false}"
+    return out
+}
+
+fn query_tr_cfg_raw() str {
+    let p str = join(data_dir(), "translation-settings.json")
+    if !fs.exists(p) { return "{}" }
+    return fs.read_text(p)
+}
+
+fn tr_field_str(o JsonValue, k str, def str) str {
+    if k == "co_model" {
+        try { let s str = "" + o.co_model; if s != "" { return s } } catch { }
+    }
+    return def
+}
+
+pub fn query_audit_latest(book_id str) str {
+    let sh str = ac_sha256(book_id)
+    let lname str = "latest-"
+    lname = lname + sh.substr(0, 24)
+    let lfile str = lname
+    lfile = lfile + ".json"
+    let p str = join(audit_dir(), lfile)
+    if !fs.exists(p) {
+        return "{\"found\":false}"
+    }
+    let raw str = fs.read_text(p)
+    let __rets3 str = "{\"found\":true,\"audit\":"
+    __rets3 = __rets3 + raw
+    __rets3 = __rets3 + "}"
+    return __rets3
+}

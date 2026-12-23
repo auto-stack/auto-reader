@@ -1,0 +1,363 @@
+// assist_common.at — READER-017 助读共享助手（全部纯标量/JSON 字符串面）。
+// 遵循本仓 a2r 纪律：手工 JSON 转义拼接、json.parse 读取、fn 参数先绑定局部变量。
+
+use pathx: join, json_escape, mkdirs
+use library: data_dir, book_json, chapter_json, load_epub_meta, write_with_backup, verified_write, locator_emit, locator_verify_core
+use epub: epub_href_at
+use formats: fmt_meta_href
+use reader_assist: assist_engine
+
+pub fn ac_err(code str, msg str) str {
+    var s str = "{\"ok\":false,\"code\":\""
+    s = s + json_escape(code)
+    s = s + "\",\"error\":\""
+    s = s + json_escape(code)
+    s = s + "\",\"message\":\""
+    s = s + json_escape(msg)
+    let __rets0 str = s
+    __rets0 = __rets0 + "\"}"
+    return __rets0
+}
+
+pub fn ac_jstr(s str) str {
+    let a str = s
+    return json_escape(a)
+}
+
+pub fn ac_sha256(text str) str {
+    let t str = text
+    let raw str = assist_engine("sha256", t, "")
+    let r = json.parse(raw)
+    let v str = ""
+    v = v + r.sha256
+    return v
+}
+
+pub fn ac_urlencode(text str) str {
+    let t str = text
+    let raw str = assist_engine("urlencode", t, "")
+    let r = json.parse(raw)
+    let v str = ""
+    v = v + r.value
+    return v
+}
+
+pub fn ac_http_req(url str, body_json str) str {
+    let u str = url
+    let b str = body_json
+    return assist_engine("http_req", u, b)
+}
+
+pub fn ac_http_get(url str, timeout_ms int) str {
+    let u str = url
+    var body str = "{\"method\":\"GET\",\"timeout_ms\":"
+    body = body + timeout_ms.to_string()
+    body = body + "}"
+    return assist_engine("http_req", u, body)
+}
+
+pub fn ac_http_post_json(url str, payload str, timeout_ms int) str {
+    let u str = url
+    let p str = payload
+    let tm int = timeout_ms
+    var body str = "{\"method\":\"POST\",\"timeout_ms\":"
+    body = body + tm.to_string()
+    body = body + ",\"headers\":{\"Content-Type\":\"application/json\"},\"body\":"
+    body = body + json_escape(p)
+    body = body + "}"
+    return assist_engine("http_req", u, body)
+}
+
+pub fn ac_href_of(book_id str, spine int) str {
+    let bid str = book_id
+    let sp int = spine
+    let meta str = load_epub_meta(bid)
+    if meta != "" {
+        let m = json.parse(meta)
+        let hrefs str = ""
+        hrefs = hrefs + m.spine
+        let h str = epub_href_at(hrefs, sp)
+        if h != "" {
+            return h
+        }
+    }
+    let fh str = fmt_meta_href(bid, sp)
+    if fh != "" {
+        return fh
+    }
+    let __rets1 str = "chapter-"
+    __rets1 = __rets1 + sp.to_string()
+    return __rets1
+}
+
+// 校验 book_id 与 source_hash 属于受管原件；返回 "" 表示通过，否则为具名错误码。
+pub fn ac_book_source_err(book_id str, source_hash str) str {
+    let bid str = book_id
+    let sh str = source_hash
+    if bid.trim() == "" {
+        return "book_not_found"
+    }
+    let bj str = book_json(bid)
+    if bj == "" {
+        return "book_not_found"
+    }
+    if sh != "" {
+        let b = json.parse(bj)
+        let cur str = ""
+        cur = cur + b.source_hash
+        if cur != sh {
+            return "source_hash_mismatch"
+        }
+    }
+    return ""
+}
+
+pub fn ac_book_format(book_id str) str {
+    let bj str = book_json(book_id)
+    if bj == "" {
+        return ""
+    }
+    let b = json.parse(bj)
+    let f str = ""
+    f = f + b.format
+    return f
+}
+
+pub fn ac_chapter_count(book_id str) int {
+    let bj str = book_json(book_id)
+    if bj == "" {
+        return 0
+    }
+    let b = json.parse(bj)
+    let n int = b.chapter_count
+    return n
+}
+
+pub fn ac_chapter_body(book_id str, ch int) str {
+    let n int = ch
+    if n < 1 {
+        return ""
+    }
+    let cj str = chapter_json(book_id, n)
+    if cj == "" {
+        return ""
+    }
+    let c = json.parse(cj)
+    let t str = ""
+    t = t + c.title
+    if t == "内容缺失" || t == "章节不存在" {
+        return ""
+    }
+    let body str = ""
+    body = body + c.body
+    return body
+}
+
+pub fn ac_count_occ(body str, quote str) int {
+    let q str = quote
+    if q == "" {
+        return 0
+    }
+    let parts = body.split(q)
+    let n int = parts.len()
+    if n <= 1 {
+        return 0
+    }
+    return n - 1
+}
+
+// 与 library.nth_occurrence_window 完全同构的章内第 k 次出现 ±64 窗口。
+pub fn ac_window_at(body str, quote str, k int) str {
+    let q str = quote
+    let hl int = body.len()
+    let nl int = q.len()
+    if nl == 0 || nl > hl || k < 1 {
+        return ""
+    }
+    let parts = body.split(q)
+    let nparts int = parts.len()
+    if k >= nparts {
+        return ""
+    }
+    var i int = 0
+    var pos int = 0
+    var ok bool = false
+    for p in parts {
+        if i + 1 == k {
+            pos = pos + p.len()
+            ok = true
+            break
+        }
+        pos = pos + p.len() + nl
+        i = i + 1
+    }
+    if !ok || pos + nl > hl {
+        return ""
+    }
+    var bstart int = pos - 64
+    if bstart < 0 {
+        bstart = 0
+    }
+    let blen int = pos - bstart
+    let before str = body.substr(bstart, blen)
+    let astart int = pos + nl
+    var alen int = hl - astart
+    if alen < 0 {
+        alen = 0
+    }
+    if alen > 64 {
+        alen = 64
+    }
+    var after str = ""
+    if alen > 0 {
+        after = body.substr(astart, alen)
+    }
+    var out str = "{\"before\":\""
+    out = out + json_escape(before)
+    out = out + "\",\"after\":\""
+    out = out + json_escape(after)
+    let __rets2 str = out
+    __rets2 = __rets2 + "\"}"
+    return __rets2
+}
+
+// 构造 canonical 后端文本锚并立即用 locator_verify_core 核验；失败返回空 locator_json。
+pub fn ac_build_anchor_json(book_id str, ch int, quote str, k_in_ch int) str {
+    let bid str = book_id
+    let sp int = ch
+    let q str = quote
+    if q == "" || k_in_ch < 1 {
+        return ""
+    }
+    let bj str = book_json(bid)
+    if bj == "" {
+        return ""
+    }
+    let b = json.parse(bj)
+    let bsh str = ""
+    bsh = bsh + b.source_hash
+    let fmt str = ""
+    fmt = fmt + b.format
+    let body str = ac_chapter_body(bid, sp)
+    if body == "" {
+        return ""
+    }
+    let ctxj str = ac_window_at(body, q, k_in_ch)
+    if ctxj == "" {
+        return ""
+    }
+    let ctx = json.parse(ctxj)
+    let cb str = ""
+    cb = cb + ctx.before
+    let ca str = ""
+    ca = ca + ctx.after
+    let href str = ac_href_of(bid, sp)
+    var before_ch_cnt int = 0
+    var ci int = 1
+    while ci < sp {
+        let cbdy str = ac_chapter_body(bid, ci)
+        before_ch_cnt = before_ch_cnt + ac_count_occ(cbdy, q)
+        ci = ci + 1
+    }
+    let occ_global int = before_ch_cnt + k_in_ch
+    var kind str = "assist_anchor"
+    if fmt != "epub" {
+        kind = "txt_range"
+    }
+    let now int = time.now_sec()
+    var raw str = "{\"schema\":\"reader-locator\",\"version\":1,\"kind\":\""
+    raw = raw + json_escape(kind)
+    raw = raw + "\",\"book_id\":\""
+    raw = raw + json_escape(bid)
+    raw = raw + "\",\"source_hash\":\""
+    raw = raw + json_escape(bsh)
+    raw = raw + "\",\"resource\":{\"spine_index\":"
+    raw = raw + sp.to_string()
+    raw = raw + ",\"href\":\""
+    raw = raw + json_escape(href)
+    raw = raw + "\"},\"engine\":{\"name\":\"assist-backend\",\"revision\":\"017-1\"},\"range\":{\"start\":{\"cfi\":\"\"}},\"quote\":\""
+    raw = raw + json_escape(q)
+    raw = raw + "\",\"context\":{\"before\":\""
+    raw = raw + json_escape(cb)
+    raw = raw + "\",\"after\":\""
+    raw = raw + json_escape(ca)
+    raw = raw + "\"},\"occurrence\":{\"scope\":\"book\",\"index\":"
+    raw = raw + occ_global.to_string()
+    raw = raw + "},\"created_at\":"
+    raw = raw + now.to_string()
+    raw = raw + "}"
+    var canon str = ""
+    try {
+        let lv = json.parse(raw)
+        canon = locator_emit(lv)
+    } catch {
+        return ""
+    }
+    if canon == "" {
+        return ""
+    }
+    let verr str = locator_verify_core(bid, canon)
+    if verr != "" {
+        return ""
+    }
+    return canon
+}
+
+// 验证给定 locator_json 对该书与可选 quote 有效；成功返回 "" 并填通过句柄（字符串返回："" 通过，非空错误码）。
+pub fn ac_verify_locator(book_id str, source_hash str, locator_json str, expect_quote str) str {
+    let bid str = book_id
+    let sh str = source_hash
+    let lj str = locator_json
+    if lj == "" {
+        return "missing_locator"
+    }
+    let lj_len int = lj.len()
+    if lj_len > 8192 {
+        return "invalid_locator"
+    }
+    let be str = ac_book_source_err(bid, sh)
+    if be != "" {
+        return be
+    }
+    let fmt str = ac_book_format(bid)
+    if fmt == "pdf" {
+        return "use_pdf_verify"
+    }
+    let verr str = locator_verify_core(bid, lj)
+    if verr != "" {
+        return verr
+    }
+    if expect_quote != "" {
+        try {
+            let lo = json.parse(lj)
+            let lq str = ""
+            lq = lq + lo.quote
+            if lq != expect_quote {
+                return "quote_mismatch"
+            }
+        } catch {
+            return "invalid_locator"
+        }
+    }
+    return ""
+}
+
+pub fn ac_engine(a str, b str, c str) str {
+    let aa str = a
+    let bb str = b
+    let cc str = c
+    return assist_engine(aa, bb, cc)
+}
+
+pub fn ac_cache_dir(sub str) str {
+    let base str = join(data_dir(), "assist-cache")
+    let p str = join(base, sub)
+    let _ int = mkdirs(p)
+    return p
+}
+
+pub fn ac_data_subdir(name str) str {
+    let p str = join(data_dir(), name)
+    let _ int = mkdirs(p)
+    return p
+}

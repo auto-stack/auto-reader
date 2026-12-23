@@ -1,0 +1,464 @@
+// assist_settings.at — READER-017 助读设置、外发授权与一次性请求令牌。
+// 网络默认关闭（network_enabled=0）；一次性令牌绑定精确 request_sha256
+// （sha256(url + "\n" + body)），由 sidecar 原子改名消费，不可重放。
+
+use auto.json: JsonValue
+use pathx: join, json_escape
+use library: data_dir, write_with_backup
+use assist_common: ac_err, ac_sha256, ac_engine, ac_data_subdir
+
+fn settings_path() str {
+    let d str = data_dir()
+    return join(d, "assist-settings.json")
+}
+
+fn grant_dir() str {
+    return ac_data_subdir("assist-grants")
+}
+
+fn grant_token_ok(t str) bool {
+    let s str = t
+    if s.len() < 4 || s.len() > 64 {
+        return false
+    }
+    if !s.starts_with("g-") {
+        return false
+    }
+    var i int = 0
+    while i < s.len() {
+        let ch str = s.substr(i, 1)
+        if "0123456789abcdefABCDEF-".find(ch) < 0 {
+            return false
+        }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn assist_settings_default_json() str {
+    return "{\"version\":1,\"network_enabled\":0,\"allow_loopback_providers\":0,\"context_grant_enabled\":0,\"free_dict_enabled\":0,\"youdao_dict_enabled\":0,\"baidu_baike_enabled\":0,\"wikipedia_enabled\":0,\"wiktionary_enabled\":0,\"web_template_enabled\":0,\"custom_openai_enabled\":0,\"mymemory_enabled\":0,\"web_template_url\":\"https://www.bing.com/search?q={q}\",\"web_template_mode\":\"open_url\",\"online_order_json\":\"[\\\"local\\\",\\\"free_dict_api\\\",\\\"youdao_dict\\\",\\\"baidu_baike\\\",\\\"wikipedia\\\",\\\"wiktionary\\\"]\",\"disabled_dicts_json\":\"[]\",\"tts_voice_id\":\"\",\"tts_rate_x100\":120,\"tts_sleep_seconds\":0,\"tts_skip_paren\":0,\"tts_bilingual_mode\":\"source\",\"pron_map_json\":\"[]\",\"context_max_chars\":600}"
+}
+
+fn int_field(o JsonValue, key str, def int) int {
+    var v int = def
+    try {
+        if key == "network_enabled" { v = o.network_enabled }
+        else if key == "allow_loopback_providers" { v = o.allow_loopback_providers }
+        else if key == "context_grant_enabled" { v = o.context_grant_enabled }
+        else if key == "free_dict_enabled" { v = o.free_dict_enabled }
+        else if key == "youdao_dict_enabled" { v = o.youdao_dict_enabled }
+        else if key == "baidu_baike_enabled" { v = o.baidu_baike_enabled }
+        else if key == "wikipedia_enabled" { v = o.wikipedia_enabled }
+        else if key == "wiktionary_enabled" { v = o.wiktionary_enabled }
+        else if key == "web_template_enabled" { v = o.web_template_enabled }
+        else if key == "custom_openai_enabled" { v = o.custom_openai_enabled }
+        else if key == "mymemory_enabled" { v = o.mymemory_enabled }
+        else if key == "tts_rate_x100" { v = o.tts_rate_x100 }
+        else if key == "tts_sleep_seconds" { v = o.tts_sleep_seconds }
+        else if key == "tts_skip_paren" { v = o.tts_skip_paren }
+    } catch {
+        v = def
+    }
+    return v
+}
+
+fn text_field(o JsonValue, key str, def str) str {
+    var v str = def
+    try {
+        if key == "web_template_url" { v = "" + o.web_template_url }
+        else if key == "web_template_mode" { v = "" + o.web_template_mode }
+        else if key == "online_order_json" { v = "" + o.online_order_json }
+        else if key == "disabled_dicts_json" { v = "" + o.disabled_dicts_json }
+        else if key == "tts_voice_id" { v = "" + o.tts_voice_id }
+        else if key == "tts_bilingual_mode" { v = "" + o.tts_bilingual_mode }
+        else if key == "pron_map_json" { v = "" + o.pron_map_json }
+    } catch {
+        v = def
+    }
+    return v
+}
+
+fn read_settings_raw() str {
+    let sp str = settings_path()
+    if !fs.exists(sp) {
+        let def str = assist_settings_default_json()
+        let _ int = write_with_backup(sp, def)
+        return def
+    }
+    let raw str = fs.read_text(sp)
+    if raw == "" {
+        let def2 str = assist_settings_default_json()
+        return def2
+    }
+    return raw
+}
+
+fn norm_settings(raw str) str {
+    let o = json.parse(raw)
+    let def = json.parse(assist_settings_default_json())
+    let v_net int = int_field(o, "network_enabled", def.network_enabled)
+    let v_loop int = int_field(o, "allow_loopback_providers", 0)
+    let v_ctxg int = int_field(o, "context_grant_enabled", 0)
+    let v_fd int = int_field(o, "free_dict_enabled", 0)
+    let v_yd int = int_field(o, "youdao_dict_enabled", 0)
+    let v_bk int = int_field(o, "baidu_baike_enabled", 0)
+    let v_wk int = int_field(o, "wikipedia_enabled", 0)
+    let v_wt int = int_field(o, "wiktionary_enabled", 0)
+    let v_wtp int = int_field(o, "web_template_enabled", 0)
+    let v_cop int = int_field(o, "custom_openai_enabled", 0)
+    let v_mm int = int_field(o, "mymemory_enabled", 0)
+    var s_wtu str = text_field(o, "web_template_url", "https://www.bing.com/search?q={q}")
+    if s_wtu == "" { s_wtu = "https://www.bing.com/search?q={q}" }
+    var s_wtm str = text_field(o, "web_template_mode", "open_url")
+    if s_wtm != "fetch" { s_wtm = "open_url" }
+    var s_order str = text_field(o, "online_order_json", "[\"local\"]")
+    if s_order == "" { s_order = "[\"local\"]" }
+    var s_dis str = text_field(o, "disabled_dicts_json", "[]")
+    if s_dis == "" { s_dis = "[]" }
+    let s_tvid str = text_field(o, "tts_voice_id", "")
+    var v_trate int = int_field(o, "tts_rate_x100", 120)
+    if v_trate < 50 || v_trate > 300 { v_trate = 120 }
+    var v_tsleep int = int_field(o, "tts_sleep_seconds", 0)
+    if v_tsleep < 0 || v_tsleep > 86400 { v_tsleep = 0 }
+    let v_tskip int = int_field(o, "tts_skip_paren", 0)
+    var s_tbm str = text_field(o, "tts_bilingual_mode", "source")
+    if s_tbm != "source" && s_tbm != "target" && s_tbm != "both" { s_tbm = "source" }
+    var s_pron str = text_field(o, "pron_map_json", "[]")
+    if s_pron == "" { s_pron = "[]" }
+
+    var out str = "{\"version\":1,\"network_enabled\":"
+    out = out + v_net.to_string()
+    out = out + ",\"allow_loopback_providers\":"
+    out = out + v_loop.to_string()
+    out = out + ",\"context_grant_enabled\":"
+    out = out + v_ctxg.to_string()
+    out = out + ",\"free_dict_enabled\":"
+    out = out + v_fd.to_string()
+    out = out + ",\"youdao_dict_enabled\":"
+    out = out + v_yd.to_string()
+    out = out + ",\"baidu_baike_enabled\":"
+    out = out + v_bk.to_string()
+    out = out + ",\"wikipedia_enabled\":"
+    out = out + v_wk.to_string()
+    out = out + ",\"wiktionary_enabled\":"
+    out = out + v_wt.to_string()
+    out = out + ",\"web_template_enabled\":"
+    out = out + v_wtp.to_string()
+    out = out + ",\"custom_openai_enabled\":"
+    out = out + v_cop.to_string()
+    out = out + ",\"mymemory_enabled\":"
+    out = out + v_mm.to_string()
+    out = out + ",\"web_template_url\":\""
+    out = out + json_escape(s_wtu)
+    out = out + "\""
+    out = out + ",\"web_template_mode\":\""
+    out = out + s_wtm
+    out = out + "\""
+    out = out + ",\"online_order_json\":\""
+    out = out + json_escape(s_order)
+    out = out + "\""
+    out = out + ",\"disabled_dicts_json\":\""
+    out = out + json_escape(s_dis)
+    out = out + "\""
+    out = out + ",\"tts_voice_id\":\""
+    out = out + json_escape(s_tvid)
+    out = out + "\""
+    out = out + ",\"tts_rate_x100\":"
+    out = out + v_trate.to_string()
+    out = out + ",\"tts_sleep_seconds\":"
+    out = out + v_tsleep.to_string()
+    out = out + ",\"tts_skip_paren\":"
+    out = out + v_tskip.to_string()
+    out = out + ",\"tts_bilingual_mode\":\""
+    out = out + s_tbm
+    out = out + "\""
+    out = out + ",\"pron_map_json\":\""
+    out = out + json_escape(s_pron)
+    out = out + "\""
+    out = out + ",\"context_max_chars\":600}"
+    return out
+}
+
+pub fn assist_settings_get() str {
+    let raw str = read_settings_raw()
+    return norm_settings(raw)
+}
+
+pub fn assist_setting_int(key_name str) int {
+    let raw str = norm_settings(read_settings_raw())
+    let o = json.parse(raw)
+    let def = json.parse(assist_settings_default_json())
+    return int_field(o, key_name, int_field(def, key_name, 0))
+}
+
+pub fn assist_setting_text(key_name str) str {
+    let raw str = norm_settings(read_settings_raw())
+    let o = json.parse(raw)
+    return text_field(o, key_name, "")
+}
+
+pub fn assist_settings_set(input_json str) str {
+    let cur_s str = norm_settings(read_settings_raw())
+    let cur = json.parse(cur_s)
+    let o = json.parse(input_json)
+    let net int = int_field(o, "network_enabled", int_field(cur, "network_enabled", 0))
+    let loopv int = int_field(o, "allow_loopback_providers", int_field(cur, "allow_loopback_providers", 0))
+    let ctxg int = int_field(o, "context_grant_enabled", int_field(cur, "context_grant_enabled", 0))
+    let fd int = int_field(o, "free_dict_enabled", int_field(cur, "free_dict_enabled", 0))
+    let yd int = int_field(o, "youdao_dict_enabled", int_field(cur, "youdao_dict_enabled", 0))
+    let bk int = int_field(o, "baidu_baike_enabled", int_field(cur, "baidu_baike_enabled", 0))
+    let wk int = int_field(o, "wikipedia_enabled", int_field(cur, "wikipedia_enabled", 0))
+    let wt int = int_field(o, "wiktionary_enabled", int_field(cur, "wiktionary_enabled", 0))
+    let wtp int = int_field(o, "web_template_enabled", int_field(cur, "web_template_enabled", 0))
+    let cop int = int_field(o, "custom_openai_enabled", int_field(cur, "custom_openai_enabled", 0))
+    let mm int = int_field(o, "mymemory_enabled", int_field(cur, "mymemory_enabled", 0))
+    let trate int = int_field(o, "tts_rate_x100", int_field(cur, "tts_rate_x100", 120))
+    let tsleep int = int_field(o, "tts_sleep_seconds", int_field(cur, "tts_sleep_seconds", 0))
+    let tskip int = int_field(o, "tts_skip_paren", int_field(cur, "tts_skip_paren", 0))
+    if trate < 50 || trate > 300 {
+        return ac_err("bad_rate", "tts_rate_x100 must be in 50..300")
+    }
+    if tsleep < 0 || tsleep > 86400 {
+        return ac_err("bad_sleep_timer", "tts_sleep_seconds out of range")
+    }
+    let wtu str = text_field(o, "web_template_url", text_field(cur, "web_template_url", ""))
+    let wtm str = text_field(o, "web_template_mode", text_field(cur, "web_template_mode", "open_url"))
+    let ordj str = text_field(o, "online_order_json", text_field(cur, "online_order_json", "[\"local\"]"))
+    let disj str = text_field(o, "disabled_dicts_json", text_field(cur, "disabled_dicts_json", "[]"))
+    let tvid str = text_field(o, "tts_voice_id", text_field(cur, "tts_voice_id", ""))
+    let tbm str = text_field(o, "tts_bilingual_mode", text_field(cur, "tts_bilingual_mode", "source"))
+    let pronj str = text_field(o, "pron_map_json", text_field(cur, "pron_map_json", "[]"))
+    if wtm != "open_url" && wtm != "fetch" {
+        return ac_err("bad_template_mode", "web_template_mode must be open_url or fetch")
+    }
+
+    var out str = "{\"version\":1,\"network_enabled\":"
+    out = out + net.to_string()
+    out = out + ",\"allow_loopback_providers\":"
+    out = out + loopv.to_string()
+    out = out + ",\"context_grant_enabled\":"
+    out = out + ctxg.to_string()
+    out = out + ",\"free_dict_enabled\":"
+    out = out + fd.to_string()
+    out = out + ",\"youdao_dict_enabled\":"
+    out = out + yd.to_string()
+    out = out + ",\"baidu_baike_enabled\":"
+    out = out + bk.to_string()
+    out = out + ",\"wikipedia_enabled\":"
+    out = out + wk.to_string()
+    out = out + ",\"wiktionary_enabled\":"
+    out = out + wt.to_string()
+    out = out + ",\"web_template_enabled\":"
+    out = out + wtp.to_string()
+    out = out + ",\"custom_openai_enabled\":"
+    out = out + cop.to_string()
+    out = out + ",\"mymemory_enabled\":"
+    out = out + mm.to_string()
+    out = out + ",\"web_template_url\":\""
+    out = out + json_escape(wtu)
+    out = out + "\""
+    out = out + ",\"web_template_mode\":\""
+    out = out + wtm
+    out = out + "\""
+    out = out + ",\"online_order_json\":\""
+    out = out + json_escape(ordj)
+    out = out + "\""
+    out = out + ",\"disabled_dicts_json\":\""
+    out = out + json_escape(disj)
+    out = out + "\""
+    out = out + ",\"tts_voice_id\":\""
+    out = out + json_escape(tvid)
+    out = out + "\""
+    out = out + ",\"tts_rate_x100\":"
+    out = out + trate.to_string()
+    out = out + ",\"tts_sleep_seconds\":"
+    out = out + tsleep.to_string()
+    out = out + ",\"tts_skip_paren\":"
+    out = out + tskip.to_string()
+    out = out + ",\"tts_bilingual_mode\":\""
+    out = out + tbm
+    out = out + "\""
+    out = out + ",\"pron_map_json\":\""
+    out = out + json_escape(pronj)
+    out = out + "\""
+    out = out + ",\"context_max_chars\":600}"
+    let wrc int = write_with_backup(settings_path(), out)
+    if wrc != 0 {
+        return ac_err("settings_write_failed", "无法保存助读设置")
+    }
+    return norm_settings(out)
+}
+
+pub fn assist_settings_reset_network() str {
+    let patch str = "{\"network_enabled\":0,\"allow_loopback_providers\":0,\"context_grant_enabled\":0,\"free_dict_enabled\":0,\"youdao_dict_enabled\":0,\"baidu_baike_enabled\":0,\"wikipedia_enabled\":0,\"wiktionary_enabled\":0,\"web_template_enabled\":0,\"custom_openai_enabled\":0,\"mymemory_enabled\":0}"
+    return assist_settings_set(patch)
+}
+
+pub fn is_loopback_url(url str) bool {
+    let u str = url.lower()
+    if u.contains("://127.0.0.1") || u.contains("://localhost") {
+        return true
+    }
+    return false
+}
+
+fn provider_flag_name(provider str) str {
+    if provider == "free_dict_api" { return "free_dict_enabled" }
+    if provider == "youdao_dict" { return "youdao_dict_enabled" }
+    if provider == "baidu_baike" { return "baidu_baike_enabled" }
+    if provider == "wikipedia" { return "wikipedia_enabled" }
+    if provider == "wiktionary" { return "wiktionary_enabled" }
+    if provider == "web_template" { return "web_template_enabled" }
+    if provider == "custom_openai" { return "custom_openai_enabled" }
+    if provider == "mymemory" { return "mymemory_enabled" }
+    return ""
+}
+
+pub fn assist_provider_flag_enabled(provider str) bool {
+    let fnm str = provider_flag_name(provider)
+    if fnm == "" {
+        return false
+    }
+    if assist_setting_int(fnm) != 0 {
+        return true
+    }
+    return false
+}
+
+// 授权结果：JSON {"ok":true,"grant_mode":...} 或具名失败（network_sent:false 保证零外发）。
+pub fn authorize_request(provider str, url str, body str, text_kind str, grant_id str) str {
+    let prov str = provider
+    let u str = url
+    let b str = body
+    let tk str = text_kind
+    let gid str = grant_id
+    let is_loop bool = is_loopback_url(u)
+    if !is_loop && assist_setting_int("network_enabled") == 0 {
+        return "{\"ok\":false,\"code\":\"network_disabled\",\"network_sent\":false,\"message\":\"网络总开关关闭，未发送任何外部字节\"}"
+    }
+    if is_loop && assist_setting_int("allow_loopback_providers") == 0 && gid == "" {
+        return "{\"ok\":false,\"code\":\"loopback_disabled\",\"network_sent\":false,\"message\":\"本地自定义兼容端点未启用\"}"
+    }
+    let flag_on bool = assist_provider_flag_enabled(prov)
+
+    if gid != "" {
+        if !grant_token_ok(gid) {
+            return "{\"ok\":false,\"code\":\"bad_grant_id\",\"network_sent\":false}"
+        }
+        let gd str = grant_dir()
+        let fname str = gid
+        fname = fname + ".json"
+        let gp str = join(gd, fname)
+        if !fs.exists(gp) {
+            return "{\"ok\":false,\"code\":\"grant_already_used\",\"network_sent\":false}"
+        }
+        let graw str = fs.read_text(gp)
+        let gobj = json.parse(graw)
+        let gprov str = ""
+        gprov = gprov + gobj.provider
+        let gsha str = ""
+        gsha = gsha + gobj.request_sha256
+        let gtk str = ""
+        gtk = gtk + gobj.text_kind
+        if gprov != prov {
+            return "{\"ok\":false,\"code\":\"grant_provider_mismatch\",\"network_sent\":false}"
+        }
+        if gtk == "selection" && tk == "selection_context" {
+            return "{\"ok\":false,\"code\":\"context_not_granted\",\"network_sent\":false,\"message\":\"仅发送选区授权不含前后文，语境查询须显式授权\"}"
+        }
+        let exact_req str = u
+        exact_req = exact_req + "\n"
+        let full_req str = exact_req + b
+        if ac_sha256(full_req) != gsha {
+            return "{\"ok\":false,\"code\":\"grant_request_mismatch\",\"network_sent\":false,\"message\":\"实际外发请求与确认预览不一致\"}"
+        }
+        let sha_path str = gp
+        sha_path = sha_path + ".sha"
+        var exp_sha str = ""
+        if fs.exists(sha_path) {
+            exp_sha = fs.read_text(sha_path).trim()
+        }
+        let consume_raw str = ac_engine("grant_consume", gp, exp_sha)
+        let co = json.parse(consume_raw)
+        if co.ok != true {
+            return "{\"ok\":false,\"code\":\"grant_already_used\",\"network_sent\":false}"
+        }
+        return "{\"ok\":true,\"grant_mode\":\"once\",\"network_sent\":true}"
+    }
+
+    if !flag_on {
+        return "{\"ok\":false,\"code\":\"provider_not_authorized\",\"network_sent\":false,\"message\":\"提供方未获启用或一次性授权\"}"
+    }
+    if tk == "selection_context" && assist_setting_int("context_grant_enabled") == 0 {
+        return "{\"ok\":false,\"code\":\"context_not_granted\",\"network_sent\":false,\"message\":\"未授予前后文发送权限\"}"
+    }
+    return "{\"ok\":true,\"grant_mode\":\"provider_flag\",\"network_sent\":false}"
+}
+
+// 一次性确认：接收方/用途/真正要发送的 URL 与 body 入库，绑定 request_sha256。
+// enable_network=true 时同步开启 network_enabled（或 loopback 开关）并留审计记录。
+pub fn consent_once_mint(input_json str) str {
+    let o = json.parse(input_json)
+    let prov str = ""
+    prov = prov + o.provider
+    let url str = ""
+    url = url + o.url
+    var body str = ""
+    try { body = "" + o.body } catch { body = "" }
+    var tk str = "selection"
+    try { let t0 str = "" + o.text_kind; if t0 == "selection_context" { tk = "selection_context" } } catch { }
+    var purpose str = "在线辅助查询"
+    try { let p0 str = "" + o.purpose; if p0 != "" { purpose = p0 } } catch { }
+    if prov == "" || url == "" {
+        return ac_err("bad_consent", "provider and url required")
+    }
+    var en_net int = 1
+    try { en_net = o.enable_network } catch { en_net = 1 }
+    if en_net != 0 {
+        if is_loopback_url(url) {
+            let _p1 str = assist_settings_set("{\"allow_loopback_providers\":1}")
+        } else {
+            let _p2 str = assist_settings_set("{\"network_enabled\":1}")
+        }
+        if tk == "selection_context" {
+            let _p3 str = assist_settings_set("{\"context_grant_enabled\":1}")
+        }
+    }
+    let line1 str = url
+    line1 = line1 + "\n"
+    let req_txt str = line1 + body
+    let req_sha str = ac_sha256(req_txt)
+    let gid str = "g-"
+    gid = gid + str.uuid()
+    let gd str = grant_dir()
+    let gfile str = gid
+    gfile = gfile + ".json"
+    let gp str = join(gd, gfile)
+    var gj str = "{\"grant_id\":\""
+    gj = gj + json_escape(gid)
+    gj = gj + "\",\"provider\":\""
+    gj = gj + json_escape(prov)
+    gj = gj + "\",\"request_sha256\":\""
+    gj = gj + req_sha
+    gj = gj + "\",\"text_kind\":\""
+    gj = gj + tk
+    gj = gj + "\",\"purpose\":\""
+    gj = gj + json_escape(purpose)
+    gj = gj + "\"}"
+    let file_sha str = ac_sha256(gj)
+    let spath str = gp
+    spath = spath + ".sha"
+    let w1 int = write_with_backup(gp, gj)
+    let w2 int = write_with_backup(spath, file_sha)
+    if w1 != 0 || w2 != 0 {
+        return ac_err("grant_write_failed", "无法写入一次性授权文件")
+    }
+    var out str = "{\"ok\":true,\"grant_id\":\""
+    out = out + json_escape(gid)
+    out = out + "\",\"request_sha256\":\""
+    out = out + req_sha
+    out = out + "\",\"provider\":\""
+    out = out + json_escape(prov)
+    out = out + "\"}"
+    return out
+}

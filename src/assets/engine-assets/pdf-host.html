@@ -42,6 +42,10 @@
       <svg viewBox="0 0 24 24"><path d="M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4Z"/></svg>
     </button>
     <button id="save" disabled>批注所选</button>
+    <button id="assist-dict" disabled>查词</button>
+    <button id="assist-tr" disabled>翻译</button>
+    <button id="assist-tts" disabled>朗读</button>
+    <button id="assist-bi" title="双语旁栏" aria-pressed="false">双语</button>
     <button id="notes" title="本书笔记" aria-label="本书笔记">
       <svg viewBox="0 0 24 24"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M3 8h4m-4 4h4m-4 4h4m4-8h5m-5 4h4"/></svg><span>笔记</span>
     </button>
@@ -68,6 +72,7 @@
     <div id="sheets"></div>
     <p id="problem" hidden role="alert"></p>
   </main>
+  <aside id="assist-pdf-side" data-pdf-assist-side hidden aria-label="PDF 助读旁栏" style="width:290px;max-width:40vw;overflow:auto;border-left:1px solid rgba(120,120,120,.3);padding:8px;background:#fbf9f2;color:#192d2c;"></aside>
 </div>
 <aside hidden aria-label="笔记与批注">
   <button id="close" aria-label="关闭笔记">×</button>

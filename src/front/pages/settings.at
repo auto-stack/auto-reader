@@ -2,7 +2,8 @@
 // PLAN-684 F-5：字号 + 行距真实写入 storage；快捷键经 /api/reader/keybindings
 // 后端校验持久化，冲突拒绝或显式交换替换，支持单项/全部还原与启动续读开关。
 use stylekit.styles: caption_text
-use libview: unwrap_resp
+use libview: unwrap_resp, esc_json
+use.web playAssistAudioUrl from "src/front/ports/audio_player.at"
 
 style settings_label = "text-base font-semibold text-foreground"
 style kb_row_btn = "px-3 py-1.5 rounded-lg text-xs border border-border text-foreground hover:bg-accent"
@@ -34,8 +35,97 @@ fn kb_fill_labels(resp_str str) str {
     return kb_labels_of(resp_str)
 }
 
+
+fn sd_post_ij(path str, ij str) str {
+    let p str = path
+    let body_s str = ij
+    let r str = Http.post_json(p, json.from_value({ input_json: body_s }))
+    return unwrap_resp(r)
+}
+
+fn sd_parent_dir(p str) str {
+    let s str = p.trim()
+    var cut int = -1
+    var i int = 0
+    while i < s.len() {
+        let ch str = s.substr(i, 1)
+        if ch == "/" || ch == "\\" { cut = i }
+        i = i + 1
+    }
+    if cut > 0 { return s.substr(0, cut) }
+    return s
+}
+
+fn sd_paths_arr_json(raw str) str {
+    let parts = raw.split(",")
+    var out str = "["
+    var n int = 0
+    for p in parts {
+        let t str = ("" + p).trim()
+        if t != "" {
+            if n > 0 { out = out + "," }
+            out = out + json_escape_front(t)
+            n = n + 1
+        }
+    }
+    return out + "]"
+}
+
+fn json_escape_front(s str) str {
+    return esc_json(s)
+}
+
+
+fn pct_sd(a int, b int) int {
+    if b <= 0 { return 0 }
+    var p int = 0
+    while ((p + 1) * b <= a * 100 && p < 100) { p = p + 1 }
+    return p
+}
+
+fn sd_rate_text(rx int) str {
+    var rstr str = "1.2×"
+    if rx == 80 { rstr = "0.8×" } else if rx == 100 { rstr = "1.0×" } else if rx == 150 { rstr = "1.5×" } else if rx == 180 { rstr = "1.8×" }
+    return "倍速 " + rstr
+}
+
+fn sd_sleep_text(sl int) str {
+    if sl == 0 { return "睡眠定时：无" }
+    if sl == 300 { return "睡眠定时：5 分钟" }
+    if sl == 900 { return "睡眠定时：15 分钟" }
+    var t1 str = "睡眠定时：" + sl.to_string()
+    return t1 + " 秒"
+}
+
+fn build_sd_dict_rows(raw str) List {
+    var rows List = []
+    try {
+        let r = json.parse(raw)
+        for d in r.dictionaries {
+            let did str = "" + d.dict_id
+            let nm str = "" + d.name
+            let fmt str = "" + d.format
+            let ec int = d.entry_count
+            let en int = d.enabled
+            let fl_base str = fmt + " · "
+            let fl_e str = ec.to_string() + " 词条"
+            let fl str = fl_base + fl_e
+            var el str = "已停用"
+            if en == 1 { el = "已启用" }
+            rows.push({ did: did, label: nm, fmt_label: fl, en: en, en_label: el })
+        }
+    } catch { }
+    return rows
+}
+
+fn sd_voice_label_of(rows List, vid str) str {
+    for v in rows {
+        if v.vid == vid { return v.label }
+    }
+    return ""
+}
 widget settings {
-    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle }
+    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep }
 
     model {
         var font_size str = "medium"
@@ -58,6 +148,51 @@ widget settings {
         var kb_listening bool = false
         var resume_last bool = false
         var resume_status str = ""
+        var sd_dicts List = []
+        var sd_dict_count int = 0
+        var sd_dict_summary str = "尚未加载词典库"
+        var sd_path_input str = ""
+        var sd_format str = "auto"
+        var sd_status str = ""
+        var sd_net_on bool = false
+        var sd_free_on bool = false
+        var sd_mm_on bool = false
+        var sd_loop_on bool = false
+        var sd_net_label str = "联网总开关：关"
+        var sd_free_label str = "在线词典：关"
+        var sd_mm_label str = "MyMemory 翻译：关"
+        var sd_loop_label str = "本地自定义端点：关"
+        var sd_prev_word str = "brook"
+        var sd_prev_text str = "brook"
+        var sd_prev_meta str = "尚未生成预览"
+        var sd_consent_only bool = true
+        var sd_only_sel_label str = "仅发送选区（已勾选）"
+        var sd_consent_url str = ""
+        var sd_consent_body str = ""
+        var sd_consent_prov str = "free_dict_api"
+        var sd_consent_prov_label str = "目标服务：在线词典 Free Dictionary"
+        var sd_consent_status str = "首次外发前须确认；拒绝后仍可本地查词"
+        var sd_grant_id str = ""
+        var sd_grant_status str = ""
+        var tr_src str = "en"
+        var tr_tgt str = "zh-CN"
+        var tr_provider str = "mymemory"
+        var tr_provider_label str = "当前翻译源：MyMemory 公共翻译"
+        var tr_base_input str = "http://127.0.0.1:18801/v1"
+        var tr_model_input str = "local-assist"
+        var tr_quota_pct int = 0
+        var tr_quota_text str = "已用 0 字符"
+        var tr_quota_warn bool = false
+        var tr_quota_warn_text str = "本月额度充足"
+        var tr_quota_status str = ""
+        var vc_voice_id str = ""
+        var vc_voice_rows List = []
+        var vc_voice_label str = "默认系统声音"
+        var vc_rate_x100 int = 120
+        var vc_rate_label str = "倍速 1.2×"
+        var vc_sleep_sec int = 0
+        var vc_sleep_label str = "睡眠定时：无"
+        var vc_status str = ""
     }
 
     view {
@@ -372,6 +507,283 @@ widget settings {
                     text "界面跟随系统主题。阅读时可在排版中单独设置纸张颜色。" { style: caption_text }
                 }
             }
+            col {
+                style: "gap-4 pt-6 border-t border-border"
+                row {
+                    style: "items-center justify-between flex-wrap gap-2"
+                    col {
+                        text "智能助读服务与词库" { style: "text-xl font-serif font-bold text-foreground" }
+                        text "本地词典、在线授权、翻译额度与离线朗读（网络默认关闭）" { style: caption_text }
+                    }
+                    button {
+                        onclick: .SdLoadAll
+                        style: kb_row_btn
+                        text "刷新助读状态" {}
+                    }
+                }
+
+                // 左上：本地词典导入与管理（图 18 左上）
+                col {
+                    id: "assist-set-dict-card"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    row {
+                        style: "items-center justify-between"
+                        text "本地词典管理" { style: settings_label }
+                        text f"已装 ${.sd_dict_count} 部" { style: caption_text }
+                    }
+                    for d in .sd_dicts {
+                        row {
+                            style: "items-center justify-between gap-2 flex-wrap py-1 border-b border-border/40"
+                            col {
+                                text d.label { style: "text-sm text-foreground font-medium" }
+                                text d.fmt_label { style: caption_text }
+                            }
+                            row {
+                                style: "gap-2"
+                                button {
+                                    onclick: .SdToggleDict(d.did, d.en)
+                                    style: kb_row_btn
+                                    text d.en_label {}
+                                }
+                                button {
+                                    onclick: .SdRemoveDict(d.did)
+                                    style: kb_row_btn
+                                    text "卸载" {}
+                                }
+                            }
+                        }
+                    }
+                    col {
+                        id: "sd-dict-path-wrap"
+                        style: "gap-1"
+                        text "词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）" { style: caption_text }
+                        input {
+                            value: .sd_path_input
+                            oninput: .SdPathInput
+                            placeholder: "粘贴本地词典目录或主文件路径"
+                            style: "w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                    }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        button {
+                            onclick: .SdFmtCycle
+                            style: kb_row_btn
+                            text f"格式识别：${.sd_format}" {}
+                        }
+                        button {
+                            onclick: .SdImportDict
+                            style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground"
+                            text "+ 导入词典" {}
+                        }
+                    }
+                    text .sd_status { style: "text-xs text-muted-foreground" }
+                }
+
+                // 右上：发送选区确认（图 18 右上）
+                col {
+                    id: "assist-set-consent-card"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "在线查询授权" { style: settings_label }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        button {
+                            onclick: .SdPrevProv("free_dict_api")
+                            style: kb_row_btn
+                            text "在线词典" {}
+                        }
+                        button {
+                            onclick: .SdPrevProv("baidu_baike")
+                            style: kb_row_btn
+                            text "百科" {}
+                        }
+                        button {
+                            onclick: .SdPrevProv("wiktionary")
+                            style: kb_row_btn
+                            text "维基词典" {}
+                        }
+                    }
+                    text .sd_consent_prov_label { style: caption_text }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        input {
+                            value: .sd_prev_word
+                            oninput: .SdConsentWord
+                            placeholder: "预览选区词"
+                            style: "px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground w-40"
+                        }
+                        button {
+                            onclick: .SdConsentPreview
+                            style: kb_row_btn
+                            text "生成发送预览" {}
+                        }
+                    }
+                    col {
+                        style: "p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 gap-1"
+                        text .sd_prev_meta { style: "text-xs text-foreground" }
+                        text .sd_prev_text { style: "text-sm font-medium text-foreground p-1 rounded bg-amber-400/20" }
+                    }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        button {
+                            onclick: .SdOnlySelToggle
+                            style: kb_row_btn
+                            text .sd_only_sel_label {}
+                        }
+                        button {
+                            onclick: .SdConsentAllow
+                            style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground"
+                            text "允许一次" {}
+                        }
+                        button {
+                            onclick: .SdConsentCancel
+                            style: kb_row_btn
+                            text "取消" {}
+                        }
+                        button {
+                            onclick: .SdTestGrantLookup
+                            style: kb_row_btn
+                            text "用此授权查询一次" {}
+                        }
+                    }
+                    text .sd_consent_status { style: "text-xs text-muted-foreground" }
+                    text .sd_grant_status { style: "text-xs text-primary" }
+                    row {
+                        style: "items-center gap-2 flex-wrap pt-2 border-t border-border/60"
+                        button {
+                            onclick: .SdNetMasterToggle
+                            style: kb_row_btn
+                            text .sd_net_label {}
+                        }
+                        button {
+                            onclick: .SdFreeDictToggle
+                            style: kb_row_btn
+                            text .sd_free_label {}
+                        }
+                        button {
+                            onclick: .SdLoopToggle
+                            style: kb_row_btn
+                            text .sd_loop_label {}
+                        }
+                    }
+                }
+
+                // 左下：翻译源与额度（图 18 左下）
+                col {
+                    id: "assist-set-quota-card"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "双语翻译与额度" { style: settings_label }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        text f"语言对：${.tr_src} → ${.tr_tgt}" { style: caption_text }
+                        button {
+                            onclick: .SdTrProvPick("mymemory")
+                            style: kb_row_btn
+                            text "MyMemory 公共翻译" {}
+                        }
+                        button {
+                            onclick: .SdTrProvPick("custom_openai")
+                            style: kb_row_btn
+                            text "自定义兼容端点" {}
+                        }
+                    }
+                    text .tr_provider_label { style: "text-xs text-primary" }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        input {
+                            value: .tr_base_input
+                            oninput: .SdCoBase
+                            placeholder: "自定义端点 base_url（如 http://127.0.0.1:port/v1）"
+                            style: "px-2 py-1.5 rounded-lg border border-border bg-background text-xs text-foreground flex-1 min-w-40"
+                        }
+                        input {
+                            value: .tr_model_input
+                            oninput: .SdCoModel
+                            placeholder: "模型名"
+                            style: "px-2 py-1.5 rounded-lg border border-border bg-background text-xs text-foreground w-28"
+                        }
+                        button {
+                            onclick: .SdSaveCustomTr
+                            style: kb_row_btn
+                            text "保存端点" {}
+                        }
+                    }
+                    button {
+                        onclick: .SdMmToggle
+                        style: kb_row_btn
+                        text .sd_mm_label {}
+                    }
+                    progress {
+                        value: .tr_quota_pct
+                        max: 100
+                        style: "w-full h-2 rounded-full overflow-hidden accent-primary"
+                    }
+                    text .tr_quota_text { style: caption_text }
+                    if .tr_quota_warn {
+                        row {
+                            style: "items-center justify-between flex-wrap gap-2 p-2 rounded-lg bg-amber-500/15 text-amber-800"
+                            text .tr_quota_warn_text { style: "text-xs font-medium" }
+                            button {
+                                onclick: .SdKeepOriginal
+                                style: kb_row_btn
+                                text "保留原文" {}
+                            }
+                        }
+                    }
+                    row {
+                        style: "items-center gap-2"
+                        button {
+                            onclick: .SdQuotaReset
+                            style: kb_row_btn
+                            text "清零本地用量计数" {}
+                        }
+                        button {
+                            onclick: .SdLoadAll
+                            style: kb_row_btn
+                            text "刷新额度" {}
+                        }
+                    }
+                    text .tr_quota_status { style: "text-xs text-muted-foreground" }
+                }
+
+                // 右下：离线语音设置（图 18 右下）
+                col {
+                    id: "assist-set-voice-card"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "离线朗读" { style: settings_label }
+                    text f"当前声音：${.vc_voice_label}" { style: "text-sm text-primary" }
+                    col {
+                        style: "gap-2"
+                        for v in .vc_voice_rows {
+                            button {
+                                onclick: .SdVoicePick(v.vid, v.label)
+                                style: kb_row_btn
+                                text v.label { style: "text-xs" }
+                            }
+                        }
+                    }
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        button {
+                            onclick: .SdVoiceTest
+                            style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground"
+                            text "试听" {}
+                        }
+                        button {
+                            onclick: .SdVoiceRate
+                            style: kb_row_btn
+                            text .vc_rate_label {}
+                        }
+                        button {
+                            onclick: .SdVoiceSleep
+                            style: kb_row_btn
+                            text .vc_sleep_label {}
+                        }
+                    }
+                    text .vc_status { style: "text-xs text-muted-foreground" }
+                }
+            }
+
         }
     }
 
@@ -416,7 +828,8 @@ widget settings {
                     .resume_last = fp.prefs.resume_last_book
                 }
             } catch { }
-        }
+        
+            .SdLoadAll()}
         .SetFont(s str) -> {
             .font_size = s
             storage.set("br-font-size", s)
@@ -538,5 +951,472 @@ widget settings {
                 .resume_status = "保存续读设置失败"
             }
         }
-    }
+
+        .SdLoadAll -> {
+            try {
+                let dr str = unwrap_resp(Http.get("/api/reader/assist/dict/list"))
+                let drows = build_sd_dict_rows(dr)
+                .sd_dicts = drows.list
+                .sd_dict_count = drows.count
+                .sd_dict_summary = drows.summary
+                .sd_status = "已读回词库：" + drows.summary
+            } catch {
+                .sd_status = "词库状态读取失败"
+            }
+            try {
+                let sr str = unwrap_resp(Http.get("/api/reader/assist/settings"))
+                let so = json.parse(sr)
+                let net int = so.network_enabled
+                let fd int = so.free_dict_enabled
+                let mm int = so.mymemory_enabled
+                let lp int = so.allow_loopback_providers
+                .sd_net_on = net != 0
+                .sd_free_on = fd != 0
+                .sd_mm_on = mm != 0
+                .sd_loop_on = lp != 0
+                if .sd_net_on {
+                    .sd_net_label = "联网总开关：开"
+                } else {
+                    .sd_net_label = "联网总开关：关"
+                }
+                if .sd_free_on {
+                    .sd_free_label = "在线词典：开"
+                } else {
+                    .sd_free_label = "在线词典：关"
+                }
+                if .sd_mm_on {
+                    .sd_mm_label = "MyMemory 翻译：开"
+                } else {
+                    .sd_mm_label = "MyMemory 翻译：关"
+                }
+                if .sd_loop_on {
+                    .sd_loop_label = "本地自定义端点：开"
+                } else {
+                    .sd_loop_label = "本地自定义端点：关"
+                }
+                let vid str = ""
+                vid = vid + so.tts_voice_id
+                let rx int = so.tts_rate_x100
+                let sl int = so.tts_sleep_seconds
+                .vc_voice_id = vid
+                .vc_rate_x100 = rx
+                .vc_sleep_sec = sl
+                .vc_rate_label = sd_rate_text(rx)
+                .vc_sleep_label = sd_sleep_text(sl)
+            } catch { }
+            try {
+                let cr str = unwrap_resp(Http.get("/api/reader/assist/translation/config"))
+                let co = json.parse(cr)
+                let ap str = ""
+                ap = ap + co.active_provider
+                .tr_provider = ap
+                if ap == "custom_openai" {
+                    .tr_provider_label = "当前翻译源：自定义 OpenAI 兼容端点"
+                } else {
+                    .tr_provider_label = "当前翻译源：MyMemory 公共翻译"
+                }
+                let cb str = ""
+                cb = cb + co.co_base_url
+                if cb != "" { .tr_base_input = cb }
+                let cm str = ""
+                cm = cm + co.co_model
+                .tr_model_input = cm
+                let u int = co.co_usage_chars
+                let ml int = co.co_monthly_char_limit
+                let mm_u int = co.mm_usage_chars
+                if ap == "mymemory" {
+                    var qtx str = "本月已用字符：" + mm_u.to_string()
+                    if ml > 0 {
+                        let lmt_s str = " / 额度 " + ml.to_string()
+                        qtx = qtx + lmt_s
+                    } else {
+                        qtx = qtx + "（未设本地硬上限，遵循上游额度）"
+                    }
+                    .tr_quota_text = qtx
+                    if ml > 0 {
+                        .tr_quota_pct = pct_sd(mm_u, ml)
+                    } else {
+                        .tr_quota_pct = 0
+                    }
+                    let qe int = co.mm_quota_exhausted
+                    .tr_quota_warn = qe != 0
+                    if qe != 0 {
+                        .tr_quota_warn_text = "上游额度已耗尽，已停止发送"
+                    } else {
+                        .tr_quota_warn_text = "本月额度充足"
+                    }
+                } else {
+                    var qtx2 str = "已用字符：" + u.to_string()
+                    if ml > 0 {
+                        let lmt2 str = " / 月度额度 " + ml.to_string()
+                        qtx2 = qtx2 + lmt2
+                    }
+                    .tr_quota_text = qtx2
+                    if ml > 0 {
+                        .tr_quota_pct = pct_sd(u, ml)
+                    } else {
+                        .tr_quota_pct = 0
+                    }
+                    let over bool = ml > 0 && u >= ml
+                    .tr_quota_warn = over
+                    if over {
+                        .tr_quota_warn_text = "本月额度已用完，翻译已停止"
+                    } else {
+                        .tr_quota_warn_text = "本月额度充足"
+                    }
+                }
+            } catch { }
+            try {
+                let vr str = unwrap_resp(Http.get("/api/reader/assist/tts/capabilities"))
+                let rows = build_voice_rows(vr)
+                .vc_voice_rows = rows
+                if .vc_voice_id != "" {
+                    let lbl str = sd_voice_label_of(rows, .vc_voice_id)
+                    if lbl != "" { .vc_voice_label = lbl }
+                }
+            } catch { }
+        }
+        .SdPathInput(v str) -> { .sd_path_input = v }
+        .SdFmtCycle -> {
+            if .sd_format == "auto" { .sd_format = "stardict" } else if .sd_format == "stardict" { .sd_format = "mdict" } else { .sd_format = "auto" }
+        }
+        .SdImportDict -> {
+            let p str = .sd_path_input.trim()
+            if p == "" {
+                .sd_status = "请先输入词典目录或文件路径"
+            } else {
+                var ij str = ""
+                if p.contains(",") {
+                    let pa str = sd_paths_arr_json(p)
+                    ij = ij + esc_json(pa)
+                    ij = ij + "\",\"format\":\""
+                    ij = ij + .sd_format
+                    ij = ij + "\"}"
+                } else if p.ends_with(".ifo") || p.ends_with(".mdx") || p.ends_with(".slob") || p.ends_with(".bgl") || p.ends_with(".rdict") {
+                    ij = ij + esc_json(sd_parent_dir(p))
+                    ij = ij + "\",\"format\":\""
+                    ij = ij + .sd_format
+                    ij = ij + "\"}"
+                } else {
+                    ij = ij + esc_json(p)
+                    ij = ij + "\",\"format\":\""
+                    ij = ij + .sd_format
+                    ij = ij + "\"}"
+                }
+                let r str = sd_post_ij("/api/reader/assist/dict/import", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        let nm str = ""
+                        nm = nm + ro.name
+                        let ec int = ro.entry_count
+                        let fmt str = ""
+                        fmt = fmt + ro.format
+                        let __p_line_126 str = "导入成功："
+                        __p_line_126 = __p_line_126 + nm
+                        __p_line_126 = __p_line_126 + "（"
+                        __p_line_126 = __p_line_126 + fmt
+                        __p_line_126 = __p_line_126 + "，"
+                        __p_line_126 = __p_line_126 + ec.to_string()
+                        __p_line_126 = __p_line_126 + " 词条）"
+                        .sd_status = __p_line_126
+                    } else {
+                        let c str = ""
+                        c = c + ro.code
+                        let m str = ""
+                        m = m + ro.message
+                        let __p_line_139 str = "导入被拒："
+                        __p_line_139 = __p_line_139 + c
+                        __p_line_139 = __p_line_139 + " · "
+                        __p_line_139 = __p_line_139 + m
+                        __p_line_139 = __p_line_139 + "（原词库未改动）"
+                        .sd_status = __p_line_139
+                    }
+                } catch {
+                    .sd_status = "导入响应解析失败"
+                }
+                .SdLoadAll()
+            }
+        }
+        .SdToggleDict(did str, cur_en int) -> {
+            let next_e int = 1
+            if cur_en == 1 {
+                next_e = 0
+            }
+            let ij str = "{\"dict_id\":\""
+            ij = ij + esc_json(did)
+            ij = ij + "\",\"enabled\":"
+            ij = ij + next_e.to_string()
+            ij = ij + "}"
+            let _r str = sd_post_ij("/api/reader/assist/dict/state", ij)
+            .SdLoadAll()
+        }
+        .SdRemoveDict(did str) -> {
+            let ij str = "{\"dict_id\":\""
+            ij = ij + esc_json(did)
+            ij = ij + "\",\"remove\":1}"
+            let _r str = sd_post_ij("/api/reader/assist/dict/state", ij)
+            .sd_status = "已卸载词典并释放索引资源"
+            .SdLoadAll()
+        }
+        .SdNetMasterToggle -> {
+            let nv int = 1
+            if .sd_net_on {
+                nv = 0
+            }
+            let __ap_178_1 str = "{\"network_enabled\":"
+            __ap_178_1 = __ap_178_1 + nv.to_string()
+            __ap_178_1 = __ap_178_1 + "}"
+            let _r str = sd_post_ij("/api/reader/assist/settings", __ap_178_1)
+            .SdLoadAll()
+        }
+        .SdFreeDictToggle -> {
+            let nv int = 1
+            if .sd_free_on {
+                nv = 0
+            }
+            let __ap_189_1 str = "{\"free_dict_enabled\":"
+            __ap_189_1 = __ap_189_1 + nv.to_string()
+            __ap_189_1 = __ap_189_1 + "}"
+            let _r str = sd_post_ij("/api/reader/assist/settings", __ap_189_1)
+            .SdLoadAll()
+        }
+        .SdMmToggle -> {
+            let nv int = 1
+            if .sd_mm_on {
+                nv = 0
+            }
+            let __ap_200_1 str = "{\"mymemory_enabled\":"
+            __ap_200_1 = __ap_200_1 + nv.to_string()
+            __ap_200_1 = __ap_200_1 + "}"
+            let _r str = sd_post_ij("/api/reader/assist/settings", __ap_200_1)
+            .SdLoadAll()
+        }
+        .SdLoopToggle -> {
+            let nv int = 1
+            if .sd_loop_on {
+                nv = 0
+            }
+            let __ap_211_1 str = "{\"allow_loopback_providers\":"
+            __ap_211_1 = __ap_211_1 + nv.to_string()
+            __ap_211_1 = __ap_211_1 + "}"
+            let _r str = sd_post_ij("/api/reader/assist/settings", __ap_211_1)
+            .SdLoadAll()
+        }
+        .SdConsentWord(v str) -> { .sd_prev_word = v }
+        .SdPrevProv(p str) -> {
+            .sd_consent_prov = p
+            if p == "baidu_baike" { .sd_consent_prov_label = "目标服务：百度百科" } else if p == "wiktionary" { .sd_consent_prov_label = "目标服务：维基词典 Wiktionary" } else { .sd_consent_prov_label = "目标服务：在线词典 Free Dictionary" }
+        }
+        .SdConsentPreview -> {
+            let qij str = "{\"query\":\""
+            qij = qij + esc_json(.sd_prev_word)
+            qij = qij + "\",\"lang\":\"en\"}"
+            let r str = Http.post_json("/api/reader/assist/consent/preview-dict", json.from_value({
+                provider: .sd_consent_prov, input_json: qij, text_kind: "selection", purpose: "在线词条查询（仅发送选区）"
+            }))
+            let rr str = unwrap_resp(r)
+            try {
+                let ro = json.parse(rr)
+                if ro.ok == true {
+                    .sd_prev_text = "" + ro.text_to_send
+                    let h str = ""
+                    h = h + ro.host
+                    let prov str = ""
+                    prov = prov + ro.provider
+                    let __p_line_240 str = "接收方："
+                    __p_line_240 = __p_line_240 + h
+                    __p_line_240 = __p_line_240 + " · 提供方："
+                    __p_line_240 = __p_line_240 + prov
+                    __p_line_240 = __p_line_240 + " · 用途：在线查词"
+                    .sd_prev_meta = __p_line_240
+                    .sd_consent_url = "" + ro.url
+                    .sd_consent_body = "" + ro.body
+                    .sd_consent_status = "预览已就绪（尚未发送任何外部字节），请核对选区与接收方"
+                    .sd_grant_status = ""
+                } else {
+                    .sd_consent_status = "预览生成失败：" + ("" + ro.code)
+                }
+            } catch {
+                .sd_consent_status = "预览响应解析失败"
+            }
+        }
+        .SdOnlySelToggle -> {
+            if .sd_consent_only {
+                .sd_consent_only = false
+                .sd_only_sel_label = "仅发送选区（未勾选）"
+            } else {
+                .sd_consent_only = true
+                .sd_only_sel_label = "仅发送选区（已勾选）"
+            }
+        }
+        .SdConsentAllow -> {
+            let l1 str = .sd_consent_url
+            l1 = l1 + "\n"
+            let _chk str = l1 + .sd_consent_body
+            let ij str = "{\"provider\":\""
+            ij = ij + esc_json(.sd_consent_prov)
+            ij = ij + "\",\"url\":\""
+            ij = ij + esc_json(.sd_consent_url)
+            ij = ij + "\",\"body\":\""
+            ij = ij + esc_json(.sd_consent_body)
+            ij = ij + "\",\"text_kind\":\"selection\",\"purpose\":\"在线查询（用户点击允许一次）\",\"enable_network\":1}"
+            let r str = sd_post_ij("/api/reader/assist/consent/once", ij)
+            try {
+                let ro = json.parse(r)
+                if ro.ok == true {
+                    .sd_grant_id = "" + ro.grant_id
+                    .sd_consent_status = "已允许一次并开启联网总开关（令牌绑定请求哈希）"
+                    .sd_grant_status = "已签发一次性令牌：" + .sd_grant_id
+                } else {
+                    .sd_consent_status = "授权生成失败"
+                }
+            } catch { .sd_consent_status = "授权生成响应错误" }
+            .SdLoadAll()
+        }
+        .SdConsentCancel -> {
+            .sd_grant_id = ""
+            .sd_grant_status = ""
+            .sd_prev_text = ""
+            .sd_consent_url = ""
+            .sd_consent_status = "已取消授权，未发送任何外部字节；仍可本地查词"
+        }
+        .SdTestGrantLookup -> {
+            if .sd_grant_id == "" {
+                .sd_grant_status = "尚无可用一次性令牌，请先点击「允许一次」"
+            } else {
+                let ij str = "{\"query\":\""
+                ij = ij + esc_json(.sd_prev_word)
+                ij = ij + "\",\"grant_id\":\""
+                ij = ij + esc_json(.sd_grant_id)
+                ij = ij + "\",\"grant_provider\":\""
+                ij = ij + .sd_consent_prov
+                ij = ij + "\",\"session_id\":\"settings-test\",\"sel_seq\":0}"
+                let r str = sd_post_ij("/api/reader/assist/lookup", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        var found_s str = "未收录"
+                        for pr in ro.online_results {
+                            if pr.found == true { found_s = "已返回在线词条结果" }
+                        }
+                        let __p_line_316 str = "授权消费成功："
+                        __p_line_316 = __p_line_316 + found_s
+                        __p_line_316 = __p_line_316 + "（该令牌再次使用将被拒绝）"
+                        .sd_grant_status = __p_line_316
+                    } else {
+                        let __p_line_321 str = "令牌结果："
+                        __p_line_321 = __p_line_321 + ("" + ro.code)
+                        __p_line_321 = __p_line_321 + "（不重复发放）"
+                        .sd_grant_status = __p_line_321
+                    }
+                } catch { .sd_grant_status = "查询响应解析失败" }
+            }
+        }
+        .SdTrProvPick(p str) -> {
+            .tr_provider = p
+            if p == "custom_openai" {
+                .tr_provider_label = "当前翻译源：自定义 OpenAI 兼容端点"
+            } else {
+                .tr_provider_label = "当前翻译源：MyMemory 公共翻译"
+            }
+            let __ap_332_1 str = "{\"active_provider\":\""
+            __ap_332_1 = __ap_332_1 + p
+            __ap_332_1 = __ap_332_1 + "\"}"
+            let _r str = sd_post_ij("/api/reader/assist/translation/config", __ap_332_1)
+            .SdLoadAll()
+        }
+        .SdCoBase(v str) -> { .tr_base_input = v }
+        .SdCoModel(v str) -> { .tr_model_input = v }
+        .SdSaveCustomTr -> {
+            let ij str = "{\"co_base_url\":\""
+            ij = ij + esc_json(.tr_base_input)
+            ij = ij + "\",\"co_model\":\""
+            ij = ij + esc_json(.tr_model_input)
+            ij = ij + "\"}"
+            let _r str = sd_post_ij("/api/reader/assist/translation/config", ij)
+            .tr_quota_status = "自定义兼容端点已保存（未配置密钥的端点不会附带密钥）"
+            .SdLoadAll()
+        }
+        .SdQuotaReset -> {
+            let _r str = sd_post_ij("/api/reader/assist/translation/config", "{\"mm_usage_chars\":0,\"co_usage_chars\":0,\"mm_quota_exhausted\":0}")
+            .tr_quota_status = "本地用量计数已清零"
+            .SdLoadAll()
+        }
+        .SdKeepOriginal -> {
+            .tr_quota_status = "已保留原文，停止向当前供应商继续发送，未暗中切换服务"
+        }
+        .SdVoicePick(vid str, label str) -> {
+            let ij str = "{\"text\":\"voice check\",\"voice_id\":\""
+            ij = ij + esc_json(vid)
+            ij = ij + "\",\"rate_x100\":"
+            ij = ij + .vc_rate_x100.to_string()
+            ij = ij + "}"
+            let r str = sd_post_ij("/api/reader/assist/tts/synthesize", ij)
+            try {
+                let ro = json.parse(r)
+                if ro.ok == true {
+                    .vc_voice_id = vid
+                    .vc_voice_label = label
+                    let __ap_370_1 str = "{\"tts_voice_id\":\""
+                    __ap_370_1 = __ap_370_1 + esc_json(vid)
+                    __ap_370_1 = __ap_370_1 + "\"}"
+                    let _s str = sd_post_ij("/api/reader/assist/settings", __ap_370_1)
+                    .vc_status = "已确认该声音在本机可用并切换：" + label
+                } else {
+                    let __p_line_376 str = "声音不可用："
+                    __p_line_376 = __p_line_376 + ("" + ro.code)
+                    __p_line_376 = __p_line_376 + "（保留原声音选择）"
+                    .vc_status = __p_line_376
+                }
+            } catch {
+                .vc_status = "声音可用性核验失败，保留原选择"
+            }
+        }
+        .SdVoiceTest -> {
+            let ij str = "{\"text\":\"A mountain stream flows beside the village.\",\"voice_id\":\""
+            ij = ij + esc_json(.vc_voice_id)
+            ij = ij + "\",\"rate_x100\":"
+            ij = ij + .vc_rate_x100.to_string()
+            ij = ij + "}"
+            let r str = sd_post_ij("/api/reader/assist/tts/synthesize", ij)
+            try {
+                let ro = json.parse(r)
+                if ro.ok == true {
+                    let url str = ""
+                    url = url + ro.url
+                    let _pl str = playAssistAudioUrl(url)
+                    .vc_audio_url = url
+                    let d int = ro.duration_ms
+                    let __p_line_400 str = "离线试听已播放（真实 WAV，时长 "
+                    __p_line_400 = __p_line_400 + d.to_string()
+                    __p_line_400 = __p_line_400 + " ms）"
+                    .vc_status = __p_line_400
+                } else {
+                    .vc_status = "试听失败：" + ("" + ro.code)
+                }
+            } catch {
+                .vc_status = "试听请求失败"
+            }
+        }
+        .SdVoiceRate -> {
+            var rx int = 120
+            if .vc_rate_x100 == 80 { rx = 100 } else if .vc_rate_x100 == 100 { rx = 120 } else if .vc_rate_x100 == 120 { rx = 150 } else if .vc_rate_x100 == 150 { rx = 180 } else { rx = 80 }
+            .vc_rate_x100 = rx
+            .vc_rate_label = sd_rate_text(rx)
+            let __ap_420_1 str = "{\"tts_rate_x100\":"
+            __ap_420_1 = __ap_420_1 + rx.to_string()
+            __ap_420_1 = __ap_420_1 + "}"
+            let _s str = sd_post_ij("/api/reader/assist/settings", __ap_420_1)
+        }
+        .SdVoiceSleep -> {
+            var sl int = 0
+            if .vc_sleep_sec == 0 { sl = 300 } else if .vc_sleep_sec == 300 { sl = 900 } else { sl = 0 }
+            .vc_sleep_sec = sl
+            .vc_sleep_label = sd_sleep_text(sl)
+            let __ap_432_1 str = "{\"tts_sleep_seconds\":"
+            __ap_432_1 = __ap_432_1 + sl.to_string()
+            __ap_432_1 = __ap_432_1 + "}"
+            let _s str = sd_post_ij("/api/reader/assist/settings", __ap_432_1)
+        }    }
 }

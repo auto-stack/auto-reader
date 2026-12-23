@@ -35,7 +35,7 @@ use notesfp.fp_editor: FpNoteEditor
 // 两宿主同律，不再各自实现保存协议（r3/r4 冻结；点路径 use 形态，r2 实测①）。
 use notesfp.fp_host: fp_state_next, fp_draft_key
 use fmt: pct1
-use libview: unwrap_resp
+use libview: unwrap_resp, esc_json
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
 use.web mountProductEngine from "src/front/ports/engine_host.at"
@@ -44,6 +44,11 @@ use.web mountDualSurface from "src/front/ports/dual_host.at"
 use.web usesNativeFileDialog from "src/front/ports/picker_mode.at"
 use.web nativeSelectedFiles from "src/front/ports/picker_mode.at"
 use.web transferLocalFile from "src/front/ports/file_host.at"
+use.web assistApiGet from "src/front/ports/read_aloud.at"
+use.web assistApiPost from "src/front/ports/read_aloud.at"
+use.web assistVocabNoteSave from "src/front/ports/read_aloud.at"
+use.web assistCmdEnqueue from "src/front/ports/read_aloud.at"
+use.web playAssistAudioUrl from "src/front/ports/audio_player.at"
 use.web pickFontFile from "src/front/ports/file_host.at"
 
 style page_btn = "inline-flex items-center gap-1 px-3 py-1.5 text-sm text-foreground hover:bg-accent rounded-lg transition-colors disabled:opacity-40"
@@ -563,9 +568,205 @@ fn slice_effective(raw str) str {
     return ""
 }
 
+
+fn as_strip_html_tags(html str) str {
+    var out str = ""
+    var in_t bool = false
+    var i int = 0
+    while i < html.len() {
+        let ch str = html.substr(i, 1)
+        if ch == "<" { in_t = true } else if ch == ">" { in_t = false } else if !in_t { out = out + ch }
+        i = i + 1
+    }
+    return out.trim()
+}
+
+fn as_first_line_txt(s str) str {
+    let parts = s.split("\n")
+    for p in parts {
+        let t str = ("" + p).trim()
+        if t != "" { return t }
+    }
+    return ""
+}
+
+fn as_build_lookup_rows(raw str) List {
+    var out List = []
+    try {
+        let r = json.parse(raw)
+        for pr in r.local_results {
+            let pname str = "" + pr.name
+            var hit int = 0
+            for m in pr.matches {
+                if hit >= 2 { break }
+                hit = hit + 1
+                var pt str = ""
+                try { pt = "" + m.plain_text } catch { pt = "" }
+                if pt == "" { pt = as_strip_html_tags("" + m.definition) }
+                let line str = as_first_line_txt(pt)
+                var row_s str = line
+                row_s = row_s + "（"
+                let __c0 str = row_s
+                __c0 = __c0 + pname
+                __c0 = __c0 + "）"
+                row_s = __c0
+                let hw str = "" + m.headword
+                out.push({ head: hw, body: row_s })
+            }
+        }
+        for pr in r.online_results {
+            let prov str = "" + pr.provider
+            if pr.found == true {
+                var def_txt str = ""
+                try { def_txt = "" + pr.definition } catch { def_txt = "" }
+                var ph str = ""
+                try { ph = "" + pr.phonetic } catch { ph = "" }
+                let head_t str = prov + " 在线"
+                let __c1 str = ph
+                __c1 = __c1 + " "
+                __c1 = __c1 + as_first_line_txt(def_txt)
+                let body_t str = __c1
+                out.push({ head: head_t, body: body_t })
+            } else if pr.ok != true {
+                let c0 str = "" + pr.code
+                let h2 str = prov + "（未成功）"
+                out.push({ head: h2, body: c0 })
+            }
+        }
+    } catch { }
+    return out
+}
+
+fn as_first_gloss_of(raw str) str {
+    try {
+        let r = json.parse(raw)
+        for pr in r.local_results {
+            for m in pr.matches {
+                var pt str = ""
+                try { pt = "" + m.plain_text } catch { pt = "" }
+                if pt == "" { pt = as_strip_html_tags("" + m.definition) }
+                let l str = as_first_line_txt(pt)
+                if l != "" { return l }
+            }
+        }
+        for pr in r.online_results {
+            if pr.found == true {
+                try {
+                    for g in pr.glosses {
+                        let gs str = "" + g
+                        if gs != "" { return gs }
+                    }
+                } catch { }
+            }
+        }
+    } catch { }
+    return ""
+}
+
+fn as_sug_rows_of(raw str) List {
+    var out List = []
+    try {
+        let r = json.parse(raw)
+        var n int = 0
+        for s in r.suggestions {
+            if n >= 6 { break }
+            let w str = "" + s
+            out.push({ w: w })
+            n = n + 1
+        }
+    } catch { }
+    return out
+}
+
+fn as_cite_rows_of(raw str) List {
+    var out List = []
+    try {
+        let r = json.parse(raw)
+        for c in r.citations {
+            let sp int = c.spine_index
+            let q str = "" + c.quote
+            var lt str = ""
+            try { lt = "" + c.line_text } catch { lt = "" }
+            var ob int = 1
+            try { ob = c.occ_in_block } catch { ob = 1 }
+            var bm int = 1
+            try { bm = c.block_match_index } catch { bm = 1 }
+            var cj str = "{\"chapter\":"
+            let __c2 str = cj
+            __c2 = __c2 + sp.to_string()
+            __c2 = __c2 + ",\"spine_index\":"
+            cj = __c2
+            let __c3 str = cj
+            __c3 = __c3 + sp.to_string()
+            __c3 = __c3 + ",\"quote\":\""
+            __c3 = __c3 + esc_json(q)
+            cj = __c3
+            let __c4 str = cj
+            __c4 = __c4 + "\",\"line_text\":\""
+            __c4 = __c4 + esc_json(lt)
+            cj = __c4
+            cj = cj + "\",\"occ_in_block\":"
+            let __c5 str = cj
+            __c5 = __c5 + ob.to_string()
+            __c5 = __c5 + ",\"block_match_index\":"
+            cj = __c5
+            let __c6 str = cj
+            __c6 = __c6 + bm.to_string()
+            __c6 = __c6 + "}"
+            cj = __c6
+            var lbl str = "第 "
+            let __c7 str = lbl
+            __c7 = __c7 + sp.to_string()
+            __c7 = __c7 + " 章 · "
+            __c7 = __c7 + q
+            lbl = __c7
+            out.push({ label: lbl, cj: cj, quote: q })
+        }
+    } catch { }
+    return out
+}
+
+fn as_voice_rows_of(raw str) List {
+    var out List = []
+    try {
+        let r = json.parse(raw)
+        for v in r.system.voices {
+            let vid str = "" + v.id
+            let nm str = "" + v.name
+            let lg str = "" + v.lang
+            let l1 str = nm + "（"
+            let l2 str = l1 + lg
+            out.push({ vid: vid, label: l2 + "）" })
+        }
+    } catch { }
+    return out
+}
+
+fn if_b_str(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn as_rate_label_of(rx int) str {
+    var s str = "1.2×"
+    if rx == 80 { s = "0.8×" } else if rx == 100 { s = "1.0×" } else if rx == 120 { s = "1.2×" } else if rx == 150 { s = "1.5×" }
+    return "语速 " + s
+}
+
+fn as_book_hash_of(bid str) str {
+    let rj str = unwrap_resp(Http.get("/api/library/books/" + bid))
+    if rj == "" { return "" }
+    try {
+        let b = json.parse(rj)
+        return "" + b.source_hash
+    } catch {
+        return ""
+    }
+}
+
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str) }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord }
 
     model {
         var book_id int = 0
@@ -691,6 +892,79 @@ widget reading_page {
         var ann_resp str = ""
         // READER-007 T-04：引擎表面会话 id（发 goto/settings/flow 命令用）
         var epub_sid str = ""
+        var as_open bool = false
+        var as_status str = ""
+        var as_tab str = "lookup"
+        var as_word_input str = ""
+        var as_qa_input str = ""
+        var as_sleep_input str = "15"
+        var as_last_quote str = ""
+        var as_last_loc_json str = ""
+        var as_last_ch int = 1
+        var as_last_para_pi int = -1
+        var as_last_loc_for_notes str = ""
+        var as_lookup_rows List = []
+        var as_lookup_cnt int = 0
+        var as_first_gloss str = ""
+        var as_sug_rows List = []
+        var as_sug_cnt int = 0
+        var as_source_ok bool = false
+        var as_save_source bool = false
+        var as_source_label str = "待查询"
+        var as_lookup_summary str = ""
+        var as_context_txt str = ""
+        var as_context_mode str = ""
+        var as_tr_text str = ""
+        var as_tr_has_text bool = false
+        var as_tr_can_retry bool = false
+        var as_card_id str = ""
+        var as_example_id str = ""
+        var as_vocab_action_msg str = ""
+        var as_note_preview str = ""
+        var as_note_intent str = ""
+        var as_note_status str = ""
+        var as_note_has bool = false
+        var as_note_done bool = false
+        var as_audio_proxy str = ""
+        var as_bi_on bool = false
+        var as_bi_provider str = "custom_openai"
+        var as_src_lang str = "en"
+        var as_tgt_lang str = "zh-CN"
+        var as_bi_label str = "双语：已关闭（点击开启）"
+        var as_bi_info str = ""
+        var as_qa_answer str = ""
+        var as_qa_rows List = []
+        var as_qa_cite_cnt int = 0
+        var as_qa_total_ch int = 1
+        var as_qa_has_ev bool = false
+        var as_qa_ev_label str = ""
+        var as_qa_can_expand bool = false
+        var as_qa_scope str = ""
+        var as_qa_tok str = ""
+        var as_qa_confirm_show bool = false
+        var as_tts_source str = "local"
+        var as_tts_state str = "idle"
+        var as_tts_info str = ""
+        var as_tts_rate_x100 int = 120
+        var as_tts_rate_label str = "语速 1.2×"
+        var as_tts_sleep_label str = "睡眠定时：无"
+        var as_sleep_sec_cur int = 0
+        var as_tts_src_label str = "音源：系统离线语音"
+        var as_tts_voice str = ""
+        var as_tts_last_spoken str = ""
+        var as_tts_voices List = []
+        var as_vocab_total int = 0
+        var as_vocab_idx int = 0
+        var as_flash_word str = ""
+        var as_flash_example str = ""
+        var as_flash_counter str = "0 / 0"
+        var as_flash_meaning str = ""
+        var as_flash_revealed bool = false
+        var as_flash_cid str = ""
+        var as_flash_exid str = ""
+        var as_flash_progress str = ""
+        var as_flash_status str = ""
+        var as_needs_reloc bool = false
         // READER-007 T-06：引擎选区批注面——待保存 canonical locator
         //（annotations-v2 locator_json 直传）与选区工具状态文本
         var ann_locator str = ""
@@ -804,6 +1078,15 @@ widget reading_page {
                     onclick: .Back
                     style: "p-2 hover:bg-accent rounded-lg transition-colors shrink-0"
                     if .is_pdf { text "← 书架" { style: "text-sm font-medium" } } else { text "← 返回" { style: "text-sm font-medium" } }
+                }
+                col {
+                    id: "as-top-toggle"
+                    style: "inline-flex shrink-0"
+                    button {
+                        onclick: .AssistToggle
+                        style: "px-3 py-1.5 text-xs bg-primary text-primary-foreground rounded-lg"
+                        text "助读" {}
+                    }
                 }
                 if .loaded {
                     text .chapter_title { style: "font-semibold font-serif text-base text-foreground flex-1 min-w-0 truncate" }
@@ -2429,6 +2712,539 @@ widget reading_page {
                     }
                 }
             }
+                    if .as_open {
+                col {
+                    style: "absolute top-14 right-0 bottom-0 z-40 w-full max-w-md border-l border-border bg-card text-foreground p-4 gap-3 overflow-y-auto shadow-lg"
+                    row {
+                        style: "items-center justify-between gap-2 flex-wrap"
+                        text "智能助读" { style: "font-serif text-lg font-semibold text-foreground" }
+            col {
+                id: "as-close-wrap"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistCloseOnly
+                    style: "px-3 py-1.5 text-xs bg-primary text-primary-foreground rounded-lg"
+                    text "关闭" {}
+                }
+            }
+                    }
+                    text .as_status { style: "text-xs text-muted-foreground" }
+                    row {
+                        style: "items-center gap-1 flex-wrap border-b border-border pb-2"
+            col {
+                id: "as-tab-lookup"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTab("lookup")
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "查词" {}
+                }
+            }
+            col {
+                id: "as-tab-qa"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTab("qa")
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "问答" {}
+                }
+            }
+            col {
+                id: "as-tab-tts"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTab("tts")
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "朗读" {}
+                }
+            }
+            col {
+                id: "as-tab-vocab"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTab("vocab")
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "生词本" {}
+                }
+            }
+                    }
+                    if .as_tab == "lookup" {
+                        col {
+                            id: "as-pane-lookup"
+                            style: "gap-2 items-stretch"
+                            input {
+                                value: .as_word_input
+                                oninput: .AssistWordIn
+                                placeholder: "输入词句，或先在正文选词后点查选区"
+                                style: "w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            row { style: "flex-wrap gap-1 items-center"
+            col {
+                id: "as-btn-lookup-sel"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistLookupSel
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "查选区" {}
+                }
+            }
+            col {
+                id: "as-btn-lookup-in"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistLookupIn
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "查输入词" {}
+                }
+            }
+            col {
+                id: "as-btn-context"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistContextIn
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "语境解释" {}
+                }
+            }
+            col {
+                id: "as-btn-trans-sel"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTrSelAction
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "翻译选区" {}
+                }
+            }
+            col {
+                id: "as-btn-bi-toggle"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistBiToggle
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text .as_bi_label {}
+                }
+            }
+            col {
+                id: "as-btn-bi-retry"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistBiRetry
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "仅重试失败段" {}
+                }
+            }
+                            }
+                            col { id: "as-source-label-box", style: "py-1"
+                                text .as_source_label { style: "text-xs text-primary font-medium" }
+                            }
+                            col { id: "as-lookup-summary-box", style: "py-1"
+                                text .as_lookup_summary { style: "text-xs text-foreground" }
+                            }
+                            for r in .as_lookup_rows {
+                                col {
+                                    style: "p-2 rounded-lg bg-muted/40 gap-1 border-b border-border/30"
+                                    text r.head { style: "text-sm font-semibold text-foreground" }
+                                    text r.body { style: "text-xs text-muted-foreground whitespace-pre-wrap" }
+                                }
+                            }
+                            if .as_sug_cnt > 0 {
+                                row { style: "flex-wrap gap-1 items-center"
+                                    text "候选词：" { style: "text-xs text-muted-foreground" }
+                                    for sg in .as_sug_rows {
+                                        button {
+                                            onclick: .AssistSugPick(sg.w)
+                                            style: "px-2 py-1 text-xs border border-primary/40 rounded-lg text-primary"
+                                            text sg.w {}
+                                        }
+                                    }
+                                }
+                            }
+                            col { id: "as-context-box", style: "p-2 rounded-lg bg-muted/30"
+                                text .as_context_mode { style: "text-xs text-primary" }
+                                text .as_context_txt { style: "text-xs text-foreground whitespace-pre-wrap" }
+                            }
+                            col { id: "as-tr-text-box", style: "p-2 rounded-lg bg-muted/30"
+                                text .as_tr_text { style: "text-xs text-foreground whitespace-pre-wrap" }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-add-vocab"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistAddVocab
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "加入生词本" {}
+                }
+            }
+            col {
+                id: "as-btn-note-prev"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistNotePrevFromLookup
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "写笔记（预览）" {}
+                }
+            }
+                            }
+                            text .as_vocab_action_msg { style: "text-xs text-primary" }
+                        }
+                    }
+                    if .as_tab == "qa" {
+                        col {
+                            id: "as-pane-qa"
+                            style: "gap-2 items-stretch"
+                            input {
+                                value: .as_qa_input
+                                oninput: .AssistQaIn
+                                placeholder: "向本书提问（默认只检索已读章节）"
+                                style: "w-full px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-qa-ask"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistQaAsk
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "提问" {}
+                }
+            }
+            col {
+                id: "as-btn-qa-expand"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistQaExpandAsk
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "纳入未读章节" {}
+                }
+            }
+                            }
+                            if .as_qa_confirm_show {
+                                col { style: "p-2 rounded-lg bg-amber-500/15 gap-2"
+                                    text "扩大到未读章节可能剧透，确认后才会检索后章原文。" { style: "text-xs text-foreground" }
+            col {
+                id: "as-btn-qa-confirm-expand"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistQaExpandConfirm
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "确认包含后章" {}
+                }
+            }
+                                }
+                            }
+                            text .as_qa_scope { style: "text-xs text-muted-foreground" }
+                            text .as_qa_ev_label { style: "text-xs text-primary" }
+                            col { id: "as-qa-answer-box", style: "p-2 rounded-lg bg-muted/40"
+                                text .as_qa_answer { style: "text-sm text-foreground whitespace-pre-wrap" }
+                            }
+                            col { style: "gap-1"
+                                for c in .as_qa_rows {
+                                    button {
+                                        onclick: .AssistQaCiteJump(c.cj)
+                                        style: "text-left px-2 py-2 rounded-lg border border-border text-xs text-foreground hover:bg-accent"
+                                        text c.label { style: "text-xs text-foreground" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if .as_tab == "tts" {
+                        col {
+                            id: "as-pane-tts"
+                            style: "gap-2 items-stretch"
+                            col { id: "as-tts-state-box", style: "p-2 rounded-lg bg-primary/10"
+                                text .as_tts_state { style: "text-sm font-semibold text-primary" }
+                                text .as_tts_info { style: "text-xs text-muted-foreground" }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-tts-src"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsSrcCycle
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text .as_tts_src_label {}
+                }
+            }
+            col {
+                id: "as-btn-tts-rate"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsRateCycle
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text .as_tts_rate_label {}
+                }
+            }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-tts-sel"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsStartSel
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "从选区听读" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-first"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsStartFirst
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "从本章首句听读" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-toggle"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsToggle
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "暂停/继续" {}
+                }
+            }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-tts-prev"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsPrev
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "上一句" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-next"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsNext
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "下一句" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-stop"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsStop
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "停止" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-restore"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsRestore
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "恢复上次句位" {}
+                }
+            }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+                                input {
+                                    value: .as_sleep_input
+                                    oninput: .AssistTtsSleepSecIn
+                                    placeholder: "睡眠秒数"
+                                    style: "w-24 px-2 py-1.5 rounded-lg border border-border bg-background text-xs text-foreground"
+                                }
+            col {
+                id: "as-btn-tts-sleep"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsSetSleep
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "设置睡眠" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-sleep-sent"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsSleepSent
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "本句后停" {}
+                }
+            }
+                            }
+                            text .as_tts_sleep_label { style: "text-xs text-muted-foreground" }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-tts-download"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsDownloadCh
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "章离线预合成" {}
+                }
+            }
+            col {
+                id: "as-btn-tts-refresh"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsRefreshState
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "刷新朗读状态" {}
+                }
+            }
+                            }
+                            text "可选声音（本机 WinRT 系统声音）：" { style: "text-xs text-muted-foreground" }
+                            col { style: "gap-1"
+                                for v in .as_tts_voices {
+                                    button {
+                                        onclick: .AssistTtsVoicePick(v.vid)
+                                        style: "text-left px-2 py-1.5 rounded-lg border border-border text-xs text-foreground hover:bg-accent"
+                                        text v.label {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if .as_tab == "vocab" {
+                        col {
+                            id: "as-pane-vocab"
+                            style: "gap-2 items-stretch"
+                            row { style: "justify-between items-center"
+                                text .as_flash_counter { style: "text-sm font-semibold text-primary" }
+                                text .as_flash_progress { style: "text-xs text-muted-foreground" }
+                            }
+                            col { id: "as-flash-word-box", style: "p-3 rounded-xl bg-muted/40 items-center"
+                                text .as_flash_word { style: "font-serif text-2xl font-bold text-foreground" }
+                            }
+                            col { id: "as-flash-ex-box", style: "px-2"
+                                text .as_flash_example { style: "text-xs text-muted-foreground whitespace-pre-wrap" }
+                            }
+                            col { id: "as-flash-meaning-box", style: "p-2 rounded-lg bg-primary/10"
+                                if .as_flash_revealed {
+                                    text .as_flash_meaning { style: "text-sm text-foreground whitespace-pre-wrap" }
+                                }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-vocab-reveal"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabReveal
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "揭示释义" {}
+                }
+            }
+            col {
+                id: "as-btn-vocab-again"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabGrade("again")
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "再想想" {}
+                }
+            }
+            col {
+                id: "as-btn-vocab-good"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabGrade("good")
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "记住了" {}
+                }
+            }
+            col {
+                id: "as-btn-vocab-next"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabNext
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "下一张" {}
+                }
+            }
+                            }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-vocab-revisit"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabRevisit
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "回书中" {}
+                }
+            }
+            col {
+                id: "as-btn-vocab-note"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabNotePrev
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "加入笔记（预览）" {}
+                }
+            }
+            col {
+                id: "as-btn-vocab-speak"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistTtsSpeakWord
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "朗读单词" {}
+                }
+            }
+            col {
+                id: "as-btn-vocab-refresh"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistVocabReload
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "刷新生词" {}
+                }
+            }
+                            }
+                            if .as_needs_reloc {
+                                text "原书已修订，需重新定位；原句摘录已保留。" { style: "text-xs text-amber-700 font-medium" }
+                            }
+                            text .as_flash_status { style: "text-xs text-muted-foreground" }
+                            text .as_vocab_action_msg { style: "text-xs text-primary" }
+                        }
+                    }
+                    if .as_note_has {
+                        col { id: "as-note-preview-box", style: "p-3 rounded-xl border border-primary/40 bg-muted/30 gap-2"
+                            text "写入 Notes 预览（原文与词义/译文分栏）" { style: "text-xs font-semibold text-foreground" }
+                            text .as_note_preview { style: "text-xs text-foreground whitespace-pre-wrap" }
+                            row { style: "flex-wrap gap-2 items-center"
+            col {
+                id: "as-btn-note-confirm"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistNoteConfirm
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "确认写入 Notes" {}
+                }
+            }
+            col {
+                id: "as-btn-note-retry"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistNoteRetry
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "重试写入" {}
+                }
+            }
+            col {
+                id: "as-btn-note-cancel"
+                style: "inline-flex"
+                button {
+                    onclick: .AssistNoteCancel
+                    style: "px-2.5 py-1.5 text-xs border border-border rounded-lg hover:bg-accent text-foreground"
+                    text "取消" {}
+                }
+            }
+                            }
+                        }
+                    }
+                    col { id: "as-note-status-box", style: "py-1"
+                        text .as_note_status { style: "text-xs text-primary" }
+                    }
+                }
+            }
         }
     }
 
@@ -2861,7 +3677,784 @@ widget reading_page {
                 .loaded = true
                 store.SetProgress(.book_id, .progress_pct)
             }
+        
+            .as_tts_voices = as_voice_rows_of(unwrap_resp(Http.get("/api/reader/assist/tts/capabilities")))
+            try {
+                let bp0 str = unwrap_resp(Http.get("/api/reader/assist/translation/book-pref?book_id=" + .route_id))
+                let bpo = json.parse(bp0)
+                let pr_v str = "" + bpo.provider
+                if pr_v != "" { .as_bi_provider = pr_v }
+            } catch { }
+            .as_last_ch = .chapter_num
+
+
+        .AssistToggle -> {
+            if .as_open {
+                .as_open = false
+            } else {
+                .as_open = true
+                .as_status = "助读面板已打开"
+            }
         }
+        .AssistCloseOnly -> {
+            .as_open = false
+            .as_status = "已关闭助读面板，阅读焦点位置保留"
+        }
+        .AssistTab(tab_v str) -> {
+            .as_tab = tab_v
+            if tab_v == "vocab" {
+                .AssistVocabReload()
+            }
+            if tab_v == "tts" {
+                .AssistTtsRefreshState()
+            }
+        }
+        .AssistWordIn(v str) -> { .as_word_input = v }
+        .AssistQaIn(v str) -> { .as_qa_input = v }
+        .AssistTtsSleepSecIn(v str) -> { .as_sleep_input = v }
+        .AssistLookupSel -> {
+            let sid str = .epub_sid
+            if sid == "" {
+                .AssistLookupIn()
+            } else {
+                let pr_raw str = unwrap_resp(Http.get("/api/reader/locator?session_id=" + sid))
+                var got bool = false
+                try {
+                    let pr = json.parse(pr_raw)
+                    if pr.found == true {
+                        let lj str = "" + pr.locator_json
+                        let lo = json.parse(lj)
+                        let q str = "" + lo.quote
+                        if q != "" {
+                            got = true
+                            .as_last_quote = q
+                            .as_last_loc_json = lj
+                            let sp0 str = "" + lo.resource.spine_index
+                            .as_last_ch = sp0.to_int()
+                            .as_last_para_pi = -1
+                            .as_last_loc_for_notes = lj
+                            .as_word_input = q
+                        }
+                    }
+                } catch { got = false }
+                if got {
+                    .AssistLookupIn()
+                } else {
+                    .as_status = "未读到当前选区提案，请先在正文拖选文字或输入词查询"
+                    if .as_word_input != "" { .AssistLookupIn() }
+                }
+            }
+        }
+        .AssistLookupIn -> {
+            var q str = .as_word_input.trim()
+            if .as_last_quote != "" && q == "" { q = .as_last_quote }
+            if q == "" {
+                .as_status = "选区为空或纯图像页无文字，文本动作不可用"
+            } else {
+                let sid str = .epub_sid
+                var ij str = "{\"query\":\"" + esc_json(q)
+                let __c0 str = ij
+                __c0 = __c0 + "\",\"lang\":\"en\",\"session_id\":\""
+                __c0 = __c0 + esc_json(sid)
+                __c0 = __c0 + "\""
+                ij = __c0
+                let __c1 str = ij
+                __c1 = __c1 + ",\"book_id\":\""
+                __c1 = __c1 + .route_id
+                __c1 = __c1 + "\",\"sel_seq\":0}"
+                ij = __c1
+                if .as_last_loc_json != "" && .as_last_quote == q {
+                    let __c2 str = ij.substr(0, ij.len() - 1)
+                    __c2 = __c2 + ",\"locator_json\":\""
+                    __c2 = __c2 + esc_json(.as_last_loc_json)
+                    __c2 = __c2 + "\"}"
+                    ij = __c2
+                }
+                let r str = assistApiPost("/api/reader/assist/lookup", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        .as_last_quote = q
+                        .as_lookup_rows = as_build_lookup_rows(r)
+                        .as_lookup_cnt = .as_lookup_rows.len()
+                        .as_first_gloss = as_first_gloss_of(r)
+                        .as_sug_rows = as_sug_rows_of(r)
+                        .as_sug_cnt = .as_sug_rows.len()
+                        if ro.source_verified == true {
+                            .as_source_ok = true
+                            .as_save_source = true
+                            .as_source_label = "出处已按原件复核 · 可存来源"
+                        } else {
+                            .as_source_ok = false
+                            .as_save_source = false
+                            .as_source_label = "临时查词 · 禁用存来源"
+                        }
+                        let ec int = ro.external_sent_count
+                        if ro.found == true {
+                            let __c3 str = "已找到释义（外部请求数："
+                            __c3 = __c3 + ec.to_string()
+                            __c3 = __c3 + "）"
+                            .as_lookup_summary = __c3
+                        } else {
+                            let __c4 str = "未找到完全匹配（外部请求数："
+                            __c4 = __c4 + ec.to_string()
+                            __c4 = __c4 + "）"
+                            .as_lookup_summary = __c4
+                        }
+                    } else {
+                        let __c5 str = "查询未成功："
+                        __c5 = __c5 + ("" + ro.code)
+                        __c5 = __c5 + "（原文与阅读进度保留）"
+                        .as_lookup_summary = __c5
+                        .as_save_source = false
+                    }
+                } catch {
+                    .as_lookup_summary = "查询响应解析失败（原文保留）"
+                }
+            }
+        }
+        .AssistSugPick(w_v str) -> {
+            .as_word_input = w_v
+            .as_last_loc_json = ""
+            .AssistLookupIn()
+        }
+        .AssistContextIn -> {
+            let w str = .as_word_input.trim()
+            if w != "" {
+                let __c6 str = "{\"word\":\""
+                __c6 = __c6 + esc_json(w)
+                __c6 = __c6 + "\",\"mode\":\"auto\""
+                var ij str = __c6
+                let __c7 str = ij
+                __c7 = __c7 + ",\"session_id\":\""
+                __c7 = __c7 + esc_json(.epub_sid)
+                __c7 = __c7 + "\",\"sel_seq\":0}"
+                ij = __c7
+                let r str = assistApiPost("/api/reader/assist/context", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        .as_context_txt = "" + ro.meaning
+                        .as_context_mode = "" + ro.context_mode
+                    } else {
+                        .as_context_txt = "语境查询未获授权或失败：" + ("" + ro.code)
+                        .as_context_mode = "error"
+                    }
+                } catch { .as_context_txt = "语境响应解析失败" }
+            }
+        }
+        .AssistTrSelAction -> {
+            var q str = .as_last_quote.trim()
+            if q == "" { q = .as_word_input.trim() }
+            if q != "" {
+                let __c8 str = "[{\"id\":\"s1\",\"text\":\""
+                __c8 = __c8 + esc_json(q)
+                __c8 = __c8 + "\",\"tag\":\"p\"}]"
+                let items_s str = __c8
+                let __c9 str = "{\"book_id\":\""
+                __c9 = __c9 + .route_id
+                __c9 = __c9 + "\",\"items_json\":\""
+                __c9 = __c9 + esc_json(items_s)
+                var ij str = __c9
+                let __c10 str = ij
+                __c10 = __c10 + "\",\"src_lang\":\""
+                __c10 = __c10 + .as_src_lang
+                __c10 = __c10 + "\",\"tgt_lang\":\""
+                __c10 = __c10 + .as_tgt_lang
+                __c10 = __c10 + "\"}"
+                ij = __c10
+                if .as_bi_provider != "" {
+                    let __c11 str = ij.substr(0, ij.len() - 1)
+                    __c11 = __c11 + ",\"provider\":\""
+                    __c11 = __c11 + .as_bi_provider
+                    __c11 = __c11 + "\"}"
+                    ij = __c11
+                }
+                let r str = assistApiPost("/api/reader/assist/translation/batch", ij)
+                try {
+                    let ro = json.parse(r)
+                    var found_tr bool = false
+                    var tr_line str = ""
+                    for it in ro.results {
+                        if it.id != null {
+                            let iid str = "" + it.id
+                            if iid == "s1" {
+                                if it.ok == true && it.skipped != true {
+                                    found_tr = true
+                                    tr_line = "译文：" + ("" + it.translated)
+                                } else {
+                                    tr_line = "翻译失败（原文保留）：" + ("" + it.code)
+                                }
+                            }
+                        }
+                    }
+                    .as_tr_text = tr_line
+                    .as_tr_has_text = found_tr
+                    .as_tr_can_retry = !found_tr
+                } catch { .as_tr_text = "翻译响应解析失败（原文保留）" }
+            }
+        }
+        .AssistAddVocab -> {
+            if .as_save_source {
+                var word str = .as_word_input.trim()
+                if word == "" { word = .as_last_quote }
+                let mean str = .as_first_gloss
+                let __c12 str = "{\"word\":\""
+                __c12 = __c12 + esc_json(word)
+                __c12 = __c12 + "\",\"meaning\":\""
+                __c12 = __c12 + esc_json(mean)
+                var ij str = __c12
+                let __c13 str = ij
+                __c13 = __c13 + "\",\"book_id\":\""
+                __c13 = __c13 + .route_id
+                __c13 = __c13 + "\",\"chapter\":"
+                ij = __c13
+                let __c14 str = ij
+                __c14 = __c14 + .as_last_ch.to_string()
+                __c14 = __c14 + ",\"locator_json\":\""
+                __c14 = __c14 + esc_json(.as_last_loc_for_notes)
+                ij = __c14
+                ij = ij + "\",\"para_pi\":"
+                let __c15 str = ij
+                __c15 = __c15 + .as_last_para_pi.to_string()
+                __c15 = __c15 + ",\"quote\":\""
+                __c15 = __c15 + esc_json(.as_last_quote)
+                ij = __c15
+                let __c16 str = ij
+                __c16 = __c16 + "\",\"sentence\":\""
+                __c16 = __c16 + esc_json(.as_last_quote)
+                __c16 = __c16 + "\",\"source_verified\":1}"
+                ij = __c16
+                let r str = assistApiPost("/api/reader/assist/vocab/add", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        .as_card_id = "" + ro.card_id
+                        var last_ex str = ""
+                        for ex in ro.card.examples { last_ex = "" + ex.ex_id }
+                        .as_example_id = last_ex
+                        let __c17 str = "生词本操作完成（card_id："
+                        __c17 = __c17 + .as_card_id
+                        __c17 = __c17 + "）"
+                        .as_vocab_action_msg = __c17
+                        if ro.duplicate == true {
+                            let __c18 str = "同词同源已去重，未重复建卡（"
+                            __c18 = __c18 + .as_card_id
+                            __c18 = __c18 + "）"
+                            .as_vocab_action_msg = __c18
+                        } else {
+                            if ro.added_example == true {
+                                let __c19 str = "已追加新出处例句到已有卡（"
+                                __c19 = __c19 + .as_card_id
+                                __c19 = __c19 + "）"
+                                .as_vocab_action_msg = __c19
+                            } else {
+                                let __c20 str = "已加入生词本（新卡 "
+                                __c20 = __c20 + .as_card_id
+                                __c20 = __c20 + "）"
+                                .as_vocab_action_msg = __c20
+                            }
+                        }
+                    } else {
+                        .as_vocab_action_msg = "加入生词本失败：" + ("" + ro.code)
+                    }
+                } catch { .as_vocab_action_msg = "生词写入响应解析失败" }
+            } else {
+                .as_vocab_action_msg = "来源未核验，禁用存来源"
+            }
+        }
+        .AssistNotePrevFromLookup -> {
+            if .as_save_source {
+                .AssistAddVocab()
+                if .as_card_id != "" {
+                    let __c21 str = "{\"card_id\":\""
+                    __c21 = __c21 + .as_card_id
+                    __c21 = __c21 + "\",\"example_id\":\""
+                    __c21 = __c21 + .as_example_id
+                    __c21 = __c21 + "\"}"
+                    let ij str = __c21
+                    let r str = assistApiPost("/api/reader/assist/vocab/note-preview", ij)
+                    try {
+                        let ro = json.parse(r)
+                        if ro.ok == true {
+                            .as_note_preview = "" + ro.preview_text
+                            .as_note_intent = "" + ro.intent_id
+                            .as_note_status = "预览已生成（尚未写入 Notes）"
+                            .as_note_has = true
+                        } else {
+                            .as_note_status = "预览被拒：" + ("" + ro.code)
+                            .as_note_has = false
+                        }
+                    } catch { .as_note_status = "预览响应解析失败" }
+                }
+            } else {
+                .as_note_status = "来源未核验，禁用写入 Notes"
+            }
+        }
+        .AssistNoteConfirm -> {
+            if .as_note_intent != "" {
+                let r str = assistVocabNoteSave(.as_note_intent)
+                try {
+                    let ro = json.parse(r)
+                    let it = ro.intent
+                    let st str = "" + it.status
+                    if st == "confirmed" {
+                        let nid str = "" + it.note_id
+                        let __c22 str = "已写入 Notes（ID："
+                        __c22 = __c22 + nid
+                        __c22 = __c22 + "）"
+                        .as_note_status = __c22
+                        .as_note_done = true
+                    } else {
+                        .as_note_status = "Notes 未完成（保留意图可重试）：" + ("" + it.last_error)
+                        .as_note_done = false
+                    }
+                } catch { .as_note_status = "Notes 保存响应解析失败" }
+            }
+        }
+        .AssistNoteRetry -> {
+            .AssistNoteConfirm()
+        }
+        .AssistNoteCancel -> {
+            .as_note_preview = ""
+            .as_note_intent = ""
+            .as_note_has = false
+            .as_note_status = "已取消预览，未写入 Notes"
+        }
+        .AssistPronPlay -> {
+            if .as_audio_proxy != "" {
+                let _p str = playAssistAudioUrl(.as_audio_proxy)
+                .as_status = "发音播放已触发"
+            } else {
+                .as_status = "当前结果无在线发音音频；可点朗读试听"
+            }
+        }
+        .AssistBiToggle -> {
+            let bsh str = as_book_hash_of(.route_id)
+            let pld str = "{\"on\":" + (if_b_str(!.as_bi_on))
+            var payload str = pld
+            payload = payload + ",\"index\":"
+            payload = payload + (.chapter_num - 1).to_string()
+            let __c23 str = payload
+            __c23 = __c23 + ",\"provider\":\""
+            __c23 = __c23 + esc_json(.as_bi_provider)
+            payload = __c23
+            let __c24 str = payload
+            __c24 = __c24 + "\",\"src_lang\":\""
+            __c24 = __c24 + .as_src_lang
+            __c24 = __c24 + "\",\"tgt_lang\":\""
+            __c24 = __c24 + .as_tgt_lang
+            __c24 = __c24 + "\"}"
+            payload = __c24
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_bilingual", payload)
+            if .as_bi_on {
+                .as_bi_on = false
+                .as_bi_label = "双语：已开启（点击关闭）"
+                .as_bi_info = "双语请求已下发（引擎分批处理正文，跳过代码与公式）"
+            } else {
+                .as_bi_on = true
+                .as_bi_label = "双语：已关闭（点击开启）"
+                .as_bi_info = "已发送关闭双语命令，原文与 CFI 不变"
+            }
+        }
+        .AssistBiRetry -> {
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_bilingual", "{\"on\":true,\"retry_failed\":true}")
+            .as_bi_info = "已请求仅重试失败段（不重复发送已成功段）"
+        }
+        .AssistQaAsk -> {
+            let q str = .as_qa_input.trim()
+            if q == "" {
+                .as_qa_answer = "请输入问题"
+            } else {
+                let bsh str = as_book_hash_of(.route_id)
+                let __c25 str = "{\"book_id\":\""
+                __c25 = __c25 + .route_id
+                __c25 = __c25 + "\",\"source_hash\":\""
+                __c25 = __c25 + bsh
+                var ij str = __c25
+                let __c26 str = ij
+                __c26 = __c26 + "\",\"query\":\""
+                __c26 = __c26 + esc_json(q)
+                __c26 = __c26 + "\",\"current_chapter\":"
+                ij = __c26
+                ij = ij + .chapter_num.to_string()
+                if .as_qa_tok != "" {
+                    let __c27 str = ij
+                    __c27 = __c27 + ",\"scope_token\":\""
+                    __c27 = __c27 + esc_json(.as_qa_tok)
+                    __c27 = __c27 + "\""
+                    ij = __c27
+                }
+                ij = ij + "}"
+                let r str = assistApiPost("/api/reader/assist/query", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        .as_qa_answer = "" + ro.answer
+                        .as_qa_rows = as_cite_rows_of(r)
+                        .as_qa_cite_cnt = .as_qa_rows.len()
+                        .as_qa_total_ch = ro.chapter_count
+                        if ro.has_evidence == true {
+                            .as_qa_has_ev = true
+                            .as_qa_ev_label = "有原文依据"
+                        } else {
+                            .as_qa_has_ev = false
+                            .as_qa_ev_label = "已读范围无依据"
+                        }
+                        .as_qa_can_expand = ro.can_expand_scope == true
+                        let mx int = ro.max_chapter
+                        let __c28 str = "取证范围：第 1 至第 "
+                        __c28 = __c28 + mx.to_string()
+                        __c28 = __c28 + " 章"
+                        .as_qa_scope = __c28
+                    } else {
+                        .as_qa_answer = "问答失败：" + ("" + ro.code)
+                    }
+                } catch { .as_qa_answer = "问答响应解析失败" }
+            }
+        }
+        .AssistQaExpandAsk -> {
+            .as_qa_confirm_show = true
+        }
+        .AssistQaExpandConfirm -> {
+            var ij str = "{\"book_id\":\"" + .route_id
+            let __c29 str = ij
+            __c29 = __c29 + "\",\"current_chapter\":"
+            __c29 = __c29 + .chapter_num.to_string()
+            ij = __c29
+            let __c30 str = ij
+            __c30 = __c30 + ",\"requested_chapter\":"
+            __c30 = __c30 + .as_qa_total_ch.to_string()
+            __c30 = __c30 + ",\"confirm\":1}"
+            ij = __c30
+            let r str = assistApiPost("/api/reader/assist/query/expand", ij)
+            try {
+                let ro = json.parse(r)
+                if ro.ok == true {
+                    .as_qa_tok = "" + ro.scope_token
+                    .as_qa_confirm_show = false
+                    .AssistQaAsk()
+                } else {
+                    .as_qa_answer = "范围扩展被拒：" + ("" + ro.code)
+                }
+            } catch { .as_qa_answer = "范围扩展响应错误" }
+        }
+        .AssistQaCiteJump(cj_v str) -> {
+            var pl str = "{\"citation\":"
+            let __c31 str = pl
+            __c31 = __c31 + cj_v
+            __c31 = __c31 + "}"
+            pl = __c31
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_query_jump", pl)
+            .as_status = "已发送引用跳回原句命令"
+        }
+        .AssistTtsStartSel -> {
+            var q str = .as_last_quote.trim()
+            if q == "" { q = .as_word_input.trim() }
+            let __c32 str = "{\"source_kind\":\""
+            __c32 = __c32 + .as_tts_source
+            __c32 = __c32 + "\""
+            var pl str = __c32
+            if q != "" {
+                let __c33 str = pl
+                __c33 = __c33 + ",\"quote\":\""
+                __c33 = __c33 + esc_json(q)
+                __c33 = __c33 + "\""
+                pl = __c33
+            }
+            pl = pl + "}"
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", pl)
+            .as_tts_state = "loading"
+            .as_tts_info = "已从选区下发朗读指令（合成与播放状态稍后读回）"
+        }
+        .AssistTtsStartFirst -> {
+            let __c34 str = "{\"source_kind\":\""
+            __c34 = __c34 + .as_tts_source
+            __c34 = __c34 + "\",\"sentence_index\":0}"
+            let pl str = __c34
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", pl)
+            .as_tts_state = "loading"
+            .as_tts_info = "已从本章首句下发朗读指令"
+        }
+        .AssistTtsToggle -> {
+            if .as_tts_state == "playing" || .as_tts_state == "loading" {
+                let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"pause\"}")
+                .as_tts_state = "paused"
+            } else {
+                let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"resume\"}")
+                .as_tts_state = "loading"
+            }
+        }
+        .AssistTtsPrev -> {
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"prev\"}")
+            .as_tts_state = "loading"
+        }
+        .AssistTtsNext -> {
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"next\"}")
+            .as_tts_state = "loading"
+        }
+        .AssistTtsStop -> {
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"stop\"}")
+            .as_tts_state = "stopped"
+            .as_tts_info = "已停止播放（句位已保存）"
+        }
+        .AssistTtsRateCycle -> {
+            var rx int = 120
+            if .as_tts_rate_x100 == 80 { rx = 100 } else if .as_tts_rate_x100 == 100 { rx = 120 } else if .as_tts_rate_x100 == 120 { rx = 150 } else { rx = 80 }
+            .as_tts_rate_x100 = rx
+            .as_tts_rate_label = as_rate_label_of(rx)
+            let __c35 str = "{\"cmd\":\"rate\",\"rate_x100\":"
+            __c35 = __c35 + rx.to_string()
+            __c35 = __c35 + "}"
+            let pl str = __c35
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", pl)
+            let __a36_1 str = "{\"tts_rate_x100\":"
+            __a36_1 = __a36_1 + rx.to_string()
+            __a36_1 = __a36_1 + "}"
+            let _s str = assistApiPost("/api/reader/assist/settings", __a36_1)
+        }
+        .AssistTtsSetSleep -> {
+            let sv int = .as_sleep_input.trim().to_int()
+            var sec int = 0
+            if sv > 0 { sec = sv }
+            .as_sleep_sec_cur = sec
+            let __c37 str = "{\"cmd\":\"sleep\",\"sleep_seconds\":"
+            __c37 = __c37 + sec.to_string()
+            __c37 = __c37 + "}"
+            let pl str = __c37
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", pl)
+            let __c38 str = "睡眠定时："
+            __c38 = __c38 + sec.to_string()
+            __c38 = __c38 + " 秒"
+            .as_tts_sleep_label = __c38
+        }
+        .AssistTtsSleepSent -> {
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"sleep\",\"after_sentence\":true}")
+            .as_tts_sleep_label = "睡眠定时：本句结束后停"
+        }
+        .AssistTtsRestore -> {
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", "{\"restore\":true}")
+            .as_tts_info = "已请求从上次实际发声句锚恢复"
+        }
+        .AssistTtsSrcCycle -> {
+            if .as_tts_source == "local" { .as_tts_source = "paired_audio" } else if .as_tts_source == "paired_audio" { .as_tts_source = "custom_speech" } else { .as_tts_source = "local" }
+            if .as_tts_source == "local" { .as_tts_src_label = "音源：系统离线语音" } else if .as_tts_source == "paired_audio" { .as_tts_src_label = "音源：016 配对录音" } else { .as_tts_src_label = "音源：自定义合成服务" }
+        }
+        .AssistTtsVoicePick(vid str) -> {
+            .as_tts_voice = vid
+            let __c39 str = "{\"cmd\":\"voice\",\"voice_id\":\""
+            __c39 = __c39 + esc_json(vid)
+            __c39 = __c39 + "\"}"
+            let pl str = __c39
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", pl)
+            let __a40_1 str = "{\"tts_voice_id\":\""
+            __a40_1 = __a40_1 + esc_json(vid)
+            __a40_1 = __a40_1 + "\"}"
+            let _s str = assistApiPost("/api/reader/assist/settings", __a40_1)
+            .as_tts_info = "已切换朗读声音"
+        }
+        .AssistTtsDownloadCh -> {
+            let __c41 str = "{\"download_chapter\":true,\"source\":\""
+            __c41 = __c41 + .as_tts_source
+            __c41 = __c41 + "\"}"
+            let pl str = __c41
+            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", pl)
+            .as_tts_info = "已下发章离线预合成请求（全部句校验通过后才发布离线清单）"
+        }
+        .AssistTtsRefreshState -> {
+            let r str = unwrap_resp(Http.get("/api/reader/assist/read-aloud/state?book_id=" + .route_id))
+            try {
+                let ro = json.parse(r)
+                if ro.found == true {
+                    let st = ro.state
+                    let st_s str = "" + st.state
+                    .as_tts_state = st_s
+                    let si int = st.sentence_index
+                    let __c42 str = "引擎回报状态："
+                    __c42 = __c42 + st_s
+                    __c42 = __c42 + "，句序 "
+                    __c42 = __c42 + si.to_string()
+                    .as_tts_info = __c42
+                    let ls = st.last_spoken
+                    var lq str = ""
+                    try { lq = "" + ls.quote } catch { lq = "" }
+                    if lq != "" {
+                        .as_tts_last_spoken = lq
+                    }
+                } else {
+                    .as_tts_info = "尚无持久化播放记录"
+                }
+            } catch { .as_tts_info = "播放状态读取失败" }
+        }
+        .AssistVocabReload -> {
+            let r str = assistApiPost("/api/reader/assist/vocab/list", "{\"book_id\":\"\",\"due_only\":0}")
+            try {
+                let ro = json.parse(r)
+                let arr = ro.cards
+                let total int = ro.total
+                .as_vocab_total = total
+                if total == 0 {
+                    .as_flash_word = "（生词本为空）"
+                    .as_flash_example = ""
+                    .as_flash_counter = "0 / 0"
+                    .as_flash_meaning = ""
+                    .as_flash_revealed = false
+                    .as_flash_cid = ""
+                    .as_flash_exid = ""
+                } else {
+                    var idx int = .as_vocab_idx
+                    if idx >= total { idx = total - 1 }
+                    if idx < 0 { idx = 0 }
+                    .as_vocab_idx = idx
+                    var cur_i int = 0
+                    for c in arr {
+                        if cur_i == idx {
+                            .as_flash_word = "" + c.word
+                            .as_flash_meaning = "" + c.meaning
+                            var ex_s str = ""
+                            for ex in c.examples {
+                                ex_s = ("" + ex.sentence)
+                            }
+                            .as_flash_example = ex_s
+                            let lv int = c.review.level
+                            let rv int = c.review.reviews
+                            var lg str = ""
+                            try { lg = "" + c.review.last_grade } catch { lg = "" }
+                            let __c43 str = "等级 "
+                            __c43 = __c43 + lv.to_string()
+                            __c43 = __c43 + " · 复习 "
+                            __c43 = __c43 + rv.to_string()
+                            __c43 = __c43 + " 次 · 上次 "
+                            __c43 = __c43 + lg
+                            .as_flash_progress = __c43
+                            .as_flash_cid = "" + c.card_id
+                            var fe str = ""
+                            var ex_n int = 0
+                            for ex2 in c.examples {
+                                if ex_n == 0 { fe = "" + ex2.ex_id }
+                                ex_n = ex_n + 1
+                            }
+                            .as_flash_exid = fe
+                        }
+                        cur_i = cur_i + 1
+                    }
+                    let __c44 str = (idx + 1).to_string()
+                    __c44 = __c44 + " / "
+                    __c44 = __c44 + total.to_string()
+                    .as_flash_counter = __c44
+                    .as_flash_revealed = false
+                }
+            } catch { .as_flash_status = "生词列表读取失败" }
+        }
+        .AssistVocabNext -> {
+            if .as_vocab_total > 0 {
+                .as_vocab_idx = (.as_vocab_idx + 1) % .as_vocab_total
+            }
+            .AssistVocabReload()
+        }
+        .AssistVocabReveal -> {
+            .as_flash_revealed = true
+        }
+        .AssistVocabGrade(g_v str) -> {
+            if .as_flash_cid != "" {
+                let __c45 str = "{\"card_id\":\""
+                __c45 = __c45 + .as_flash_cid
+                __c45 = __c45 + "\",\"grade\":\""
+                __c45 = __c45 + g_v
+                __c45 = __c45 + "\"}"
+                let ij str = __c45
+                let r str = assistApiPost("/api/reader/assist/vocab/review", ij)
+                .AssistVocabReload()
+                if g_v == "good" { .as_flash_status = "已记录「记住了」并进入下一张" } else { .as_flash_status = "已记录「再想想」，稍后重练" }
+            }
+        }
+        .AssistVocabRevisit -> {
+            if .as_flash_cid != "" {
+                let __c46 str = "/api/reader/assist/vocab/revisit?card_id="
+                __c46 = __c46 + .as_flash_cid
+                __c46 = __c46 + "&example_id="
+                __c46 = __c46 + .as_flash_exid
+                let u str = __c46
+                let r str = unwrap_resp(Http.get(u))
+                try {
+                    let ro = json.parse(r)
+                    if ro.revisit_ok == true {
+                        .as_needs_reloc = false
+                        .as_flash_status = "原句出处核验通过，已返回原处"
+                        let lj str = "" + ro.locator_json
+                        let lo = json.parse(lj)
+                        let q str = "" + lo.quote
+                        let sp0 str = "" + lo.resource.spine_index
+                        var cj str = "{\"spine_index\":"
+                        let __c47 str = cj
+                        __c47 = __c47 + sp0
+                        __c47 = __c47 + ",\"chapter\":"
+                        cj = __c47
+                        let __c48 str = cj
+                        __c48 = __c48 + sp0
+                        __c48 = __c48 + ",\"quote\":\""
+                        __c48 = __c48 + esc_json(q)
+                        __c48 = __c48 + "\",\"occ_in_block\":1}"
+                        cj = __c48
+                        var pl str = "{\"citation\":"
+                        let __c49 str = pl
+                        __c49 = __c49 + cj
+                        __c49 = __c49 + "}"
+                        pl = __c49
+                        let _c str = assistCmdEnqueue(.epub_sid, "assist_query_jump", pl)
+                    } else {
+                        if ro.needs_relocate == true { .as_needs_reloc = true }
+                        let kep str = "" + ro.kept_excerpt
+                        let __c50 str = "需重新定位（保留摘录："
+                        __c50 = __c50 + kep
+                        __c50 = __c50 + "）"
+                        .as_flash_status = __c50
+                    }
+                } catch { .as_flash_status = "回访响应解析失败" }
+            }
+        }
+        .AssistVocabNotePrev -> {
+            if .as_flash_cid != "" {
+                let __c51 str = "{\"card_id\":\""
+                __c51 = __c51 + .as_flash_cid
+                __c51 = __c51 + "\",\"example_id\":\""
+                __c51 = __c51 + .as_flash_exid
+                __c51 = __c51 + "\"}"
+                let ij str = __c51
+                let r str = assistApiPost("/api/reader/assist/vocab/note-preview", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        .as_note_preview = "" + ro.preview_text
+                        .as_note_intent = "" + ro.intent_id
+                        .as_note_status = "预览已生成（原文与译文/词义分栏；尚未写入 Notes）"
+                        .as_note_has = true
+                    } else {
+                        .as_note_status = "预览被拒：" + ("" + ro.code)
+                    }
+                } catch { .as_note_status = "预览失败" }
+            }
+        }
+        .AssistTtsSpeakWord -> {
+            if .as_flash_word != "" {
+                let __c52 str = "{\"text\":\""
+                __c52 = __c52 + esc_json(.as_flash_word)
+                __c52 = __c52 + "\",\"voice_id\":\""
+                __c52 = __c52 + esc_json(.as_tts_voice)
+                __c52 = __c52 + "\"}"
+                let ij str = __c52
+                let r str = assistApiPost("/api/reader/assist/tts/synthesize", ij)
+                try {
+                    let ro = json.parse(r)
+                    if ro.ok == true {
+                        let _pl str = playAssistAudioUrl("" + ro.url)
+                        .as_flash_status = "已播放生词发音"
+                    } else {
+                        .as_flash_status = "发音不可用：" + ("" + ro.code)
+                    }
+                } catch { .as_flash_status = "发音请求失败" }
+            }
+        }}
         // A card is an alternate projection of the same source. Never rewrite
         // the chapter or derive a paragraph by splitting on card headings.
         .AdLoad(raw str, target str, card str) -> {

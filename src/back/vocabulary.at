@@ -1,0 +1,1103 @@
+// vocabulary.at — READER-017 生词卡、复习状态、原句回访与显式写 Notes 意图。
+// 存储 <data>/vocabulary.json（version:1）与 <data>/vocab-note-intents.json；
+// 均用 write_with_backup 落盘，复习状态与摘录修订独立，重开冷读不丢。
+// 本模块不直接发起 Notes HTTP：Notes 发送/回执由 api.at 调用既有 fp_note_* 完成。
+
+use auto.json: JsonValue
+use pathx: join, json_escape
+use library: data_dir, book_json, write_with_backup, locator_verify_core
+use pdf: pdf_source_ok
+use assist_common: ac_err, ac_sha256, ac_engine, ac_chapter_body
+
+fn vocab_path() str {
+    let d str = data_dir()
+    return join(d, "vocabulary.json")
+}
+
+fn intents_path() str {
+    let d str = data_dir()
+    return join(d, "vocab-note-intents.json")
+}
+
+fn default_review_json() str {
+    return "{\"level\":0,\"due_sec\":0,\"reviews\":0,\"last_grade\":\"\"}"
+}
+
+fn example_reemit(o JsonValue) str {
+    let ex_id str = ""
+    ex_id = ex_id + o.ex_id
+    let bid str = ""
+    bid = bid + o.book_id
+    var bsh str = ""
+    try { bsh = "" + o.source_hash } catch { bsh = "" }
+    let fmt str = ""
+    fmt = fmt + o.format
+    let ch int = o.chapter
+    var lj str = ""
+    try { lj = "" + o.locator_json } catch { lj = "" }
+    var pi int = -1
+    try { pi = o.para_pi } catch { pi = -1 }
+    let q str = ""
+    q = q + o.quote
+    var snt str = q
+    try { snt = "" + o.sentence } catch { snt = q }
+    var cb str = ""
+    try { cb = "" + o.context_before } catch { cb = "" }
+    var ca str = ""
+    try { ca = "" + o.context_after } catch { ca = "" }
+    var sv int = 1
+    try { sv = o.source_verified } catch { sv = 1 }
+    let out str = "{\"ex_id\":\""
+    out = out + ex_id
+    out = out + "\",\"book_id\":\""
+    out = out + json_escape(bid)
+    out = out + "\",\"source_hash\":\""
+    out = out + json_escape(bsh)
+    out = out + "\",\"format\":\""
+    out = out + json_escape(fmt)
+    out = out + "\",\"chapter\":"
+    out = out + ch.to_string()
+    out = out + ",\"locator_json\":\""
+    out = out + json_escape(lj)
+    out = out + "\",\"para_pi\":"
+    out = out + pi.to_string()
+    out = out + ",\"quote\":\""
+    out = out + json_escape(q)
+    out = out + "\",\"sentence\":\""
+    out = out + json_escape(snt)
+    out = out + "\",\"context_before\":\""
+    out = out + json_escape(cb)
+    out = out + "\",\"context_after\":\""
+    out = out + json_escape(ca)
+    out = out + "\",\"source_verified\":"
+    out = out + sv.to_string()
+    out = out + "}"
+    return out
+}
+
+fn card_reemit(o JsonValue) str {
+    let cid str = ""
+    cid = cid + o.card_id
+    let w str = ""
+    w = w + o.word
+    var lemma str = w
+    try { let l0 str = "" + o.lemma; if l0 != "" { lemma = l0 } } catch { }
+    var lang str = "en"
+    try { lang = "" + o.lang } catch { lang = "en" }
+    var sense str = ""
+    try { sense = "" + o.sense_key } catch { sense = "" }
+    var meaning str = ""
+    try { meaning = "" + o.meaning } catch { meaning = "" }
+    var tr str = ""
+    try { tr = "" + o.translation } catch { tr = "" }
+    let lv int = o.review.level
+    let due int = o.review.due_sec
+    let rv int = o.review.reviews
+    var lg str = ""
+    try { lg = "" + o.review.last_grade } catch { lg = "" }
+    var exs str = "["
+    var i int = 0
+    for ex in o.examples {
+        if i > 0 { exs = exs + "," }
+        exs = exs + example_reemit(ex)
+        i = i + 1
+    }
+    exs = exs + "]"
+    let out str = "{\"card_id\":\""
+    out = out + cid
+    out = out + "\",\"word\":\""
+    out = out + json_escape(w)
+    out = out + "\",\"lemma\":\""
+    out = out + json_escape(lemma)
+    out = out + "\",\"lang\":\""
+    out = out + json_escape(lang)
+    out = out + "\",\"sense_key\":\""
+    out = out + json_escape(sense)
+    out = out + "\",\"meaning\":\""
+    out = out + json_escape(meaning)
+    out = out + "\",\"translation\":\""
+    out = out + json_escape(tr)
+    out = out + "\",\"review\":{\"level\":"
+    out = out + lv.to_string()
+    out = out + ",\"due_sec\":"
+    out = out + due.to_string()
+    out = out + ",\"reviews\":"
+    out = out + rv.to_string()
+    out = out + ",\"last_grade\":\""
+    out = out + json_escape(lg)
+    out = out + "\"}"
+    out = out + ",\"examples\":"
+    out = out + exs
+    out = out + "}"
+    return out
+}
+
+fn read_cards_raw() str {
+    let vp str = vocab_path()
+    if !fs.exists(vp) { return "[]" }
+    let raw str = fs.read_text(vp)
+    if raw == "" { return "[]" }
+    let r = json.parse(raw)
+    var out str = "["
+    var i int = 0
+    for c in r.cards {
+        if i > 0 { out = out + "," }
+        out = out + card_reemit(c)
+        i = i + 1
+    }
+    let __rets0 str = out
+    __rets0 = __rets0 + "]"
+    return __rets0
+}
+
+fn write_cards_raw(cards_arr str) int {
+    let doc str = "{\"version\":1,\"cards\":"
+    doc = doc + cards_arr
+    doc = doc + "}"
+    return write_with_backup(vocab_path(), doc)
+}
+
+fn find_card_raw(cards_arr str, card_id str) str {
+    for c in json.parse(cards_arr) {
+        let cid str = ""
+        cid = cid + c.card_id
+        if cid == card_id {
+            return card_reemit(c)
+        }
+    }
+    return ""
+}
+
+fn find_example_in_card(card_str str, ex_id str) str {
+    let c = json.parse(card_str)
+    for ex in c.examples {
+        let eid str = ""
+        eid = eid + ex.ex_id
+        if ex_id == "" || eid == ex_id {
+            return example_reemit(ex)
+        }
+    }
+    return ""
+}
+pub fn vocab_add(input_json str) str {
+    let o = json.parse(input_json)
+    let word str = ""
+    word = word + o.word
+    if word.trim() == "" {
+        return ac_err("empty_word", "生词不能为空")
+    }
+    var lemma str = word.trim().lower()
+    try { let l0 str = "" + o.lemma; if l0 != "" { lemma = l0 } } catch { }
+    var lang str = "en"
+    try { let l1 str = "" + o.lang; if l1 != "" { lang = l1 } } catch { }
+    var meaning str = ""
+    try { meaning = "" + o.meaning } catch { meaning = "" }
+    var tr str = ""
+    try { tr = "" + o.translation } catch { tr = "" }
+    var sense str = ""
+    try { sense = "" + o.sense_key } catch { sense = "" }
+    if sense == "" {
+        // Normalized primary sense key: first line of meaning (trimmed, capped to 64 bytes via substr consistent units).
+        let fl = meaning.split("\n")
+        var first_l str = ""
+        for l in fl {
+            if first_l == "" { first_l = "" + l }
+        }
+        sense = first_l.trim()
+        if sense.len() > 64 { sense = sense.substr(0, 64) }
+        if sense == "" { sense = "default" }
+    }
+    var bid str = ""
+    try { bid = "" + o.book_id } catch { bid = "" }
+    var bsh str = ""
+    try { bsh = "" + o.source_hash } catch { bsh = "" }
+    var ch int = 1
+    try { ch = o.chapter } catch { ch = 1 }
+    var lj str = ""
+    try { lj = "" + o.locator_json } catch { lj = "" }
+    var pi int = -1
+    try { pi = o.para_pi } catch { pi = -1 }
+    var quote str = word.trim()
+    try { let q0 str = "" + o.quote; if q0 != "" { quote = q0 } } catch { }
+    var snt str = quote
+    try { let s0 str = "" + o.sentence; if s0 != "" { snt = s0 } } catch { snt = quote }
+    var cb str = ""
+    try { cb = "" + o.context_before } catch { cb = "" }
+    var ca str = ""
+    try { ca = "" + o.context_after } catch { ca = "" }
+    var sv int = 1
+    try { sv = o.source_verified } catch { sv = 1 }
+
+    if sv == 1 && bid != "" {
+        let cur_bj str = book_json(bid)
+        if cur_bj == "" {
+            return ac_err("book_not_found", "生词出处书目不存在")
+        }
+        let brec = json.parse(cur_bj)
+        let cur_sh str = ""
+        cur_sh = cur_sh + brec.source_hash
+        if bsh == "" { bsh = cur_sh }
+        if bsh != cur_sh {
+            return ac_err("source_hash_mismatch", "出处指纹与当前受管原件不一致")
+        }
+        let fmt str = ""
+        fmt = fmt + brec.format
+        if lj != "" {
+            if fmt == "pdf" {
+                if !pdf_source_ok(bid, bsh, lj, quote, ch) {
+                    return ac_err("source_verify_failed", "PDF 选区未通过原件复核")
+                }
+            } else {
+                let verr str = locator_verify_core(bid, lj)
+                if verr != "" {
+                    return ac_err("source_verify_failed", verr)
+                }
+            }
+        } else if fmt != "pdf" {
+            // Verify quote exists in chapter body verbatim when source_verified claimed.
+            let body str = ac_chapter_body(bid, ch)
+            if body.find(quote) < 0 {
+                return ac_err("source_verify_failed", "选区文字不在本章正文中")
+            }
+        }
+    }
+
+    let ex_key str = bid
+    ex_key = ex_key + "|"
+    ex_key = ex_key + lj
+    ex_key = ex_key + "|"
+    ex_key = ex_key + ch.to_string()
+    ex_key = ex_key + "|"
+    ex_key = ex_key + pi.to_string()
+    ex_key = ex_key + "|"
+    ex_key = ex_key + quote
+    let cards_raw str = read_cards_raw()
+    let new_ex_id str = "ex-"
+    new_ex_id = new_ex_id + str.uuid()
+    let new_ex str = "{\"ex_id\":\""
+    new_ex = new_ex + new_ex_id
+    new_ex = new_ex + "\",\"book_id\":\""
+    new_ex = new_ex + json_escape(bid)
+    new_ex = new_ex + "\",\"source_hash\":\""
+    new_ex = new_ex + json_escape(bsh)
+    var bfmt str = "manual"
+    if bid != "" && book_json(bid) != "" {
+        let bobj = json.parse(book_json(bid))
+        bfmt = bfmt + bobj.format
+    }
+    new_ex = new_ex + "\",\"format\":\""
+    new_ex = new_ex + json_escape(bfmt)
+    new_ex = new_ex + "\",\"chapter\":"
+    new_ex = new_ex + ch.to_string()
+    new_ex = new_ex + ",\"locator_json\":\""
+    new_ex = new_ex + json_escape(lj)
+    new_ex = new_ex + "\",\"para_pi\":"
+    new_ex = new_ex + pi.to_string()
+    new_ex = new_ex + ",\"quote\":\""
+    new_ex = new_ex + json_escape(quote)
+    new_ex = new_ex + "\",\"sentence\":\""
+    new_ex = new_ex + json_escape(snt)
+    new_ex = new_ex + "\",\"context_before\":\""
+    new_ex = new_ex + json_escape(cb)
+    new_ex = new_ex + "\",\"context_after\":\""
+    new_ex = new_ex + json_escape(ca)
+    new_ex = new_ex + "\",\"source_verified\":"
+    new_ex = new_ex + sv.to_string()
+    new_ex = new_ex + "}"
+
+    var out_cards str = "["
+    var target_cid str = ""
+    var duplicate bool = false
+    var appended_ex bool = false
+    var idx int = 0
+    for c in json.parse(cards_raw) {
+        let card_obj_s str = card_reemit(c)
+        let cj = json.parse(card_obj_s)
+        let cl str = ("" + cj.lang).lower()
+        let clm str = ("" + cj.lemma).lower()
+        let cs str = ""
+        cs = cs + cj.sense_key
+        let ll_str str = lang.lower()
+        ll_str = ll_str + "|"
+        ll_str = ll_str + lemma.lower()
+        ll_str = ll_str + "|"
+        ll_str = ll_str + sense
+        let c_key str = cl
+        c_key = c_key + "|"
+        c_key = c_key + clm
+        c_key = c_key + "|"
+        c_key = c_key + cs
+        if c_key == ll_str && target_cid == "" {
+            target_cid = target_cid + cj.card_id
+            // check duplicate example in this card
+            var has_ex bool = false
+            for ex in cj.examples {
+                let eb str = ""
+                eb = eb + ex.book_id
+                let elj str = ""
+                elj = elj + ex.locator_json
+                let ech int = ex.chapter
+                let epi int = ex.para_pi
+                let eq str = ""
+                eq = eq + ex.quote
+                let exk str = eb
+                exk = exk + "|"
+                exk = exk + elj
+                exk = exk + "|"
+                exk = exk + ech.to_string()
+                exk = exk + "|"
+                exk = exk + epi.to_string()
+                exk = exk + "|"
+                exk = exk + eq
+                if exk == ex_key {
+                    has_ex = true
+                }
+            }
+            if has_ex {
+                duplicate = true
+                if idx > 0 { out_cards = out_cards + "," }
+                out_cards = out_cards + card_obj_s
+            } else {
+                appended_ex = true
+                // Append example by rebuilding card via parsed fields + new example appended before closing examples ]
+                // Build new examples JSON array text then re-emit card with replaced examples.
+                var exs_new str = "["
+                var ei int = 0
+                for ex2 in cj.examples {
+                    if ei > 0 { exs_new = exs_new + "," }
+                    exs_new = exs_new + example_reemit(ex2)
+                    ei = ei + 1
+                }
+                exs_new = exs_new + "]"
+                let exs_with str = exs_new.substr(0, exs_new.len() - 1)
+                exs_with = exs_with + ","
+                exs_with = exs_with + new_ex
+                exs_with = exs_with + "]"
+                let merged str = "{\"card_id\":\""
+                merged = merged + target_cid
+                merged = merged + "\",\"word\":\""
+                merged = merged + json_escape("" + cj.word)
+                merged = merged + "\",\"lemma\":\""
+                merged = merged + json_escape("" + cj.lemma)
+                merged = merged + "\",\"lang\":\""
+                merged = merged + json_escape("" + cj.lang)
+                merged = merged + "\",\"sense_key\":\""
+                merged = merged + json_escape("" + cj.sense_key)
+                merged = merged + "\",\"meaning\":\""
+                merged = merged + json_escape("" + cj.meaning)
+                merged = merged + "\",\"translation\":\""
+                merged = merged + json_escape("" + cj.translation)
+                let rv0 int = cj.review.reviews
+                let lv0 int = cj.review.level
+                let due0 int = cj.review.due_sec
+                var lastg_keep str = ""
+                try { lastg_keep = "" + cj.review.last_grade } catch { lastg_keep = "" }
+                merged = merged + "\",\"review\":{\"level\":"
+                merged = merged + lv0.to_string()
+                merged = merged + ",\"due_sec\":"
+                merged = merged + due0.to_string()
+                merged = merged + ",\"reviews\":"
+                merged = merged + rv0.to_string()
+                merged = merged + ",\"last_grade\":\""
+                merged = merged + json_escape(lastg_keep)
+                merged = merged + "\"}"
+                merged = merged + ",\"examples\":"
+                merged = merged + exs_with
+                merged = merged + "}"
+                if idx > 0 { out_cards = out_cards + "," }
+                out_cards = out_cards + merged
+            }
+        } else {
+            if idx > 0 { out_cards = out_cards + "," }
+            out_cards = out_cards + card_obj_s
+        }
+        idx = idx + 1
+    }
+    var added bool = false
+    if target_cid == "" {
+        added = true
+        target_cid = target_cid + str.uuid()
+        if idx > 0 { out_cards = out_cards + "," }
+        let nc str = "{\"card_id\":\""
+        nc = nc + target_cid
+        nc = nc + "\",\"word\":\""
+        nc = nc + json_escape(word.trim())
+        nc = nc + "\",\"lemma\":\""
+        nc = nc + json_escape(lemma)
+        nc = nc + "\",\"lang\":\""
+        nc = nc + json_escape(lang)
+        nc = nc + "\",\"sense_key\":\""
+        nc = nc + json_escape(sense)
+        nc = nc + "\",\"meaning\":\""
+        nc = nc + json_escape(meaning)
+        nc = nc + "\",\"translation\":\""
+        nc = nc + json_escape(tr)
+        nc = nc + "\",\"review\":"
+        nc = nc + default_review_json()
+        nc = nc + ",\"examples\":["
+        nc = nc + new_ex
+        nc = nc + "]}"
+        out_cards = out_cards + nc
+    }
+    out_cards = out_cards + "]"
+    if write_cards_raw(out_cards) != 0 {
+        return ac_err("vocab_write_failed", "生词本写入失败")
+    }
+    let saved_card str = find_card_raw(out_cards, target_cid)
+    var a_s str = "false"
+    var d_s str = "false"
+    var ap_s str = "false"
+    if added { a_s = "true" }
+    if duplicate { d_s = "true" }
+    if appended_ex { ap_s = "true" }
+    var out str = "{\"ok\":true,\"added\":"
+    out = out + a_s
+    out = out + ",\"duplicate\":"
+    out = out + d_s
+    out = out + ",\"added_example\":"
+    out = out + ap_s
+    out = out + ",\"card_id\":\""
+    out = out + target_cid
+    out = out + "\",\"card\":"
+    out = out + saved_card
+    out = out + "}"
+    return out
+}
+
+pub fn vocab_list(input_json str) str {
+    let o = json.parse(input_json)
+    var bid str = ""
+    try { bid = "" + o.book_id } catch { bid = "" }
+    var only_due int = 0
+    try { only_due = o.due_only } catch { only_due = 0 }
+    let now_s int = time.now_sec()
+    let cards str = read_cards_raw()
+    var out_arr str = "["
+    var n int = 0
+    for c in json.parse(cards) {
+        let cs str = card_reemit(c)
+        let cj = json.parse(cs)
+        var keep bool = true
+        if bid != "" {
+            var match_book bool = false
+            for ex in cj.examples {
+                if ("" + ex.book_id) == bid { match_book = true }
+            }
+            if !match_book { keep = false }
+        }
+        if only_due == 1 {
+            let due0 int = cj.review.due_sec
+            if due0 > now_s { keep = false }
+        }
+        if keep {
+            if n > 0 { out_arr = out_arr + "," }
+            out_arr = out_arr + cs
+            n = n + 1
+        }
+    }
+    out_arr = out_arr + "]"
+    var out str = "{\"ok\":true,\"total\":"
+    out = out + n.to_string()
+    out = out + ",\"cards\":"
+    out = out + out_arr
+    out = out + "}"
+    return out
+}
+
+pub fn vocab_review(input_json str) str {
+    let o = json.parse(input_json)
+    let cid str = ""
+    cid = cid + o.card_id
+    let grade str = ""
+    grade = grade + o.grade
+    if grade != "good" && grade != "again" {
+        return ac_err("bad_grade", "复习评级必须为 good 或 again")
+    }
+    let cards str = read_cards_raw()
+    var out_cards str = "["
+    var found bool = false
+    var updated str = ""
+    var idx int = 0
+    for c in json.parse(cards) {
+        let id0 str = ""
+        id0 = id0 + c.card_id
+        var cs str = card_reemit(c)
+        if id0 == cid {
+            found = true
+            let lv0 int = c.review.level
+            let rv0 int = c.review.reviews
+            let now_s int = time.now_sec()
+            var nl int = 0
+            var due int = now_s + 60
+            if grade == "good" {
+                nl = lv0 + 1
+                if nl == 1 { due = now_s + 600 }
+                else if nl == 2 { due = now_s + 86400 }
+                else { due = now_s + 3 * 86400 }
+            }
+            let cr = c.review
+            let lg_old str = ""
+            lg_old = lg_old + cr.last_grade
+            let _lg str = lg_old
+            let nc str = "{\"card_id\":\""
+            nc = nc + id0
+            nc = nc + "\",\"word\":\""
+            nc = nc + json_escape("" + c.word)
+            nc = nc + "\",\"lemma\":\""
+            nc = nc + json_escape("" + c.lemma)
+            nc = nc + "\",\"lang\":\""
+            nc = nc + json_escape("" + c.lang)
+            nc = nc + "\",\"sense_key\":\""
+            nc = nc + json_escape("" + c.sense_key)
+            nc = nc + "\",\"meaning\":\""
+            nc = nc + json_escape("" + c.meaning)
+            nc = nc + "\",\"translation\":\""
+            nc = nc + json_escape("" + c.translation)
+            nc = nc + "\",\"review\":{\"level\":"
+            nc = nc + nl.to_string()
+            nc = nc + ",\"due_sec\":"
+            nc = nc + due.to_string()
+            nc = nc + ",\"reviews\":"
+            nc = nc + (rv0 + 1).to_string()
+            nc = nc + ",\"last_grade\":\""
+            nc = nc + grade
+            nc = nc + "\"}"
+            var exs str = "["
+            var ei int = 0
+            for ex in c.examples {
+                if ei > 0 { exs = exs + "," }
+                exs = exs + example_reemit(ex)
+                ei = ei + 1
+            }
+            nc = nc + ",\"examples\":"
+            nc = nc + exs
+            nc = nc + "]}"
+            cs = nc
+            updated = cs
+        }
+        if idx > 0 { out_cards = out_cards + "," }
+        out_cards = out_cards + cs
+        idx = idx + 1
+    }
+    out_cards = out_cards + "]"
+    if !found {
+        return ac_err("card_not_found", "生词卡不存在")
+    }
+    if write_cards_raw(out_cards) != 0 {
+        return ac_err("vocab_write_failed", "复习进度写入失败")
+    }
+    let __rets1 str = "{\"ok\":true,\"card\":"
+    __rets1 = __rets1 + updated
+    __rets1 = __rets1 + "}"
+    return __rets1
+}
+
+pub fn vocab_revisit(card_id str, example_id str) str {
+    let cards str = read_cards_raw()
+    let cstr str = find_card_raw(cards, card_id)
+    if cstr == "" {
+        return ac_err("card_not_found", "生词卡不存在")
+    }
+    let estr str = find_example_in_card(cstr, example_id)
+    if estr == "" {
+        return ac_err("example_not_found", "生词例句不存在")
+    }
+    let e = json.parse(estr)
+    let bid str = ""
+    bid = bid + e.book_id
+    let bsh str = ""
+    bsh = bsh + e.source_hash
+    let lj str = ""
+    lj = lj + e.locator_json
+    let q str = ""
+    q = q + e.quote
+    let ch int = e.chapter
+    let snt str = ""
+    snt = snt + e.sentence
+    let sv int = e.source_verified
+    if sv == 0 || bid == "" {
+        let __rets2 str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":false,\"code\":\"unverified_source\",\"kept_excerpt\":\""
+        __rets2 = __rets2 + json_escape(snt)
+        __rets2 = __rets2 + "\"}"
+        return __rets2
+    }
+    let cur_bj str = book_json(bid)
+    if cur_bj == "" {
+        let __rets3 str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":true,\"reason\":\"book_missing\",\"kept_excerpt\":\""
+        __rets3 = __rets3 + json_escape(snt)
+        __rets3 = __rets3 + "\"}"
+        return __rets3
+    }
+    let fmt str = ac_fmt_of_book(bid)
+    if fmt == "pdf" {
+        if pdf_source_ok(bid, bsh, lj, q, ch) {
+            let okp str = "{\"ok\":true,\"revisit_ok\":true,\"needs_relocate\":false,\"book_id\":\""
+            okp = okp + bid
+            okp = okp + "\",\"chapter\":"
+            okp = okp + ch.to_string()
+            okp = okp + ",\"locator_json\":\""
+            okp = okp + json_escape(lj)
+            okp = okp + "\",\"quote\":\""
+            okp = okp + json_escape(q)
+            okp = okp + "\"}"
+            return okp
+        }
+        let __rets4 str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":true,\"reason\":\"pdf_source_or_page_mismatch\",\"kept_excerpt\":\""
+        __rets4 = __rets4 + json_escape(snt)
+        __rets4 = __rets4 + "\"}"
+        return __rets4
+    }
+    let verr str = locator_verify_core(bid, lj)
+    if verr != "" {
+        var nm str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":true,\"reason\":\""
+        nm = nm + json_escape(verr)
+        nm = nm + "\",\"kept_excerpt\":\""
+        nm = nm + json_escape(snt)
+        nm = nm + "\"}"
+        return nm
+    }
+    let okj str = "{\"ok\":true,\"revisit_ok\":true,\"needs_relocate\":false,\"book_id\":\""
+    okj = okj + bid
+    okj = okj + "\",\"chapter\":"
+    okj = okj + ch.to_string()
+    okj = okj + ",\"locator_json\":\""
+    okj = okj + json_escape(lj)
+    okj = okj + "\",\"quote\":\""
+    okj = okj + json_escape(q)
+    okj = okj + "\"}"
+    return okj
+}
+
+fn ac_fmt_of_book(bid str) str {
+    let bj str = book_json(bid)
+    if bj == "" { return "" }
+    let b = json.parse(bj)
+    let __rets5 str = ""
+    __rets5 = __rets5 + b.format
+    return __rets5
+}
+
+// ── Notes preview & persistent intents (sending executed in api.at via fp_note_*) ──
+
+fn intent_reemit(o JsonValue) str {
+    let iid str = ""
+    iid = iid + o.intent_id
+    let opid str = ""
+    opid = opid + o.operation_id
+    let cid str = ""
+    cid = cid + o.card_id
+    let exid str = ""
+    exid = exid + o.example_id
+    let st str = ""
+    st = st + o.status
+    var nid str = ""
+    try { nid = "" + o.note_id } catch { nid = "" }
+    var ptxt str = ""
+    try { ptxt = "" + o.preview_text } catch { ptxt = "" }
+    var le str = ""
+    try { le = "" + o.last_error } catch { le = "" }
+    let out str = "{\"intent_id\":\""
+    out = out + iid
+    out = out + "\",\"operation_id\":\""
+    out = out + opid
+    out = out + "\",\"card_id\":\""
+    out = out + cid
+    out = out + "\",\"example_id\":\""
+    out = out + exid
+    out = out + "\",\"status\":\""
+    out = out + st
+    out = out + "\",\"note_id\":\""
+    out = out + json_escape(nid)
+    out = out + "\",\"preview_text\":\""
+    out = out + json_escape(ptxt)
+    out = out + "\",\"last_error\":\""
+    out = out + json_escape(le)
+    out = out + "\"}"
+    return out
+}
+
+fn read_intents_json() str {
+    let ip str = intents_path()
+    if !fs.exists(ip) { return "[]" }
+    let raw str = fs.read_text(ip)
+    if raw == "" { return "[]" }
+    let r = json.parse(raw)
+    var s str = "["
+    var i int = 0
+    for it in r.intents {
+        if i > 0 { s = s + "," }
+        s = s + intent_reemit(it)
+        i = i + 1
+    }
+    let __rets6 str = s
+    __rets6 = __rets6 + "]"
+    return __rets6
+}
+
+fn save_intents_json(arr str) int {
+    let body_a str = "{\"version\":1,\"intents\":"
+    let doc_a str = body_a + arr
+    return write_with_backup(intents_path(), doc_a + "}")
+}
+
+fn find_intent(arr_json str, intent_id str) str {
+    for it in json.parse(arr_json) {
+        if ("" + it.intent_id) == intent_id {
+            return intent_reemit(it)
+        }
+    }
+    return ""
+}
+
+fn build_note_preview_text(w str, snt str, meaning str, tr str) str {
+    var t str = "【原文】\n"
+    t = t + snt
+    t = t + "\n\n【词义/译文】\n"
+    t = t + meaning
+    if tr != "" {
+        t = t + "\n\n【参考译文】\n"
+        t = t + tr
+    }
+    t = t + "\n\n词："
+    t = t + w
+    t = t + "\n（说明：方括号分栏中的词义/译文为辅助输出，Notes 来源仅为上方原文）"
+    return t
+}
+
+pub fn vocab_note_preview(input_json str) str {
+    let o = json.parse(input_json)
+    let cid str = ""
+    cid = cid + o.card_id
+    let exid str = ""
+    exid = exid + o.example_id
+    let cstr str = find_card_raw(read_cards_raw(), cid)
+    if cstr == "" { return ac_err("card_not_found", "生词卡不存在") }
+    let estr str = find_example_in_card(cstr, exid)
+    if estr == "" { return ac_err("example_not_found", "例句不存在") }
+    let e = json.parse(estr)
+    let c = json.parse(cstr)
+    let sv int = e.source_verified
+    if sv == 0 {
+        return ac_err("source_unverified", "脚注临时查词或未经来源核验的摘录禁止写入 Notes")
+    }
+    let bid str = ""
+    bid = bid + e.book_id
+    let bj str = book_json(bid)
+    if bj == "" { return ac_err("book_not_found", "出处书目不存在") }
+    let bsh str = ""
+    bsh = bsh + e.source_hash
+    let fmt str = ac_fmt_of_book(bid)
+    let q str = ""
+    q = q + e.quote
+    if q.len() > 256 {
+        return ac_err("note_source_limit", "quote 超过 Notes 256 上限，不截断降级")
+    }
+    let ch int = e.chapter
+    let lj str = ""
+    lj = lj + e.locator_json
+    var loc_param str = lj
+    var para_ch int = 0
+    var para_pi int = 0
+    if fmt == "pdf" {
+        if !pdf_source_ok(bid, bsh, lj, q, ch) {
+            return ac_err("source_verify_failed", "PDF 原件复核未通过")
+        }
+        if loc_param.len() > 1024 {
+            return ac_err("note_source_limit", "PDF locator 超过 Notes 1024 上限")
+        }
+    } else if fmt == "epub" {
+        if loc_param.len() > 1024 {
+            return ac_err("note_source_limit", "EPUB locator 超过 Notes 1024 上限")
+        }
+        if locator_verify_core(bid, loc_param) != "" {
+            return ac_err("source_verify_failed", "EPUB 出处定位器复核未通过")
+        }
+    } else {
+        // TXT/MD 等使用服务冻结 reader_para 段锚路径（locator 传空 + para_ch/para_pi）。
+        loc_param = ""
+        para_ch = ch
+        para_pi = e.para_pi
+        if para_pi < 0 { para_pi = 0 }
+    }
+    let w str = ""
+    w = w + c.word
+    let snt str = ""
+    snt = snt + e.sentence
+    let mean str = ""
+    mean = mean + c.meaning
+    let tr str = ""
+    tr = tr + c.translation
+    let ptxt str = build_note_preview_text(w, snt, mean, tr)
+
+    let intents_raw str = read_intents_json()
+    let iid str = "vi-"
+    iid = iid + str.uuid()
+    let opid str = "op-vocab-"
+    opid = opid + str.uuid()
+    let now_s int = time.now_sec()
+    let iobj str = "{\"intent_id\":\""
+    iobj = iobj + iid
+    iobj = iobj + "\",\"operation_id\":\""
+    iobj = iobj + opid
+    iobj = iobj + "\",\"card_id\":\""
+    iobj = iobj + cid
+    iobj = iobj + "\",\"example_id\":\""
+    iobj = iobj + e.ex_id
+    iobj = iobj + "\",\"status\":\"previewed\",\"note_id\":\"\",\"last_error\":\"\""
+    iobj = iobj + ",\"created_sec\":"
+    iobj = iobj + now_s.to_string()
+    // Extra internal fields stored directly in file (kept on update via separate lookup? include in doc explicitly).
+    let extra str = ",\"book_id\":\""
+    extra = extra + bid
+    extra = extra + "\",\"source_hash\":\""
+    extra = extra + bsh
+    extra = extra + "\",\"quote\":\""
+    extra = extra + json_escape(q)
+    let extra2 str = "\",\"chapter\":"
+    extra2 = extra2 + ch.to_string()
+    extra2 = extra2 + ",\"loc_param\":\""
+    extra2 = extra2 + json_escape(loc_param)
+    let extra3 str = "\",\"para_ch\":"
+    extra3 = extra3 + para_ch.to_string()
+    extra3 = extra3 + ",\"para_pi\":"
+    extra3 = extra3 + para_pi.to_string()
+    let iobj_full str = iobj
+    iobj_full = iobj_full + extra
+    iobj_full = iobj_full + extra2
+    iobj_full = iobj_full + extra3
+    iobj_full = iobj_full + "}"
+    var new_arr str = intents_raw
+    new_arr = new_arr.substr(0, new_arr.len() - 1)
+    if new_arr == "[" {
+        new_arr = new_arr + iobj_full
+        new_arr = new_arr + "]"
+    } else {
+        let t str = new_arr
+        t = t + ","
+        t = t + iobj_full
+        new_arr = new_arr + "]"
+    }
+    if save_intents_json(new_arr) != 0 {
+        return ac_err("intent_write_failed", "Notes 保存意图持久化失败")
+    }
+    let out str = "{\"ok\":true,\"intent_id\":\""
+    out = out + iid
+    out = out + "\",\"operation_id\":\""
+    out = out + opid
+    out = out + "\",\"preview_text\":\""
+    out = out + json_escape(ptxt)
+    out = out + "\",\"quote\":\""
+    out = out + json_escape(q)
+    out = out + "\",\"notes_written\":false}"
+    return out
+}
+
+fn find_full_intent(intent_id str) str {
+    let ip str = intents_path()
+    if !fs.exists(ip) { return "" }
+    let raw str = fs.read_text(ip)
+    let r = json.parse(raw)
+    for it in r.intents {
+        if ("" + it.intent_id) == intent_id {
+            // Re-emit full stored fields from parsed object.
+            let iid str = ""
+            iid = iid + it.intent_id
+            let opid str = ""
+            opid = opid + it.operation_id
+            let st str = ""
+            st = st + it.status
+            var nid str = ""
+            try { nid = "" + it.note_id } catch { nid = "" }
+            let bid str = ""
+            bid = bid + it.book_id
+            let q str = ""
+            q = q + it.quote
+            let ch int = it.chapter
+            let lp str = ""
+            lp = lp + it.loc_param
+            let pch int = it.para_ch
+            let ppi int = it.para_pi
+            let ptxt str = ""
+            ptxt = ptxt + it.preview_text
+            var le str = ""
+            try { le = "" + it.last_error } catch { le = "" }
+            let out str = "{\"intent_id\":\""
+            out = out + iid
+            out = out + "\",\"operation_id\":\""
+            out = out + opid
+            out = out + "\",\"status\":\""
+            out = out + st
+            out = out + "\",\"note_id\":\""
+            out = out + json_escape(nid)
+            out = out + "\",\"book_id\":\""
+            out = out + json_escape(bid)
+            out = out + "\",\"quote\":\""
+            out = out + json_escape(q)
+            out = out + "\",\"chapter\":"
+            out = out + ch.to_string()
+            out = out + ",\"loc_param\":\""
+            out = out + json_escape(lp)
+            out = out + "\",\"para_ch\":"
+            out = out + pch.to_string()
+            out = out + ",\"para_pi\":"
+            out = out + ppi.to_string()
+            out = out + ",\"preview_text\":\""
+            out = out + json_escape(ptxt)
+            out = out + "\",\"last_error\":\""
+            out = out + json_escape(le)
+            out = out + "\"}"
+            return out
+        }
+    }
+    return ""
+}
+
+fn update_full_intent_status(intent_id str, new_status str, note_id str, last_error str) str {
+    let ip str = intents_path()
+    let raw str = fs.read_text(ip)
+    let r = json.parse(raw)
+    var arr_s str = "["
+    var idx int = 0
+    for it in r.intents {
+        let iid str = ""
+        iid = iid + it.intent_id
+        if iid == intent_id {
+            let out_it str = "{\"intent_id\":\""
+            out_it = out_it + iid
+            out_it = out_it + "\",\"operation_id\":\""
+            out_it = out_it + ("" + it.operation_id)
+            out_it = out_it + "\""
+            out_it = out_it + ",\"card_id\":\""
+            out_it = out_it + ("" + it.card_id)
+            out_it = out_it + "\""
+            out_it = out_it + ",\"example_id\":\""
+            out_it = out_it + ("" + it.example_id)
+            out_it = out_it + "\""
+            out_it = out_it + ",\"status\":\""
+            out_it = out_it + new_status
+            out_it = out_it + "\",\"note_id\":\""
+            out_it = out_it + json_escape(note_id)
+            out_it = out_it + "\",\"preview_text\":\""
+            out_it = out_it + json_escape("" + it.preview_text)
+            out_it = out_it + "\",\"last_error\":\""
+            out_it = out_it + json_escape(last_error)
+            out_it = out_it + "\",\"book_id\":\""
+            out_it = out_it + json_escape("" + it.book_id)
+            out_it = out_it + "\",\"quote\":\""
+            out_it = out_it + json_escape("" + it.quote)
+            out_it = out_it + "\",\"chapter\":"
+            let ch0 int = it.chapter
+            out_it = out_it + ch0.to_string()
+            out_it = out_it + ",\"loc_param\":\""
+            out_it = out_it + json_escape("" + it.loc_param)
+            out_it = out_it + "\",\"para_ch\":"
+            let pch0 int = it.para_ch
+            out_it = out_it + pch0.to_string()
+            out_it = out_it + ",\"para_pi\":"
+            let ppi0 int = it.para_pi
+            out_it = out_it + ppi0.to_string()
+            out_it = out_it + "}"
+            if idx > 0 { arr_s = arr_s + "," }
+            arr_s = arr_s + out_it
+        } else {
+            if idx > 0 { arr_s = arr_s + "," }
+            arr_s = arr_s + intent_full_keep(it)
+        }
+        idx = idx + 1
+    }
+    arr_s = arr_s + "]"
+    let _w int = save_intents_full(arr_s)
+    return find_full_intent(intent_id)
+}
+
+fn intent_full_keep(it JsonValue) str {
+    var out str = "{\"intent_id\":\""
+    out = out + json_escape("" + it.intent_id)
+    out = out + "\",\"operation_id\":\""
+    out = out + json_escape("" + it.operation_id)
+    out = out + "\",\"card_id\":\""
+    out = out + json_escape("" + it.card_id)
+    out = out + "\",\"example_id\":\""
+    out = out + json_escape("" + it.example_id)
+    out = out + "\",\"status\":\""
+    out = out + json_escape("" + it.status)
+    var nid str = ""
+    try { nid = "" + it.note_id } catch { nid = "" }
+    out = out + "\",\"note_id\":\""
+    out = out + json_escape(nid)
+    var ptxt str = ""
+    try { ptxt = "" + it.preview_text } catch { ptxt = "" }
+    out = out + "\",\"preview_text\":\""
+    out = out + json_escape(ptxt)
+    var le str = ""
+    try { le = "" + it.last_error } catch { le = "" }
+    out = out + "\",\"last_error\":\""
+    out = out + json_escape(le)
+    out = out + "\",\"book_id\":\""
+    out = out + json_escape("" + it.book_id)
+    out = out + "\",\"quote\":\""
+    out = out + json_escape("" + it.quote)
+    out = out + "\",\"chapter\":"
+    let ch0 int = it.chapter
+    out = out + ch0.to_string()
+    out = out + ",\"loc_param\":\""
+    out = out + json_escape("" + it.loc_param)
+    out = out + "\",\"para_ch\":"
+    let pch0 int = it.para_ch
+    out = out + pch0.to_string()
+    out = out + ",\"para_pi\":"
+    let ppi0 int = it.para_pi
+    out = out + ppi0.to_string()
+    let __rets7 str = out
+    __rets7 = __rets7 + "}"
+    return __rets7
+}
+
+
+fn save_intents_full(arr_s str) int {
+    let body_s str = "{\"version\":1,\"intents\":"
+    let doc_s str = body_s + arr_s
+    return write_with_backup(intents_path(), doc_s + "}")
+}
+
+// 供 api.at 在发送 Notes 前读取：返回 intent 或执行前状态更新（pending_sending）。
+pub fn vocab_note_intent_for_send(intent_id str) str {
+    let full str = find_full_intent(intent_id)
+    if full == "" { return ac_err("intent_not_found", "保存意图不存在") }
+    let f = json.parse(full)
+    let st str = ""
+    st = st + f.status
+    if st == "confirmed" {
+        return full
+    }
+    let fid_nid str = ""
+    fid_nid = fid_nid + f.note_id
+    let fid_le str = ""
+    fid_le = fid_le + f.last_error
+    let _u str = update_full_intent_status(intent_id, "pending", fid_nid, fid_le)
+    return find_full_intent(intent_id)
+}
+
+pub fn vocab_note_intent_record_result(intent_id str, ok_flag int, note_id str, err_str str) str {
+    let st str = if_ok_str(ok_flag)
+    let updated str = update_full_intent_status(intent_id, st, note_id, err_str)
+    if updated == "" { return ac_err("intent_not_found", "意图更新时丢失") }
+    let __rets8 str = "{\"ok\":true,\"intent\":"
+    __rets8 = __rets8 + updated
+    __rets8 = __rets8 + "}"
+    return __rets8
+}
+
+fn if_ok_str(ok_flag int) str {
+    if ok_flag == 1 { return "confirmed" }
+    return "pending"
+}
+
+pub fn vocab_note_intent_public(intent_id str) str {
+    let f str = find_full_intent(intent_id)
+    if f == "" { return ac_err("intent_not_found", "保存意图不存在") }
+    let __rets9 str = "{\"ok\":true,\"intent\":"
+    __rets9 = __rets9 + f
+    __rets9 = __rets9 + "}"
+    return __rets9
+}

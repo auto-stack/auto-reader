@@ -12,6 +12,7 @@ import { createDisplayTransform } from './reader-transform.js'
 import { setupRichContent } from './reader-rich.js'
 import { setupFocusModes } from './reader-focus.js'
 import { openFormatBook, hardenSectionSanitizer, installFormat016Features, isComicFormat } from './format-adapter-016.js'
+import { installEpubAssist017, setupFootnoteAssist017 } from './assist-engine-017.js'
 
 const ENGINE_REVISION = 'foliate-js@3d794195'
 
@@ -373,6 +374,9 @@ export async function mountProbe(opts) {
             + 'font:12px/1 system-ui,sans-serif;user-select:none;'
         bar.innerHTML = [
             '<button data-sb-act="copy" title="复制">复制</button>',
+            '<button data-sb-act="assist_lookup" data-sb-assist="lookup" title="查词">查词</button>',
+            '<button data-sb-act="assist_translate" data-sb-assist="translate" title="翻译">翻译</button>',
+            '<button data-sb-act="assist_read" data-sb-assist="read" title="朗读">朗读</button>',
             '<span data-sb-sep style="width:1px;height:16px;background:#454b58;"></span>',
             '<button data-sb-style="highlight" title="高亮底色">高亮底色</button>',
             '<button data-sb-style="underline" title="下划线">下划线</button>',
@@ -428,6 +432,12 @@ export async function mountProbe(opts) {
                 say('selbar copy len=' + q.length)
                 return
             }
+            const sbAssist = t.getAttribute('data-sb-assist')
+            if (sbAssist) {
+                if (window.__assist017) window.__assist017.selectionAction(sbAssist, selbar.cur)
+                else note('助读组件尚未就绪')
+                return
+            }
             const style = t.getAttribute('data-sb-style')
             if (style) await sbCreate(style)
         })
@@ -473,7 +483,7 @@ export async function mountProbe(opts) {
             selbar.busy = false
         }
     }
-    const showSelBar = (range, quote, cfi) => {
+    const showSelBar = (range, quote, cfi, extra = {}) => {
         try {
             const bar = sbEnsure()
             const fr = range && range.getBoundingClientRect ? range.getBoundingClientRect() : null
@@ -484,7 +494,7 @@ export async function mountProbe(opts) {
             const key = cfi + '|' + quote
             if (selbar.dismissed === key) return
             selbar.dismissed = ''
-            selbar.cur = { quote: quote, cfi: cfi }
+            selbar.cur = { quote: quote, cfi: cfi, ...(extra || {}) }
             const n = bar.querySelector('[data-sb-note]'); if (n) n.textContent = ''
             bar.style.display = 'flex'
             const bw = bar.offsetWidth, bh = bar.offsetHeight
@@ -501,6 +511,16 @@ export async function mountProbe(opts) {
     }
     // 检查面：浮条状态与手动显示入口（测试/诊断用）。
     window.__readerSelbar = { state: selbar, show: showSelBar, hide: hideSelBar }
+    const assist017 = installEpubAssist017({
+        host, view, book, bookId, sourceHash, sessionId, apiRoot, apiOrigin, locatorUrl,
+        getSelbar: () => selbar, hideSelBar, canonicalSectionText,
+    })
+    const footnote017 = setupFootnoteAssist017({
+        view, book, host, apiRoot, locatorUrl, sessionId, bookId, sourceHash,
+        canonicalSectionText, domApi: assist017.domApi,
+    })
+    assist017.footnote = footnote017
+
 
     const onSectionMouseUp = async (index, doc) => {
         if (!textSelectionEnabled016) return
@@ -600,7 +620,19 @@ export async function mountProbe(opts) {
         // 兼容双层编码（\"ok\":true）与单层（"ok":true）两种文本形态。
         const bt = String(body || '')
         const posted = bt.indexOf('\\"ok\\":true') >= 0 || bt.indexOf('"ok":true') >= 0
-        if (posted) showSelBar(range, quote, cfi)
+        if (posted) {
+            let lj = ''
+            try {
+                const pr0 = await unwrap(await fetch(locatorUrl + '?session_id=' + sessionId))
+                if (pr0 && pr0.locator_json) lj = String(pr0.locator_json)
+            } catch (e) { lj = '' }
+            const curTextIdx = texts[index] || ''
+            const qpos = curTextIdx.indexOf(quote)
+            const cb = qpos >= 0 ? curTextIdx.slice(Math.max(0, qpos - 64), qpos) : ''
+            const ca = qpos >= 0 ? curTextIdx.slice(qpos + quote.length, qpos + quote.length + 64) : ''
+            const blkTag = range.startContainer && range.startContainer.parentElement ? String(range.startContainer.parentElement.tagName || 'p').toLowerCase() : 'p'
+            showSelBar(range, quote, cfi, { index, locatorJson: lj, context_before: cb, context_after: ca, tag: blkTag })
+        }
         else hideSelBar()
     }
 
@@ -1149,6 +1181,8 @@ export async function mountProbe(opts) {
             if (window.__reader.disposed) return
             if (body.active === false) {
                 window.__reader.disposed = true
+                try { assist017.dispose() } catch (e) {}
+                try { footnote017.dispose() } catch (e) {}
                 try { void postStatsBeat('stop') } catch (e) {}
                 try { clearInterval(statsTimer) } catch (e) {}
                 try { focus.dispose() } catch (e) {}

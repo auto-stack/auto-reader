@@ -13,7 +13,7 @@
     "adoptedStyleSheets.js": "bfbc1259349a0a9ca85cc0b5ba7b9d72d7fc7475f85a7cdc064f24b41c8819e0",
     "comic-bad-page.svg": "7ffb4eadd39429350a98143ad0c3e8ded65ce37a2e4a00b5a990f7e5d089f74b",
     "dual-host.html": "a2dd340411009bcb3bd5186c1d66cded8a2ed455829328231d8181002039ceac",
-    "engine-adapter.js": "0e0782ae3e13d8c342ac77d30ac0020d989724e75a6d5ffd0bf5ce2ae2cc3dfc",
+    "engine-adapter.js": "e70a6f78f0762bc2fdbeb28c8409c5d3df07c4d89d2c81ddfd9e771b2c06bca2",
     "foliate-comic-book.js": "e6902bb03e6b6e0bb1f51154cabef5a3919ce1cf2499e3212503c95a0c19f8ff",
     "foliate-dict.js": "9c5f7d9d87ebec302594178f8960539a4573830f9ef84c8a915f599047dcc4aa",
     "foliate-epub.js": "1e59b578cfae580ce32d1818c69d9f3965c9d71ef0cc2f4c9cf527de2d88de7f",
@@ -39,7 +39,7 @@
     "foliate-vendor-fflate.js": "130855b45faa6e69c12b21180de843a3c1d714e1597d37ed92cec8d1af53b85d",
     "foliate-vendor-zip.js": "983ce42f4461c9d718c7f84cdce43dedb8215e1dbb3ce0f60008e315f5351269",
     "foliate-view.js": "2f1dc0a70063140b999fd34bd03356abb5106402334e5480ab026e875bafa725",
-    "format-adapter-016.js": "5b3d861552a26b5240de4cc29a05d0d7401013a4f908ad10ca42241c202a1c3d",
+    "format-adapter-016.js": "81d30f9036076f5e7f3b817ec631a15fe262c0637f1dc2562d0a4d90c3f57cd0",
     "katex-font-KaTeX_AMS-Regular.woff2": "0cdd387c9590a1a9f9794560022dbb59654a7d86f187aa0c81495ad42d3a7308",
     "katex-font-KaTeX_Caligraphic-Bold.woff2": "de7701e42cf1f4cf0b766c03fb27977207eee2f4fd5d76fa82188406da43ea4c",
     "katex-font-KaTeX_Caligraphic-Regular.woff2": "5d53e70ad607c2352162dec9e0923fb54ecdafaccbf604cd8dcf7d00facb989b",
@@ -65,8 +65,8 @@
     "native-host.html": "b60fc67a5b4220dadea0b6cd3e78a99994ad4316c71cbb611ec47dc498720325",
     "opencc-full.esm.js": "855e5c95f90dbe114649f09359aedfaded676cc4a37f55b075ac10199d0b3561",
     "pdf-host.css": "9571ea9807c3bb55ae7a4cc51277266a7a4ba0b8137cee7f0fb35e897ff01c98",
-    "pdf-host.html": "e5798a0c8f39b77c3a29781e7eba695fd6eff998dc97d1b3d4efa71d7dc248f4",
-    "pdf-host.js": "3bf5e62981e2ed2d9d11e10a3feaddf05d9e4e09f72818da55baec6651debaf4",
+    "pdf-host.html": "4334c986e3fab040f3914901eff5058ef9213663ec3873692eae6d34d8605fb9",
+    "pdf-host.js": "239d6c79821586f11b2bf659f90d47fbd7707ba5563a2c32dcc0909ef1008f5d",
     "pdfjs/LICENSE_JBIG2": "9e66b7f1b934a28b37f3bc4dac97915de1674271e79a0a88182a18ed9731b4d1",
     "pdfjs/LICENSE_OPENJPEG": "a6af136f3e15038a666b61f376612a07d9a4e48cb7c01adbf3e33b3f14ab49b6",
     "pdfjs/LICENSE_PDFJS": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
@@ -279,7 +279,8 @@
     "reader-river.png": "828d4d51b40a315155f0f741d3689b0c4443aa5fead171624424ef26d62c48af",
     "reader-transform.js": "083fb2239889516a51838f5ac7cd209407a455e438ade16dcb79e7ea89719479",
     "unrar.dll": "82c85d0c099e3db20bae426f9476fba0b328296013d15c347ea63b6ee0893735",
-    "vendor-015.json": "03642df5bded0a7f5cf3c40fb95cf5abab661c811bd59252f9f0010934074fed"
+    "vendor-015.json": "03642df5bded0a7f5cf3c40fb95cf5abab661c811bd59252f9f0010934074fed",
+    "assist-engine-017.js": "30aae04c6bffc0384d48e342fd0282671d09151ccacb40fc46a8d9ec2469123d"
   },
   "pdfjs": {
     "package": "pdfjs-dist@6.2.108",

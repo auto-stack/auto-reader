@@ -77,7 +77,7 @@ def main():
     # Read all inputs before overwriting anything, including in-place runs.
     files = {name: (PRODUCT / name).read_bytes() for name in pins}
     for name in ("native-host.html", "pdf-host.html", "pdf-host.js", "pdf-host.css", "reader-landscape.png",
-                 "reader-pine.png", "reader-river.png", "reader-plum.png"):
+                 "reader-pine.png", "reader-river.png", "reader-plum.png", "format-adapter-016.js", "assist-engine-017.js"):
         files[name] = (PRODUCT / name).read_bytes()
     vendor_prov_path = PRODUCT / "vendor-015.json"
     if vendor_prov_path.is_file():

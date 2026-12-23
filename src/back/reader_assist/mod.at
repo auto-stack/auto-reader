@@ -1,0 +1,2 @@
+// Native assist engine ABI supplied by rust_sidecar (READER-017).
+pub fn assist_engine(op str, a str, b str) str;

@@ -16,6 +16,13 @@ use hashx: ph1
 use reading_panes: pane_open, pane_close, pane_command, pane_event, pane_state_json
 use reading_focus: keybindings_get, keybindings_set, keybindings_reset, focus_prefs_get, focus_prefs_set, focus_note_book
 use reading_stats: stats_event, stats_get_json, stats_clear_json
+use assist_settings: assist_settings_get, assist_settings_set, assist_settings_reset_network, consent_once_mint
+use dictionaries: wordlens_plan, dict_registry_get, dict_import_paths, dict_set_state, dict_consent_preview, assist_lookup_run, req_latest_for, system_dict_lookup, dict_audio_consent_preview
+use translation: translation_config_get, translation_config_set, translation_batch, translation_cancel, translation_book_pref_get, translation_book_pref_set, translation_consent_preview, context_consent_preview, context_lookup_run
+use reading_query: reading_query_run, query_scope_expand, query_audit_latest
+use vocabulary: vocab_add, vocab_list, vocab_review, vocab_revisit, vocab_note_preview, vocab_note_intent_for_send, vocab_note_intent_record_result, vocab_note_intent_public
+use assist_hub: hub_locator_build, hub_pdf_verify, hub_cmd_enqueue, hub_cmd_poll, hub_cmd_clear, tts_capabilities, tts_custom_config_set, tts_synth_entry, assist_tts_audio_response, assist_dict_audio_response, tts_download_chapter, tts_offline_manifest_get, read_aloud_state_get, read_aloud_state_report, read_aloud_pairing_plan, tts_custom_consent_preview
+use assist_common: ac_engine, ac_sha256
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
 pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
@@ -1218,4 +1225,338 @@ pub fn reader_audio_stream(book_id str, track_index int) FileResponse {
 #[api(method = "GET", path = "/api/reader/audio/preview")]
 pub fn reader_audio_preview(book_id str, draft_id str, track_index int) FileResponse {
     return db.reader_audio_preview(book_id, draft_id, track_index)
+}
+
+
+// ═══════════════════════════════════════════════════════════
+// READER-017 智能辅助阅读端点（全部薄委托到对应业务模块）
+// ═══════════════════════════════════════════════════════════
+
+#[api(method = "GET", path = "/api/reader/assist/settings")]
+pub fn reader_assist_settings_get() str {
+    return assist_settings_get()
+}
+
+#[api(method = "POST", path = "/api/reader/assist/settings")]
+pub fn reader_assist_settings_set(input_json str) str {
+    return assist_settings_set(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/settings/reset-network")]
+pub fn reader_assist_settings_reset_network() str {
+    return assist_settings_reset_network()
+}
+
+#[api(method = "POST", path = "/api/reader/assist/consent/once")]
+pub fn reader_assist_consent_once(input_json str) str {
+    return consent_once_mint(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/consent/preview-dict")]
+pub fn reader_assist_preview_dict(provider str, input_json str, text_kind str, purpose str) str {
+    return dict_consent_preview(provider, input_json, text_kind, purpose)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/consent/preview-audio")]
+pub fn reader_assist_preview_audio(url str) str {
+    return dict_audio_consent_preview(url)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/consent/preview-translate")]
+pub fn reader_assist_preview_translate(provider str, text str, src str, tgt str) str {
+    return translation_consent_preview(provider, text, src, tgt)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/consent/preview-context")]
+pub fn reader_assist_preview_context(word str, before str, after str) str {
+    return context_consent_preview(word, before, after)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/consent/preview-tts-custom")]
+pub fn reader_assist_preview_tts_custom(text str, voice str) str {
+    return tts_custom_consent_preview(text, voice)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/dict/list")]
+pub fn reader_assist_dict_list() str {
+    return dict_registry_get()
+}
+
+#[api(method = "POST", path = "/api/reader/assist/dict/import")]
+pub fn reader_assist_dict_import(input_json str) str {
+    return dict_import_paths(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/dict/state")]
+pub fn reader_assist_dict_state(input_json str) str {
+    return dict_set_state(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/lookup")]
+pub fn reader_assist_lookup(input_json str) str {
+    return assist_lookup_run(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/lookup/latest")]
+pub fn reader_assist_lookup_latest(session_id str) str {
+    return req_latest_for(session_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/lookup/cancel")]
+pub fn reader_assist_lookup_cancel(request_id str) str {
+    return ac_engine("req_cancel", request_id, "")
+}
+
+#[api(method = "GET", path = "/api/reader/assist/system-dict")]
+pub fn reader_assist_system_dict() str {
+    return system_dict_lookup()
+}
+
+#[api(method = "GET", path = "/api/reader/assist/dict-audio")]
+pub fn reader_assist_dict_audio(url str, grant_id str) FileResponse {
+    return assist_dict_audio_response(url, grant_id)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/translation/config")]
+pub fn reader_assist_tr_config_get() str {
+    return translation_config_get()
+}
+
+#[api(method = "POST", path = "/api/reader/assist/translation/config")]
+pub fn reader_assist_tr_config_set(input_json str) str {
+    return translation_config_set(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/translation/batch")]
+pub fn reader_assist_tr_batch(input_json str) str {
+    return translation_batch(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/translation/cancel")]
+pub fn reader_assist_tr_cancel(batch_id str) str {
+    return translation_cancel(batch_id)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/translation/book-pref")]
+pub fn reader_assist_tr_book_pref_get(book_id str) str {
+    return translation_book_pref_get(book_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/translation/book-pref")]
+pub fn reader_assist_tr_book_pref_set(input_json str) str {
+    return translation_book_pref_set(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/context")]
+pub fn reader_assist_context(input_json str) str {
+    return context_lookup_run(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/query")]
+pub fn reader_assist_query(input_json str) str {
+    return reading_query_run(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/query/expand")]
+pub fn reader_assist_query_expand(input_json str) str {
+    return query_scope_expand(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/query/audit")]
+pub fn reader_assist_query_audit(book_id str) str {
+    return query_audit_latest(book_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/locator/build")]
+pub fn reader_assist_locator_build(input_json str) str {
+    return hub_locator_build(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/pdf/verify")]
+pub fn reader_assist_pdf_verify(input_json str) str {
+    return hub_pdf_verify(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/command")]
+pub fn reader_assist_command_enqueue(input_json str) str {
+    return hub_cmd_enqueue(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/command")]
+pub fn reader_assist_command_poll(session_id str, after_seq int) str {
+    return hub_cmd_poll(session_id, after_seq)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/command/clear")]
+pub fn reader_assist_command_clear(session_id str) str {
+    return hub_cmd_clear(session_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/vocab/add")]
+pub fn reader_assist_vocab_add(input_json str) str {
+    return vocab_add(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/vocab/list")]
+pub fn reader_assist_vocab_list(input_json str) str {
+    return vocab_list(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/vocab/review")]
+pub fn reader_assist_vocab_review(input_json str) str {
+    return vocab_review(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/vocab/revisit")]
+pub fn reader_assist_vocab_revisit(card_id str, example_id str) str {
+    return vocab_revisit(card_id, example_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/vocab/note-preview")]
+pub fn reader_assist_vocab_note_preview(input_json str) str {
+    return vocab_note_preview(input_json)
+}
+
+fn assist_receipt_note_id(resp_raw str) str {
+    if resp_raw == "" {
+        return ""
+    }
+    try {
+        let r = json.parse(resp_raw)
+        let st str = "" + r.status
+        if st != "committed" {
+            return ""
+        }
+        let rc = r.receipt
+        let nid str = "" + rc.note_id
+        return nid
+    } catch {
+        return ""
+    }
+}
+
+fn assist_capture_note_id(resp_raw str) str {
+    if resp_raw == "" {
+        return ""
+    }
+    try {
+        let r = json.parse(resp_raw)
+        let rc = r.receipt
+        let nid str = "" + rc.note_id
+        return nid
+    } catch {
+        return ""
+    }
+}
+
+#[api(method = "POST", path = "/api/reader/assist/vocab/note-save")]
+pub fn reader_assist_vocab_note_save(intent_id str) str {
+    let pending str = vocab_note_intent_for_send(intent_id)
+    let p = json.parse(pending)
+    var has_err_p bool = false
+    try {
+        let pc str = "" + p.code
+        if pc != "" { has_err_p = true }
+    } catch { has_err_p = false }
+    if has_err_p {
+        return pending
+    }
+    let st0 str = "" + p.status
+    let iid str = "" + p.intent_id
+    if st0 == "confirmed" {
+        return vocab_note_intent_public(iid)
+    }
+    let opid str = "" + p.operation_id
+    // 先对账（重试时若服务端已提交则直接收敛，不再发送第二条 capture）。
+    let rc_first str = fp_note_receipt(opid)
+    let n0 str = assist_receipt_note_id(rc_first)
+    if n0 != "" {
+        return vocab_note_intent_record_result(iid, 1, n0, "")
+    }
+    let bj str = "" + p.book_id
+    let q str = "" + p.quote
+    let ch int = p.chapter
+    let lp str = "" + p.loc_param
+    let ptxt str = "" + p.preview_text
+    let pch int = p.para_ch
+    let ppi int = p.para_pi
+    let attempt_id str = str.uuid()
+    let cap str = fp_note_capture(attempt_id, opid, bj, q, ch, lp, ptxt, pch, ppi)
+    let cj = json.parse(cap)
+    var ok_flag int = 0
+    try {
+        if cj.ok == true {
+            ok_flag = 1
+        }
+    } catch {
+        ok_flag = 0
+    }
+    if ok_flag == 1 {
+        let nid str = assist_capture_note_id(cap)
+        if nid != "" {
+            return vocab_note_intent_record_result(iid, 1, nid, "")
+        }
+        return vocab_note_intent_record_result(iid, 0, "", "capture_ok_without_note_id")
+    }
+    var ecode str = "notes_error"
+    var edetail str = "Notes 写入未完成"
+    try { ecode = "" + cj.err_code } catch { }
+    try { edetail = "" + cj.err_detail } catch { }
+    let rec str = ecode + ": " + edetail
+    return vocab_note_intent_record_result(iid, 0, "", rec)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/vocab/note-intent")]
+pub fn reader_assist_vocab_note_intent_get(intent_id str) str {
+    return vocab_note_intent_public(intent_id)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/tts/capabilities")]
+pub fn reader_assist_tts_capabilities() str {
+    return tts_capabilities()
+}
+
+#[api(method = "POST", path = "/api/reader/assist/tts/custom-config")]
+pub fn reader_assist_tts_custom_config(input_json str) str {
+    return tts_custom_config_set(input_json)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/tts/synthesize")]
+pub fn reader_assist_tts_synthesize(input_json str) str {
+    return tts_synth_entry(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/tts-audio")]
+pub fn reader_assist_tts_audio(key str) FileResponse {
+    return assist_tts_audio_response(key)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/tts/download-chapter")]
+pub fn reader_assist_tts_download_chapter(input_json str) str {
+    return tts_download_chapter(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/tts/offline-manifest")]
+pub fn reader_assist_tts_offline_manifest(book_id str, voice_id str) str {
+    return tts_offline_manifest_get(book_id, voice_id)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/read-aloud/state")]
+pub fn reader_assist_read_aloud_state_get(book_id str) str {
+    return read_aloud_state_get(book_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/read-aloud/state")]
+pub fn reader_assist_read_aloud_state_report(input_json str) str {
+    return read_aloud_state_report(input_json)
+}
+
+#[api(method = "GET", path = "/api/reader/assist/read-aloud/pairing-plan")]
+pub fn reader_assist_read_aloud_pairing_plan(book_id str) str {
+    return read_aloud_pairing_plan(book_id)
+}
+
+#[api(method = "POST", path = "/api/reader/assist/wordlens")]
+pub fn reader_assist_wordlens(input_json str) str {
+    return wordlens_plan(input_json)
 }

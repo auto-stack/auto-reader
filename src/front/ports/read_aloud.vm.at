@@ -1,0 +1,29 @@
+// ports/read_aloud.vm.at — READER-017 助读与朗读前端 HTTP 端口（VM 轨同签名实现）。
+
+use libview: unwrap_resp, esc_json
+
+fn assistApiGet(path str) str {
+    let p str = path
+    return unwrap_resp(Http.get(p))
+}
+
+fn assistApiPost(path str, input_json str) str {
+    let p str = path
+    let ij str = input_json
+    let r str = Http.post_json(p, json.from_value({ input_json: ij }))
+    return unwrap_resp(r)
+}
+
+fn assistVocabNoteSave(intent_id str) str {
+    let iid str = intent_id
+    let r str = Http.post_json("/api/reader/assist/vocab/note-save", json.from_value({ intent_id: iid }))
+    return unwrap_resp(r)
+}
+
+fn assistCmdEnqueue(session_id str, action str, payload_json str) str {
+    var body str = "{\"session_id\":\"" + esc_json(session_id)
+    body = body + "\",\"action\":\"" + esc_json(action)
+    body = body + "\",\"payload_json\":\"" + esc_json(payload_json)
+    body = body + "\"}"
+    return assistApiPost("/api/reader/assist/command", body)
+}

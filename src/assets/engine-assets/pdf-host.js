@@ -1,6 +1,7 @@
 // The AV doc-surface and Vue frame share this same-origin host. Only an
 // opaque lease is read from the URL. Files and notes are resolved by Reader.
 import { resolveKeyAction as resolveKeyFn, FALLBACK_BINDINGS } from './reader-focus.js'
+import { installPdfAssist017 } from './assist-engine-017.js'
 const $ = selector => document.querySelector(selector)
 const el = (tag, text) => {
     const node = document.createElement(tag)
@@ -1140,6 +1141,10 @@ function controls() {
         selected = proposal()
         window.__pdfSelected = selected || null
         $('#save').disabled = !selected
+        for (const id of ['#assist-dict', '#assist-tr', '#assist-tts']) {
+            const b = $(id)
+            if (b) b.disabled = !selected || !selected.quote
+        }
     })
 }
 const resize = new ResizeObserver(() => {
@@ -1192,6 +1197,39 @@ async function start() {
     if ($('#find').hidden) $('#search').hidden = true
     clearTimeout(cleanupTimer)
     ready = true
+    if (!window.__assistPdf017) {
+        installPdfAssist017({
+            host: main, sid, bookId: session.book_id, sourceHash: session.source_hash,
+            getSelected: () => selected, getVisiblePages: () => visible,
+            goToPage: n => jump(n), signal,
+            pdfRangeFetch: (op, input) => authority(op, input),
+            findPdfRange: (pageIndex, quote, occIdx) => {
+                const vp = visible.find(p => p.number - 1 === pageIndex)
+                if (!vp || !vp.nodes || !vp.nodes.length) return null
+                let full = ''
+                const segs = []
+                for (const node of vp.nodes) {
+                    const d = node.data || ''
+                    segs.push({ node, start: full.length, end: full.length + d.length })
+                    full += d
+                }
+                let from = 0, pos = -1
+                for (let k = 0; k < (occIdx || 1); k++) {
+                    pos = full.indexOf(quote, from)
+                    if (pos < 0) return null
+                    from = pos + quote.length
+                }
+                const end = pos + quote.length
+                const r = document.createRange()
+                let sOk = false
+                for (const sg of segs) {
+                    if (!sOk && pos >= sg.start && pos <= sg.end) { r.setStart(sg.node, Math.max(0, pos - sg.start)); sOk = true }
+                    if (sOk && end <= sg.end && end >= sg.start) { r.setEnd(sg.node, Math.min(sg.node.data.length, end - sg.start)); return r }
+                }
+                return null
+            },
+        })
+    }
     observedSize = main.clientWidth + 'x' + main.clientHeight
     resize.observe(main)
     heartbeat = setInterval(() => lease().catch(fatal), 45000)

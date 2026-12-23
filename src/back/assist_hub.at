@@ -1,0 +1,1102 @@
+// assist_hub.at — READER-017 定位器构造/PDF复核、引擎命令队列、朗读合成缓存、
+// 016 音轨/旁白交接清单与逐书播放状态持久化（last_spoken 句锚 + assist_gen 单调门）。
+
+use auto.json: JsonValue
+use pathx: join, json_escape, mkdirs
+use library: data_dir, book_json, write_with_backup, verified_write
+use pdf: pdf_range
+use audio_pairing: pairing_get_json
+use assist_common: ac_err, ac_sha256, ac_engine, ac_href_of, ac_chapter_body, ac_count_occ, ac_build_anchor_json
+use assist_settings: assist_setting_int, assist_setting_text, authorize_request, assist_settings_get
+
+fn tts_cache_dir() str {
+    return ac_data_subdir_safe("assist-tts-cache")
+}
+
+fn ac_data_subdir_safe(name str) str {
+    let d str = join(data_dir(), name)
+    let _m int = mkdirs(d)
+    return d
+}
+
+fn hex64_ok(s str) bool {
+    if s.len() != 64 { return false }
+    var i int = 0
+    while i < 64 {
+        let c str = s.substr(i, 1)
+        if "0123456789abcdef".find(c) < 0 { return false }
+        i = i + 1
+    }
+    return true
+}
+
+// ── Locator build & PDF verify ─────────────────────────────────────────────
+
+pub fn hub_locator_build(input_json str) str {
+    let o = json.parse(input_json)
+    let bid str = ""
+    bid = bid + o.book_id
+    let quote str = ""
+    quote = quote + o.quote
+    var ch int = 1
+    var occ_hint int = 0
+    var para_pi int = -1
+    try { ch = o.chapter } catch { ch = 1 }
+    try { occ_hint = o.occurrence } catch { occ_hint = 0 }
+    try { para_pi = o.para_pi } catch { para_pi = -1 }
+    if bid == "" || quote.trim() == "" {
+        return ac_err("no_text", "缺少书籍或选区原文")
+    }
+    let body str = ac_chapter_body(bid, ch)
+    if body == "" {
+        return ac_err("no_text", "该章节无可核验文本正文")
+    }
+    var k_in_ch int = occ_hint
+    if k_in_ch < 1 {
+        k_in_ch = 1
+        if para_pi >= 0 {
+            let lines = body.split("\n")
+            var li int = 0
+            var prior int = 0
+            for ln in lines {
+                if li == para_pi {
+                    // compute kth occurrence inside this line (first match in line for line-scoped selection)
+                    break
+                }
+                prior = prior + ac_count_occ("" + ln, quote)
+                li = li + 1
+            }
+            k_in_ch = prior + 1
+        }
+    }
+    let lj str = ac_build_anchor_json(bid, ch, quote, k_in_ch)
+    if lj == "" {
+        return ac_err("locator_build_failed", "无法在受管正文核验并构造定位器")
+    }
+    let lo = json.parse(lj)
+    let out str = "{\"ok\":true,\"locator_json\":\""
+    out = out + json_escape(lj)
+    out = out + "\",\"quote\":\""
+    out = out + json_escape("" + lo.quote)
+    out = out + "\",\"occurrence_index\":"
+    out = out + k_in_ch.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn hub_pdf_verify(input_json str) str {
+    let o = json.parse(input_json)
+    let sid str = ""
+    sid = sid + o.session_id
+    let bid str = ""
+    bid = bid + o.book_id
+    let bsh str = ""
+    bsh = bsh + o.source_hash
+    let loc str = ""
+    loc = loc + o.locator
+    if sid == "" || loc == "" {
+        return ac_err("wrong_session_or_source", "PDF 会话或定位器缺失")
+    }
+    let rraw str = pdf_range(sid, bid, bsh, "verify", loc)
+    let r = json.parse(rraw)
+    if r.ok != true {
+        var em str = "PDF 选区复核失败"
+        try { em = "" + r.error } catch { }
+        return ac_err("pdf_verify_rejected", em)
+    }
+    let vq str = ""
+    vq = vq + r.quote
+    let vch int = r.chapter
+    var vv str = loc
+    try { vv = "" + r.value } catch { vv = loc }
+    let out str = "{\"ok\":true,\"source_verified\":true,\"locator_json\":\""
+    out = out + json_escape(vv)
+    out = out + "\",\"quote\":\""
+    out = out + json_escape(vq)
+    out = out + "\",\"chapter\":"
+    out = out + vch.to_string()
+    out = out + "}"
+    return out
+}
+
+// ── Assist engine command queue (EPUB/PDF uniform, in-memory in sidecar) ────
+
+fn assist_action_allowed(action str) bool {
+    if action == "assist_lookup" || action == "assist_translate" || action == "assist_bilingual" { return true }
+    if action == "assist_tts" || action == "assist_tts_ctrl" || action == "assist_gloss" { return true }
+    if action == "assist_highlight" || action == "assist_query_jump" || action == "assist_clear" { return true }
+    if action == "assist_vocab_reveal" || action == "assist_settings" { return true }
+    return false
+}
+
+pub fn hub_cmd_enqueue(input_json str) str {
+    let o = json.parse(input_json)
+    let sid str = ""
+    sid = sid + o.session_id
+    let action str = ""
+    action = action + o.action
+    let payload str = ""
+    payload = payload + o.payload_json
+    if sid == "" || sid.len() > 80 || !assist_action_allowed(action) {
+        return ac_err("bad_assist_command", "命令会话或动作不在白名单")
+    }
+    if payload.len() > 65536 {
+        return ac_err("command_too_large", "命令负载超过 64 KiB")
+    }
+    var payload_valid bool = false
+    try { let _pv = json.parse(payload); payload_valid = true } catch { payload_valid = false }
+    if !payload_valid { return ac_err("bad_payload_json", "命令 payload 不是合法 JSON") }
+    let pb str = "{\"op\":\""
+    pb = pb + json_escape(action)
+    pb = pb + "\",\"payload\":\""
+    pb = pb + json_escape(payload)
+    pb = pb + "\"}"
+    let r str = ac_engine("cmd_push", sid, pb)
+    let rj = json.parse(r)
+    var out str = "{\"ok\":true,\"seq\":"
+    let sq int = rj.seq
+    out = out + sq.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn hub_cmd_poll(session_id str, after_seq int) str {
+    let sid str = session_id
+    let r str = ac_engine("cmd_poll", sid, after_seq.to_string())
+    return r
+}
+
+pub fn hub_cmd_clear(session_id str) str {
+    let _c str = ac_engine("cmd_clear", session_id, "")
+    return "{\"ok\":true}"
+}
+
+// ── TTS voice catalog & custom speech provider config ──────────────────────
+
+fn tts_custom_path() str {
+    let d str = data_dir()
+    return join(d, "tts-custom.json")
+}
+
+fn tts_custom_default() str {
+    return "{\"version\":1,\"base_url\":\"\",\"model\":\"tts-1\",\"voice\":\"alloy\",\"api_key\":\"\",\"allow_download\":0,\"enabled\":0}"
+}
+
+fn tts_custom_raw() str {
+    let p str = tts_custom_path()
+    if !fs.exists(p) { return tts_custom_default() }
+    return fs.read_text(p)
+}
+
+pub fn tts_custom_config_set(input_json str) str {
+    let cur = json.parse(tts_custom_raw())
+    let o = json.parse(input_json)
+    let burl str = ""
+    burl = burl + cur.base_url
+    let model str = ""
+    model = model + cur.model
+    let voice str = ""
+    voice = voice + cur.voice
+    let key str = ""
+    key = key + cur.api_key
+    var ad int = 0
+    var en int = 0
+    try { ad = cur.allow_download } catch { ad = 0 }
+    try { en = cur.enabled } catch { en = 0 }
+    try { let s0 str = "" + o.base_url; burl = s0 } catch { }
+    try { let s1 str = "" + o.model; if s1 != "" { model = s1 } } catch { }
+    try { let s2 str = "" + o.voice; if s2 != "" { voice = s2 } } catch { }
+    try { let s3 str = "" + o.api_key; key = s3 } catch { }
+    try { ad = o.allow_download } catch { }
+    try { en = o.enabled } catch { }
+    let raw str = "{\"version\":1,\"base_url\":\""
+    raw = raw + json_escape(burl)
+    raw = raw + "\",\"model\":\""
+    raw = raw + json_escape(model)
+    raw = raw + "\",\"voice\":\""
+    raw = raw + json_escape(voice)
+    raw = raw + "\",\"api_key\":\""
+    raw = raw + json_escape(key)
+    raw = raw + "\",\"allow_download\":"
+    raw = raw + ad.to_string()
+    raw = raw + ",\"enabled\":"
+    raw = raw + en.to_string()
+    raw = raw + "}"
+    let _w int = write_with_backup(tts_custom_path(), raw)
+    return tts_custom_public()
+}
+
+pub fn tts_custom_public() str {
+    let c = json.parse(tts_custom_raw())
+    let burl str = ""
+    burl = burl + c.base_url
+    let model str = ""
+    model = model + c.model
+    let voice str = ""
+    voice = voice + c.voice
+    var key str = ""
+    try { key = "" + c.api_key } catch { key = "" }
+    var ad int = 0
+    var en int = 0
+    try { ad = c.allow_download } catch { ad = 0 }
+    try { en = c.enabled } catch { en = 0 }
+    var hask str = "0"
+    if key != "" { hask = "1" }
+    let out str = "{\"base_url\":\""
+    out = out + json_escape(burl)
+    out = out + "\",\"model\":\""
+    out = out + json_escape(model)
+    out = out + "\",\"voice\":\""
+    out = out + json_escape(voice)
+    out = out + "\",\"has_key\":"
+    out = out + hask
+    out = out + ",\"allow_download\":"
+    out = out + ad.to_string()
+    out = out + ",\"enabled\":"
+    out = out + en.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn tts_capabilities() str {
+    let vraw str = ac_engine("tts_voices", "", "")
+    let custom str = tts_custom_public()
+    var cap str = "{\"ok\":true,\"system\":"
+    cap = cap + vraw
+    cap = cap + ",\"settings\":"
+    cap = cap + assist_settings_get()
+    cap = cap + ",\"custom_speech\":"
+    cap = cap + custom
+    cap = cap + ",\"capabilities\":{\"local_winrt\":{\"available\":true,\"allow_download\":true,\"rate\":true,\"sleep\":true,\"skip_paren\":true,\"pron_replace\":true},\"custom_speech\":{\"rate\":true,\"sleep\":true},\"paired_audio\":{\"rate\":true,\"sleep\":true}}"
+    let __rets0 str = cap
+    __rets0 = __rets0 + "}"
+    return __rets0
+}
+
+
+// Audio text transform: skip parentheses content and pron replacements; does not touch anchors.
+fn skip_paren_text(s str) str {
+    var out str = ""
+    var depth int = 0
+    var i int = 0
+    while i < s.len() {
+        let ch str = s.substr(i, 1)
+        if ch == "(" || ch == "（" {
+            depth = depth + 1
+        } else if ch == ")" || ch == "）" {
+            if depth > 0 { depth = depth - 1 }
+        } else {
+            if depth == 0 { out = out + ch }
+        }
+        i = i + 1
+    }
+    return out.trim()
+}
+
+fn pron_replace_text(s str, map_json str) str {
+    var out str = s
+    try {
+        for row in json.parse(map_json) {
+            let fromw str = ""
+            fromw = fromw + row.word
+            let tow str = ""
+            tow = tow + row.say
+            if fromw != "" {
+                out = out.replace(fromw, tow)
+            }
+        }
+    } catch { }
+    return out
+}
+
+pub fn tts_audio_text_for(raw_text str) str {
+    var t str = raw_text.trim()
+    if assist_setting_int("tts_skip_paren") == 1 {
+        t = skip_paren_text(t)
+    }
+    t = pron_replace_text(t, assist_setting_text("pron_map_json"))
+    return t
+}
+
+fn write_tts_sha_file(wav_path str, sha str) str {
+    let sp str = wav_path
+    sp = sp + ".sha"
+    let _w int = verified_write(sp, sha)
+    return sp
+}
+
+fn local_tts_cached_synth(audio_text str, voice_id str, rate_x100 int, book_id str, source_hash str) str {
+    let cache_d str = tts_cache_dir()
+    // Key per frozen contract: book version + voice + rate + engine version + text sha.
+    let text_sha str = ac_sha256(audio_text)
+    let k_in str = "017-tts-v1|local|"
+    k_in = k_in + book_id
+    k_in = k_in + "|"
+    k_in = k_in + source_hash
+    k_in = k_in + "|"
+    k_in = k_in + voice_id
+    let rate_s str = rate_x100.to_string()
+    let k_full str = k_in
+    k_full = k_full + "|"
+    k_full = k_full + rate_s
+    k_full = k_full + "|winrt-ss-1|"
+    k_full = k_full + text_sha
+    let key str = ac_sha256(k_full)
+    let fname str = key
+    fname = fname + ".wav"
+    let wpath str = join(cache_d, fname)
+    let spath str = wpath
+    spath = spath + ".sha"
+    var cache_rebuilt str = "false"
+    if fs.exists(wpath) {
+        if fs.exists(spath) {
+            let exp_sha str = fs.read_text(spath).trim()
+            let in_chk str = "{\"sha256\":\""
+            in_chk = in_chk + exp_sha
+            in_chk = in_chk + "\"}"
+            let chk str = ac_engine("tts_verify_cache", wpath, in_chk)
+            let co = json.parse(chk)
+            if co.ok == true {
+                let hit_out str = "{\"ok\":true,\"cache_hit\":true,\"cache_rebuilt\":false,\"key\":\""
+                hit_out = hit_out + key
+                hit_out = hit_out + "\",\"url\":\"/api/reader/assist/tts-audio?key="
+                hit_out = hit_out + key
+                hit_out = hit_out + "\",\"content_type\":\"audio/wav\",\"sha256\":\""
+                hit_out = hit_out + exp_sha
+                hit_out = hit_out + "\",\"duration_ms\":"
+                let dur int = co.duration_ms
+                hit_out = hit_out + dur.to_string()
+                hit_out = hit_out + ",\"voice_id\":\""
+                hit_out = hit_out + json_escape(voice_id)
+                hit_out = hit_out + "\"}"
+                return hit_out
+            }
+        }
+        let _df int = File.delete(wpath)
+        cache_rebuilt = "true"
+    }
+    let rate_dec str = rate_x100_to_decimal(rate_x100)
+    let sin str = "{\"text\":\""
+    sin = sin + json_escape(audio_text)
+    sin = sin + "\",\"voice_id\":\""
+    sin = sin + json_escape(voice_id)
+    sin = sin + "\",\"rate\":"
+    sin = sin + rate_dec
+    sin = sin + "}"
+    let sraw str = ac_engine("tts_synth", wpath, sin)
+    let so = json.parse(sraw)
+    if so.ok != true {
+        return sraw
+    }
+    let sha str = ""
+    sha = sha + so.sha256
+    let _ws str = write_tts_sha_file(wpath, sha)
+    var okout str = "{\"ok\":true,\"cache_hit\":false,\"cache_rebuilt\":"
+    okout = okout + cache_rebuilt
+    okout = okout + ",\"key\":\""
+    okout = okout + key
+    okout = okout + "\",\"url\":\"/api/reader/assist/tts-audio?key="
+    okout = okout + key
+    okout = okout + "\",\"content_type\":\"audio/wav\",\"sha256\":\""
+    okout = okout + sha
+    okout = okout + "\",\"duration_ms\":"
+    let dms int = so.duration_ms
+    okout = okout + dms.to_string()
+    okout = okout + ",\"voice_id\":\""
+    okout = okout + json_escape("" + so.voice_id)
+    okout = okout + "\"}"
+    return okout
+}
+
+fn rate_x100_to_decimal(rx int) str {
+    var r int = rx
+    if r < 50 { r = 50 }
+    if r > 300 { r = 300 }
+    let ip int = r / 100
+    let fp int = r % 100
+    var fs str = fp.to_string()
+    if fp < 10 { fs = "0" + fs }
+    let whole str = ip.to_string()
+    whole = whole + "."
+    let __rets1 str = whole
+    __rets1 = __rets1 + fs
+    return __rets1
+}
+
+fn tts_custom_consent_preview_raw(text str, voice str) str {
+    let c = json.parse(tts_custom_raw())
+    let burl str = ""
+    burl = burl + c.base_url
+    let model str = ""
+    model = model + c.model
+    var v_use str = voice
+    if v_use == "" { v_use = "" + c.voice }
+    if burl == "" { return ac_err("provider_config_missing", "自定义语音服务未配置 base_url") }
+    let inb str = "{\"base_url\":\""
+    inb = inb + json_escape(burl)
+    inb = inb + "\",\"model\":\""
+    inb = inb + json_escape(model)
+    inb = inb + "\",\"voice\":\""
+    inb = inb + json_escape(v_use)
+    inb = inb + "\",\"text\":\""
+    inb = inb + json_escape(text)
+    inb = inb + "\",\"format\":\"wav\"}"
+    let bj str = ac_engine("online_build", "tts_speech", inb)
+    let b = json.parse(bj)
+    if b.ok != true { return bj }
+    let u str = ""
+    u = u + b.url
+    let body str = ""
+    body = body + b.body
+    let l1 str = u
+    l1 = l1 + "\n"
+    let reqfull str = l1 + body
+    let rsha str = ac_sha256(reqfull)
+    let out str = "{\"ok\":true,\"provider\":\"custom_openai\",\"url\":\""
+    out = out + json_escape(u)
+    out = out + "\",\"body\":\""
+    out = out + json_escape(body)
+    out = out + "\",\"text_to_send\":\""
+    out = out + json_escape(text)
+    out = out + "\",\"text_kind\":\"selection\",\"purpose\":\"自定义语音合成朗读\""
+    out = out + ",\"request_sha256\":\""
+    out = out + rsha
+    out = out + "\"}"
+    return out
+}
+
+pub fn tts_custom_consent_preview(text str, voice str) str {
+    return tts_custom_consent_preview_raw(text, voice)
+}
+
+fn custom_tts_cached_synth(audio_text str, voice_id str, grant_id str) str {
+    let c = json.parse(tts_custom_raw())
+    var enabled_v int = 0
+    try { enabled_v = c.enabled } catch { enabled_v = 0 }
+    if enabled_v != 1 {
+        return ac_err("custom_tts_disabled", "自定义语音服务未启用")
+    }
+    let burl str = ""
+    burl = burl + c.base_url
+    if burl == "" {
+        return ac_err("provider_config_missing", "自定义语音服务未配置 base_url")
+    }
+    let model str = ""
+    model = model + c.model
+    var v_use str = voice_id
+    if v_use == "" { v_use = "" + c.voice }
+    var v_ok bool = true
+    if v_use == "" { v_ok = false }
+    if !v_ok { return ac_err("voice_unavailable", "未指定自定义语音 voice") }
+    let text_sha str = ac_sha256(audio_text)
+    let kv str = "017-tts-v1|custom_speech|"
+    kv = kv + model
+    kv = kv + "|"
+    kv = kv + v_use
+    kv = kv + "|"
+    kv = kv + text_sha
+    let key str = ac_sha256(kv)
+    let cache_d str = tts_cache_dir()
+    let apath str = join(cache_d, key + ".audio")
+    let mpath str = join(cache_d, key + ".meta.json")
+    var cache_rebuilt str = "false"
+    if fs.exists(apath) && fs.exists(mpath) {
+        let m = json.parse(fs.read_text(mpath))
+        let msha str = ""
+        msha = msha + m.sha256
+        let fchk str = ac_engine("sha256_file", apath, "")
+        let fc = json.parse(fchk)
+        if fc.ok == true {
+            let fsh str = ""
+            fsh = fsh + fc.sha256
+            if fsh == msha {
+                let ct0 str = ""
+                ct0 = ct0 + m.content_type
+                let hout str = "{\"ok\":true,\"cache_hit\":true,\"cache_rebuilt\":false,\"key\":\""
+                hout = hout + key
+                hout = hout + "\",\"url\":\"/api/reader/assist/tts-audio?key="
+                hout = hout + key
+                hout = hout + "\",\"content_type\":\""
+                hout = hout + json_escape(ct0)
+                hout = hout + "\",\"sha256\":\""
+                hout = hout + msha
+                hout = hout + "\",\"voice_id\":\""
+                hout = hout + json_escape(v_use)
+                hout = hout + "\"}"
+                return hout
+            }
+        }
+        cache_rebuilt = "true"
+        let _d1 int = File.delete(apath)
+        let _d2 int = File.delete(mpath)
+    }
+
+    let prev str = tts_custom_consent_preview_raw(audio_text, v_use)
+    let pb = json.parse(prev)
+    if pb.ok != true { return prev }
+    let u str = ""
+    u = u + pb.url
+    let body str = ""
+    body = body + pb.body
+    let auth_s str = authorize_request("custom_openai", u, body, "selection", grant_id)
+    let ao = json.parse(auth_s)
+    if ao.ok != true {
+        return auth_s
+    }
+    let hsave str = "{\"url\":\""
+    hsave = hsave + json_escape(u)
+    hsave = hsave + "\",\"method\":\"POST\",\"body\":\""
+    hsave = hsave + json_escape(body)
+    hsave = hsave + "\",\"headers\":{\"Content-Type\":\"application/json\"}"
+    var api_key str = ""
+    try { api_key = "" + c.api_key } catch { api_key = "" }
+    if api_key != "" {
+        hsave = hsave + ",\"bearer\":\""
+        hsave = hsave + json_escape(api_key)
+        hsave = hsave + "\""
+    }
+    hsave = hsave + ",\"timeout_ms\":20000,\"max_bytes\":33554432}"
+    let sraw str = ac_engine("http_save_file", apath, hsave)
+    let so = json.parse(sraw)
+    if so.ok != true {
+        return sraw
+    }
+    let sha str = ""
+    sha = sha + so.sha256
+    let ct str = "audio/wav"
+    var out_ct str = ct
+    try { let ct0 str = "" + so.content_type; if ct0 != "" { out_ct = ct0 } } catch { }
+    let bytes_n int = so.bytes
+    if bytes_n <= 0 {
+        return ac_err("tts_synth_failed", "自定义语音服务返回空音频")
+    }
+    let meta_doc str = "{\"sha256\":\""
+    meta_doc = meta_doc + sha
+    meta_doc = meta_doc + "\",\"content_type\":\""
+    meta_doc = meta_doc + json_escape(out_ct)
+    meta_doc = meta_doc + "\",\"bytes\":"
+    let meta_doc2 str = meta_doc
+    meta_doc2 = meta_doc2 + bytes_n.to_string()
+    meta_doc2 = meta_doc2 + "}"
+    let _wm int = write_with_backup(mpath, meta_doc2)
+    var okout str = "{\"ok\":true,\"cache_hit\":false,\"cache_rebuilt\":"
+    okout = okout + cache_rebuilt
+    okout = okout + ",\"key\":\""
+    okout = okout + key
+    okout = okout + "\",\"url\":\"/api/reader/assist/tts-audio?key="
+    okout = okout + key
+    okout = okout + "\",\"content_type\":\""
+    okout = okout + json_escape(out_ct)
+    okout = okout + "\",\"sha256\":\""
+    okout = okout + sha
+    okout = okout + "\",\"voice_id\":\""
+    okout = okout + json_escape(v_use)
+    okout = okout + "\"}"
+    return okout
+}
+
+pub fn tts_synth_entry(input_json str) str {
+    let o = json.parse(input_json)
+    var raw_text str = ""
+    var audio_text str = ""
+    var use_raw bool = false
+    try { raw_text = "" + o.raw_text; use_raw = true } catch { use_raw = false }
+    try { audio_text = "" + o.text } catch { audio_text = "" }
+    if use_raw {
+        audio_text = tts_audio_text_for(raw_text)
+    }
+    if audio_text.trim() == "" {
+        return ac_err("empty_text", "朗读输入为空")
+    }
+    var source str = "local"
+    try { let s0 str = "" + o.source; if s0 != "" { source = s0 } } catch { source = "local" }
+    var voice_id str = assist_setting_text("tts_voice_id")
+    try { let v0 str = "" + o.voice_id; if v0 != "" { voice_id = v0 } } catch { }
+    var rate_x100 int = assist_setting_int("tts_rate_x100")
+    try { rate_x100 = o.rate_x100 } catch { }
+    if rate_x100 < 50 || rate_x100 > 300 { rate_x100 = 120 }
+    var bid str = "preview"
+    var bsh str = ""
+    try { let b0 str = "" + o.book_id; if b0 != "" { bid = b0 } } catch { }
+    try { bsh = "" + o.source_hash } catch { bsh = "" }
+    var grant_id str = ""
+    try { grant_id = "" + o.grant_id } catch { grant_id = "" }
+
+    if source == "custom_speech" {
+        return custom_tts_cached_synth(audio_text, voice_id, grant_id)
+    }
+    // Check audio render endpoint before local synthesis for honest no-device status.
+    let achk str = ac_engine("audio_check", "", "")
+    let ac = json.parse(achk)
+    if ac.audio_render_available != true {
+        return ac_err("audio_device_unavailable", "本机无可用音频输出端点")
+    }
+    return local_tts_cached_synth(audio_text, voice_id, rate_x100, bid, bsh)
+}
+
+pub fn assist_tts_audio_response(key str) FileResponse {
+    if !hex64_ok(key) {
+        return http.file_response(data_dir(), "__assist_missing_audio__", "{}")
+    }
+    let cd str = tts_cache_dir()
+    let wav_rel str = key
+    wav_rel = wav_rel + ".wav"
+    let wav_full str = join(cd, wav_rel)
+    if fs.exists(wav_full) {
+        return http.file_response(cd, wav_rel, "{\"content_type\":\"audio/wav\"}")
+    }
+    let audio_rel str = key
+    audio_rel = audio_rel + ".audio"
+    let audio_full str = join(cd, audio_rel)
+    if fs.exists(audio_full) {
+        var ct str = "audio/mpeg"
+        let mp str = join(cd, key + ".meta.json")
+        if fs.exists(mp) {
+            try {
+                let m = json.parse(fs.read_text(mp))
+                ct = ct + m.content_type
+            } catch { ct = "audio/mpeg" }
+        }
+        let opts_str str = "{\"content_type\":\""
+        opts_str = opts_str + json_escape(ct)
+        opts_str = opts_str + "\"}"
+        return http.file_response(cd, audio_rel, opts_str)
+    }
+    return http.file_response(data_dir(), "__assist_missing_audio__", "{}")
+}
+
+pub fn assist_dict_audio_response(url str, grant_id str) FileResponse {
+    if !url.starts_with("https://api.dictionaryapi.dev/") {
+        return http.file_response(data_dir(), "__assist_audio_forbidden__", "{}")
+    }
+    let key str = ac_sha256("dict-audio|" + url)
+    let cd str = join(tts_cache_dir(), "dict-audio")
+    let _m int = mkdirs(cd)
+    let fname str = key
+    fname = fname + ".mp3"
+    let fpath str = join(cd, fname)
+    if !fs.exists(fpath) {
+        let auth_s str = authorize_request("free_dict_api", url, "", "selection", grant_id)
+        let ao = json.parse(auth_s)
+        if ao.ok != true {
+            return http.file_response(cd, "__not_authorized__", "{}")
+        }
+        let hsave str = "{\"url\":\""
+        hsave = hsave + json_escape(url)
+        hsave = hsave + "\",\"method\":\"GET\",\"timeout_ms\":12000,\"max_bytes\":16777216}"
+        let sraw str = ac_engine("http_save_file", fpath, hsave)
+        let so = json.parse(sraw)
+        if so.ok != true {
+            return http.file_response(cd, "__download_failed__", "{}")
+        }
+    }
+    if !fs.exists(fpath) || fs.file_size(fpath) <= 0 {
+        return http.file_response(cd, "__empty__", "{}")
+    }
+    return http.file_response(cd, fname, "{\"content_type\":\"audio/mpeg\"}")
+}
+
+// ── Chapter offline TTS download (manifest published only after all verified) ──
+
+fn offline_manifest_dir() str {
+    return ac_data_subdir_safe("assist-offline-tts")
+}
+
+fn offline_manifest_path(book_id str, voice_id str) str {
+    let kpart str = book_id
+    kpart = kpart + "|"
+    let kfull str = kpart + voice_id
+    let h str = ac_sha256(kfull)
+    let fnm str = h.substr(0, 32)
+    fnm = fnm + ".json"
+    return join(offline_manifest_dir(), fnm)
+}
+
+pub fn tts_offline_manifest_get(book_id str, voice_id str) str {
+    let p str = offline_manifest_path(book_id, voice_id)
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"found\":false,\"offline_available\":false}"
+    }
+    let raw str = fs.read_text(p)
+    let m = json.parse(raw)
+    var all_ok bool = true
+    if m.complete != true { all_ok = false }
+    var n int = 0
+    for it in m.items {
+        n = n + 1
+        let k str = ""
+        k = k + it.key
+        let is_wav bool = it.is_wav == true
+        let cd str = tts_cache_dir()
+        let relfn str = k
+        relfn = relfn + ".wav"
+        if !is_wav { relfn = k + ".audio" }
+        let fp str = join(cd, relfn)
+        if !fs.exists(fp) {
+            all_ok = false
+        } else {
+            let fchk str = ac_engine("sha256_file", fp, "")
+            let fc = json.parse(fchk)
+            if fc.ok != true || ("" + fc.sha256) != ("" + it.sha256) {
+                all_ok = false
+            }
+        }
+    }
+    if n == 0 { all_ok = false }
+    var out str = "{\"ok\":true,\"found\":true,\"complete\":"
+    if m.complete == true {
+            out = out + "true"
+        } else {
+            out = out + "false"
+        }
+    out = out + ",\"offline_available\":"
+    if all_ok {
+        out = out + "true"
+    } else {
+        out = out + "false"
+    }
+    out = out + ",\"sentence_count\":"
+    out = out + n.to_string()
+    out = out + "}"
+    return out
+}
+
+pub fn tts_download_chapter(input_json str) str {
+    let o = json.parse(input_json)
+    let bid str = ""
+    bid = bid + o.book_id
+    var source str = "local"
+    try { let s0 str = "" + o.source; if s0 != "" { source = s0 } } catch { source = "local" }
+    var voice_id str = assist_setting_text("tts_voice_id")
+    try { let v0 str = "" + o.voice_id; if v0 != "" { voice_id = v0 } } catch { }
+    var rate_x100 int = assist_setting_int("tts_rate_x100")
+    try { rate_x100 = o.rate_x100 } catch { }
+    var bsh str = ""
+    try { bsh = "" + o.source_hash } catch { bsh = "" }
+    let items_raw str = ""
+    items_raw = items_raw + o.items_json
+    if source != "local" {
+        // Capability check for chapter download on configured speech provider.
+        let c = json.parse(tts_custom_raw())
+        var ad int = 0
+        try { ad = c.allow_download } catch { ad = 0 }
+        if ad != 1 {
+            return ac_err("download_capability_disabled", "该语音服务未开放按章下载能力")
+        }
+    }
+    let items = json.parse(items_raw)
+    var verified_arr str = "["
+    var ok_cnt int = 0
+    var total int = 0
+    for it in items { total = total + 1 }
+    for it in items {
+        let sid str = ""
+        sid = sid + it.sentence_id
+        let atext str = ""
+        atext = atext + it.text
+        try { let raw0 str = "" + it.raw_text; atext = tts_audio_text_for(raw0) } catch { }
+        var sres str = ""
+        if source == "local" {
+            sres = local_tts_cached_synth(atext, voice_id, rate_x100, bid, bsh)
+        } else {
+            sres = custom_tts_cached_synth(atext, voice_id, "")
+        }
+        let so = json.parse(sres)
+        if so.ok != true {
+            var ec str = "tts_synth_failed"
+            try { ec = "" + so.code } catch { }
+            var f1 str = "{\"ok\":false,\"code\":\""
+            f1 = f1 + ec
+            f1 = f1 + "\",\"offline_available\":false"
+            f1 = f1 + ",\"complete\":false,\"verified_count\":"
+            f1 = f1 + ok_cnt.to_string()
+            f1 = f1 + ",\"total_count\":"
+            f1 = f1 + total.to_string()
+            f1 = f1 + "}"
+            return f1
+        }
+        let k str = ""
+        k = k + so.key
+        let sha str = ""
+        sha = sha + so.sha256
+        let dur int = 0
+        var dur_v int = 0
+        try { dur_v = so.duration_ms } catch { dur_v = 0 }
+        let _dv int = dur
+        let is_wav_s str = "true"
+        if source != "local" {
+            // Determine wav vs audio from content_type in tts_synth response or sidecar file check below.
+        }
+        let one str = "{\"sentence_id\":\""
+        one = one + json_escape(sid)
+        one = one + "\",\"key\":\""
+        one = one + k
+        one = one + "\",\"sha256\":\""
+        one = one + sha
+        one = one + "\",\"duration_ms\":"
+        one = one + dur_v.to_string()
+        one = one + ",\"is_wav\":"
+        if fs.exists(join(tts_cache_dir(), k + ".wav")) {
+            one = one + "true"
+        } else {
+            one = one + "false"
+        }
+        one = one + "}"
+        if ok_cnt > 0 { verified_arr = verified_arr + "," }
+        verified_arr = verified_arr + one
+        ok_cnt = ok_cnt + 1
+    }
+    verified_arr = verified_arr + "]"
+    let doc str = "{\"version\":1,\"book_id\":\""
+    doc = doc + json_escape(bid)
+    doc = doc + "\",\"voice_id\":\""
+    doc = doc + json_escape(voice_id)
+    doc = doc + "\",\"complete\":true,\"offline_available\":true,\"items\":"
+    doc = doc + verified_arr
+    doc = doc + "}"
+    if write_with_backup(offline_manifest_path(bid, voice_id), doc) != 0 {
+        return ac_err("manifest_write_failed", "离线下载清单发布失败")
+    }
+    return tts_offline_manifest_get(bid, voice_id)
+}
+
+// ── Read-aloud persisted position & state (per book) ───────────────────────
+
+fn read_aloud_state_dir() str {
+    return ac_data_subdir_safe("read-aloud")
+}
+
+fn read_aloud_state_path(book_id str) str {
+    let sh str = ac_sha256(book_id)
+    let fnm str = sh.substr(0, 32)
+    fnm = fnm + ".json"
+    return join(read_aloud_state_dir(), fnm)
+}
+
+pub fn read_aloud_state_get(book_id str) str {
+    let p str = read_aloud_state_path(book_id)
+    if !fs.exists(p) {
+        let __rets2 str = "{\"ok\":true,\"found\":false,\"book_id\":\""
+        __rets2 = __rets2 + json_escape(book_id)
+        __rets2 = __rets2 + "\"}"
+        return __rets2
+    }
+    let raw str = fs.read_text(p)
+    let __rets3 str = "{\"ok\":true,\"found\":true,\"state\":"
+    __rets3 = __rets3 + raw
+    __rets3 = __rets3 + "}"
+    return __rets3
+}
+
+pub fn read_aloud_state_report(input_json str) str {
+    let o = json.parse(input_json)
+    let bid str = ""
+    bid = bid + o.book_id
+    if bid == "" { return ac_err("book_not_found", "book_id 必填") }
+    var agen int = 0
+    try { agen = o.assist_gen } catch { agen = 0 }
+    let sp str = read_aloud_state_path(bid)
+    if fs.exists(sp) {
+        try {
+            let prev = json.parse(fs.read_text(sp))
+            let prev_gen int = prev.assist_gen
+            if agen < prev_gen {
+                return ac_err("stale_assist_gen", "旧播放会话回调被拒绝")
+            }
+        } catch { }
+    }
+    var st str = "stopped"
+    var sinx int = 0
+    var src_hash str = ""
+    var voice_id str = ""
+    var rate_x100 int = 120
+    var mode str = "local"
+    try { st = "" + o.state } catch { }
+    try { sinx = o.sentence_index } catch { }
+    try { src_hash = "" + o.source_hash } catch { }
+    try { voice_id = "" + o.voice_id } catch { }
+    try { rate_x100 = o.rate_x100 } catch { }
+    try { mode = "" + o.mode } catch { }
+    // Extract last_spoken anchor JSON (object) re-emitted verbatim via parsed fields or string field.
+    var ls_json str = "{}"
+    try {
+        let ls = o.last_spoken
+        // Rebuild from fields to avoid JsonValue object concat handle issue.
+        var sq str = ""
+        try { sq = "" + ls.quote } catch { sq = "" }
+        var scfi str = ""
+        try { scfi = "" + ls.cfi } catch { scfi = "" }
+        var ssp int = 0
+        try { ssp = ls.spine_index } catch { ssp = 0 }
+        var sidx int = 0
+        try { sidx = ls.sentence_index } catch { sidx = 0 }
+        var sbid str = bid
+        try { let sb str = "" + ls.book_id; if sb != "" { sbid = sb } } catch { }
+        if sq != "" {
+            ls_json = ls_json + json_escape(sbid)
+            ls_json = ls_json + "\",\"spine_index\":"
+            ls_json = ls_json + ssp.to_string()
+            ls_json = ls_json + ",\"sentence_index\":"
+            ls_json = ls_json + sidx.to_string()
+            ls_json = ls_json + ",\"quote\":\""
+            ls_json = ls_json + json_escape(sq)
+            ls_json = ls_json + "\",\"cfi\":\""
+            ls_json = ls_json + json_escape(scfi)
+            ls_json = ls_json + "\"}"
+        }
+    } catch { ls_json = "{}" }
+    let marks_n int = 0
+    var mcnt int = 0
+    try { mcnt = o.marks_count } catch { mcnt = 0 }
+    let _mn int = marks_n
+    let now_s int = time.now_sec()
+    let doc str = "{\"version\":1,\"book_id\":\""
+    doc = doc + json_escape(bid)
+    doc = doc + "\",\"source_hash\":\""
+    doc = doc + json_escape(src_hash)
+    doc = doc + "\",\"assist_gen\":"
+    doc = doc + agen.to_string()
+    doc = doc + ",\"state\":\""
+    doc = doc + json_escape(st)
+    doc = doc + "\""
+    doc = doc + ",\"sentence_index\":"
+    doc = doc + sinx.to_string()
+    doc = doc + ",\"voice_id\":\""
+    doc = doc + json_escape(voice_id)
+    doc = doc + "\",\"rate_x100\":"
+    doc = doc + rate_x100.to_string()
+    doc = doc + ",\"mode\":\""
+    doc = doc + json_escape(mode)
+    doc = doc + "\",\"marks_count\":"
+    doc = doc + mcnt.to_string()
+    doc = doc + ",\"last_spoken\":"
+    doc = doc + ls_json
+    doc = doc + ",\"updated_sec\":"
+    doc = doc + now_s.to_string()
+    doc = doc + "}"
+    if write_with_backup(sp, doc) != 0 {
+        return ac_err("state_write_failed", "朗读状态写入失败")
+    }
+    return "{\"ok\":true,\"saved\":true}"
+}
+
+pub fn read_aloud_pairing_plan(book_id str) str {
+    let bid str = book_id
+    let praw str = pairing_get_json(bid)
+    let po = json.parse(praw)
+    if po.ok != true { return praw }
+    var found_s str = "false"
+    if po.found == true { found_s = "true" }
+    // Build tracks sha lookup via repeated scans over tracks array text.
+    var pseg str = "["
+    var pi int = 0
+    for m in po.mappings {
+        let ti int = m.track_index
+        var tsha str = ""
+        var tmissing bool = true
+        for tr in po.tracks {
+            let tri int = tr.track_index
+            if tri == ti {
+                tsha = tsha + tr.track_sha256
+                tmissing = tr.missing == true
+            }
+        }
+        let sm int = m.start_ms
+        let em int = m.end_ms
+        let bch int = m.book_chapter
+        var s str = "{\"index\":"
+        s = s + pi.to_string()
+        s = s + ",\"book_chapter\":"
+        s = s + bch.to_string()
+        s = s + ",\"resource_id\":\""
+        s = s + json_escape("" + m.resource_id)
+        s = s + "\""
+        s = s + ",\"track_index\":"
+        s = s + ti.to_string()
+        s = s + ",\"start_ms\":"
+        s = s + sm.to_string()
+        s = s + ",\"end_ms\":"
+        s = s + em.to_string()
+        s = s + ",\"track_sha256\":\""
+        s = s + tsha
+        s = s + "\",\"missing\":"
+        if tmissing {
+            s = s + "true"
+        } else {
+            s = s + "false"
+        }
+        s = s + ",\"url\":\"/api/reader/audio/stream?book_id="
+        s = s + bid
+        s = s + "&track_index="
+        s = s + ti.to_string()
+        s = s + "\"}"
+        if pi > 0 { pseg = pseg + "," }
+        pseg = pseg + s
+        pi = pi + 1
+    }
+    pseg = pseg + "]"
+
+    var nseg str = "["
+    var ni int = 0
+    try {
+        for seg in po.narration.segments {
+            let ti int = seg.track_index
+            var tsha str = ""
+            var tmissing bool = true
+            for tr in po.narration.tracks {
+                let tri int = tr.track_index
+                if tri == ti {
+                    try { tsha = "" + tr.track_sha256 } catch { tsha = "" }
+                    try { tmissing = tr.missing == true } catch { tmissing = false }
+                }
+            }
+            let sm int = seg.start_ms
+            let em int = seg.end_ms
+            let ci int = seg.chapter_index
+            var s2 str = "{\"index\":"
+            s2 = s2 + ni.to_string()
+            s2 = s2 + ",\"chapter_index\":"
+            s2 = s2 + ci.to_string()
+            s2 = s2 + ",\"text_href\":\""
+            s2 = s2 + json_escape("" + seg.text_href)
+            s2 = s2 + "\",\"text_id\":\""
+            s2 = s2 + json_escape("" + seg.text_id)
+            s2 = s2 + "\",\"track_index\":"
+            s2 = s2 + ti.to_string()
+            s2 = s2 + ",\"start_ms\":"
+            s2 = s2 + sm.to_string()
+            s2 = s2 + ",\"end_ms\":"
+            s2 = s2 + em.to_string()
+            s2 = s2 + ",\"track_sha256\":\""
+            s2 = s2 + tsha
+            s2 = s2 + "\",\"missing\":"
+            if tmissing {
+            s2 = s2 + "true"
+        } else {
+            s2 = s2 + "false"
+        }
+            s2 = s2 + ",\"url\":\"/api/reader/audio/stream?book_id="
+            s2 = s2 + bid
+            s2 = s2 + "&track_index="
+            s2 = s2 + ti.to_string()
+            s2 = s2 + "\"}"
+            if ni > 0 { nseg = nseg + "," }
+            nseg = nseg + s2
+            ni = ni + 1
+        }
+    } catch { nseg = "[]" }
+    nseg = nseg + "]"
+    let out str = "{\"ok\":true,\"book_id\":\""
+    out = out + bid
+    out = out + "\",\"pairing_found\":"
+    out = out + found_s
+    out = out + ",\"revision\":"
+    let rev int = po.revision
+    out = out + rev.to_string()
+    out = out + ",\"paired_segments\":"
+    out = out + pseg
+    out = out + ",\"narration_segments\":"
+    out = out + nseg
+    out = out + "}"
+    return out
+}

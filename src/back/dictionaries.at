@@ -1,0 +1,1271 @@
+// dictionaries.at — READER-017 词典导入/注册表/词库管理、多提供方查询与在线词典/百科适配。
+
+use auto.json: JsonValue
+use pathx: join, json_escape
+use library: data_dir, write_with_backup
+use assist_common: ac_err, ac_sha256, ac_urlencode, ac_engine, ac_book_source_err, ac_verify_locator
+use assist_settings: assist_setting_int, assist_setting_text, authorize_request
+
+fn dict_root_dir() str {
+    return ac_data_subdir("dictionaries")
+}
+
+fn dict_lib_dir() str {
+    let r str = dict_root_dir()
+    return join(r, "lib")
+}
+
+fn dict_stage_dir() str {
+    return ac_data_subdir("dictionary-staging")
+}
+
+fn registry_path() str {
+    let r str = dict_root_dir()
+    return join(r, "registry.json")
+}
+
+fn reemit_files_from(arr_json str) str {
+    let arr = json.parse(arr_json)
+    var fs_s str = "["
+    var fi int = 0
+    for f in arr {
+        if fi > 0 { fs_s = fs_s + "," }
+        let fnm str = ""
+        fnm = fnm + f.name
+        let fsz int = f.size
+        let fsh str = ""
+        fsh = fsh + f.sha256
+        var row str = "{\"name\":\""
+        row = row + json_escape(fnm)
+        row = row + "\",\"size\":"
+        row = row + fsz.to_string()
+        row = row + ",\"sha256\":\""
+        row = row + fsh
+        row = row + "\"}"
+        fs_s = fs_s + row
+        fi = fi + 1
+    }
+    let __rets0 str = fs_s
+    __rets0 = __rets0 + "]"
+    return __rets0
+}
+
+fn dict_item_reemit(o JsonValue) str {
+    let did str = ""
+    did = did + o.dict_id
+    var name str = did
+    try { name = "" + o.name } catch { }
+    let fmt str = ""
+    fmt = fmt + o.format
+    var lang str = "en"
+    try { lang = "" + o.lang } catch { }
+    var ec int = 0
+    try { ec = o.entry_count } catch { ec = 0 }
+    let dpath str = ""
+    dpath = dpath + o.dir
+    var en int = 1
+    try { en = o.enabled } catch { en = 1 }
+    var fs_s str = "["
+    var fi int = 0
+    try {
+        for f in o.files {
+            if fi > 0 { fs_s = fs_s + "," }
+            let fnm str = ""
+            fnm = fnm + f.name
+            let fsz int = f.size
+            let fsh str = ""
+            fsh = fsh + f.sha256
+            let row str = "{\"name\":\""
+            row = row + json_escape(fnm)
+            row = row + "\",\"size\":"
+            row = row + fsz.to_string()
+            row = row + ",\"sha256\":\""
+            row = row + fsh
+            row = row + "\"}"
+            fs_s = fs_s + row
+            fi = fi + 1
+        }
+    } catch { fs_s = "[" }
+    let fnames str = fs_s
+    fnames = fnames + "]"
+    var out str = "{\"dict_id\":\""
+    out = out + json_escape(did)
+    out = out + "\",\"name\":\""
+    out = out + json_escape(name)
+    out = out + "\",\"format\":\""
+    out = out + json_escape(fmt)
+    out = out + "\",\"lang\":\""
+    out = out + json_escape(lang)
+    out = out + "\",\"entry_count\":"
+    out = out + ec.to_string()
+    out = out + ",\"dir\":\""
+    out = out + json_escape(dpath)
+    out = out + "\",\"enabled\":"
+    out = out + en.to_string()
+    out = out + ",\"files\":"
+    out = out + fnames
+    out = out + "}"
+    return out
+}
+
+fn registry_items_json() str {
+    let rp str = registry_path()
+    if !fs.exists(rp) {
+        return "[]"
+    }
+    let raw str = fs.read_text(rp)
+    if raw == "" {
+        return "[]"
+    }
+    let r = json.parse(raw)
+    var out str = "["
+    var i int = 0
+    for it in r.items {
+        if i > 0 { out = out + "," }
+        out = out + dict_item_reemit(it)
+        i = i + 1
+    }
+    let __rets1 str = out
+    __rets1 = __rets1 + "]"
+    return __rets1
+}
+
+fn save_registry_items(items_arr str) int {
+    let s str = "{\"version\":1,\"items\":"
+    s = s + items_arr
+    let doc str = s
+    doc = doc + "}"
+    return write_with_backup(registry_path(), doc)
+}
+
+pub fn dict_registry_get() str {
+    let items str = registry_items_json()
+    var out str = "{\"ok\":true,\"dictionaries\":"
+    out = out + items
+    out = out + ",\"cache_stats\":"
+    let cs str = ac_engine("dict_cache_stats", "", "")
+    out = out + cs
+    out = out + "}"
+    return out
+}
+
+pub fn dict_import_paths(input_json str) str {
+    let o = json.parse(input_json)
+    var paths_arr str = "[]"
+    try { let p0 str = "" + o.paths_json; if p0 != "" { paths_arr = p0 } } catch { paths_arr = "[]" }
+    var dir_path str = ""
+    try { dir_path = "" + o.dir_path } catch { dir_path = "" }
+    var fmt str = "auto"
+    try { fmt = "" + o.format } catch { fmt = "auto" }
+    if fmt != "stardict" && fmt != "mdict" { fmt = "auto" }
+    if paths_arr == "[]" && dir_path != "" {
+        let lraw str = ac_engine("fs_list_dir", dir_path, "")
+        let lo = json.parse(lraw)
+        if lo.ok != true {
+            return ac_err("missing_dir", "词典目录不存在或无权限读取")
+        }
+        var jarr str = "["
+        var ji int = 0
+        for x in lo.paths {
+            if ji > 0 { jarr = jarr + "," }
+            jarr = jarr + json_escape("" + x)
+            ji = ji + 1
+        }
+        let paths_arr__c0 str = jarr
+        paths_arr = paths_arr + "]"
+    }
+    let rj str = "{\"paths\":"
+    let paths_obj str = rj
+    paths_obj = paths_obj + paths_arr
+    paths_obj = paths_obj + "}"
+    let before_reg_sha str = ac_sha256(registry_items_json())
+    let imp_id str = "imp-"
+    imp_id = imp_id + str.uuid()
+    let stg_root str = dict_stage_dir()
+    let stg_path str = join(stg_root, imp_id)
+    let cp_raw str = ac_engine("fs_copy_staging", stg_path, paths_obj)
+    let cp = json.parse(cp_raw)
+    if cp.ok != true {
+        let _rm str = ac_engine("fs_remove_tree", stg_path, stg_root)
+        return cp_raw
+    }
+    let fmt_in str = "{\"format\":\""
+    fmt_in = fmt_in + fmt
+    fmt_in = fmt_in + "\"}"
+    let pr_raw str = ac_engine("dict_probe", stg_path, fmt_in)
+    let pr = json.parse(pr_raw)
+    if pr.ok != true {
+        let _rm2 str = ac_engine("fs_remove_tree", stg_path, stg_root)
+        let after_reg_sha str = ac_sha256(registry_items_json())
+        let reg_same bool = before_reg_sha == after_reg_sha
+        var out_fail str = pr_raw
+        if out_fail.ends_with("}") {
+            out_fail = out_fail.substr(0, out_fail.len() - 1)
+        }
+        out_fail = out_fail + ",\"registry_unchanged\":"
+        if reg_same {
+            out_fail = out_fail + "true"
+        } else {
+            out_fail = out_fail + "false"
+        }
+        out_fail = out_fail + "}"
+        return out_fail
+    }
+    let dict_id str = "d-"
+    dict_id = dict_id + str.uuid()
+    let lib_dir str = dict_lib_dir()
+    let target_dir str = join(lib_dir, dict_id)
+    let mv_raw str = ac_engine("fs_rename_dir", stg_path, target_dir)
+    let mv = json.parse(mv_raw)
+    if mv.ok != true {
+        let _rm3 str = ac_engine("fs_remove_tree", stg_path, stg_root)
+        return mv_raw
+    }
+    let real_fmt str = ""
+    real_fmt = real_fmt + pr.format
+    let meta_json str = "{\"dict_id\":\""
+    meta_json = meta_json + dict_id
+    meta_json = meta_json + "\",\"format\":\""
+    meta_json = meta_json + real_fmt
+    meta_json = meta_json + "\"}"
+    let meta_p str = join(target_dir, "dictionary-meta.json")
+    let _wm int = write_with_backup(meta_p, meta_json)
+
+    let pname str = ""
+    pname = pname + pr.name
+    let plang str = ""
+    plang = plang + pr.lang
+    let pec int = pr.entry_count
+    var fj str = "["
+    var fj_i int = 0
+    for f in pr.files {
+        if fj_i > 0 { fj = fj + "," }
+        let fn0 str = ""
+        fn0 = fn0 + f.name
+        let fsz0 int = f.size
+        let fsh0 str = ""
+        fsh0 = fsh0 + f.sha256
+        let r0 str = "{\"name\":\""
+        r0 = r0 + json_escape(fn0)
+        r0 = r0 + "\",\"size\":"
+        r0 = r0 + fsz0.to_string()
+        r0 = r0 + ",\"sha256\":\""
+        r0 = r0 + fsh0
+        r0 = r0 + "\"}"
+        fj = fj + r0
+        fj_i = fj_i + 1
+    }
+    let files_text str = fj
+    files_text = files_text + "]"
+    let item str = "{\"dict_id\":\""
+    item = item + dict_id
+    item = item + "\",\"name\":\""
+    item = item + json_escape(pname)
+    item = item + "\",\"format\":\""
+    item = item + real_fmt
+    item = item + "\",\"lang\":\""
+    item = item + json_escape(plang)
+    item = item + "\",\"entry_count\":"
+    item = item + pec.to_string()
+    item = item + ",\"dir\":\""
+    item = item + json_escape(target_dir)
+    item = item + "\",\"enabled\":1,\"files\":"
+    item = item + files_text
+    item = item + "}"
+
+    let cur_items str = registry_items_json()
+    var new_arr str = cur_items
+    if new_arr.ends_with("]") {
+        new_arr = new_arr.substr(0, new_arr.len() - 1)
+        if new_arr == "[" {
+            let new_arr__c1 str = "["
+            let new_arr__c2 str = new_arr__c1 + item
+            new_arr = new_arr + "]"
+        } else {
+            let joined str = new_arr
+            joined = joined + ","
+            joined = joined + item
+            let new_arr__c3 str = joined
+            new_arr = new_arr + "]"
+        }
+    } else {
+        let new_arr__c4 str = "["
+        let new_arr__c5 str = new_arr__c4 + item
+        new_arr = new_arr + "]"
+    }
+    let wrc int = save_registry_items(new_arr)
+    if wrc != 0 {
+        let _rr str = ac_engine("fs_remove_tree", target_dir, lib_dir)
+        return ac_err("registry_write_failed", "注册表写入失败，已回滚新导入目录")
+    }
+    let ok_out str = "{\"ok\":true,\"dict_id\":\""
+    ok_out = ok_out + dict_id
+    ok_out = ok_out + "\",\"name\":\""
+    ok_out = ok_out + json_escape(pname)
+    ok_out = ok_out + "\",\"format\":\""
+    ok_out = ok_out + real_fmt
+    ok_out = ok_out + "\",\"entry_count\":"
+    ok_out = ok_out + pec.to_string()
+    ok_out = ok_out + "}"
+    return ok_out
+}
+
+pub fn dict_set_state(input_json str) str {
+    let o = json.parse(input_json)
+    let did str = ""
+    did = did + o.dict_id
+    var en int = -1
+    try { en = o.enabled } catch { en = -1 }
+    var rm int = 0
+    try { rm = o.remove } catch { rm = 0 }
+    let cur_items str = registry_items_json()
+    let arr = json.parse(cur_items)
+    var new_arr str = "["
+    var found bool = false
+    var idx int = 0
+    var target_path str = ""
+    for it in arr {
+        let id0 str = ""
+        id0 = id0 + it.dict_id
+        var keep bool = true
+        if id0 == did {
+            found = true
+            let target_path__c6 str = ""
+            target_path = target_path__c6 + it.dir
+            if rm == 1 {
+                keep = false
+            }
+        }
+        if keep {
+            var obj_s str = dict_item_reemit(it)
+            if id0 == did && en >= 0 {
+                if en == 0 {
+                    obj_s = obj_s.replace(",\"enabled\":1,", ",\"enabled\":0,")
+                } else {
+                    obj_s = obj_s.replace(",\"enabled\":0,", ",\"enabled\":1,")
+                }
+            }
+            if idx > 0 { new_arr = new_arr + "," }
+            new_arr = new_arr + obj_s
+            idx = idx + 1
+        }
+    }
+    new_arr = new_arr + "]"
+    if !found {
+        return ac_err("dict_not_found", "词典不在注册表中")
+    }
+    if target_path != "" {
+        let unload_in str = "{\"dir\":\""
+        unload_in = unload_in + json_escape(target_path)
+        unload_in = unload_in + "\"}"
+        let _u str = ac_engine("dict_unload", "", unload_in)
+    }
+    if rm == 1 && target_path != "" {
+        let lib_dir str = dict_lib_dir()
+        let _del str = ac_engine("fs_remove_tree", target_path, lib_dir)
+    }
+    let wrc int = save_registry_items(new_arr)
+    if wrc != 0 {
+        return ac_err("registry_write_failed", "词典注册表更新失败")
+    }
+    return dict_registry_get()
+}
+
+fn cands_add(arr_json str, w str) str {
+    let cw str = w.trim()
+    if cw == "" {
+        return arr_json
+    }
+    let arr = json.parse(arr_json)
+    for x in arr {
+        let xs str = ""
+        xs = xs + x
+        if xs == cw {
+            return arr_json
+        }
+    }
+    let tail str = json_escape(cw)
+    tail = tail + "]"
+    if arr_json == "[]" {
+        let __rets2 str = "["
+        __rets2 = __rets2 + tail
+        return __rets2
+    }
+    let head str = arr_json.substr(0, arr_json.len() - 1)
+    let __rets3 str = head
+    __rets3 = __rets3 + ","
+    __rets3 = __rets3 + tail
+    return __rets3
+}
+
+pub fn dict_candidates_json(word str, lang str) str {
+    let w str = word.trim()
+    var cands str = "[]"
+    if w == "" {
+        return cands
+    }
+    cands = cands_add(cands, w)
+    let lower str = w.lower()
+    cands = cands_add(cands, lower)
+    if lower.len() > 1 {
+        let first str = lower.substr(0, 1).upper()
+        let rest str = lower.substr(1, lower.len() - 1)
+        let cap str = first + rest
+        cands = cands_add(cands, cap)
+    }
+    cands = cands_add(cands, lower.upper())
+    if lang.starts_with("en") || lang == "" {
+        let n int = lower.len()
+        if n >= 4 && lower.ends_with("ily") {
+            let stem str = lower.substr(0, n - 3)
+            stem = stem + "y"
+            cands = cands_add(cands, stem)
+        }
+        if n >= 4 && lower.ends_with("ing") {
+            let s1 str = lower.substr(0, n - 3)
+            cands = cands_add(cands, s1)
+            if s1.len() >= 3 {
+                let lastc str = s1.substr(s1.len() - 1, 1)
+                let prev_s str = s1.substr(0, s1.len() - 1)
+                let lastp str = prev_s.substr(prev_s.len() - 1, 1)
+                if lastc == lastp {
+                    let unig str = s1.substr(0, s1.len() - 1)
+                    cands = cands_add(cands, unig)
+                }
+            }
+            let s1e str = s1
+            s1e = s1e + "e"
+            cands = cands_add(cands, s1e)
+        }
+        if n >= 4 && lower.ends_with("ed") {
+            let s1 str = lower.substr(0, n - 2)
+            cands = cands_add(cands, s1)
+            let s1e str = s1
+            s1e = s1e + "e"
+            cands = cands_add(cands, s1e)
+            let sd str = lower.substr(0, n - 1)
+            cands = cands_add(cands, sd)
+        }
+        if n >= 5 && lower.ends_with("ies") {
+            let s1 str = lower.substr(0, n - 3)
+            s1 = s1 + "y"
+            cands = cands_add(cands, s1)
+        }
+        if n >= 4 && (lower.ends_with("ches") || lower.ends_with("shes") || lower.ends_with("xes") || lower.ends_with("sses")) {
+            let s1 str = lower.substr(0, n - 2)
+            cands = cands_add(cands, s1)
+        }
+        if n >= 3 && lower.ends_with("s") && !lower.ends_with("ss") {
+            let s1 str = lower.substr(0, n - 1)
+            cands = cands_add(cands, s1)
+        }
+        if n >= 4 && lower.ends_with("ly") {
+            let s1 str = lower.substr(0, n - 2)
+            cands = cands_add(cands, s1)
+        }
+        if n >= 5 && lower.ends_with("ful") {
+            let s1 str = lower.substr(0, n - 3)
+            cands = cands_add(cands, s1)
+        }
+        if n >= 5 && lower.ends_with("ness") {
+            let s1 str = lower.substr(0, n - 4)
+            cands = cands_add(cands, s1)
+        }
+    }
+    return cands
+}
+
+fn local_match_reemit(m JsonValue, dict_id str, dict_name str) str {
+    let hw str = ""
+    hw = hw + m.headword
+    let mc str = ""
+    mc = mc + m.matched_candidate
+    var def str = ""
+    try { def = "" + m.definition } catch { def = "" }
+    var dhtml str = def
+    try { dhtml = "" + m.definition_html } catch { dhtml = def }
+    var plain str = def
+    try { plain = "" + m.plain_text } catch { plain = def }
+    let out str = "{\"headword\":\""
+    out = out + json_escape(hw)
+    out = out + "\",\"matched_candidate\":\""
+    out = out + json_escape(mc)
+    out = out + "\",\"definition\":\""
+    out = out + json_escape(def)
+    out = out + "\",\"definition_html\":\""
+    out = out + json_escape(dhtml)
+    out = out + "\",\"plain_text\":\""
+    out = out + json_escape(plain)
+    out = out + "\",\"provider\":\""
+    out = out + json_escape(dict_id)
+    out = out + "\",\"provider_name\":\""
+    out = out + json_escape(dict_name)
+    out = out + "\"}"
+    return out
+}
+
+fn run_local_dict_lookup(item_str str, cands_json str, limit int) str {
+    let it = json.parse(item_str)
+    let did str = ""
+    did = did + it.dict_id
+    let dname str = ""
+    dname = dname + it.name
+    let ddir str = ""
+    ddir = ddir + it.dir
+    let dfmt str = ""
+    dfmt = dfmt + it.format
+    var lim int = limit
+    if lim < 1 { lim = 8 }
+    if lim > 20 { lim = 20 }
+    let body_in str = "{\"format\":\""
+    body_in = body_in + dfmt
+    body_in = body_in + "\",\"candidates\":"
+    body_in = body_in + cands_json
+    body_in = body_in + ",\"limit\":"
+    body_in = body_in + lim.to_string()
+    body_in = body_in + "}"
+    let raw str = ac_engine("dict_lookup", ddir, body_in)
+    let r = json.parse(raw)
+    if r.ok != true {
+        var ec str = "dict_lookup_error"
+        try { ec = "" + r.code } catch { }
+        return ac_err(ec, "本地词典读取失败")
+    }
+    var ms str = "["
+    var mi int = 0
+    for m in r.matches {
+        if mi > 0 { ms = ms + "," }
+        ms = ms + local_match_reemit(m, did, dname)
+        mi = mi + 1
+    }
+    let mtext str = ms
+    mtext = mtext + "]"
+    var fnd_s str = "false"
+    if mi > 0 {
+        fnd_s = "true"
+    }
+    let out str = "{\"provider\":\""
+    out = out + json_escape(did)
+    out = out + "\",\"kind\":\"local_dict\",\"name\":\""
+    out = out + json_escape(dname)
+    out = out + "\",\"ok\":true,\"found\":"
+    out = out + fnd_s
+    out = out + ",\"external_sent\":false,\"matches\":"
+    out = out + mtext
+    out = out + "}"
+    return out
+}
+
+fn suggestions_for(query str, local_items str) str {
+    var best str = "[]"
+    let arr = json.parse(local_items)
+    for it in arr {
+        let ddir str = ""
+        ddir = ddir + it.dir
+        let dfmt str = ""
+        dfmt = dfmt + it.format
+        let sq str = "{\"query\":\""
+        sq = sq + json_escape(query)
+        sq = sq + "\",\"format\":\""
+        sq = sq + dfmt
+        sq = sq + "\",\"limit\":8}"
+        let sr str = ac_engine("dict_suggest", ddir, sq)
+        try {
+            let so = json.parse(sr)
+            if so.ok == true {
+                for s in so.suggestions {
+                    let w str = ""
+                    w = w + s
+                    let already bool = best.contains(json_escape(w))
+                    if !already {
+                        if best == "[]" {
+                            let best__c7 str = "["
+                            let best__c8 str = best__c7 + json_escape(w)
+                            best = best + "]"
+                        } else {
+                            let nb str = best.substr(0, best.len() - 1)
+                            let best__c9 str = nb
+                            let best__c10 str = best__c9
+                            best__c10 = best__c10 + ","
+                            let best__c11 str = best__c10 + json_escape(w)
+                            best = best + "]"
+                        }
+                    }
+                }
+            }
+        } catch { }
+    }
+    return best
+}
+
+// ── 在线词典 / 百科 / 网页模板请求构造（预览与实际执行共用，字节级一致） ──
+
+pub fn online_dict_request_build(provider str, input_json str) str {
+    let prov str = provider
+    let o = json.parse(input_json)
+    let q str = ""
+    q = q + o.query
+    var lang str = "en"
+    try { let l0 str = "" + o.lang; if l0 != "" { lang = l0 } } catch { }
+    var base_str str = ""
+    if prov == "wikipedia" {
+        try { base_str = "" + o.wikipedia_base_url } catch { base_str = "" }
+    }
+    if prov == "wiktionary" {
+        try { base_str = "" + o.wiktionary_base_url } catch { base_str = "" }
+    }
+    if prov == "web_template" {
+        let tpl str = assist_setting_text("web_template_url")
+        let wtpl str = "{\"query\":\""
+        wtpl = wtpl + json_escape(q)
+        wtpl = wtpl + "\",\"url_template\":\""
+        wtpl = wtpl + json_escape(tpl)
+        wtpl = wtpl + "\"}"
+        return ac_engine("online_build", prov, wtpl)
+    }
+    if base_str != "" {
+        let inb str = "{\"query\":\""
+        inb = inb + json_escape(q)
+        inb = inb + "\",\"lang\":\""
+        inb = inb + json_escape(lang)
+        inb = inb + "\",\"base_url\":\""
+        inb = inb + json_escape(base_str)
+        inb = inb + "\"}"
+        return ac_engine("online_build", prov, inb)
+    }
+    let std_in str = "{\"query\":\""
+    std_in = std_in + json_escape(q)
+    std_in = std_in + "\",\"lang\":\""
+    std_in = std_in + json_escape(lang)
+    std_in = std_in + "\"}"
+    return ac_engine("online_build", prov, std_in)
+}
+
+fn url_host_only(url str) str {
+    var rest str = url
+    let p int = rest.find("://")
+    if p >= 0 {
+        let cut int = p + 3
+        rest = rest.substr(cut, rest.len() - cut)
+    }
+    let slash int = rest.find("/")
+    if slash >= 0 {
+        rest = rest.substr(0, slash)
+    }
+    return rest
+}
+
+pub fn dict_consent_preview(provider str, input_json str, text_kind str, purpose str) str {
+    let bj str = online_dict_request_build(provider, input_json)
+    let b = json.parse(bj)
+    if b.ok != true {
+        return bj
+    }
+    let u str = ""
+    u = u + b.url
+    var body str = ""
+    try { body = "" + b.body } catch { body = "" }
+    let line1 str = u
+    line1 = line1 + "\n"
+    let reqtxt str = line1 + body
+    let rsha str = ac_sha256(reqtxt)
+    let o = json.parse(input_json)
+    let q str = ""
+    q = q + o.query
+    var out str = "{\"ok\":true,\"provider\":\""
+    out = out + json_escape(provider)
+    out = out + "\",\"host\":\""
+    out = out + json_escape(url_host_only(u))
+    out = out + "\",\"url\":\""
+    out = out + json_escape(u)
+    out = out + "\",\"body\":\""
+    out = out + json_escape(body)
+    out = out + "\",\"text_to_send\":\""
+    out = out + json_escape(q)
+    out = out + "\",\"request_sha256\":\""
+    out = out + rsha
+    out = out + "\",\"text_kind\":\""
+    out = out + text_kind
+    out = out + "\",\"purpose\":\""
+    out = out + json_escape(purpose)
+    out = out + "\"}"
+    return out
+}
+
+
+fn online_result_wrap(provider str, kind_lbl str, parsed_raw str, status int, elapsed_ms int, grant_mode str) str {
+    let p = json.parse(parsed_raw)
+    if p.ok != true {
+        var pcode str = "provider_error"
+        try { pcode = "" + p.code } catch { }
+        var pmsg str = "在线提供方返回错误"
+        try { pmsg = "" + p.message } catch { }
+        var out_fail str = "{\"provider\":\""
+        out_fail = out_fail + json_escape(provider)
+        out_fail = out_fail + "\",\"kind\":\""
+        out_fail = out_fail + kind_lbl
+        out_fail = out_fail + "\",\"ok\":false,\"found\":false,\"external_sent\":true,\"status\":"
+        out_fail = out_fail + status.to_string()
+        out_fail = out_fail + ",\"code\":\""
+        out_fail = out_fail + pcode
+        out_fail = out_fail + "\",\"message\":\""
+        out_fail = out_fail + json_escape(pmsg)
+        out_fail = out_fail + "\"}"
+        return out_fail
+    }
+    var found_str str = "false"
+    try {
+        if p.found == true {
+            found_str = "true"
+        }
+    } catch {
+        found_str = "true"
+    }
+    var headword str = ""
+    try { headword = "" + p.headword } catch { headword = "" }
+    var phonetic str = ""
+    try { phonetic = "" + p.phonetic } catch { phonetic = "" }
+    var subtitle str = ""
+    try { subtitle = "" + p.subtitle } catch { subtitle = "" }
+    var def str = ""
+    try { def = "" + p.definition } catch { def = "" }
+    var slabel str = provider
+    try { slabel = "" + p.source_label } catch { slabel = provider }
+    var audio_url str = ""
+    try { audio_url = "" + p.audio_url } catch { audio_url = "" }
+    var gloss_json str = "[]"
+    try {
+        let gl = p.glosses
+        var gs str = "["
+        var gi int = 0
+        for g in gl {
+            if gi > 0 { gs = gs + "," }
+            gs = gs + json_escape("" + g)
+            gi = gi + 1
+        }
+        let gloss_json__c12 str = gs
+        gloss_json = gloss_json + "]"
+    } catch { gloss_json = "[]" }
+    var audio_proxy str = ""
+    if audio_url != "" {
+        if audio_url.starts_with("https://api.dictionaryapi.dev/") {
+            let encu str = ac_urlencode(audio_url)
+            let audio_proxy__c13 str = "/api/reader/assist/dict-audio?url="
+            audio_proxy = audio_proxy__c13 + encu
+        }
+    }
+    var out str = "{\"provider\":\""
+    out = out + json_escape(provider)
+    out = out + "\",\"kind\":\""
+    out = out + kind_lbl
+    out = out + "\",\"ok\":true,\"found\":"
+    out = out + found_str
+    out = out + ",\"external_sent\":true,\"status\":"
+    out = out + status.to_string()
+    out = out + ",\"elapsed_ms\":"
+    out = out + elapsed_ms.to_string()
+    out = out + ",\"grant_mode\":\""
+    out = out + json_escape(grant_mode)
+    out = out + "\""
+    out = out + ",\"headword\":\""
+    out = out + json_escape(headword)
+    out = out + "\",\"phonetic\":\""
+    out = out + json_escape(phonetic)
+    out = out + "\",\"subtitle\":\""
+    out = out + json_escape(subtitle)
+    out = out + "\",\"source_label\":\""
+    out = out + json_escape(slabel)
+    out = out + "\",\"audio_url\":\""
+    out = out + json_escape(audio_url)
+    out = out + "\",\"audio_proxy\":\""
+    out = out + audio_proxy
+    out = out + "\",\"definition\":\""
+    out = out + json_escape(def)
+    out = out + "\",\"glosses\":"
+    out = out + gloss_json
+    out = out + "}"
+    return out
+}
+
+fn simple_online_fail(provider str, kind_lbl str, code str, msg str, ext_sent bool, status int) str {
+    var es str = "false"
+    if ext_sent {
+        es = "true"
+    }
+    var out str = "{\"provider\":\""
+    out = out + json_escape(provider)
+    out = out + "\",\"kind\":\""
+    out = out + kind_lbl
+    out = out + "\",\"ok\":false,\"found\":false,\"external_sent\":"
+    out = out + es
+    out = out + ",\"status\":"
+    out = out + status.to_string()
+    out = out + ",\"code\":\""
+    out = out + code
+    out = out + "\",\"message\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+pub fn execute_online_dict_one(provider str, input_json str, grant_id str) str {
+    let prov str = provider
+    let kind_lbl str = "online_dict"
+    if prov == "baidu_baike" || prov == "wikipedia" || prov == "wiktionary" {
+        kind_lbl = "encyclopedia"
+    }
+    let bj str = online_dict_request_build(prov, input_json)
+    let b = json.parse(bj)
+    if b.ok != true {
+        return simple_online_fail(prov, kind_lbl, "build_failed", "构造请求失败", false, 0)
+    }
+    let u str = ""
+    u = u + b.url
+    var body str = ""
+    try { body = "" + b.body } catch { body = "" }
+    var method str = "GET"
+    try { method = "" + b.method } catch { method = "GET" }
+    var tmo int = 8000
+    try { tmo = b.timeout_ms } catch { tmo = 8000 }
+    let o = json.parse(input_json)
+    var tk str = "selection"
+    try { let t0 str = "" + o.text_kind; if t0 == "selection_context" { tk = "selection_context" } } catch { }
+    let auth_raw str = authorize_request(prov, u, body, tk, grant_id)
+    let ao = json.parse(auth_raw)
+    var gmode str = "provider_flag"
+    try { gmode = "" + ao.grant_mode } catch { gmode = "provider_flag" }
+    if ao.ok != true {
+        var acode str = "provider_not_authorized"
+        var amsg str = "未获授权"
+        try { acode = "" + ao.code } catch { }
+        try { amsg = "" + ao.message } catch { }
+        return simple_online_fail(prov, kind_lbl, acode, amsg, false, 0)
+    }
+    var hreq str = "{\"method\":\""
+    hreq = hreq + method
+    hreq = hreq + "\",\"timeout_ms\":"
+    hreq = hreq + tmo.to_string()
+    hreq = hreq + ",\"body\":\""
+    hreq = hreq + json_escape(body)
+    hreq = hreq + "\"}"
+    let hraw str = ac_engine("http_req", u, hreq)
+    let hr = json.parse(hraw)
+    if hr.ok != true {
+        var hcode str = "network_error"
+        var hmsg str = "网络请求失败"
+        try { hcode = "" + hr.code } catch { }
+        try { hmsg = "" + hr.message } catch { }
+        return simple_online_fail(prov, kind_lbl, hcode, hmsg, true, 0)
+    }
+    let st int = hr.status
+    let body_text str = ""
+    body_text = body_text + hr.body
+    var el_ms int = 0
+    try { el_ms = hr.elapsed_ms } catch { el_ms = 0 }
+    if st == 404 {
+        let p404 str = ac_engine("online_parse", prov, "{\"body_text\":\"\"}")
+        let _p4 str = p404
+        let nf str = "{\"provider\":\""
+        nf = nf + prov
+        nf = nf + "\",\"kind\":\""
+        nf = nf + kind_lbl
+        nf = nf + "\",\"ok\":true,\"found\":false,\"code\":\"not_found\",\"external_sent\":true,\"status\":404,\"definition\":\"\",\"glosses\":[],\"phonetic\":\"\",\"audio_proxy\":\"\"}"
+        return nf
+    }
+    if st < 200 || st >= 300 {
+        return simple_online_fail(prov, kind_lbl, "http_status", "HTTP 状态非成功", true, st)
+    }
+    var pin str = "{\"body_text\":\""
+    pin = pin + json_escape(body_text)
+    pin = pin + "\",\"query\":\""
+    pin = pin + json_escape("" + o.query)
+    pin = pin + "\",\"status\":"
+    pin = pin + st.to_string()
+    pin = pin + "}"
+    let praw str = ac_engine("online_parse", prov, pin)
+    return online_result_wrap(prov, kind_lbl, praw, st, el_ms, gmode)
+}
+
+pub fn system_dict_lookup() str {
+    return "{\"provider\":\"system_dict\",\"kind\":\"system\",\"ok\":false,\"found\":false,\"code\":\"system_dict_unsupported\",\"platform\":\"windows\",\"supported_platforms\":[\"macos\",\"ios\",\"android\"],\"external_sent\":false,\"message\":\"Windows 无系统词典弹窗桥接（与 Readest 注册表隐藏一致）\"}"
+}
+
+fn list_contains_json(arr_str str, needle str) bool {
+    let arr = json.parse(arr_str)
+    for x in arr {
+        let xs str = ""
+        xs = xs + x
+        if xs == needle {
+            return true
+        }
+    }
+    return false
+}
+
+pub fn assist_lookup_run(input_json str) str {
+    let o = json.parse(input_json)
+    let query str = ""
+    query = query + o.query
+    let qtrim str = query.trim()
+    if qtrim == "" {
+        return ac_err("no_text", "选区为空或纯图像页无可核验文字")
+    }
+    if qtrim.len() > 8192 {
+        return ac_err("quote_too_long", "查询文本超过上限")
+    }
+    var lang str = "en"
+    try { let l0 str = "" + o.lang; if l0 != "" { lang = l0 } } catch { }
+    var sid str = ""
+    try { sid = "" + o.session_id } catch { sid = "" }
+    var bid str = ""
+    try { bid = "" + o.book_id } catch { bid = "" }
+    var bsh str = ""
+    try { bsh = "" + o.source_hash } catch { bsh = "" }
+    var lj str = ""
+    try { lj = "" + o.locator_json } catch { lj = "" }
+    var sel_seq int = 0
+    try { sel_seq = o.sel_seq } catch { sel_seq = 0 }
+    var req_id str = str.uuid()
+    try { let r0 str = "" + o.request_id; if r0 != "" { req_id = r0 } } catch { }
+    var only_p str = ""
+    try { only_p = "" + o.only_provider } catch { only_p = "" }
+    var gid str = ""
+    try { gid = "" + o.grant_id } catch { gid = "" }
+    var gprov str = "free_dict_api"
+    try { let g0 str = "" + o.grant_provider; if g0 != "" { gprov = g0 } } catch { }
+
+    var slot_suf str = sid
+    if slot_suf == "" { slot_suf = bid }
+    if slot_suf == "" { slot_suf = "global" }
+    let slot_key str = slot_suf
+    slot_key = slot_key + "|lookup"
+    let rb_in str = "{\"sel_seq\":"
+    rb_in = rb_in + sel_seq.to_string()
+    rb_in = rb_in + ",\"request_id\":\""
+    rb_in = rb_in + req_id
+    rb_in = rb_in + "\"}"
+    let rb_raw str = ac_engine("req_begin", slot_key, rb_in)
+    let rb = json.parse(rb_raw)
+    if rb.ok != true {
+        return rb_raw
+    }
+
+    var source_verified bool = false
+    var verify_reason str = ""
+    if lj != "" && bid != "" {
+        let vr str = ac_verify_locator(bid, bsh, lj, qtrim)
+        if vr == "" {
+            source_verified = true
+        } else {
+            verify_reason = vr
+        }
+    }
+
+    let reg_items str = registry_items_json()
+    var local_res str = "["
+    var online_res str = "["
+    var local_idx int = 0
+    var online_idx int = 0
+    var any_found bool = false
+    var ext_sent_cnt int = 0
+
+    // Local dictionaries first (local always works offline even if online rejected).
+    if only_p == "" || only_p == "local" || only_p.starts_with("d-") {
+        for it in json.parse(reg_items) {
+            let en int = it.enabled
+            let did str = ""
+            did = did + it.dict_id
+            if en == 1 {
+                if only_p == "" || only_p == "local" || only_p == did {
+                    let cands str = dict_candidates_json(qtrim, lang)
+                    let one_raw str = run_local_dict_lookup(dict_item_reemit(it), cands, 6)
+                    let one_p = json.parse(one_raw)
+                    if one_p.found == true {
+                        any_found = true
+                    }
+                    if local_idx > 0 { local_res = local_res + "," }
+                    local_res = local_res + one_raw
+                    local_idx = local_idx + 1
+                }
+            }
+        }
+    }
+    local_res = local_res + "]"
+
+    // Online / encyclopedia / web template providers in configured order.
+    let order_raw str = assist_setting_text("online_order_json")
+    var provs str = order_raw
+    if only_p != "" {
+        let provs__c14 str = "["
+        let provs__c15 str = provs__c14 + json_escape(only_p)
+        provs = provs + "]"
+    }
+    let parr = json.parse(provs)
+    for pv in parr {
+        let prov str = ""
+        prov = prov + pv
+        if prov != "local" && !prov.starts_with("d-") {
+            var oone str = ""
+            if prov == "system_dict" {
+                oone = system_dict_lookup()
+            } else if prov == "web_template" {
+                if assist_setting_text("web_template_mode") == "open_url" {
+                    let wb_arg str = "{\"query\":\""
+                    wb_arg = wb_arg + json_escape(qtrim)
+                    wb_arg = wb_arg + "\"}"
+                    let wb str = online_dict_request_build("web_template", wb_arg)
+                    let wbo = json.parse(wb)
+                    let wu str = ""
+                    wu = wu + wbo.url
+                    let oone__c16 str = "{\"provider\":\"web_template\",\"kind\":\"web_template\",\"ok\":true,\"found\":false,\"mode\":\"open_url\",\"action\":\"open_external_on_click\",\"url\":\""
+                    let oone__c17 str = oone__c16 + json_escape(wu)
+                    oone = oone + "\",\"external_sent\":false}"
+                } else {
+                    let gid_use str = ""
+                    if prov == gprov { gid_use = gid }
+                    let _gu str = gid_use
+                    let e_in1 str = "{\"query\":\""
+                    e_in1 = e_in1 + json_escape(qtrim)
+                    e_in1 = e_in1 + "\"}"
+                    oone = execute_online_dict_one(prov, e_in1, gid_use)
+                }
+            } else {
+                let gid_use str = ""
+                var g_use str = ""
+                if prov == gprov { g_use = gid }
+                let e_in2 str = "{\"query\":\""
+                e_in2 = e_in2 + json_escape(qtrim)
+                e_in2 = e_in2 + "\",\"lang\":\""
+                e_in2 = e_in2 + json_escape(lang)
+                e_in2 = e_in2 + "\"}"
+                oone = execute_online_dict_one(prov, e_in2, g_use)
+            }
+            let oo = json.parse(oone)
+            try {
+                if oo.external_sent == true {
+                    ext_sent_cnt = ext_sent_cnt + 1
+                }
+                if oo.found == true {
+                    any_found = true
+                }
+            } catch { }
+            if online_idx > 0 { online_res = online_res + "," }
+            online_res = online_res + oone
+            online_idx = online_idx + 1
+        }
+    }
+    online_res = online_res + "]"
+
+    var sug str = "[]"
+    if !any_found {
+        sug = suggestions_for(qtrim, reg_items)
+    }
+    var src_v_s str = "false"
+    var save_s str = "false"
+    if source_verified {
+        src_v_s = "true"
+        save_s = "true"
+    }
+    var found_s str = "false"
+    if any_found {
+        found_s = "true"
+    }
+    var found_s str = "false"
+    if any_found {
+        found_s = "true"
+    }
+    var out str = "{\"ok\":true,\"query\":\""
+    out = out + json_escape(qtrim)
+    out = out + "\",\"request_id\":\""
+    out = out + req_id
+    out = out + "\",\"sel_seq\":"
+    out = out + sel_seq.to_string()
+    out = out + ",\"found\":"
+    out = out + found_s
+    out = out + ",\"source_verified\":"
+    out = out + src_v_s
+    out = out + ",\"save_source_enabled\":"
+    out = out + save_s
+    out = out + ",\"source_verify_reason\":\""
+    out = out + json_escape(verify_reason)
+    out = out + "\",\"external_sent_count\":"
+    out = out + ext_sent_cnt.to_string()
+    out = out + ",\"local_results\":"
+    out = out + local_res
+    out = out + ",\"online_results\":"
+    out = out + online_res
+    out = out + ",\"suggestions\":"
+    out = out + sug
+    out = out + "}"
+    // Commit only if still current and not cancelled; stale late responses rejected here.
+    let commit_in str = "{\"request_id\":\""
+    commit_in = commit_in + req_id
+    commit_in = commit_in + "\",\"result_json\":\""
+    commit_in = commit_in + json_escape(out)
+    commit_in = commit_in + "\"}"
+    let c_raw str = ac_engine("req_commit", slot_key, commit_in)
+    let co = json.parse(c_raw)
+    if co.ok != true {
+        return ac_err("stale_request", "迟到结果已被新选区取代，不写入当前槽位")
+    }
+    return out
+}
+
+pub fn req_latest_for(session_id str) str {
+    let s str = session_id
+    let slot str = s
+    slot = slot + "|lookup"
+    return ac_engine("req_latest", slot, "")
+}
+
+pub fn dict_audio_consent_preview(url str) str {
+    if !url.starts_with("https://api.dictionaryapi.dev/") {
+        return ac_err("audio_host_forbidden", "发音音频仅允许 dictionaryapi.dev 来源")
+    }
+    let l1 str = url
+    l1 = l1 + "\n"
+    let rsha str = ac_sha256(l1)
+    let out str = "{\"ok\":true,\"provider\":\"free_dict_api\",\"url\":\""
+    out = out + json_escape(url)
+    out = out + "\",\"body\":\"\",\"text_to_send\":\""
+    out = out + json_escape(url)
+    out = out + "\",\"text_kind\":\"selection\",\"purpose\":\"发音音频下载播放\",\"request_sha256\":\""
+    out = out + rsha
+    out = out + "\"}"
+    return out
+}
+
+
+fn wl_is_stop(w str) bool {
+    let s str = "|the|and|that|this|with|from|into|then|than|were|have|has|had|she|her|his|they|them|there|here|when|what|about|after|before|along|under|beside|over|just|also|only|very|more|most|some|none|said|told|near|past|stone|bridge|small|quiet|still|again|while|where|which|their|been|will|would|could|should|shall|make|made|take|took|"
+    let k1 str = "|"
+    k1 = k1 + w
+    let k2 str = k1
+    k2 = k2 + "|"
+    return s.contains(k2)
+}
+
+fn wl_arr_has(arr_str str, w str) bool {
+    for x in json.parse(arr_str) {
+        let xs str = ""
+        xs = xs + x
+        if xs == w { return true }
+    }
+    return false
+}
+
+fn wl_arr_add(arr_str str, w str) str {
+    if wl_arr_has(arr_str, w) { return arr_str }
+    let ew str = json_escape(w)
+    if arr_str == "[]" {
+        let one_s str = "["
+        one_s = one_s + ew
+        one_s = one_s + "]"
+        return one_s
+    }
+    let b str = arr_str.substr(0, arr_str.len() - 1)
+    let m str = b
+    m = m + ","
+    m = m + ew
+    let __rets0 str = m
+    __rets0 = __rets0 + "]"
+    return __rets0
+}
+
+pub fn wordlens_plan(input_json str) str {
+    let o = json.parse(input_json)
+    let text str = ""
+    text = text + o.text
+    let lang str = "en"
+    var max_h int = 8
+    try { max_h = o.max_hints } catch { max_h = 8 }
+    if max_h < 1 { max_h = 1 }
+    if max_h > 20 { max_h = 20 }
+    let reg str = registry_items_json()
+    var ddir str = ""
+    var dfmt str = ""
+    for it in json.parse(reg) {
+        if it.enabled == 1 && ddir == "" {
+            ddir = ddir + it.dir
+            dfmt = dfmt + it.format
+        }
+    }
+    if ddir == "" {
+        return "{\"ok\":true,\"hints\":[],\"count\":0}"
+    }
+    var words str = "[]"
+    var cur str = ""
+    var i int = 0
+    while i <= text.len() {
+        var ch str = ""
+        if i < text.len() { ch = text.substr(i, 1) }
+        let is_alpha bool = i < text.len() && ch.len() == 1 && "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(ch)
+        if is_alpha {
+            cur = cur + ch
+        } else if cur != "" {
+            let cl str = cur.lower()
+            if cl.len() >= 4 && !wl_is_stop(cl) {
+                words = wl_arr_add(words, cl)
+            }
+            cur = ""
+        }
+        i = i + 1
+    }
+    var hints str = "["
+    var added int = 0
+    var used_lemmas str = "[]"
+    for wv in json.parse(words) {
+        if added >= max_h { break }
+        let w str = ""
+        w = w + wv
+        let freq int = ac_count_occ(text.lower(), w)
+        if freq > 6 { continue }
+        let cands str = dict_candidates_json(w, lang)
+        let lin str = "{\"format\":\""
+        lin = lin + dfmt
+        lin = lin + "\",\"candidates\":"
+        lin = lin + cands
+        lin = lin + ",\"limit\":2}"
+        let lraw str = ac_engine("dict_lookup", ddir, lin)
+        try {
+            let lo = json.parse(lraw)
+            if lo.ok == true {
+                var emitted bool = false
+                for m in lo.matches {
+                    if !emitted {
+                        let lem str = ""
+                        lem = lem + m.headword
+                        if !wl_arr_has(used_lemmas, lem) {
+                            emitted = true
+                            used_lemmas = wl_arr_add(used_lemmas, lem)
+                            let g str = ""
+                            g = g + m.plain_text
+                            if g == "" { g = "" + m.definition }
+                            let parts = g.split("\n")
+                            var first_line str = ""
+                            for p in parts { if first_line == "" { first_line = ("" + p).trim() } }
+                            if first_line.len() > 72 { first_line = first_line.substr(0, 72) }
+                            let row str = "{\"token\":\""
+                            row = row + json_escape(w)
+                            row = row + "\",\"lemma\":\""
+                            row = row + json_escape(lem)
+                            row = row + "\",\"gloss\":\""
+                            row = row + json_escape(first_line)
+                            row = row + "\"}"
+                            if added > 0 { hints = hints + "," }
+                            hints = hints + row
+                            added = added + 1
+                        }
+                    }
+                }
+            }
+        } catch { }
+    }
+    hints = hints + "]"
+    var out str = "{\"ok\":true,\"hints\":"
+    out = out + hints
+    out = out + ",\"count\":"
+    out = out + added.to_string()
+    out = out + "}"
+    return out
+}
