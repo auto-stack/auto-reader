@@ -38,20 +38,32 @@ def source_identity():
     paths += [ROOT / 'pac.at', Path(__file__).resolve(),
               ROOT / 'tests/product/verify_readest_workspace.py']
     files = {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
-    dependencies = {name: subprocess.check_output(
-        ['git', '-C', str(ROOT.parent / name), 'rev-parse', 'HEAD'], text=True).strip()
-        for name in ['auto-lang', 'auto-ui', 'auto-man', 'auto-web', 'auto-down']}
+    def _dep_rev(name):
+        d = ROOT.parent / name
+        if (d / '.git').exists():
+            return subprocess.check_output(['git', '-C', str(d), 'rev-parse', 'HEAD'], text=True).strip()
+        for envk in ('AUTO_' + name.upper().replace('-', '_') + '_ROOT',):
+            ep = os.environ.get(envk)
+            if ep and (Path(ep) / '.git').exists():
+                return subprocess.check_output(['git', '-C', ep, 'rev-parse', 'HEAD'], text=True).strip()
+        return 'non-git-or-unavailable:' + str(d)
+    dependencies = {name: _dep_rev(name)
+                    for name in ['auto-lang', 'auto-ui', 'auto-man', 'auto-web', 'auto-down']}
     return dict(commit=subprocess.check_output(['git', '-C', str(ROOT), 'rev-parse', 'HEAD'],
                                                text=True).strip(), files=files, dependencies=dependencies)
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument('--auto-bin', required=True)
+    ap.add_argument('--auto-bin')
+    ap.add_argument('--server-bin', help='Prebuilt Reader backend binary: run with zero build / no auto service')
+    ap.add_argument('--engine-assets', help='Managed engine-assets directory for --server-bin')
     ap.add_argument('--server', choices=['vm', 'rust'], required=True)
     ap.add_argument('--out-dir', required=True)
-    ap.add_argument('--toolchain-root', required=True)
+    ap.add_argument('--toolchain-root')
     args = ap.parse_args()
+    if args.server_bin is None and (not args.auto_bin or not args.toolchain_root):
+        ap.error('auto service mode requires --auto-bin and --toolchain-root')
     out = Path(args.out_dir).resolve()
     assert not out.exists(), 'A fresh owned output directory is required'
     out.mkdir(parents=True)
@@ -64,14 +76,27 @@ def main():
         port = s.getsockname()[1]
     base = f'http://127.0.0.1:{port}'
     group = ROOT.parent
-    toolchain = Path(args.toolchain_root).resolve()
-    env = dict(os.environ, AUTO_READER_DATA=data.as_posix(),
-               AUTO_LANG_ROOT=str(group / 'auto-lang'), AUTO_UI_ROOT=str(group / 'auto-ui'),
-               AUTO_WEB_ROOT=str(group / 'auto-web'),
-               AUTO_UI_TOOL_BIN=str(toolchain / 'debug/auto-ui-tool.exe'),
-               CARGO_TARGET_DIR=str(toolchain), TEMP=str(out / 'TMP').upper(),
-               TMP=str(out / 'TMP').upper())
     (out / 'TMP').mkdir()
+    if args.server_bin is not None:
+        engine_assets = Path(args.engine_assets).resolve().as_posix() if args.engine_assets else str(ROOT / 'src/assets/engine-assets')
+        env = dict(os.environ, AUTO_READER_DATA=data.as_posix(),
+                   AUTO_HTTP_PORT=str(port), AUTO_HTTP_BASE=base, AUTO_READER_PUBLIC_BASE=base,
+                   AUTO_READER_ENGINE_ASSETS=engine_assets,
+                   AUTO_HTTP_STEP_BUDGET='1000000000', AUTO_HTTP_REQUEST_TIMEOUT_MS='300000',
+                   PYTHONUTF8='1', RUSTC_WRAPPER='',
+                   TEMP=str(out / 'TMP').upper(), TMP=str(out / 'TMP').upper())
+        server_cmd = [str(Path(args.server_bin).resolve())]
+        ready_timeout = 30
+    else:
+        toolchain = Path(args.toolchain_root).resolve()
+        env = dict(os.environ, AUTO_READER_DATA=data.as_posix(),
+                   AUTO_LANG_ROOT=str(group / 'auto-lang'), AUTO_UI_ROOT=str(group / 'auto-ui'),
+                   AUTO_WEB_ROOT=str(group / 'auto-web'),
+                   AUTO_UI_TOOL_BIN=str(toolchain / 'debug/auto-ui-tool.exe'),
+                   CARGO_TARGET_DIR=str(toolchain), TEMP=str(out / 'TMP').upper(),
+                   TMP=str(out / 'TMP').upper())
+        server_cmd = [args.auto_bin, 'service', '--server', args.server, '-B', str(port)]
+        ready_timeout = 600 if args.server == 'rust' else 60
 
     def record(case, **detail):
         assert case in REQUIRED and case not in results
@@ -175,11 +200,11 @@ def main():
         assert not list((data / 'uploads-v1/objects').glob('*-' + handle + '.*'))
 
     with (out / 'service.log').open('w', encoding='utf-8') as log:
-        proc = subprocess.Popen([args.auto_bin, 'service', '--server', args.server, '-B', str(port)],
+        proc = subprocess.Popen(server_cmd,
                                 cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         try:
-            deadline = time.monotonic() + (600 if args.server == 'rust' else 60)
+            deadline = time.monotonic() + ready_timeout
             while time.monotonic() < deadline:
                 assert proc.poll() is None, 'Backend exited; see service.log'
                 try:
@@ -399,7 +424,10 @@ def main():
     unchanged = source_before == source_after
     passed = unchanged and bool(results) and set(results) == REQUIRED and all(v['outcome'] == 'PASS' for v in results.values())
     summary = dict(server=args.server, root=str(ROOT), required=sorted(REQUIRED), records=results,
-                   auto_sha256=hashlib.sha256(Path(args.auto_bin).read_bytes()).hexdigest(), passed=passed,
+                   mode='prebuilt-binary' if args.server_bin is not None else 'auto-service',
+                   binary_sha256=hashlib.sha256(Path(args.server_bin or args.auto_bin).read_bytes()).hexdigest(),
+                   auto_sha256=hashlib.sha256(Path(args.auto_bin).read_bytes()).hexdigest() if args.auto_bin else None,
+                   passed=passed,
                    source_before=source_before, source_after=source_after, source_unchanged=unchanged)
     (out / 'results.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
     print(f'PASS={sum(v["outcome"] == "PASS" for v in results.values())}/{len(REQUIRED)}')
