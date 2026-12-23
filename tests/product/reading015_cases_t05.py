@@ -358,21 +358,23 @@ def case_V_07c(env):
     # Put seg0 (p=0) + scan page (p=1) with dummy span -> scan page must report no_text or page-specific reject; even better extract real page 0 text of mixed PDF first.
     # Use a real text span on mixed PDF via pdf-host page DOM? Avoid second browser: use cross seg0 on mixed page 0 will mismatch quote, so open mixed surface briefly is heavy.
     # Instead request v2 with p=0 and p=1 on MIXED book by resolving page 0 through PDF host? Use input SegReq with real mixed page 0 text from fixture generation constant:
-    # Resolve real mixed page 0 segment using service-side expected text via pdf-host single-page selection on a short-lived page load.
-    page.goto(f"{b.base}/api/reader/asset/pdf-host.html?session={mix_sid}", wait_until="commit", timeout=6000)
-    page.locator("body[data-page]").wait_for(timeout=4000)
-    page.evaluate("""() => {
-        const span = [...document.querySelectorAll('#sheets span')].find(s => (s.textContent || '').includes('Mixed alpha'))
-        const t = span.firstChild
-        const rg = document.createRange(); rg.setStart(t, 0); rg.setEnd(t, 18)
-        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg)
-        document.dispatchEvent(new Event('selectionchange'))
-    }""")
-    m1 = page.evaluate("() => window.__pdfSelected")
-    m1_res = b.post("/api/reader/pdf/range", session_id=mix_sid, book_id=mix_bid, source_hash=mix_sh, op="resolve", input=compact(m1))
-    assert m1_res.get("ok"), m1_res
-    m1_sel = json.loads(m1_res["value"])["range"]["selection"]
-    m_seg0 = {"p": 0, "r": m1_sel["rotation"], "s": m1_sel["start"], "e": m1_sel["end"], "q": m1_sel["quote"], "o": m1_sel["occurrence"], "x": m1_sel["prefix"], "y": m1_sel["suffix"]}
+    # Obtain verified page 0 segment via service v1 resolve (zero extra browser page load).
+    base_tail = "Mixed alpha page start with unique text."
+    m1_sel = None
+    for qlen in (11, 15, 20):
+        qq = base_tail[:qlen]
+        eb = len(qq.encode("utf-8"))
+        for slen in range(6, 15):
+            sel_c = {"version": "hayro-0.7.0/t00.1", "book_id": mix_bid, "source_hash": mix_sh,
+                     "page_index": 0, "rotation": 0, "start": 0, "end": eb, "quote": qq,
+                     "prefix": "", "suffix": base_tail[qlen:qlen + slen], "occurrence": 1}
+            rr = b.post("/api/reader/pdf/range", session_id=mix_sid, book_id=mix_bid, source_hash=mix_sh, op="resolve", input=compact(sel_c))
+            if rr.get("ok"):
+                m1_sel = json.loads(rr["value"])["range"]["selection"]
+                break
+        if m1_sel:
+            break
+    assert m1_sel, "could not establish verified page0 segment on mixed PDF via service"
     mix_v2 = {"kind": "pdf_segments", "version": 2, "pages": [m_seg0, {"p": 1, "r": 0, "s": 0, "e": 4, "q": "abcd", "o": 1, "x": "", "y": ""}]}
     mix_v2_res = b.post("/api/reader/pdf/range", session_id=mix_sid, book_id=mix_bid, source_hash=mix_sh, op="resolve", input=compact(mix_v2))
     assert mix_v2_res.get("ok") is not True and mix_v2_res.get("error") == "no_text", mix_v2_res

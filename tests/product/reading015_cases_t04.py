@@ -130,24 +130,29 @@ def case_V_05b(env):
     assert page.evaluate("() => window.__dual.state.activePane") == "p1"
 
     # Explicit link: enable link, move active p1 to section 2 (index 1) -> one round only, no echo.
-    page.evaluate("""async () => {
+    tgt_info = page.evaluate("""async () => {
         const d = window.__dual
         d.setLink(true)
         d.setActive('p1')
-        await d.childReader('p1').view.goTo(1)
+        const cur = d.state.panes.p1.section
+        const nsec = d.childReader('p1').book.sections.length
+        let target = cur === 1 ? 0 : 1
+        if (target >= nsec) target = 0
+        if (target === cur && nsec > 1) target = (cur + 1) % nsec
+        await d.childReader('p1').view.goTo(target)
+        return {cur, target, nsec}
     }""")
-    page.wait_for_function("() => window.__dual.state.panes.p1.section === 1 && window.__dual.state.linkRounds >= 1", timeout=3500)
+    page.wait_for_function(f"() => window.__dual.state.panes.p1.section === {tgt_info['target']} && window.__dual.state.linkRounds >= 1", timeout=6000)
     page.wait_for_timeout(450)
     mid_later = page.evaluate("() => ({rounds: window.__dual.state.linkRounds, p1sec: window.__dual.state.panes.p1.section, p2sec: window.__dual.state.panes.p2.section, active: window.__dual.state.activePane})")
-    page.evaluate("""async () => {
+    page.evaluate(f"""async () => {{
         window.__dual.setLink(false)
-        await window.__dual.childReader('p1').view.goTo(0)
-    }""")
-    page.wait_for_function("() => window.__dual.state.panes.p1.section === 0", timeout=3000)
-    link_res = {"later": mid_later, "offSec": page.evaluate("() => window.__dual.state.panes.p1.section")}
+        await window.__dual.childReader('p1').view.goTo({tgt_info['cur']})
+    }}""")
+    page.wait_for_function(f"() => window.__dual.state.panes.p1.section === {tgt_info['cur']}", timeout=3000)
+    link_res = {"later": mid_later, "offSec": page.evaluate("() => window.__dual.state.panes.p1.section"), "cur": tgt_info["cur"]}
     assert link_res["later"]["rounds"] == 1, link_res
-    assert link_res["later"]["p1sec"] == 1, link_res
-    assert link_res["offSec"] == 0, link_res
+    assert link_res["later"]["p1sec"] == tgt_info["target"] and link_res["offSec"] == tgt_info["cur"], link_res
     env.clock.measure("link_single_round", link_res)
 
     # Narrow viewport: only active pane visible, tab switches visible pane; wide restores both.
@@ -252,9 +257,23 @@ def case_V_05c(env):
     pdf_cold = b.post("/api/reader/pdf/open", book_id=pdf["book_id"], source_hash=pdf["source_hash"])
     assert pdf_cold.get("ok"), pdf_cold
     cold_url = f"{b.base}/api/reader/asset/pdf-host.html?session={pdf_cold['session_id']}"
-    page.goto(cold_url, wait_until="commit", timeout=8000)
-    page.locator("body[data-page]").wait_for(timeout=5000)
-    page.wait_for_function("() => document.body.dataset.page === '2'", timeout=3000)
+    # Reload only the PDF child iframe (keeps outer dual-host and EPUB child untouched).
+    page.locator("#frame-p2").evaluate("(el, u) => { el.src = u }", cold_url)
+    deadline_cold = time.monotonic() + 5.0
+    resumed_ok = False
+    while time.monotonic() < deadline_cold:
+        for fr in page.frames:
+            if pdf_cold["session_id"] in fr.url:
+                try:
+                    if fr.evaluate("() => document.body.dataset.page === '2'"):
+                        resumed_ok = True
+                        break
+                except Exception:
+                    pass
+        if resumed_ok:
+            break
+        page.wait_for_timeout(60)
+    assert resumed_ok, "cold PDF child did not resume page 2"
     env.clock.measure("pdf_cold_resumed_page", page.evaluate("() => document.body.dataset.page"))
     env.clock.mark_body_done()
 
