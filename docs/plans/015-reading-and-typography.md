@@ -1,12 +1,12 @@
 ---
 plan_id: READER-015
-status: executing
+status: execution_done
 feature_name: 专业阅读体验与排版
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 5
+current_step: 7
 total_steps: 10
 base_branch: main
 base_commit: a882a1728a06a75c6fd1da39be767c05bafceb91
@@ -154,7 +154,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - [x] T-01 · work · 依赖 T-00。补齐并引用各状态设计图。冻结 `reading_page.at` 窗格接口，新增 `tests/product/verify_professional_reading.py` 及 V-01～08 样本、反例与清单。AC-00。
 - [x] T-02 · work · 依赖 T-01。实现 `prefs.at`、`.PrefFontImport`、`prefsCss`、原文映射及浮层。运行 V-01～03，更新 SD-01。AC-01。
 - [x] T-03 · work · 依赖 T-02。在 `onKey`、`settings.at` 与新增 `reading_focus.at` 接入专注、沉浸和续读。V-04、SD-02、AC-02。
-- [ ] T-04 · work（T-04 代码主体已完成，因终审 F-01 双书 PDF 手动定位缺陷重开修复，完成后重验勾回） · 依赖 T-03。改 `reader_session_put` 的消费端，新增 `src/back/reading_stats.at`，核对双窗格、统计及旧回执。V-05～06、SD-03、AC-03。
+- [x] T-04 · work · 依赖 T-03。改 `reader_session_put` 的消费端，新增 `src/back/reading_stats.at`，核对双窗格、统计及旧回执。V-05～06、SD-03、AC-03。
 - [x] T-05 · work · 依赖 T-01 及 Notes 新来源支持。扩展 `pdf-host.js`、`pdf.at`、`engine.rs`、`sharedio.at` 及上传限制，串行整合共享会话。V-07、SD-04、AC-04。
 - [x] T-06 · work · 依赖 T-02～05。运行 V-08、旧组及全新样本，逐步核对 009 历史项，写 `docs/reports/reader-015.md`。AC-05。
 - [ ] T-07 · review · 依赖 T-06。暂停写入，独立复验并在 `docs/reviews/reader-015-r1.md` 记录提交与裁决。AC-06。
@@ -176,6 +176,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 ` 连接 ≤256B、`value` ≤1024B）无需改 Notes 冻结 schema；前端 `pdf-host.js` 跨页拖选/整组拒绝码（`page_gap`/`no_text`/`quote_limit`）保草稿与跨页标签/多段高亮回访 | SD-04: `pdf-reading.md`、`notes-featurepack-host.md` 已更新（限额迁移表与跨页 v2） | evidence: 交付 `plan-artifacts/plan-015/t03c-pipeline/builds/t03c-delivery.json`；统一 `unified-vue` 与 `unified-vm` V-07a/b/c/d 全 PASS 且 ≤10s（含 64 MiB−1/精确/+1 路径与票据两入口、2048/2049、1200 页末页真实渲染与首屏/后端 RSS 增量预算、真实鼠标跨页拖选存 Notes 单记录、错第二页 `quote_range` 与混纯扫描页 `no_text` 整组拒绝、v1 页锚不变、JSON 导出回导、冷重启与 worker/租约释放）。旧 PDF `run_pdf_group.py` service 11/11、vue 7/7、vm 5/5 全 PASS 且 `--collect` 全 exit=0（报告 `t03c-pipeline/runs/legacy-pdf/*/report.json`） | next: T-06 V-08、009 与旧版回归收口。
 - 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: **T-06 pass（AC-05）→ execution_done** | impl: 旧回归发现并修复真实产品缺陷：`reading_page.at` 20 处偏好/字体 POST handler 对 A2R 双重编码字符串响应直接 `find("\"ok\":true")` 恒假，导致 UI 偏好保存成功却不发引擎命令（已统一经 `unwrap_resp` 解包判定，写入 SD-01 说明）；009 清单复核与实机视口证据落盘 | evidence: 统一 `t03c-pipeline/runs/unified-vue/report.json`（PASS 22/22、`problems=[]`、`--collect` rc=0）与 `unified-vm/report.json`（PASS 22/22、`problems=[]`、`--collect` rc=0），`script_sha256`/`harness_sha256`/`inputs_sha256` 双报告一致；旧 PDF 23 例全 PASS；`verify_reading_preferences.py --inputs`（新增零 `auto run` 预构建模式）`vue` 28/28 PASS、`vm` 28/28 PASS（在预编译 AV 的 WebView2 内完整跑 UI 腿，无平台 SKIP 抵扣）；预构建非 `--auto` `verify_epub.py` 22/22 PASS；`--self-test` 5/5 PASS（0.56s）。旧 `verify_epub_product.py` 因体内多轮 `auto run` 与退役 `-r vm` 不符合测试纪律未直接执行旧入口，差异与等价预构建覆盖如实写入报告 §5。009 当前判定：`docs/plans/evidence/015/009-current-triage.json`（家族行合计 43、名义唯一 41、加 3 兄弟共 44 独立叶；W-08 六叶全部当前实测 PASS，其余家族保留 owner 或交 021 复核不冒充新 PASS） | report: `docs/reports/reader-015.md` | reviewed_candidate: `0f8d8a758685ea00a96176ce3fe8e47775e733de`（实现提交 `33d9ee4ca19a0f28f0d603c7498b0084bcead703`，`0f8d8a7` 为其文档/证据直接后代，`src`/`tests` 零改动；工作树 `codex/reader-015-dev` 干净） | next: T-07 暂停实施写入，独立上下文终审 AC-00～05。
 - 2026-12-23 · stage: review | plan_id: READER-015 | plan_revision: 1 | review_scope: final | outcome: **needs_fix**（final r1，AC-03 未过：F-01 PDF 手动定位静默无效且 V-05 零断言覆盖；AC-00/01/02/04 满足，AC-05 预构建替代范围内满足） | reviewed_commit: `0f8d8a758685ea00a96176ce3fe8e47775e733de`（纯文档提交 `bb61e7b15e4c82eb4e254a4b9b3d1c66d6937c9a` 仅新增 `docs/reviews/reader-015-r1.md`，`src/tests` 零改动） | review_evidence: reviewer 独立重放 9 叶（vue V-01b/V-04b/V-07a/V-07d/V-08c、vm V-02a/V-05b/V-05c/V-07c）全 PASS 且外层 ≤7.531648s，`--collect` vue/vm exit=0 且 problems=[]，`--self-test` 5/5 PASS（0.436s）；F-01 实机点击 `manualLocate(3)` PDF 仍停第 1 页且定位条被隐藏（EPUB 对照 section=1 正常） | formal_review: `docs/reviews/reader-015-r1.md`（分支提交 `bb61e7b`） | finding: F-01（`dual-host.html:127-137` PDF 分支派 `keydown` 而 `pdf-host.js` 监听 `change` 且 `window.show` 未导出；需修 `manualLocate`、V-05 永久断言并同步 SD-03） | next: status 回 `executing`，reopen T-04 交 work 修复 F-01，完成后回 `execution_done` 再交独立 final review r2；merge 待收尾门见 Review §10。
+- 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: **F-01 修复完成，T-04 重验勾回，回 `execution_done`** | fix: `dual-host.html` `manualLocate` 改为 PDF 写 `#page` 后派真实 `change` 事件（不再派 `keydown`、不再调未导出的 `window.show`）、EPUB 调 `view.goTo(ch-1)`；先校验正整数与 `#page.max`/章节数上界，轮询确认子表面真实位置到达目标后才隐藏定位条并置 `lastManual.ok=true`，越界/超时 `ok=false` 且保留定位条显示失败提示。永久正反断言落 V-05b（EPUB 填 2 跳节 1 隐条、填 999 拒）、V-05c（PDF 填 3 到页 3 隐条、填 999 拒且留页 3，恢复冷开断言实际保存的第 3 页），并硬化 V-07c/V-07d 为无条件断言；SD-03 同步 2000ms 抑制窗、`#page` `change` 与到达确认合同 | fix_commits: F-01 修复 `c784509`（代码+测试+SD-03）及测试稳定性修正 `ed6fc6d008d52356bd37d96fede478af6b1bbff4`（V-05c 在验证旧 EPUB 子页 `disposed` 后重载 p1 子帧至 `r1b` 新会话，消除失效面每 200ms 周期 `showManualLocate` 干扰；连跑验证双档全 PASS） | evidence: F-01 未改 `.at`/Rust 后端，复用 t03c 预编译二进制与 `ui-t03c`，JS 资产同步入 `manifest.json`（SHA `f84ab2…`）并生成 `t03d-delivery.json`。全新统一全量 `t03c-pipeline/runs/final-f01-vue/report.json`（22/22 PASS、最大叶 6.630s）与 `final-f01-vm/report.json`（22/22 PASS、最大叶 7.451s），三哈希一致且 `--collect` 独立复验 exit=0、`problems=[]`；旧 PDF 23 例以重准备的 `legacy-pdf-prep-f01/inputs.json`（绑定当前工作树 AV）实测 service 11/11（`legacy-pdf-f02/service`）、vm 5/5（`legacy-pdf-f02/vm`）、vue 7/7（`legacy-pdf-f02-vue-r3/vue`）全 PASS，`--collect` 全部 exit=0（历史 shutdown/worker close 负载抖动失败目录原样保留）。预构建偏好 `--inputs`（`prefs-r2` 双档 28/28）、预构建 `verify_epub.py`（22/22）、`--self-test`（5/5）因对应二进制/UI/脚本零改动直接复用 | report: `docs/reports/reader-015.md` | reviewed_candidate: `24938bebbb059e6e6abec47490db8b57ae604226`（`ed6fc6d` 之上的纯文档提交，`src`/`tests` 零 diff，工作树干净，r1 Review `bb61e7b` 与历史回执全部保留） | next: T-07 暂停写入，交原独立 reviewer 做 final review r2。
 
 ## 10. 待澄清事项
 
