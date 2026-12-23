@@ -1,12 +1,12 @@
 ---
 plan_id: READER-016
-status: execution_done
+status: reviewed
 feature_name: 全格式阅读引擎与有声书配对
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 7
+current_step: 8
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -177,7 +177,7 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 - [x] T-04 · work · 依赖 T-02。新增 `reflow_formats.at`、`web_archive.at`，扩展 `toc_json`、`locator_emit` 与搜索、批注和回导。F-03～05、SD-02～03、AC-03。
 - [x] T-05 · work · 依赖 T-01。新增 `audio_pairing.at` 与配对界面，串行接入阅读页，输出真实音轨时轴和试听证据。F-06、SD-04、AC-04。
 - [x] T-06 · work · 依赖 T-03～05。重建受管资产和双端样本，跑 F-01～07 与受影响旧格式回归，写 `docs/reports/reader-016.md`。SD-05、AC-05。
-- [ ] T-07 · review · 依赖 T-06。暂停写入，独立复演并在 `docs/reviews/reader-016-r*.md` 记录提交与裁决。AC-06。
+- [x] T-07 · review · 依赖 T-06。暂停写入，独立复演并在 `docs/reviews/reader-016-r*.md` 记录提交与裁决。AC-06。
 - [ ] T-08 · merge · 依赖 T-07。合并后复验共同入口、规范增量与导航，记录交付提交并归档。AC-07。
 - [ ] T-09 · merge · 依赖 T-08。核主干、留存样本与原始证据，按保护检查处理本计划工作树并如实登记清理结果。AC-07。
 
@@ -197,6 +197,8 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
   - 最终同脚本同 harness 正式统一双轨：固定脚本+端口过滤 harness 版本下 `vm` **27/27 PASS**（父组 7/7 PASS，not_run=0，最大外层叶 **8.7374s**，统一总外层墙钟 141.368s，占用检查 `resource_wait_s=0.024s`），`vue` **27/27 PASS**（最大外层叶 **4.9577s**，总墙钟 79.085s，`resource_wait_s=0.02s`），两轨 `--collect` 独立复核与报告生成前重跑均 exit=0，`--self-test` **8/8 PASS**。四重绑定哈希：`script_sha256=bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7`、`harness_sha256=0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262`、`inputs_sha256=e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c`、`binary_sha256=555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095`。所有历史超 10s/失败尝试均保留记录于报告 §5.3。
   - F-01 修复后旧偏好回归 `verify_reading_preferences.py --inputs` 双轨各 **28/28 PASS（exit 0）**：`vue` 77.934s（目录 `runs/repair1-prefs-vue`）、`vm` 56.563s（目录 `runs/repair1-prefs-vm`），运行所用 `delivery.json` sha 与上述统一批一致（`e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c`）；28 条 case/outcome 明细与 summary sha256 已固化在 `docs/plans/evidence/016/unified-summary.json`。非阻断项同步闭合：SD-01 补 `zip_no_books` 具名码、SD-05 更新左下入口与层级说明、`ownership.md` 受控分类与汇总行重算一致。
   - 测试纪律与资源记录：正式批外层包装器按占用纪律等待他方测试/编译任务清零并 CPU<65%（≤10s 切片轮询、≤30s 进度日志，不停止任何他方进程）；外层机器占用等待 `resource_wait_s` 实测 `vm` **476.735s**、`vue` **6.588s**（与统一脚本内 `cargo/rustc` 等待 `vm` 0.024s、`vue` 0.02s 分开记录于报告 §5 与 `unified-summary.json`）。冻结边界：017 播放/TTS、019/020 在线源、Notes 未授权共享类型本地优先、`verify_epub.py` 对 `zip_no_books` 码集合差异（r1 已裁定非阻断可接受）维持原合同。
+
+- 2026-12-23 · stage: review | review_scope: final | plan_id: READER-016 | plan_revision: 1 | outcome: pass | reviewed_commit: 9ff18b7fb2986ab5516a59a8465e175b39876594 | review_doc: [docs/reviews/reader-016-r2.md](../reviews/reader-016-r2.md) @ `b7f7b1566c58dc4ed96bbb66ad7949d14f482960` | affected: AC-06（闭合 r1 Finding F-01 对应 AC-03/AC-05 与 SD-02/SD-05；AC-00～AC-05 全闭合，T-00～T-07 完成，AC-07 与 T-08/T-09 留 merge） | reviewer: Kimi Code 独立 reviewer 子代理（独立上下文，非实现会话） | next: Plan `status` 置 `reviewed`、T-07 勾选 `[x]`（`current_step: 8`），交 merge T-08/T-09 合并复验、规范/路线图/ownership 归档链接发布（保留主检出 `roadmap-v0.6.md` 用户 WIP）、归档与 wt-guard 保护清理。r1 F-01 经 reviewer 三视口自写脚本独立复演闭合（重叠面积 0、无 force 点击切 global 且服务端 `global.font_size` 落盘 `None→17`、非 EPUB 零 `pairBar`）；reviewer 本轮亲测 `F-07d` 单叶 vm 7.5778s/vue 3.3249s（≤10s）、相邻受影响叶 F-06c/F-07a/F-07c 双轨全 ≤10s、`verify_reading_preferences` 双轨各 28/28 PASS（48.2946s/52.3006s）与 `--self-test` 8/8；完整 27 叶统一双轨复用 work `r9` 同哈希冻结证据（27/27、最大外层 8.7374s/4.9577s，已核回执哈希并复跑 CLI `--collect` exit 0，非 reviewer 亲跑全量批）。
 
 ## 10. 待澄清事项
 
