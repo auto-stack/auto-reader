@@ -1,11 +1,11 @@
 # READER-015 · 专业阅读体验与排版交付报告
 
 - 计划：`READER-015`（`docs/plans/archived/015-reading-and-typography.md`，原路径 `docs/plans/015-reading-and-typography.md`）
-- 分支 / 提交：`codex/reader-015-dev`，交付候选提交 `33d9ee4ca19a0f28f0d603c7498b0084bcead703`
-- 预构建输入清单：`D:/autostack/plan-artifacts/plan-015/t03c-pipeline/builds/t03c-delivery.json`（清单 SHA-256 `31ce84ae284fefe7d720b1b7f326acfe70e27361a36effc1b9c74d8617da2ab9`）
+- 分支 / 提交：`codex/reader-015-dev`，交付候选提交 `ed6fc6d008d52356bd37d96fede478af6b1bbff4`
+- 预构建输入清单：`D:/autostack/plan-artifacts/plan-015/t03c-pipeline/builds/t03d-delivery.json`（清单 SHA-256 `74e124ef6b2c02fd3f6dfe6db65d186ab7498e56efff2c65d10bb684eb644a2a`）
 - 预构建后端二进制：`C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/t03a-bd3be5da-back.exe`（SHA-256 `96b076560c9f20c8fe69e9a75e09573fcd85c7aee9edd1ea99e6082e7df67e25`）
 - 预构建 UI 清单：`D:/autostack/plan-artifacts/plan-015/t03c-pipeline/builds/ui-t03c.json`（SHA-256 `8da2728ee6c501815ffd18463d645291d76cc05d8453c22b1e35457e23e1bf90`）
-- 离线引擎资产目录：`D:/autostack/plan-artifacts/plan-015/ws/t03a/src/assets/engine-assets`（`manifest.json` SHA-256 `8b3d09ea568244319747874e766fee93882b8288d027e5728fded805a493996b`，共 21 个冻结 fixture 文件）
+- 离线引擎资产目录：`D:/autostack/plan-artifacts/plan-015/ws/t03a/src/assets/engine-assets`（`manifest.json` SHA-256 `f84ab207483105095cb7813c36d3f7441d5df1a5adb0c9dbae19f3f8926a3541`，共 21 个冻结 fixture 文件）
 
 ## 1. 交付范围与规格增量
 
@@ -38,9 +38,9 @@
 
 | 阶段 | 实测秒数 | 说明 |
 |---|---:|---|
-| `gen-vue`（最终 t03c 预构建） | 164.281 | 全部 `.at` 前端/后端转译（显式准备，测试体零调用，exit=0） |
-| Vite 前端打包（最终 t03c `ui-t03c`） | 15.067 | `prepare_reader_ui.mjs` dev bundle |
-| AV 预编译路由（最终 t03c） | 132.799 | `/` + EPUB A + cross PDF 具体路由 |
+| `gen-vue`（t03c 后端基线 + t03d JS 资产同步，F-01 未改 `.at`/Rust） | 164.281 | 全部 `.at` 前端/后端转译（显式准备，测试体零调用，exit=0） |
+| Vite 前端打包（t03c `ui-t03c`，F-01 未改前端页面 bundle） | 15.067 | `prepare_reader_ui.mjs` dev bundle |
+| AV 预编译路由（t03c/t03d） | 132.799 | `/` + EPUB A + cross PDF 具体路由 |
 | 旧组 text/scan AV 路由准备 | 145.978 | `prepare_pdf_group_inputs.py`（绑定工作树项目身份） |
 | 统一 `vue` runner 外层调用墙钟 | 210.657 | 含 runner 内部占用门等待 |
 | 统一 `vm` runner 外层调用墙钟 | 215.865 | 含 runner 内部占用门等待 |
@@ -50,8 +50,8 @@
 | `prepare_reader_ui.mjs`（Vite dev bundle） | — | 预构建 Vue 产物与 gzip 清单（`prepare_ui_only` 后因设置页改同步重跑，见交付记录） |
 | 样本确定性生成 | — | 21 个样本（含 64 MiB−1/精确/+1、2048/2049、1200 页、混合文字/扫描页、TTC/WOFF2/坏字体） |
 | 种子库与 AV 预编译路由（首轮） | — | `/` + EPUB A + cross PDF 具体路由；T-05 改 `settings.at` 后 AV 缓存曾报 `source changed` 具名拒绝，随后在显式准备阶段全新缓存重准备并 PASS |
-| 统一 `vue` 测试+聚合总墙钟 | 81.923 | 内含外部 cargo/rustc 占用等待 `128.442 s`（回执 `occupancy_at_end` 记录） |
-| 统一 `vm` 测试+聚合总墙钟 | 117.951 | 内含外部 cargo/rustc 占用等待 `97.529 s`（回执 `occupancy_at_end` 记录） |
+| 统一 `vue` 测试+聚合总墙钟 | 72.099 | 内含外部 cargo/rustc 占用等待 `1.703 s`（回执 `occupancy_at_end` 记录） |
+| 统一 `vm` 测试+聚合总墙钟 | 122.460 | 内含外部 cargo/rustc 占用等待 `1.723 s`（回执 `occupancy_at_end` 记录） |
 
 - `V-05a` 等纯服务叶亦按同一外层 `≤10.000 s` 计时。
 - 测试工具链固定：012 `tool-94fe5f566.exe`（SHA-256 `1559f541…`）、012 固定 `Cargo.lock`（避免离线解析漂移 13 个包版本）、`Notes` 服务二进制（SHA-256 `2feb2c0b…`，未改 Notes 仓后端）、PDF.js `6.2.108`、Hayro `0.7.0/t00.1`、Foliate `3d794195`。
@@ -70,55 +70,55 @@
 
 | 叶 ID | 状态 | 外层秒数 | setup/body/cleanup (s) | 关键测量摘要 |
 |---|---|---:|---|---|
-| V-01a | PASS | 3.798 | 2.197 / 0.515 / 0.262 | {"line_height_on": "36px", "line_height_ratios": [2.0, 1.6], "preview_bg": "rgb(242, 230, 208)", "prefs_fin… |
-| V-01b | PASS | 3.427 | 1.838 / 0.494 / 0.254 | {"custom_font_ff": {"fam": "ar-f18f3c07a-c2b7-4c60-b113-738058c029d2, \"Microsoft YaHei\", \"PingFang SC\",… |
-| V-01c | PASS | 2.459 | 1.479 / 0.135 / 0.259 | {"remote_css_dom": {"links_count": 1, "text_has_marker": true}, "vendored_assets_loaded": true} |
-| V-02a | PASS | 3.977 | 1.478 / 1.658 / 0.274 | {"baseline_msg": {"text_quote": "温故而知新可以为师矣", "occurrence": 2}, "s2t_para_text": "後段引文：溫故而知新可以爲師矣，此處爲第二次出現，… |
-| V-02b | PASS | 2.953 | 1.525 / 0.587 / 0.276 | {"ambiguity_case": {"reason": "ambiguous_mapping", "ok": false, "ran": false, "dispAfter": "axyzb", "okRes"… |
-| V-02c | PASS | 2.900 | 1.497 / 0.405 / 0.378 | {"key_actions_probe": {"rtlLeft": "next_page", "rtlRight": "prev_page", "ltrBodyDir": "ltr", "ltrLeft": "pr… |
-| V-03a | PASS | 4.330 | 2.252 / 0.323 / 0.457 | {"last_col_visible": {"txt": "r1c12", "inside": true, "scrollLeft": 273}, "image_invert": {"style": "invert… |
-| V-03b | PASS | 4.601 | 2.298 / 0.645 / 0.403 | {"rich_stats": {"prism": "1", "tokens": 12, "codeText": "def add_one(x):\n    return x + 1\nresult = add_on… |
-| V-04a | PASS | 4.518 | 1.254 / 1.532 / 0.742 | {"guard_and_key": {"nav_after_ruler": 1, "lineBoxes": 27}, "settings_ui": "PASS"} |
-| V-04b | PASS | 6.777 | 1.317 / 3.839 / 0.403 | {"revoke_cleanup": {"disp": true, "focusDisp": true, "timers": 0, "cmdTimer": null}, "resume_auto_opened_ur… |
-| V-05a | PASS | 1.089 | 0.161 / 0.108 / 0.003 | {"closed_active_ok": true} |
-| V-05b | PASS | 3.499 | 0.191 / 2.051 / 0.349 | {"link_single_round": {"later": {"rounds": 1, "p1sec": 1, "p2sec": 1, "active": "p1"}, "offSec": 0, "cur": … |
-| V-05c | PASS | 3.196 | 0.152 / 1.776 / 0.305 | {"pdf_cold_resumed_page": null} |
-| V-06a | PASS | 1.084 | 0.168 / 0.128 / 0.004 | {"day_book_ms": {"d22_a": 5000, "d23_a": 44000, "d23_b": 0}} |
-| V-06b | PASS | 5.788 | 0.229 / 4.013 / 0.404 | {"stats_ui_cancel_then_confirm": "PASS", "live_heartbeat": {"total_ms": 1000, "active": 1}} |
-| V-07a | PASS | 6.950 | 0.203 / 5.973 / 0.007 | {"codes": {"path_m": "ok", "path_e": "ok", "path_p": "file_limit", "up_begin_64": "ok", "up_begin_over": "f… |
-| V-07b | PASS | 3.194 | 0.520 / 1.859 / 0.005 | {"big_book": {"first_screen_s": 0.8907, "rss_delta_mib": 12.96, "page": "1200"}} |
-| V-07c | PASS | 3.587 | 0.299 / 1.880 / 0.385 | {"cross_note": {"label": "跨页 第 3–4 页", "locator_bytes": 418, "quote": "mma third page unique body.Gamma end… |
-| V-07d | PASS | 3.800 | 1.488 / 1.419 / 0.008 | {"lease_and_cold": {"workers_before": 1, "workers_after": 0, "note_id": "n-1", "draft_kept": true}} |
-| V-08a | PASS | 3.214 | 1.083 / 1.010 / 0.325 | {"viewports_and_overlays": {"wide1200": {"table_box": [72, 80, 1128, 273.0], "toc_max_depth": "3"}, "narrow… |
-| V-08b | PASS | 2.829 | 1.152 / 0.416 / 0.346 | {"w08_current": {"wideGeo": {"w": 1200, "h": 800, "vw": 1200, "vh": 800, "ok": true}, "narrow": {"navDelta"… |
-| V-08c | PASS | 3.812 | 0.163 / 2.330 / 0.354 | {"missing_font_detected": {"warn": "字体文件缺失，已回退默认字体", "visible": true, "text": "字体文件缺失，已回退默认字体"}, "corrupt_s… |
+| V-01a | PASS | 3.148 | 1.768 / 0.505 / 0.279 | {"line_height_on": "36px", "line_height_ratios": [2.0, 1.6], "preview_bg": "rgb(242, 230, 208)", "prefs_fin… |
+| V-01b | PASS | 4.559 | 3.071 / 0.531 / 0.333 | {"custom_font_ff": {"fam": "ar-f18f3c219-a4ad-4dbb-b83b-e4dcbb77be51, \"Microsoft YaHei\", \"PingFang SC\",… |
+| V-01c | PASS | 3.046 | 1.637 / 0.248 / 0.318 | {"remote_css_dom": {"links_count": 1, "text_has_marker": true}, "vendored_assets_loaded": true} |
+| V-02a | PASS | 4.710 | 1.797 / 1.835 / 0.309 | {"baseline_msg": {"text_quote": "温故而知新可以为师矣", "occurrence": 2}, "s2t_para_text": "後段引文：溫故而知新可以爲師矣，此處爲第二次出現，… |
+| V-02b | PASS | 3.154 | 1.676 / 0.499 / 0.296 | {"ambiguity_case": {"reason": "ambiguous_mapping", "ok": false, "ran": false, "dispAfter": "axyzb", "okRes"… |
+| V-02c | PASS | 3.329 | 1.640 / 0.407 / 0.309 | {"key_actions_probe": {"rtlLeft": "next_page", "rtlRight": "prev_page", "ltrBodyDir": "ltr", "ltrLeft": "pr… |
+| V-03a | PASS | 2.728 | 1.545 / 0.227 / 0.268 | {"last_col_visible": {"txt": "r1c12", "inside": true, "scrollLeft": 273}, "image_invert": {"style": "invert… |
+| V-03b | PASS | 3.252 | 1.646 / 0.568 / 0.286 | {"rich_stats": {"prism": "1", "tokens": 12, "codeText": "def add_one(x):\n    return x + 1\nresult = add_on… |
+| V-04a | PASS | 3.423 | 0.980 / 1.156 / 0.592 | {"guard_and_key": {"nav_after_ruler": 1, "lineBoxes": 27}, "settings_ui": "PASS"} |
+| V-04b | PASS | 5.539 | 1.089 / 3.356 / 0.300 | {"revoke_cleanup": {"disp": true, "focusDisp": true, "timers": 0, "cmdTimer": null}, "resume_auto_opened_ur… |
+| V-05a | PASS | 0.804 | 0.153 / 0.059 / 0.002 | {"closed_active_ok": true} |
+| V-05b | PASS | 3.383 | 0.219 / 2.115 / 0.259 | {"link_single_round": {"later": {"rounds": 1, "p1sec": 1, "p2sec": 1, "active": "p1"}, "offSec": 0, "cur": … |
+| V-05c | PASS | 3.038 | 0.147 / 1.858 / 0.265 | {"pdf_manual_locate": {"target_page": 3, "positive_hidden": true, "negative_kept_visible": true}, "pdf_cold… |
+| V-06a | PASS | 0.925 | 0.176 / 0.101 / 0.002 | {"day_book_ms": {"d22_a": 5000, "d23_a": 44000, "d23_b": 0}} |
+| V-06b | PASS | 4.607 | 0.206 / 3.326 / 0.305 | {"stats_ui_cancel_then_confirm": "PASS", "live_heartbeat": {"total_ms": 1012, "active": 1}} |
+| V-07a | PASS | 6.630 | 0.213 / 5.796 / 0.007 | {"codes": {"path_m": "ok", "path_e": "ok", "path_p": "file_limit", "up_begin_64": "ok", "up_begin_over": "f… |
+| V-07b | PASS | 2.007 | 0.403 / 1.008 / 0.003 | {"big_book": {"first_screen_s": 0.3692, "rss_delta_mib": 13.18, "page": "1200"}} |
+| V-07c | PASS | 2.520 | 0.208 / 1.369 / 0.263 | {"cross_note": {"label": "跨页 第 3–4 页", "locator_bytes": 418, "quote": "mma third page unique body.Gamma end… |
+| V-07d | PASS | 2.977 | 1.138 / 1.214 / 0.005 | {"lease_and_cold": {"workers_before": 1, "workers_after": 0, "note_id": "n-1", "draft_kept": true}} |
+| V-08a | PASS | 2.696 | 0.897 / 0.858 / 0.259 | {"viewports_and_overlays": {"wide1200": {"table_box": [72, 80, 1128, 273.0], "toc_max_depth": "3"}, "narrow… |
+| V-08b | PASS | 2.260 | 0.892 / 0.381 / 0.296 | {"w08_current": {"wideGeo": {"w": 1200, "h": 800, "vw": 1200, "vh": 800, "ok": true}, "narrow": {"navDelta"… |
+| V-08c | PASS | 3.202 | 0.133 / 1.866 / 0.299 | {"missing_font_detected": {"warn": "字体文件缺失，已回退默认字体", "visible": true, "text": "字体文件缺失，已回退默认字体"}, "corrupt_s… |
 
 ### 3.3 `vm` 逐叶实测（外层 ≤10s）
 
 | 叶 ID | 状态 | 外层秒数 | setup/body/cleanup (s) | 关键测量摘要 |
 |---|---|---:|---|---|
-| V-01a | PASS | 6.424 | 5.058 / 0.455 / 0.241 | {"line_height_on": "36px", "line_height_ratios": [2.0, 1.6], "preview_bg": "rgb(242, 230, 208)", "prefs_fin… |
-| V-01b | PASS | 5.828 | 4.461 / 0.494 / 0.304 | {"custom_font_ff": {"fam": "ar-f18f3c0a5-3f8f-496f-9b3f-661872dfb6f1, \"Microsoft YaHei\", \"PingFang SC\",… |
-| V-01c | PASS | 5.179 | 4.216 / 0.083 / 0.247 | {"remote_css_dom": {"links_count": 1, "text_has_marker": true}, "vendored_assets_loaded": true} |
-| V-02a | PASS | 6.628 | 4.038 / 1.760 / 0.249 | {"baseline_msg": {"text_quote": "温故而知新可以为师矣", "occurrence": 2}, "s2t_para_text": "後段引文：溫故而知新可以爲師矣，此處爲第二次出現，… |
-| V-02b | PASS | 5.239 | 3.999 / 0.436 / 0.254 | {"ambiguity_case": {"reason": "ambiguous_mapping", "ok": false, "ran": false, "dispAfter": "axyzb", "okRes"… |
-| V-02c | PASS | 5.233 | 4.008 / 0.415 / 0.258 | {"key_actions_probe": {"rtlLeft": "next_page", "rtlRight": "prev_page", "ltrBodyDir": "ltr", "ltrLeft": "pr… |
-| V-03a | PASS | 5.269 | 4.023 / 0.431 / 0.260 | {"last_col_visible": {"txt": "r1c12", "inside": true, "scrollLeft": 203.5}, "image_invert": {"style": "inve… |
-| V-03b | PASS | 5.688 | 4.212 / 0.637 / 0.255 | {"rich_stats": {"prism": "1", "tokens": 12, "codeText": "def add_one(x):\n    return x + 1\nresult = add_on… |
-| V-04a | PASS | 5.148 | 4.113 / 0.229 / 0.255 | {"guard_and_key": {"nav_after_ruler": 1, "lineBoxes": 27}, "settings_ui": "service_and_surface_verified_on_… |
-| V-04b | PASS | 6.007 | 4.056 / 1.391 / 0.003 | {"revoke_cleanup": {"disp": true, "focusDisp": true, "timers": 0, "cmdTimer": null}} |
-| V-05a | PASS | 0.898 | 0.180 / 0.182 / 0.002 | {"closed_active_ok": true} |
-| V-05b | PASS | 6.041 | 0.201 / 5.046 / 0.245 | {"link_single_round": {"later": {"rounds": 1, "p1sec": 1, "p2sec": 1, "active": "p1"}, "offSec": 0, "cur": … |
-| V-05c | PASS | 5.794 | 0.135 / 4.807 / 0.256 | {"pdf_cold_resumed_page": null} |
-| V-06a | PASS | 0.888 | 0.136 / 0.186 / 0.002 | {"day_book_ms": {"d22_a": 5000, "d23_a": 44000, "d23_b": 0}} |
-| V-06b | PASS | 6.163 | 0.216 / 5.372 / 0.004 | {"stats_clear_contract_vm": "PASS", "live_heartbeat": {"total_ms": 1002, "active": 1}} |
-| V-07a | PASS | 5.239 | 0.173 / 4.514 / 0.006 | {"codes": {"path_m": "ok", "path_e": "ok", "path_p": "file_limit", "up_begin_64": "ok", "up_begin_over": "f… |
-| V-07b | PASS | 7.693 | 0.453 / 6.666 / 0.003 | {"big_book": {"first_screen_s": 0.3176, "rss_delta_mib": 16.49, "page": "1200"}} |
-| V-07c | PASS | 5.393 | 0.168 / 4.323 / 0.332 | {"cross_note": {"label": "跨页 第 3–4 页", "locator_bytes": 418, "quote": "mma third page unique body.Gamma end… |
-| V-07d | PASS | 5.758 | 3.881 / 1.295 / 0.005 | {"lease_and_cold": {"workers_before": 1, "workers_after": 0, "note_id": "n-1", "draft_kept": true}} |
-| V-08a | PASS | 6.287 | 4.011 / 1.427 / 0.296 | {"viewports_and_overlays": {"wide1200": {"table_box": [72, 80, 1128, 290.5], "toc_max_depth": "3"}, "narrow… |
-| V-08b | PASS | 5.144 | 3.883 / 0.440 / 0.248 | {"w08_current": {"wideGeo": {"w": 1200, "h": 800, "vw": 1200, "vh": 800, "ok": true}, "narrow": {"navDelta"… |
-| V-08c | PASS | 5.891 | 0.121 / 4.936 / 0.256 | {"missing_font_detected": {"warn": "字体文件缺失，已回退默认字体", "visible": true, "text": "字体文件缺失，已回退默认字体"}, "corrupt_s… |
+| V-01a | PASS | 5.782 | 4.236 / 0.589 / 0.324 | {"line_height_on": "36px", "line_height_ratios": [2.0, 1.6], "preview_bg": "rgb(242, 230, 208)", "prefs_fin… |
+| V-01b | PASS | 5.679 | 4.162 / 0.532 / 0.315 | {"custom_font_ff": {"fam": "ar-f18f3c22b-8648-49a6-961f-cf01734df8ba, \"Microsoft YaHei\", \"PingFang SC\",… |
+| V-01c | PASS | 5.091 | 4.021 / 0.157 / 0.308 | {"remote_css_dom": {"links_count": 1, "text_has_marker": true}, "vendored_assets_loaded": true} |
+| V-02a | PASS | 6.938 | 3.918 / 2.061 / 0.293 | {"baseline_msg": {"text_quote": "温故而知新可以为师矣", "occurrence": 2}, "s2t_para_text": "後段引文：溫故而知新可以爲師矣，此處爲第二次出現，… |
+| V-02b | PASS | 5.569 | 4.117 / 0.531 / 0.287 | {"ambiguity_case": {"reason": "ambiguous_mapping", "ok": false, "ran": false, "dispAfter": "axyzb", "okRes"… |
+| V-02c | PASS | 5.343 | 3.991 / 0.418 / 0.286 | {"key_actions_probe": {"rtlLeft": "next_page", "rtlRight": "prev_page", "ltrBodyDir": "ltr", "ltrLeft": "pr… |
+| V-03a | PASS | 5.121 | 3.855 / 0.336 / 0.301 | {"last_col_visible": {"txt": "r1c12", "inside": true, "scrollLeft": 203.5}, "image_invert": {"style": "inve… |
+| V-03b | PASS | 5.415 | 3.815 / 0.646 / 0.316 | {"rich_stats": {"prism": "1", "tokens": 12, "codeText": "def add_one(x):\n    return x + 1\nresult = add_on… |
+| V-04a | PASS | 5.035 | 3.826 / 0.250 / 0.319 | {"guard_and_key": {"nav_after_ruler": 1, "lineBoxes": 27}, "settings_ui": "service_and_surface_verified_on_… |
+| V-04b | PASS | 5.844 | 3.729 / 1.461 / 0.003 | {"revoke_cleanup": {"disp": true, "focusDisp": true, "timers": 0, "cmdTimer": null}} |
+| V-05a | PASS | 0.875 | 0.150 / 0.078 / 0.003 | {"closed_active_ok": true} |
+| V-05b | PASS | 7.155 | 0.161 / 6.019 / 0.290 | {"link_single_round": {"later": {"rounds": 1, "p1sec": 1, "p2sec": 1, "active": "p1"}, "offSec": 0, "cur": … |
+| V-05c | PASS | 6.935 | 0.137 / 5.872 / 0.309 | {"pdf_manual_locate": {"target_page": 3, "positive_hidden": true, "negative_kept_visible": true}, "pdf_cold… |
+| V-06a | PASS | 1.066 | 0.238 / 0.222 / 0.002 | {"day_book_ms": {"d22_a": 5000, "d23_a": 44000, "d23_b": 0}} |
+| V-06b | PASS | 7.451 | 0.240 / 6.553 / 0.003 | {"stats_clear_contract_vm": "PASS", "live_heartbeat": {"total_ms": 1044, "active": 1}} |
+| V-07a | PASS | 6.816 | 0.178 / 6.025 / 0.011 | {"codes": {"path_m": "ok", "path_e": "ok", "path_p": "file_limit", "up_begin_64": "ok", "up_begin_over": "f… |
+| V-07b | PASS | 5.072 | 0.419 / 3.965 / 0.004 | {"big_book": {"first_screen_s": 0.3503, "rss_delta_mib": 13.64, "page": "1200"}} |
+| V-07c | PASS | 5.563 | 0.154 / 4.500 / 0.276 | {"cross_note": {"label": "跨页 第 3–4 页", "locator_bytes": 418, "quote": "mma third page unique body.Gamma end… |
+| V-07d | PASS | 6.211 | 4.254 / 1.334 / 0.006 | {"lease_and_cold": {"workers_before": 1, "workers_after": 0, "note_id": "n-1", "draft_kept": true}} |
+| V-08a | PASS | 6.312 | 3.811 / 1.586 / 0.280 | {"viewports_and_overlays": {"wide1200": {"table_box": [72, 80, 1128, 290.5], "toc_max_depth": "3"}, "narrow… |
+| V-08b | PASS | 6.988 | 5.677 / 0.381 / 0.301 | {"w08_current": {"wideGeo": {"w": 1200, "h": 800, "vw": 1200, "vh": 800, "ok": true}, "narrow": {"navDelta"… |
+| V-08c | PASS | 6.012 | 0.132 / 4.971 / 0.290 | {"missing_font_detected": {"warn": "字体文件缺失，已回退默认字体", "visible": true, "text": "字体文件缺失，已回退默认字体"}, "corrupt_s… |
 
 ## 3.4 会话报告（测试纪律指定两表）
 
@@ -127,55 +127,55 @@
 | Test module / actual scope | Result and executed/excluded counts | Preparation/build | Discovery | Tests | Cleanup | Total wall time |
 |---|---|---:|---:|---:|---:|---:|
 | 预测试显式准备（`prepare_reading_build.py` gen-vue/cargo/Vite/样本/种子/AV） | 全部准备一次完成（显式预构建，测试体零构建） | 见 §2 各阶段分列 | 0.277（`--list` 22 叶） | 0（不计入测试体） | 0（准备阶段内自洁） | 见 §2 各阶段分列 |
-| 新叶套件 `verify_professional_reading.py --profile vue`（22 个叶；setup 合计 22.944s 计入下方 Tests 说明） | PASS 22 / 执行 22 / 排除 0（FAIL 0、NOT_RUN 0、PREP_FAIL 0） | 0（预构建复用，无体内构建） | 0.277（共享发现入口） | 56.041（含各叶 setup 求和） | 6.203（各叶 cleanup 求和） | 81.923（含 `--collect` 与资源等待 128.442s）
-| 新叶套件 `verify_professional_reading.py --profile vm`（22 个叶；setup 合计 55.741s 计入下方 Tests 说明） | PASS 22 / 执行 22 / 排除 0（FAIL 0、NOT_RUN 0、PREP_FAIL 0） | 0（预构建复用，无体内构建） | 0.277（共享发现入口） | 101.266（含各叶 setup 求和） | 3.980（各叶 cleanup 求和） | 117.951（含 `--collect` 与资源等待 97.529s）
+| 新叶套件 `verify_professional_reading.py --profile vue`（22 个叶；setup 合计 21.634s 计入下方 Tests 说明） | PASS 22 / 执行 22 / 排除 0（FAIL 0、NOT_RUN 0、PREP_FAIL 0） | 0（预构建复用，无体内构建） | 0.277（共享发现入口） | 50.918（含各叶 setup 求和） | 5.254（各叶 cleanup 求和） | 72.099（含 `--collect` 与资源等待 1.703s）
+| 新叶套件 `verify_professional_reading.py --profile vm`（22 个叶；setup 合计 55.223s 计入下方 Tests 说明） | PASS 22 / 执行 22 / 排除 0（FAIL 0、NOT_RUN 0、PREP_FAIL 0） | 0（预构建复用，无体内构建） | 0.277（共享发现入口） | 103.710（含各叶 setup 求和） | 4.528（各叶 cleanup 求和） | 122.460（含 `--collect` 与资源等待 1.723s）
 
 | New case ID | What behavior and oracle it tests | Profile | Actual elapsed seconds | Result / <=10s gate |
 |---|---|---|---:|---|
-| V-01a | 全局/书级覆盖、取消覆盖真移除段落规则、纸色自定义取消零写入与重置 | vue | 3.797766 | PASS / PASS ≤10.000s |
-| V-01a | 全局/书级覆盖、取消覆盖真移除段落规则、纸色自定义取消零写入与重置 | vm | 6.423863 | PASS / PASS ≤10.000s |
-| V-01b | TTF/WOFF2/TTC 字面导入选择、缺字体提示回退、坏字体拒绝与真实字形加载 | vue | 3.427053 | PASS / PASS ≤10.000s |
-| V-01b | TTF/WOFF2/TTC 字面导入选择、缺字体提示回退、坏字体拒绝与真实字形加载 | vm | 5.828047 | PASS / PASS ≤10.000s |
-| V-01c | 远程 CSS link/@import 剥除、零外网请求与离线 vendored 资产加载 | vue | 2.458569 | PASS / PASS ≤10.000s |
-| V-01c | 远程 CSS link/@import 剥除、零外网请求与离线 vendored 资产加载 | vm | 5.179238 | PASS / PASS ≤10.000s |
-| V-02a | 短语级简繁切换下第二处重复原句加批注：原文字串、CFI、前后文与冷开回访 | vue | 3.977100 | PASS / PASS ≤10.000s |
-| V-02a | 短语级简繁切换下第二处重复原句加批注：原文字串、CFI、前后文与冷开回访 | vm | 6.627967 | PASS / PASS ≤10.000s |
-| V-02b | 直排显示、注音割注开关不改原文文本、映射歧义提示且不执行原文写入 | vue | 2.953251 | PASS / PASS ≤10.000s |
-| V-02b | 直排显示、注音割注开关不改原文文本、映射歧义提示且不执行原文写入 | vm | 5.239453 | PASS / PASS ≤10.000s |
-| V-02c | RTL 方向与动作映射解析及人为错锚服务端具名拒绝 | vue | 2.899835 | PASS / PASS ≤10.000s |
-| V-02c | RTL 方向与动作映射解析及人为错锚服务端具名拒绝 | vm | 5.233073 | PASS / PASS ≤10.000s |
-| V-03a | 宽表隔离浏览末列可达、图像反色缩放操作与复制返回焦点 | vue | 4.330214 | PASS / PASS ≤10.000s |
-| V-03a | 宽表隔离浏览末列可达、图像反色缩放操作与复制返回焦点 | vm | 5.269124 | PASS / PASS ≤10.000s |
-| V-03b | 代码高亮可选、原生 MathML 与受限公式单份显示/坏式原式回退、脚注与三级目录 | vue | 4.601176 | PASS / PASS ≤10.000s |
-| V-03b | 代码高亮可选、原生 MathML 与受限公式单份显示/坏式原式回退、脚注与三级目录 | vm | 5.687579 | PASS / PASS ≤10.000s |
-| V-04a | 快捷键重绑/冲突拒绝/还原、IME 组合输入不误翻、动作表一致 | vue | 4.517564 | PASS / PASS ≤10.000s |
-| V-04a | 快捷键重绑/冲突拒绝/还原、IME 组合输入不误翻、动作表一致 | vm | 5.148493 | PASS / PASS ≤10.000s |
-| V-04b | 专注标尺/逐段/速读/自动滚动单源互斥、朗读接管先暂停、隐藏/切书停止、沉浸与续读 | vue | 6.776989 | PASS / PASS ≤10.000s |
-| V-04b | 专注标尺/逐段/速读/自动滚动单源互斥、朗读接管先暂停、隐藏/切书停止、沉浸与续读 | vm | 6.007011 | PASS / PASS ≤10.000s |
-| V-05a | 窗格会话服务合同：开/关/epoch 单调、同书唯一可写、旧会话旧序号拒绝 | vue | 1.088904 | PASS / PASS ≤10.000s |
-| V-05a | 窗格会话服务合同：开/关/epoch 单调、同书唯一可写、旧会话旧序号拒绝 | vm | 0.898499 | PASS / PASS ≤10.000s |
-| V-05b | 双书 UI 隔离、焦点决定键盘目标、草稿与进度独立、显式章节联动单轮无回声、窄屏切书 | vue | 3.499317 | PASS / PASS ≤10.000s |
-| V-05b | 双书 UI 隔离、焦点决定键盘目标、草稿与进度独立、显式章节联动单轮无回声、窄屏切书 | vm | 6.040816 | PASS / PASS ≤10.000s |
-| V-05c | 注入旧位置回执拒绝、跨格式 EPUB/PDF 窗格对照与冷开位置恢复 | vue | 3.196040 | PASS / PASS ≤10.000s |
-| V-05c | 注入旧位置回执拒绝、跨格式 EPUB/PDF 窗格对照与冷开位置恢复 | vm | 5.793849 | PASS / PASS ≤10.000s |
-| V-06a | 可控时钟跨午夜、双窗格切换/空闲/后台/重复事件逐事件对拍有效秒数与日期 | vue | 1.083524 | PASS / PASS ≤10.000s |
-| V-06a | 可控时钟跨午夜、双窗格切换/空闲/后台/重复事件逐事件对拍有效秒数与日期 | vm | 0.888209 | PASS / PASS ≤10.000s |
-| V-06b | 统计日历与按书明细/空日展示、先取消后确认清除，书/进度/笔记不变 | vue | 5.788194 | PASS / PASS ≤10.000s |
-| V-06b | 统计日历与按书明细/空日展示、先取消后确认清除，书/进度/笔记不变 | vm | 6.163446 | PASS / PASS ≤10.000s |
-| V-07a | 路径与上传两种导入在 64 MiB-1/64 MiB/64 MiB+1 的一致码与零脏书/原件不变 | vue | 6.949794 | PASS / PASS ≤10.000s |
-| V-07a | 路径与上传两种导入在 64 MiB-1/64 MiB/64 MiB+1 的一致码与零脏书/原件不变 | vm | 5.238726 | PASS / PASS ≤10.000s |
-| V-07b | 2048/2049 页边界、旧 512/513 迁移、1200 页大书末页真实核验与限额预算 | vue | 3.194403 | PASS / PASS ≤10.000s |
-| V-07b | 2048/2049 页边界、旧 512/513 迁移、1200 页大书末页真实核验与限额预算 | vm | 7.693282 | PASS / PASS ≤10.000s |
-| V-07c | 大书表面浏览至尾页、真实跨页选取存 Notes、错第二页/混扫描页整条拒绝、旧页锚可用 | vue | 3.587306 | PASS / PASS ≤10.000s |
-| V-07c | 大书表面浏览至尾页、真实跨页选取存 Notes、错第二页/混扫描页整条拒绝、旧页锚可用 | vm | 5.393190 | PASS / PASS ≤10.000s |
-| V-07d | 跨页 JSON 导出回导/冷开/Notes 改文、错改拒绝、草稿保留与关书后租约/worker 释放预算 | vue | 3.800465 | PASS / PASS ≤10.000s |
-| V-07d | 跨页 JSON 导出回导/冷开/Notes 改文、错改拒绝、草稿保留与关书后租约/worker 释放预算 | vm | 5.757665 | PASS / PASS ≤10.000s |
-| V-08a | 1200×800、480×900、375 宽、明暗、大字、焦点恢复、抽屉不遮挡 | vue | 3.213969 | PASS / PASS ≤10.000s |
-| V-08a | 1200×800、480×900、375 宽、明暗、大字、焦点恢复、抽屉不遮挡 | vm | 6.287071 | PASS / PASS ≤10.000s |
-| V-08b | 009 W-08 六叶当前实测及转交清单分域当前判定与证据边界 | vue | 2.829326 | PASS / PASS ≤10.000s |
-| V-08b | 009 W-08 六叶当前实测及转交清单分域当前判定与证据边界 | vm | 5.143882 | PASS / PASS ≤10.000s |
-| V-08c | 损坏记录、错误会话及缺图/缺字体变异必须被产品或测试发现 | vue | 3.812197 | PASS / PASS ≤10.000s |
-| V-08c | 损坏记录、错误会话及缺图/缺字体变异必须被产品或测试发现 | vm | 5.890842 | PASS / PASS ≤10.000s |
+| V-01a | 全局/书级覆盖、取消覆盖真移除段落规则、纸色自定义取消零写入与重置 | vue | 3.147930 | PASS / PASS ≤10.000s |
+| V-01a | 全局/书级覆盖、取消覆盖真移除段落规则、纸色自定义取消零写入与重置 | vm | 5.781963 | PASS / PASS ≤10.000s |
+| V-01b | TTF/WOFF2/TTC 字面导入选择、缺字体提示回退、坏字体拒绝与真实字形加载 | vue | 4.558703 | PASS / PASS ≤10.000s |
+| V-01b | TTF/WOFF2/TTC 字面导入选择、缺字体提示回退、坏字体拒绝与真实字形加载 | vm | 5.679074 | PASS / PASS ≤10.000s |
+| V-01c | 远程 CSS link/@import 剥除、零外网请求与离线 vendored 资产加载 | vue | 3.045796 | PASS / PASS ≤10.000s |
+| V-01c | 远程 CSS link/@import 剥除、零外网请求与离线 vendored 资产加载 | vm | 5.090671 | PASS / PASS ≤10.000s |
+| V-02a | 短语级简繁切换下第二处重复原句加批注：原文字串、CFI、前后文与冷开回访 | vue | 4.710234 | PASS / PASS ≤10.000s |
+| V-02a | 短语级简繁切换下第二处重复原句加批注：原文字串、CFI、前后文与冷开回访 | vm | 6.937522 | PASS / PASS ≤10.000s |
+| V-02b | 直排显示、注音割注开关不改原文文本、映射歧义提示且不执行原文写入 | vue | 3.153769 | PASS / PASS ≤10.000s |
+| V-02b | 直排显示、注音割注开关不改原文文本、映射歧义提示且不执行原文写入 | vm | 5.569383 | PASS / PASS ≤10.000s |
+| V-02c | RTL 方向与动作映射解析及人为错锚服务端具名拒绝 | vue | 3.329265 | PASS / PASS ≤10.000s |
+| V-02c | RTL 方向与动作映射解析及人为错锚服务端具名拒绝 | vm | 5.343243 | PASS / PASS ≤10.000s |
+| V-03a | 宽表隔离浏览末列可达、图像反色缩放操作与复制返回焦点 | vue | 2.727941 | PASS / PASS ≤10.000s |
+| V-03a | 宽表隔离浏览末列可达、图像反色缩放操作与复制返回焦点 | vm | 5.120545 | PASS / PASS ≤10.000s |
+| V-03b | 代码高亮可选、原生 MathML 与受限公式单份显示/坏式原式回退、脚注与三级目录 | vue | 3.252465 | PASS / PASS ≤10.000s |
+| V-03b | 代码高亮可选、原生 MathML 与受限公式单份显示/坏式原式回退、脚注与三级目录 | vm | 5.415095 | PASS / PASS ≤10.000s |
+| V-04a | 快捷键重绑/冲突拒绝/还原、IME 组合输入不误翻、动作表一致 | vue | 3.423137 | PASS / PASS ≤10.000s |
+| V-04a | 快捷键重绑/冲突拒绝/还原、IME 组合输入不误翻、动作表一致 | vm | 5.035153 | PASS / PASS ≤10.000s |
+| V-04b | 专注标尺/逐段/速读/自动滚动单源互斥、朗读接管先暂停、隐藏/切书停止、沉浸与续读 | vue | 5.538575 | PASS / PASS ≤10.000s |
+| V-04b | 专注标尺/逐段/速读/自动滚动单源互斥、朗读接管先暂停、隐藏/切书停止、沉浸与续读 | vm | 5.844456 | PASS / PASS ≤10.000s |
+| V-05a | 窗格会话服务合同：开/关/epoch 单调、同书唯一可写、旧会话旧序号拒绝 | vue | 0.803568 | PASS / PASS ≤10.000s |
+| V-05a | 窗格会话服务合同：开/关/epoch 单调、同书唯一可写、旧会话旧序号拒绝 | vm | 0.875323 | PASS / PASS ≤10.000s |
+| V-05b | 双书 UI 隔离、焦点决定键盘目标、草稿与进度独立、显式章节联动单轮无回声、窄屏切书 | vue | 3.383057 | PASS / PASS ≤10.000s |
+| V-05b | 双书 UI 隔离、焦点决定键盘目标、草稿与进度独立、显式章节联动单轮无回声、窄屏切书 | vm | 7.154525 | PASS / PASS ≤10.000s |
+| V-05c | 注入旧位置回执拒绝、跨格式 EPUB/PDF 窗格对照与冷开位置恢复 | vue | 3.038076 | PASS / PASS ≤10.000s |
+| V-05c | 注入旧位置回执拒绝、跨格式 EPUB/PDF 窗格对照与冷开位置恢复 | vm | 6.935468 | PASS / PASS ≤10.000s |
+| V-06a | 可控时钟跨午夜、双窗格切换/空闲/后台/重复事件逐事件对拍有效秒数与日期 | vue | 0.925461 | PASS / PASS ≤10.000s |
+| V-06a | 可控时钟跨午夜、双窗格切换/空闲/后台/重复事件逐事件对拍有效秒数与日期 | vm | 1.066055 | PASS / PASS ≤10.000s |
+| V-06b | 统计日历与按书明细/空日展示、先取消后确认清除，书/进度/笔记不变 | vue | 4.607223 | PASS / PASS ≤10.000s |
+| V-06b | 统计日历与按书明细/空日展示、先取消后确认清除，书/进度/笔记不变 | vm | 7.450903 | PASS / PASS ≤10.000s |
+| V-07a | 路径与上传两种导入在 64 MiB-1/64 MiB/64 MiB+1 的一致码与零脏书/原件不变 | vue | 6.629985 | PASS / PASS ≤10.000s |
+| V-07a | 路径与上传两种导入在 64 MiB-1/64 MiB/64 MiB+1 的一致码与零脏书/原件不变 | vm | 6.816473 | PASS / PASS ≤10.000s |
+| V-07b | 2048/2049 页边界、旧 512/513 迁移、1200 页大书末页真实核验与限额预算 | vue | 2.006964 | PASS / PASS ≤10.000s |
+| V-07b | 2048/2049 页边界、旧 512/513 迁移、1200 页大书末页真实核验与限额预算 | vm | 5.072471 | PASS / PASS ≤10.000s |
+| V-07c | 大书表面浏览至尾页、真实跨页选取存 Notes、错第二页/混扫描页整条拒绝、旧页锚可用 | vue | 2.519986 | PASS / PASS ≤10.000s |
+| V-07c | 大书表面浏览至尾页、真实跨页选取存 Notes、错第二页/混扫描页整条拒绝、旧页锚可用 | vm | 5.562553 | PASS / PASS ≤10.000s |
+| V-07d | 跨页 JSON 导出回导/冷开/Notes 改文、错改拒绝、草稿保留与关书后租约/worker 释放预算 | vue | 2.976832 | PASS / PASS ≤10.000s |
+| V-07d | 跨页 JSON 导出回导/冷开/Notes 改文、错改拒绝、草稿保留与关书后租约/worker 释放预算 | vm | 6.210727 | PASS / PASS ≤10.000s |
+| V-08a | 1200×800、480×900、375 宽、明暗、大字、焦点恢复、抽屉不遮挡 | vue | 2.695855 | PASS / PASS ≤10.000s |
+| V-08a | 1200×800、480×900、375 宽、明暗、大字、焦点恢复、抽屉不遮挡 | vm | 6.311709 | PASS / PASS ≤10.000s |
+| V-08b | 009 W-08 六叶当前实测及转交清单分域当前判定与证据边界 | vue | 2.260281 | PASS / PASS ≤10.000s |
+| V-08b | 009 W-08 六叶当前实测及转交清单分域当前判定与证据边界 | vm | 6.988000 | PASS / PASS ≤10.000s |
+| V-08c | 损坏记录、错误会话及缺图/缺字体变异必须被产品或测试发现 | vue | 3.202010 | PASS / PASS ≤10.000s |
+| V-08c | 损坏记录、错误会话及缺图/缺字体变异必须被产品或测试发现 | vm | 6.011970 | PASS / PASS ≤10.000s |
 
 ## 4. 旧 PDF 23 例分组与限额阈值迁移（`run_pdf_group.py`）
 
@@ -188,46 +188,49 @@
 ### 旧 PDF service 组（11 例）
 
 - 聚合状态：**PASS**，problems=[]
+- 报告原路径（未拷贝/未改回执）：`D:\autostack\plan-artifacts\plan-015\t03c-pipeline\runs\legacy-pdf-f02\service\report.json`（`--collect` 复核 exit=0）
 
 | 用例 | 状态 | 外层秒数 | exit |
 |---|---|---:|---:|
-| D-01 | PASS | 1.680 | 0 |
-| D-01-bytes | PASS | 3.858 | 0 |
-| D-01-leases | PASS | 1.451 | 0 |
-| D-02 | PASS | 2.523 | 0 |
-| D-02-scan | PASS | 1.857 | 0 |
-| D-02-cache | PASS | 2.455 | 0 |
-| D-03 | PASS | 0.978 | 0 |
-| D-04 | PASS | 2.428 | 0 |
-| D-04-formats | PASS | 0.603 | 0 |
-| D-05 | PASS | 4.877 | 0 |
-| D-05-main | PASS | 4.390 | 0 |
+| D-01 | PASS | 1.293 | 0 |
+| D-01-bytes | PASS | 4.321 | 0 |
+| D-01-leases | PASS | 1.244 | 0 |
+| D-02 | PASS | 2.348 | 0 |
+| D-02-scan | PASS | 2.321 | 0 |
+| D-02-cache | PASS | 2.598 | 0 |
+| D-03 | PASS | 0.868 | 0 |
+| D-04 | PASS | 1.815 | 0 |
+| D-04-formats | PASS | 0.636 | 0 |
+| D-05 | PASS | 5.282 | 0 |
+| D-05-main | PASS | 3.045 | 0 |
 
 ### 旧 PDF vue 组（7 例）
 
 - 聚合状态：**PASS**，problems=[]
+- 报告原路径（未拷贝/未改回执）：`D:\autostack\plan-artifacts\plan-015\t03c-pipeline\runs\legacy-pdf-f02-vue-r3\vue\report.json`（`--collect` 复核 exit=0）
 
 | 用例 | 状态 | 外层秒数 | exit |
 |---|---|---:|---:|
-| web-routes | PASS | 3.982 | 0 |
-| web-controls | PASS | 3.507 | 0 |
-| web-scan | PASS | 4.179 | 0 |
-| web-lifetime | PASS | 5.346 | 0 |
-| web-notes | PASS | 5.002 | 0 |
-| exchange | PASS | 3.250 | 0 |
-| highlights | PASS | 5.046 | 0 |
+| web-routes | PASS | 5.202 | 0 |
+| web-controls | PASS | 4.046 | 0 |
+| web-scan | PASS | 4.602 | 0 |
+| web-lifetime | PASS | 4.460 | 0 |
+| web-notes | PASS | 5.334 | 0 |
+| exchange | PASS | 3.592 | 0 |
+| highlights | PASS | 5.423 | 0 |
 
 ### 旧 PDF vm 组（5 例）
 
 - 聚合状态：**PASS**，problems=[]
+- 报告原路径（未拷贝/未改回执）：`D:\autostack\plan-artifacts\plan-015\t03c-pipeline\runs\legacy-pdf-f02\vm\report.json`（`--collect` 复核 exit=0）
 
 | 用例 | 状态 | 外层秒数 | exit |
 |---|---|---:|---:|
-| D-02-text | PASS | 5.757 | 0 |
-| D-02-scan | PASS | 4.461 | 0 |
-| desktop-lifetime | PASS | 5.167 | 0 |
-| desktop-exchange | PASS | 4.737 | 0 |
-| revisit | PASS | 8.899 | 0 |
+| D-02-text | PASS | 5.842 | 0 |
+| D-02-scan | PASS | 4.217 | 0 |
+| desktop-lifetime | PASS | 4.505 | 0 |
+| desktop-exchange | PASS | 4.608 | 0 |
+| revisit | PASS | 8.263 | 0 |
 
 
 
@@ -274,4 +277,10 @@ PASS range check placeholder
 
 设计稿引用：图 08（专业阅读）、图 16（宽表/公式/跨页/纸色/窄窗恢复）、图 23（TTC/WOFF2 与缺字体回退、专注互斥与退出、统计空日/明细/取消清除确认、跨页拒绝保草稿——按 015 §5 明示为 HTML/CSS 原型渲染，非 imagegen，与 08/16 视觉 token 一致）。实机截图与独立读回：V-08a 在 1200×800、480×900、375 宽及暗纸色/大字下留存宽表浮层与三级目录抽屉实机截图并核验浮层不越界、末列可达、关闭焦点路径与目录 `aria-current`；V-01/V-02 以计算样式和 DOM 原文核验纸色取消、真移除覆盖与第 2 处原句。
 
+## 8. r1 终审 F-01 修复与 r2 送审边界
 
+- r1 独立终审（`bb61e7b15e4c82eb4e254a4b9b3d1c66d6937c9a`，`docs/reviews/reader-015-r1.md`）裁决 `needs_fix`，唯一阻断项 **F-01**：`dual-host.html` 的 PDF 手动定位错误派发 `keydown`（`pdf-host.js` 监听 `change`）并调用未导出的 `window.show`，随后未确认位置即隐藏定位条，V-05 无断言覆盖。
+- F-01 修复提交：`c784509`（`dual-host.html` PDF 改派真实 `change` 事件、EPUB 走 `view.goTo(ch-1)`，先校验正整数与 `#page.max`/章节数上界，轮询确认子表面真实位置到达目标后才隐藏定位条并置 `lastManual.ok=true`，越界/超时 `ok=false` 且保留定位条与失败提示）及测试修正提交 `ed6fc6d008d52356bd37d96fede478af6b1bbff4`（V-05b/V-05c 永久正反实机按钮断言；V-07c 共享篡改回导与 V-07d 错 quote/租约释放硬化为无条件断言；`docs/specs/reader/reading-sessions-and-statistics.md` 同步 2000ms 抑制窗、`#page` `change` 与到达确认合同）。V-05c 在验证旧 EPUB 子页 `disposed` 自清理后，将 p1 子帧重载到 `r1b` 新会话避免失效面每 200ms 周期性 `showManualLocate` 干扰 p2 定位条断言；手动定位把保存页推进到第 3 页后，冷开恢复断言对应更新为实际保存的第 3 页。
+- r1 后交付证据：F-01 只改 `dual-host.html` 与测试脚本，未改 `.at`/Rust 后端，故后端预编译二进制与 `ui-t03c` Vite 产物哈希不变；JS 资产经显式同步更新快照与工作树 `manifest.json`（SHA-256 见 §头部与 `t03d-delivery.json`）。统一双档全量在 `t03d-delivery.json` 上全新跑出：`final-f01-vue` 22/22 PASS（最大叶 6.630s）与 `final-f01-vm` 22/22 PASS（最大叶 7.451s），`script_sha256`/`harness_sha256`/`inputs_sha256` 三哈希完全一致，二者 `--collect` 独立复验 exit=0、`problems=[]`。
+- 旧 PDF 23 例：因 `manifest.json` 更新及 `reading_page.at` mtime 晚于旧 AV 准备，显式重跑 `prepare_pdf_group_inputs.py` 生成 `legacy-pdf-prep-f01/inputs.json`（text/scan AV 全新准备 rc=0），随后全部三组在新的代码/资产摘要下实测：service 11/11 PASS（`legacy-pdf-f02/service`，`--collect` exit=0）、vm 5/5 PASS（`legacy-pdf-f02/vm`，`--collect` exit=0）、vue 7/7 PASS（`legacy-pdf-f02-vue-r3/vue`，`--collect` exit=0）。历史尝试（`legacy-pdf-f01` 的 D-02 浏览器 shutdown 10.06s 与 vm 旧 AV `source changed`、`legacy-pdf-f02` 及 `legacy-pdf-f02-vue-r2` 的 `web-lifetime` 2s worker close 等待在高负载尖峰超时）全部原目录保留未覆盖；低负载（CPU 19%）下 `web-lifetime` 单测 4/4 PASS 且整组 7/7 PASS，三组各自报告内 `common` 与回执哈希自洽、`--collect` 全 exit=0。
+- 直接复用的预构建证据（对应后端二进制、`ui-t03c` Vite bundle、`verify_reading_preferences.py` 与 `verify_epub.py` 在 F-01 中零改动，故无需重跑）：`prefs-r2`（`verify_reading_preferences.py --inputs` 双档各 28/28 PASS）、预构建非 `--auto` `verify_epub.py`（22/22 PASS）、`self-test`（5/5 灵敏度反例 PASS）。
