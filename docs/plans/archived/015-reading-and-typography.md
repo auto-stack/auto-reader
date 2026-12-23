@@ -1,12 +1,14 @@
 ---
 plan_id: READER-015
-status: reviewed
+status: archived
+delivered: true
+delivery_commit: 29353265bac255d7867db6b17e1ce887132247c8
 feature_name: 专业阅读体验与排版
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 8
+current_step: 9
 total_steps: 10
 base_branch: main
 base_commit: a882a1728a06a75c6fd1da39be767c05bafceb91
@@ -34,23 +36,23 @@ touched_goals: []
 
 ## 3. 技术栈
 
-Reader 的 `.at` 服务与 AutoUI 页面，离线 Foliate 3d794195、PDF.js 6.2.108、Hayro 0.7 原件核验。Vue 与 Windows 原生 VM 的 AV / WebView2 都要实际展示正文。沿用 [主题合同](../specs/theme-adoption.md) 的宿主外壳与正文纸色分层。工具和图像只用于研究与测试。新增简繁转换、字体容器、公式或代码渲染依赖先记录版本、许可、离线资产和替换边界。
+Reader 的 `.at` 服务与 AutoUI 页面，离线 Foliate 3d794195、PDF.js 6.2.108、Hayro 0.7 原件核验。Vue 与 Windows 原生 VM 的 AV / WebView2 都要实际展示正文。沿用 [主题合同](../../specs/theme-adoption.md) 的宿主外壳与正文纸色分层。工具和图像只用于研究与测试。新增简繁转换、字体容器、公式或代码渲染依赖先记录版本、许可、离线资产和替换边界。
 
 ## 4. 需求分析与背景调查
 
-依据 [产品设计 §3～7](../design/01-product-design.md)、[跨计划设计](../design/10-readest-delivery.md)、[路线 015](../roadmap-v0.6.md#reader-015)、[能力分工](../research/readest/ownership.md#reader-015)、[固定版对照](../research/readest/capability-matrix.md) 和 [009 §12.2](archived/009-workspace-delivery-and-import-seams-closure.md)。用户要求为七项计划标明源码参照，设计图集中留存并先于 UI 实施。本次仅编制计划，后续按已授权范围在 Reader 和必要依赖仓工作，不推送。主检出只记计划，共享仓其他改动原样保留。
+依据 [产品设计 §3～7](../../design/01-product-design.md)、[跨计划设计](../../design/10-readest-delivery.md)、[路线 015](../../roadmap-v0.6.md#reader-015)、[能力分工](../../research/readest/ownership.md#reader-015)、[固定版对照](../../research/readest/capability-matrix.md) 和 [009 §12.2](009-workspace-delivery-and-import-seams-closure.md)。用户要求为七项计划标明源码参照，设计图集中留存并先于 UI 实施。本次仅编制计划，后续按已授权范围在 Reader 和必要依赖仓工作，不推送。主检出只记计划，共享仓其他改动原样保留。
 
-- [阅读页](../../src/front/pages/reading_page.at) 的 `.PrefEnum`、`.PrefReset`、`.ToggleHelp` 已连通偏好和帮助，CJK 槽有状态显示。现有泛用纸色和 TXT/MD 档位需保留。[引擎适配器](../../src/assets/engine-assets/engine-adapter.js) 的 `onKey` 只处理方向和翻页键，`prefsCss` 关掉强制覆盖仍会生成段落规则。
-- [PDF 服务](../../src/back/reader_pdf/engine.rs) 目前限 16 MiB、512 页，`check_range` 按单页复算。外层 [书库](../../src/back/library.at) 和 [上传](../../src/back/uploads.at) 还有传输限制。[012 终审](../reviews/reader-012-r2.md) 仅证明当时的 34 项，桌面回访 9.9804544 秒接近 10 秒限时。011 旧原生界面跳过项须在当前宿主复测。
+- [阅读页](../../../src/front/pages/reading_page.at) 的 `.PrefEnum`、`.PrefReset`、`.ToggleHelp` 已连通偏好和帮助，CJK 槽有状态显示。现有泛用纸色和 TXT/MD 档位需保留。[引擎适配器](../../../src/assets/engine-assets/engine-adapter.js) 的 `onKey` 只处理方向和翻页键，`prefsCss` 关掉强制覆盖仍会生成段落规则。
+- [PDF 服务](../../../src/back/reader_pdf/engine.rs) 目前限 16 MiB、512 页，`check_range` 按单页复算。外层 [书库](../../../src/back/library.at) 和 [上传](../../../src/back/uploads.at) 还有传输限制。[012 终审](../../reviews/reader-012-r2.md) 仅证明当时的 34 项，桌面回访 9.9804544 秒接近 10 秒限时。011 旧原生界面跳过项须在当前宿主复测。
 - Readest 只读基准为 v0.12.16，提交 `3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3`。下表链接直达该提交的函数或调用处。行为和测试思路可借鉴，React、Tauri、账户及其存储结构不直接接入 Reader。仅按固定版本的已发布功能计数，新增体验另记。
 
 ## 5. 详细设计
 
-[图 16 排版细节](../design/reader-ui/16-layout.png) · [按操作放大](../design/reader-ui/index.html#16-layout)。左上、右上、左下、右下依次为宽表与公式、跨页标注、纸色编辑、窄窗切书。V-03 用宽表与公式核对横向浏览和重排。V-07 按同一条跨页批注检查起止原文，不能产生两条重复记录。V-01 检查自定义色取消后恢复原值。V-05 在窄屏切换两本书，无法恢复的一侧支持手动定位。
+[图 16 排版细节](../../design/reader-ui/16-layout.png) · [按操作放大](../../design/reader-ui/index.html#16-layout)。左上、右上、左下、右下依次为宽表与公式、跨页标注、纸色编辑、窄窗切书。V-03 用宽表与公式核对横向浏览和重排。V-07 按同一条跨页批注检查起止原文，不能产生两条重复记录。V-01 检查自定义色取消后恢复原值。V-05 在窄屏切换两本书，无法恢复的一侧支持手动定位。
 
 ### 设计图与交互
 
-[统一图册](../design/reader-ui/index.html#08-reading) · [08 专业阅读](../design/reader-ui/08-reading.png) · [03 正文](../design/reader-ui/03-reading.png) · [04 工具](../design/reader-ui/04-tools.png) · [05 PDF](../design/reader-ui/05-pdf.png) · [07 夜读](../design/reader-ui/07-night.png)。
+[统一图册](../../design/reader-ui/index.html#08-reading) · [08 专业阅读](../../design/reader-ui/08-reading.png) · [03 正文](../../design/reader-ui/03-reading.png) · [04 工具](../../design/reader-ui/04-tools.png) · [05 PDF](../../design/reader-ui/05-pdf.png) · [07 夜读](../../design/reader-ui/07-night.png)。
 
 | 对应区域 | 实施前要标定的交互 | 用例 |
 |---|---|---|
@@ -61,7 +63,7 @@ Reader 的 `.at` 服务与 AutoUI 页面，离线 Foliate 3d794195、PDF.js 6.2.
 
 所有新增或改版状态先用内置生图工具出稿，集中存到 `docs/design/reader-ui/`，在图册登记提示词、适用状态和版本，并在本节引用后再写界面。图 16 补充宽表、公式、跨页浮条、颜色编辑与窄窗恢复。其余未覆盖状态按同一规则补图。参考真实书的文字、控制命名及可达路径以本节和实际数据为准。验收另存实机截图与操作证据。
 
-补充图 [23 阅读细节补充](../design/reader-ui/23-reading-states.png) · [图册定位](../design/reader-ui/index.html#23-reading-states)（分支 `codex/reader-015-dev` 先行提交，merge 后入主检出路径）：左上对应 V-01/V-02 的 TTC 字面/WOFF2、缺失字体回退、简繁与横竖排/方向预览及取消零写入；右上对应 V-04 的阅读标尺、单源自动推进、互斥与退出路径；左下对应 V-06 的空日、按书明细与可取消清除确认；右下对应 V-07 的跨页浮条拒绝后草稿保留、零部分写入和大书导入限额反馈。本运行时未暴露 imagegen 工具，图 23 按 08/16 同一视觉 token 用 HTML/CSS 原型渲染并在图册 README 与 `plan-prompts.json` 明示非 AI 生图，其余既有生图稿原样复用。
+补充图 [23 阅读细节补充](../../design/reader-ui/23-reading-states.png) · [图册定位](../../design/reader-ui/index.html#23-reading-states)（分支 `codex/reader-015-dev` 先行提交，merge 后入主检出路径）：左上对应 V-01/V-02 的 TTC 字面/WOFF2、缺失字体回退、简繁与横竖排/方向预览及取消零写入；右上对应 V-04 的阅读标尺、单源自动推进、互斥与退出路径；左下对应 V-06 的空日、按书明细与可取消清除确认；右下对应 V-07 的跨页浮条拒绝后草稿保留、零部分写入和大书导入限额反馈。本运行时未暴露 imagegen 工具，图 23 按 08/16 同一视觉 token 用 HTML/CSS 原型渲染并在图册 README 与 `plan-prompts.json` 明示非 AI 生图，其余既有生图稿原样复用。
 
 ### Readest 调用路径与 Reader 落点
 
@@ -123,7 +125,7 @@ Reader 的 `.at` 服务与 AutoUI 页面，离线 Foliate 3d794195、PDF.js 6.2.
 | V-07 | 走两种导入，边界前一点、边界值和越界样本。缩放、旋转、跨页选取、Notes 改文、冷开及回导 | 大书需实际读到尾页，采集内存峰值和关书后工作线程数。替换第二页或混入扫描页整条拒绝，不产生部分共享记录，旧页锚仍可用 | AC-04 |
 | V-08 | 实机录制 1200×800、480×900、375 宽、明暗、大字、IME、键盘。复查 009 移交清单及 012 旧版本回归 | 对照冻结稿和真实参考的主要区域、密度、焦点与读回。逐条写当前判定及所属计划，不能由旧截图推定通过。损坏记录、错误会话及缺图需被测试发现 | AC-05 |
 
-从实施树根运行。`$auto` 是已核验 CLI 绝对路径，`$out` 指向本轮全新工件目录，`$inputs` 和 `$notesUI` 是按 [012 报告](../reports/reader-012-pdf.md) 重新构建的输入清单与 Notes 页面。新增脚本由 T-01 建立，按场景分批加入真实断言。下列模板中的 `$p` 分别取 `vue`、`vm`。
+从实施树根运行。`$auto` 是已核验 CLI 绝对路径，`$out` 指向本轮全新工件目录，`$inputs` 和 `$notesUI` 是按 [012 报告](../../reports/reader-012-pdf.md) 重新构建的输入清单与 Notes 页面。新增脚本由 T-01 建立，按场景分批加入真实断言。下列模板中的 `$p` 分别取 `vue`、`vm`。
 
 ```powershell
 python -B tests/product/verify_reading_preferences.py --profile $p --auto-bin $auto --out-dir "$out/prefs-$p"
@@ -158,7 +160,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - [x] T-05 · work · 依赖 T-01 及 Notes 新来源支持。扩展 `pdf-host.js`、`pdf.at`、`engine.rs`、`sharedio.at` 及上传限制，串行整合共享会话。V-07、SD-04、AC-04。
 - [x] T-06 · work · 依赖 T-02～05。运行 V-08、旧组及全新样本，逐步核对 009 历史项，写 `docs/reports/reader-015.md`。AC-05。
 - [x] T-07 · review · 依赖 T-06。暂停写入，独立复验并在 `docs/reviews/reader-015-r1.md` 记录提交与裁决。AC-06。
-- [ ] T-08 · merge · 依赖 T-07。主干合并验证，核 SD-01～04 和文档导航，归档并保留实际剩余任务。AC-07。
+- [x] T-08 · merge · 依赖 T-07。主干合并验证，核 SD-01～04 和文档导航，归档并保留实际剩余任务。AC-07。
 - [ ] T-09 · merge · 依赖 T-08。核交付提交和工件留存，按仓库保护检查处置本计划工作树，登记清理实况和计数。AC-07。
 
 ## 9. 复审记录
@@ -178,6 +180,10 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - 2026-12-23 · stage: review | plan_id: READER-015 | plan_revision: 1 | review_scope: final | outcome: **needs_fix**（final r1，AC-03 未过：F-01 PDF 手动定位静默无效且 V-05 零断言覆盖；AC-00/01/02/04 满足，AC-05 预构建替代范围内满足） | reviewed_commit: `0f8d8a758685ea00a96176ce3fe8e47775e733de`（纯文档提交 `bb61e7b15e4c82eb4e254a4b9b3d1c66d6937c9a` 仅新增 `docs/reviews/reader-015-r1.md`，`src/tests` 零改动） | review_evidence: reviewer 独立重放 9 叶（vue V-01b/V-04b/V-07a/V-07d/V-08c、vm V-02a/V-05b/V-05c/V-07c）全 PASS 且外层 ≤7.531648s，`--collect` vue/vm exit=0 且 problems=[]，`--self-test` 5/5 PASS（0.436s）；F-01 实机点击 `manualLocate(3)` PDF 仍停第 1 页且定位条被隐藏（EPUB 对照 section=1 正常） | formal_review: `docs/reviews/reader-015-r1.md`（分支提交 `bb61e7b`） | finding: F-01（`dual-host.html:127-137` PDF 分支派 `keydown` 而 `pdf-host.js` 监听 `change` 且 `window.show` 未导出；需修 `manualLocate`、V-05 永久断言并同步 SD-03） | next: status 回 `executing`，reopen T-04 交 work 修复 F-01，完成后回 `execution_done` 再交独立 final review r2；merge 待收尾门见 Review §10。
 - 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: **F-01 修复完成，T-04 重验勾回，回 `execution_done`** | fix: `dual-host.html` `manualLocate` 改为 PDF 写 `#page` 后派真实 `change` 事件（不再派 `keydown`、不再调未导出的 `window.show`）、EPUB 调 `view.goTo(ch-1)`；先校验正整数与 `#page.max`/章节数上界，轮询确认子表面真实位置到达目标后才隐藏定位条并置 `lastManual.ok=true`，越界/超时 `ok=false` 且保留定位条显示失败提示。永久正反断言落 V-05b（EPUB 填 2 跳节 1 隐条、填 999 拒）、V-05c（PDF 填 3 到页 3 隐条、填 999 拒且留页 3，恢复冷开断言实际保存的第 3 页），并硬化 V-07c/V-07d 为无条件断言；SD-03 同步 2000ms 抑制窗、`#page` `change` 与到达确认合同 | fix_commits: F-01 修复 `c784509`（代码+测试+SD-03）及测试稳定性修正 `ed6fc6d008d52356bd37d96fede478af6b1bbff4`（V-05c 在验证旧 EPUB 子页 `disposed` 后重载 p1 子帧至 `r1b` 新会话，消除失效面每 200ms 周期 `showManualLocate` 干扰；连跑验证双档全 PASS） | evidence: F-01 未改 `.at`/Rust 后端，复用 t03c 预编译二进制与 `ui-t03c`，JS 资产同步入 `manifest.json`（SHA `f84ab2…`）并生成 `t03d-delivery.json`。全新统一全量 `t03c-pipeline/runs/final-f01-vue/report.json`（22/22 PASS、最大叶 6.630s）与 `final-f01-vm/report.json`（22/22 PASS、最大叶 7.451s），三哈希一致且 `--collect` 独立复验 exit=0、`problems=[]`；旧 PDF 23 例以重准备的 `legacy-pdf-prep-f01/inputs.json`（绑定当前工作树 AV）实测 service 11/11（`legacy-pdf-f02/service`）、vm 5/5（`legacy-pdf-f02/vm`）、vue 7/7（`legacy-pdf-f02-vue-r3/vue`）全 PASS，`--collect` 全部 exit=0（历史 shutdown/worker close 负载抖动失败目录原样保留）。预构建偏好 `--inputs`（`prefs-r2` 双档 28/28）、预构建 `verify_epub.py`（22/22）、`--self-test`（5/5）因对应二进制/UI/脚本零改动直接复用 | report: `docs/reports/reader-015.md` | reviewed_candidate: `24938bebbb059e6e6abec47490db8b57ae604226`（`ed6fc6d` 之上的纯文档提交，`src`/`tests` 零 diff，工作树干净，r1 Review `bb61e7b` 与历史回执全部保留） | next: T-07 暂停写入，交原独立 reviewer 做 final review r2。
 - 2026-12-23 · stage: review | plan_id: READER-015 | plan_revision: 1 | review_scope: final | round: 2 | outcome: **pass（final pass）** | reviewed_commit: `24938bebbb059e6e6abec47490db8b57ae604226`（被测 `src`/`tests` 与 `ed6fc6d` 零 diff；r2 纯文档提交 `dc70cc64a76b7bb15b6e645c269aa2580f0aced8` 仅新增 `docs/reviews/reader-015-r2.md`；r1 `docs/reviews/reader-015-r1.md` 原样保留未改） | baseline: 主检出送审计划 `b596f57`（sha256 `e90529dbe37360ca6d9f49853f85de1b456fc5718448febcbe2d03b1f5fe47be`），输入清单 `t03d-delivery.json`（sha `74e124ef6b2c02fd3f6dfe6db65d186ab7498e56efff2c65d10bb684eb644a2a`），runner/harness sha 与双报告一致 | review_runs: reviewer 亲跑 5 组 `--collect`（`final-f01-vue`/`vm` 各 22/22 与旧 PDF 11/11、5/5、7/7 全 exit=0、problems=[]）；F-01 双档真实点击探针 PASS（PDF 页 3 正确定位/999 保条且仍第 3 页，EPUB 节 1 正向及 999/0/-1/1.5/abc 非法全拒），另核跨格式 EPUB→PDF 联动 `#page` `change` 单轮无回声 PASS（1.057s）；独立全新目录重放 V-05b（vue 3.368s / vm 空窗 7.118s）、V-05c（vue 空窗 3.120s / vm 6.884s）、硬化叶 V-07c（vue 3.358s）与 V-07d（vm 6.989s）全 PASS ≤10s；外部 `plan-1419` 并发编译期间的慢/失败重试已全量留痕于 Review §5.3，并在干净占用窗口复测通过 | ac_result: AC-00～AC-05 全满足（F-01 闭环，V-05c 旧会话/冷恢复覆盖未削弱，V-07c/d 硬化真实），SD-01～SD-04 与实现一致，`--self-test` 5/5 证据身份不变；r1 非阻断项（轮询 `epoch` 标签、统计时钟口径文字、`pdf_cold_resumed_page` 测量标签小瑕疵）未掩盖未恶化并列入 Review §7 归档备注 | review_file: `docs/reviews/reader-015-r2.md` | next: `status: reviewed`、T-07 勾 `[x]`，进入 merge T-08/T-09（归档 `docs/plans/archived/015-reading-and-typography.md` 并 `status: archived`、`docs/README.md` 与 `docs/roadmap-v0.6.md` 015 行及归档链接更新、规范 `proposed`→canonical、合并后显式预构建并用带占用门统一入口做组合复测、wt-guard 清理与 `.retention` 登记）。
+
+- 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: landed | outcome: **pass** | landing: `codex/reader-015-dev` rebase 到 `main`（`c573ba8`）后 `git merge --ff-only` 落地为 `29353265bac255d7867db6b17e1ce887132247c8`；rebase 前后 `wt-guard.ps1` 均 exit=0，`git range-diff` 22/22 全部 `=` 等价；原 `reviewed_commit` `24938bebbb059e6e6abec47490db8b57ae604226` → rebase 后 `3bb9c11`（rebase 后分支顶端 `dc70cc6` → `2935326`）；`src`/`tests` tree SHA 前后与 `main` 均为 `b91174f98927e6b18296365d044a0f5a3fde058b` / `d7a05be8df1df58be61ef6743231ef0c83c76cc3`；主检出他人脏文件与未跟踪文件未触碰 | next: canonical_verified 与 AC-07 合并后组合复测。
+- 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: canonical_verified | outcome: **pass（含 T-08 AC-07 合并后组合复测）** | canonical: 交付 `src`/`tests` tree 与送审被测逐字相同（`git diff` 为空），SD-01～SD-04 与实现一致并随 merge 发布（`reading-preferences.md` 与新建 `reading-sessions-and-statistics.md` `proposed`→`canonical`，`readest-interface-parity.md`/`pdf-reading.md` 头部 015 交付发布标记同步；`supersedes_spec_components` 5 文件与 `new_spec_components` 1 文件均存在，零 legacy `specs.json` 写入） | post_merge_evidence: 新显式全量预构建 `pm015-delivery.json`（新快照 `ws/pm015` 身份、gen-vue/cargo dev/Vite/AV 全新执行，inputs sha `7248498f07d8a1a2…`）上自带 `machine_occupancy` 门统一双档 `vue` 22/22 PASS（max 6.560s）、`vm` 22/22 PASS（max 7.165s）均 `--collect` exit=0、三哈希一致；旧 PDF 三组 11/7/5 全 PASS 且 `--collect` exit=0、`common.assets` 等于合并树 `manifest.json`；预构建偏好 `vue`/`vm` 各 28/28 PASS。外部 `plan-1419` 编译占用经 ≤60s 有界等待至 `cargo/rustc=0` 后启动（各阶段等待明细见报告 §9.3），全程完整耗时/逐叶秒数/会话两表固化在 `docs/reports/reader-015.md` §9。未重跑项（`verify_epub.py`、`--self-test`）因对应树 SHA 不变按 r2 基线复用并如实标注 | next: archived（T-09 清理未做前保留真实未完成计数）。
+- 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: archived | outcome: **archived（T-00～T-08 完成 9/10，T-09 待清理）** | archive_facts: 计划 `git mv` 至 `docs/plans/archived/015-reading-and-typography.md`，`status: archived`、`delivered: true`、`delivery_commit: 29353265bac255d7867db6b17e1ce887132247c8`，`current_step: 9`（T-08 `[x]`、T-09 `[ ]` 如实待清理后勾）；§9 全部历史回执（含 r1 `needs_fix` reopen 与 r2 `pass`）保留；r1/r2 Review 原样保留（`docs/reviews/reader-015-r1.md`、`docs/reviews/reader-015-r2.md`） | links_and_nav: `docs/README.md`（015 行归档、状态 10/10 口径含 r2 报告链接、分组标题、现实现 SD-03 链接与 23 张设计稿计数）、`docs/roadmap-v0.6.md`（仅 015 行与导语状态，015 行链接改归档并记交付范围与 55 行分母差距边界）、`docs/design/10-readest-delivery.md`、`docs/research/readest/ownership.md`、`docs/design/reader-ui/README.md` 与 `index.html`（015 三图标注已交付并链接归档计划）均已更新；11 份 Markdown 共 285 条本地链接脚本检查 0 断裂，`index.html` 内联脚本 `node --check` rc=0。`roadmap-v0.6.md` 采用 HEAD blob 仅暂存 015 hunk，他人未提交 hunk 与 `00-intro.md` 脏改动原样留在工作树未提交。归档口径已按 Review r2 §7 第 1/2 条记录轮询 `epoch` 字段与统计时钟接口实现 delta | next: T-09 wt-guard 清理工作树与分支、证据留存 zip 与 `.retention` 登记，完成后勾 T-09 并置 `current_step: 10`。
 
 ## 10. 待澄清事项
 

@@ -1,6 +1,6 @@
 # reader/reading-sessions-and-statistics（SD-03，READER-015）
 
-状态：proposed · 2026-12-23（READER-015 T-01/T-04 冻结与实现；随 015 merge 发布为 canonical）。
+状态：canonical · 2026-12-23（READER-015 SD-03；T-01/T-04 冻结与实现，r2 终审通过后随 015 交付发布）。
 范围：每窗格独立阅读会话与序号回执、双书对照表面、有效阅读时长统计与清除边界。覆盖 AC-03（V-05、V-06）。
 
 ## 1. 窗格会话模型与持久化

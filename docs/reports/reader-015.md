@@ -1,7 +1,7 @@
 # READER-015 · 专业阅读体验与排版交付报告
 
 - 计划：`READER-015`（`docs/plans/archived/015-reading-and-typography.md`，原路径 `docs/plans/015-reading-and-typography.md`）
-- 分支 / 提交：`codex/reader-015-dev`，交付候选提交 `ed6fc6d008d52356bd37d96fede478af6b1bbff4`
+- 分支 / 提交：`codex/reader-015-dev`（已 FF 合入 `main`，落地提交 `29353265bac255d7867db6b17e1ce887132247c8`），送审被测代码提交 `ed6fc6d008d52356bd37d96fede478af6b1bbff4`，原 `reviewed_commit` `24938bebbb059e6e6abec47490db8b57ae604226`（rebase 映射 `3bb9c11`），终审 `pass` 见 [r2 Review](../reviews/reader-015-r2.md)（r1 见 [r1 Review](../reviews/reader-015-r1.md)）
 - 预构建输入清单：`D:/autostack/plan-artifacts/plan-015/t03c-pipeline/builds/t03d-delivery.json`（清单 SHA-256 `74e124ef6b2c02fd3f6dfe6db65d186ab7498e56efff2c65d10bb684eb644a2a`）
 - 预构建后端二进制：`C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/t03a-bd3be5da-back.exe`（SHA-256 `96b076560c9f20c8fe69e9a75e09573fcd85c7aee9edd1ea99e6082e7df67e25`）
 - 预构建 UI 清单：`D:/autostack/plan-artifacts/plan-015/t03c-pipeline/builds/ui-t03c.json`（SHA-256 `8da2728ee6c501815ffd18463d645291d76cc05d8453c22b1e35457e23e1bf90`）
@@ -284,3 +284,158 @@ PASS range check placeholder
 - r1 后交付证据：F-01 只改 `dual-host.html` 与测试脚本，未改 `.at`/Rust 后端，故后端预编译二进制与 `ui-t03c` Vite 产物哈希不变；JS 资产经显式同步更新快照与工作树 `manifest.json`（SHA-256 见 §头部与 `t03d-delivery.json`）。统一双档全量在 `t03d-delivery.json` 上全新跑出：`final-f01-vue` 22/22 PASS（最大叶 6.630s）与 `final-f01-vm` 22/22 PASS（最大叶 7.451s），`script_sha256`/`harness_sha256`/`inputs_sha256` 三哈希完全一致，二者 `--collect` 独立复验 exit=0、`problems=[]`。
 - 旧 PDF 23 例：因 `manifest.json` 更新及 `reading_page.at` mtime 晚于旧 AV 准备，显式重跑 `prepare_pdf_group_inputs.py` 生成 `legacy-pdf-prep-f01/inputs.json`（text/scan AV 全新准备 rc=0），随后全部三组在新的代码/资产摘要下实测：service 11/11 PASS（`legacy-pdf-f02/service`，`--collect` exit=0）、vm 5/5 PASS（`legacy-pdf-f02/vm`，`--collect` exit=0）、vue 7/7 PASS（`legacy-pdf-f02-vue-r3/vue`，`--collect` exit=0）。历史尝试（`legacy-pdf-f01` 的 D-02 浏览器 shutdown 10.06s 与 vm 旧 AV `source changed`、`legacy-pdf-f02` 及 `legacy-pdf-f02-vue-r2` 的 `web-lifetime` 2s worker close 等待在高负载尖峰超时）全部原目录保留未覆盖；低负载（CPU 19%）下 `web-lifetime` 单测 4/4 PASS 且整组 7/7 PASS，三组各自报告内 `common` 与回执哈希自洽、`--collect` 全 exit=0。
 - 直接复用的预构建证据（对应后端二进制、`ui-t03c` Vite bundle、`verify_reading_preferences.py` 与 `verify_epub.py` 在 F-01 中零改动，故无需重跑）：`prefs-r2`（`verify_reading_preferences.py --inputs` 双档各 28/28 PASS）、预构建非 `--auto` `verify_epub.py`（22/22 PASS）、`self-test`（5/5 灵敏度反例 PASS）。
+
+## 9. T-08 合并与合并后组合复测（AC-07，交付终态记录）
+
+### 9.1 合并落地与等价性证据
+
+- 终审：r1 `docs/reviews/reader-015-r1.md`（`needs_fix`：F-01 PDF 手动定位）已由 F-01 修复闭环；r2 `docs/reviews/reader-015-r2.md`（`pass`）终审通过，原 `reviewed_commit` = `24938bebbb059e6e6abec47490db8b57ae604226`。
+- Rebase 与 FF 落地：`codex/reader-015-dev` rebase 到 `main`（`c573ba8`），rebase 前工作树与 rebase 后 `wt-guard.ps1` 均 exit=0；`git range-diff` 22/22 提交全部 `=` 等价。分支顶端由 `dc70cc64` 变为 `29353265`，被审 `24938be` 的 rebase 对应提交为 `3bb9c11`；`main` 经 `git merge --ff-only` 快进到 **`29353265bac255d7867db6b17e1ce887132247c8`**（landing 交付提交，front matter `delivery_commit`）。
+- 代码/测试树身份不变：rebase 前后及 `main` 上 `src` tree SHA 均为 `b91174f98927e6b18296365d044a0f5a3fde058b`，`tests` tree SHA 均为 `d7a05be8df1df58be61ef6743231ef0c83c76cc3`（相对被测 `ed6fc6d` 的 `src`/`tests` 零 diff）。主检出他人未提交的 `00-intro.md`、`roadmap-v0.6.md` 局部行及未跟踪文件全部原样保留。
+
+### 9.2 合并后显式预测试准备（不复用旧快照身份）
+
+按 Review r2 §8 收尾门要求，在合并树等价源上全量显式执行 `prepare_reading_build.py`（**未使用** `--skip-gen`/`--skip-cargo`/`--skip-vite`），产出全新快照 `snapshot`（`D:/autostack/plan-artifacts/plan-015/post-merge/build/ws/pm015`）、全新 `source_fingerprint`（`1e579e3a46924bb0bf8ce918e0e6484e0149fc8977021abf74a8c6e61d9f81c9`）、新 `gen-vue`（`245.939505` s）、`cargo build --offline` dev（`27.294679` s）、新 Vite dev bundle（`26.413669` s）、fixtures 与种子/AV 预编译路由，并另以 `prepare_pdf_group_inputs.py` 为旧 PDF 组重准备绑定项目根的 text/scan AV（墙钟 196.608 s，rc=0）。统一测试体零构建，全部绑定 `pm015-delivery.json`（inputs sha256 `7248498f07d8a1a22fa74da0b69febd4a52df5220df4a18ef0090717de7ac7cb`）。
+
+新二进制 SHA-256 `5b4955a7e7475c1153ce378068d164a46db512b1162f1d395c20f92acdb347f1`，新 `engine_manifest.json` SHA-256 `c95d2e9e51c6417c2091681cd92cf7eb24bdc89cd18a9a03992a3fe7f2fcbb9f`，runner `script_sha256`（`3fba13aeaf0d990d…`）与 harness `harness_sha256`（`5505971135708322…`）与送审基线逐字一致，双统一报告 `inputs_sha256` 一致。
+
+### 9.3 机器占用检查与统一结果
+
+测试纪律要求的机器占用门：外部 `plan-1419`（`D:/autostack/.wt/lang-1419/auto-lang`）在收尾前运行 `fixed-tests.py ace-syntax ace-source --prepare-only`、`cargo nextest archive -p ace-core` 与 `cargo test --no-run` 等编译批次（观察 cargo/rustc 6～15 个并发）。本会话不停止他人进程，采用 ≤60s（30s 轮询，空窗确认间隔 15s）有界等待至 `cargo/rustc=0` 后才启动预构建与各统一批；统一入口自身亦带 `machine_occupancy` 门（非 `--case` 旁路），下表 `resource_wait_s` 为 runner 内部门等待。
+
+- 阶段 `pre-prep`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `490.8` s，检查次数 38。
+- 阶段 `pre-unified-vue`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `16.0` s，检查次数 2。
+- 阶段 `pre-unified-vm`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `46.3` s，检查次数 3。
+- 阶段 `pre-legacy-prep`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `15.9` s，检查次数 2。
+- 阶段 `pre-legacy-groups`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `15.8` s，检查次数 2。
+- 阶段 `pre-prefs-vue`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `15.9` s，检查次数 2。
+- 阶段 `pre-prefs-vm`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `15.9` s，检查次数 2。
+- 阶段 `pre-unified-vue-r2`：启动前有界等待（30s 间隔、间隔 15s 连续两次确认 `cargo/rustc=0` 且无其他统一测试进程）实测 `15.788` s，检查次数 2。
+
+- 统一 `vue`：状态 `PASS`，PASS 22/22，`max` 外层叶 6.560271 s，`problems=[]`，独立 `--collect` exit=0。
+- 统一 `vm`：状态 `PASS`，PASS 22/22，`max` 外层叶 7.164539 s，`problems=[]`，独立 `--collect` exit=0。
+- 保留的前一次尝试（未覆盖）：目录 `D:\autostack\plan-artifacts\plan-015\post-merge\runs\unified-vue`，status=FAIL，PASS 21/22，最大外层 11.996841s，`--collect` exit=1。原因：V-07c 子体 body_s=1.585348（子体 status=PASS、error 为空），外层子进程总墙钟 11.996841s，差值约 10s 发生在子体完成写 child.json 后的进程退出/句柄回收阶段；本轮外部 cargo 曾短暂重启 2 个进程，后复核 cargo/rustc=0。原目录未改动。。下表与计数采用其后全新 `--out-dir` 完整重跑并通过的门结果。
+
+- 复用基线说明：上述合并后统一双档 22/22 与旧 PDF 23 例、预构建偏好双档 28/28×2 全部为本次合并后新输入/新运行实测；`verify_epub.py` 22/22 与 `--self-test` 5/5 未在新 `pm015` 上重跑（EPUB 导入服务与 self-test 反例代码树 SHA 与 r2 通过时逐字相同，作为 r2 基线复用证据保留，不虚报为本轮重跑）。旧 `verify_epub_product.py` 仍因体内多轮 `auto run` 与退役入口不在零构建纪律下直接执行（同 r2 Review §4.3 / AC-05 边界）。
+
+### 9.4 合并后会话报告（测试纪律指定两表）
+
+| Test module / actual scope | Result and executed/excluded counts | Preparation/build | Discovery | Tests | Cleanup | Total wall time |
+|---|---|---:|---:|---:|---:|---:|
+| 合并后显式预构建 `prepare_reading_build.py`（gen-vue+cargo dev offline+Vite+fixtures+seed/AV，新快照 `ws/pm015`） | 成功产出 `pm015-delivery.json`（阶段计数 1/1） | 545.571（其中 gen-vue 245.940、cargo dev 27.295、vite 26.414） | — | 0（测试外准备） | 0 | 545.571 |
+| 合并后统一 `verify_professional_reading.py --profile vue`（22 叶全量，自带 `machine_occupancy` 门） | PASS 22 / 执行 22 / 排除 0 | 0（复用本次显式预构建） | 0.242（共享 `--list`） | 48.117（setup+body 求和） | 4.583 | 69.986（runner 自报含 collect 68.114，资源等待 1.651） |
+| 合并后统一 `verify_professional_reading.py --profile vm`（22 叶全量，真实 AV+WebView2） | PASS 22 / 执行 22 / 排除 0 | 0（复用本次显式预构建） | 0.242（共享 `--list`） | 99.547（setup+body 求和） | 4.030 | 119.207（runner 自报含 collect 117.155，资源等待 1.781） |
+| 合并后旧 PDF `run_pdf_group.py` 三组（service 11 / vue 7 / vm 5，共 23 例） | 各组 PASS（详见下方逐例表，0 FAIL/NOT_RUN） | AV 重准备见 `legacy_prep`（196.608s） | 0（显式分组） | 见各组逐例 `seconds` 之和 | 含在各例内 | 分组驱动墙钟 85.992 |
+| 合并后预构建偏好 `verify_reading_preferences.py --profile vue --inputs`（P-01～P-05 共 28 records） | PASS 28 / 执行 28 / SKIP 抵扣 0 | 0（预构建） | 0（固定枚举） | 未单列分阶段（summary 未给分项，不虚构） | 含在墙钟内 | 48.208 |
+| 合并后预构建偏好 `verify_reading_preferences.py --profile vm --inputs`（P-01～P-05 共 28 records） | PASS 28 / 执行 28 / SKIP 抵扣 0 | 0（预构建） | 0（固定枚举） | 未单列分阶段（summary 未给分项，不虚构） | 含在墙钟内 | 50.763 |
+
+### 9.5 合并后逐叶外层实测秒数
+
+`vue`（22/22 PASS）：
+
+| 叶 ID | 状态 | 外层秒数 | setup/body/cleanup (s) |
+|---|---|---:|---|
+| V-01a | PASS | 3.148551 | 1.607 / 0.465 / 0.224 |
+| V-01b | PASS | 3.238418 | 1.646 / 0.463 / 0.236 |
+| V-01c | PASS | 2.713106 | 1.480 / 0.161 / 0.248 |
+| V-02a | PASS | 4.498160 | 1.612 / 1.749 / 0.266 |
+| V-02b | PASS | 2.944233 | 1.598 / 0.470 / 0.281 |
+| V-02c | PASS | 2.955563 | 1.429 / 0.386 / 0.281 |
+| V-03a | PASS | 2.873721 | 1.549 / 0.221 / 0.268 |
+| V-03b | PASS | 3.062538 | 1.611 / 0.533 / 0.282 |
+| V-04a | PASS | 3.300786 | 0.980 / 1.139 / 0.519 |
+| V-04b | PASS | 5.278135 | 1.068 / 3.294 / 0.304 |
+| V-05a | PASS | 0.829823 | 0.140 / 0.115 / 0.002 |
+| V-05b | PASS | 3.346617 | 0.201 / 2.078 / 0.227 |
+| V-05c | PASS | 2.748111 | 0.131 / 1.730 / 0.237 |
+| V-06a | PASS | 0.882514 | 0.192 / 0.124 / 0.003 |
+| V-06b | PASS | 4.818719 | 0.240 / 3.691 / 0.297 |
+| V-07a | PASS | 6.560271 | 0.234 / 5.754 / 0.004 |
+| V-07b | PASS | 1.920505 | 0.485 / 0.875 / 0.003 |
+| V-07c | PASS | 2.449972 | 0.154 / 1.463 / 0.224 |
+| V-07d | PASS | 2.728561 | 1.027 / 1.119 / 0.005 |
+| V-08a | PASS | 2.554886 | 0.889 / 0.821 / 0.226 |
+| V-08b | PASS | 2.135789 | 0.880 / 0.409 / 0.227 |
+| V-08c | PASS | 2.966736 | 0.128 / 1.775 / 0.218 |
+
+`vm`（22/22 PASS）：
+
+| 叶 ID | 状态 | 外层秒数 | setup/body/cleanup (s) |
+|---|---|---:|---|
+| V-01a | PASS | 5.649452 | 4.255 / 0.526 / 0.267 |
+| V-01b | PASS | 5.355531 | 3.965 / 0.489 / 0.277 |
+| V-01c | PASS | 4.896814 | 3.872 / 0.139 / 0.261 |
+| V-02a | PASS | 6.403206 | 3.697 / 1.772 / 0.270 |
+| V-02b | PASS | 5.316870 | 3.869 / 0.574 / 0.266 |
+| V-02c | PASS | 5.062890 | 3.785 / 0.418 / 0.268 |
+| V-03a | PASS | 5.072951 | 3.883 / 0.307 / 0.272 |
+| V-03b | PASS | 5.432027 | 3.791 / 0.780 / 0.262 |
+| V-04a | PASS | 4.904149 | 3.825 / 0.226 / 0.245 |
+| V-04b | PASS | 5.690699 | 3.702 / 1.399 / 0.003 |
+| V-05a | PASS | 0.841394 | 0.162 / 0.107 / 0.002 |
+| V-05b | PASS | 5.900378 | 0.174 / 4.869 / 0.262 |
+| V-05c | PASS | 5.941352 | 0.127 / 4.953 / 0.256 |
+| V-06a | PASS | 0.793836 | 0.129 / 0.095 / 0.002 |
+| V-06b | PASS | 6.003086 | 0.207 / 5.198 / 0.003 |
+| V-07a | PASS | 6.586471 | 0.184 / 5.780 / 0.006 |
+| V-07b | PASS | 5.512927 | 0.396 / 4.464 / 0.003 |
+| V-07c | PASS | 5.728161 | 0.206 / 4.643 / 0.288 |
+| V-07d | PASS | 7.164539 | 5.131 / 1.406 / 0.007 |
+| V-08a | PASS | 7.015611 | 4.555 / 1.573 / 0.275 |
+| V-08b | PASS | 5.600342 | 4.270 / 0.454 / 0.258 |
+| V-08c | PASS | 6.102532 | 0.161 / 5.030 / 0.278 |
+
+### 9.6 合并后旧 PDF 三组逐例实测
+
+### 旧 PDF service 组（11 例）
+
+- 报告原路径：`D:/autostack/plan-artifacts/plan-015/post-merge/runs/legacy-pdf/service/report.json`（status=PASS，problems=[]，`--collect` exit=0；`common.assets`=`c95d2e9e51c6417c…` 等于合并树 `manifest.json`）
+
+| 用例 | 状态 | 外层秒数 | exit |
+|---|---|---:|---:|
+| D-01 | PASS | 1.521 | 0 |
+| D-01-bytes | PASS | 4.082 | 0 |
+| D-01-leases | PASS | 1.658 | 0 |
+| D-02 | PASS | 2.499 | 0 |
+| D-02-scan | PASS | 1.916 | 0 |
+| D-02-cache | PASS | 2.607 | 0 |
+| D-03 | PASS | 0.912 | 0 |
+| D-04 | PASS | 1.686 | 0 |
+| D-04-formats | PASS | 0.574 | 0 |
+| D-05 | PASS | 5.131 | 0 |
+| D-05-main | PASS | 3.061 | 0 |
+
+### 旧 PDF vue 组（7 例）
+
+- 报告原路径：`D:/autostack/plan-artifacts/plan-015/post-merge/runs/legacy-pdf/vue/report.json`（status=PASS，problems=[]，`--collect` exit=0；`common.assets`=`c95d2e9e51c6417c…` 等于合并树 `manifest.json`）
+
+| 用例 | 状态 | 外层秒数 | exit |
+|---|---|---:|---:|
+| web-routes | PASS | 4.054 | 0 |
+| web-controls | PASS | 3.568 | 0 |
+| web-scan | PASS | 4.398 | 0 |
+| web-lifetime | PASS | 6.448 | 0 |
+| web-notes | PASS | 5.397 | 0 |
+| exchange | PASS | 3.183 | 0 |
+| highlights | PASS | 5.244 | 0 |
+
+### 旧 PDF vm 组（5 例）
+
+- 报告原路径：`D:/autostack/plan-artifacts/plan-015/post-merge/runs/legacy-pdf/vm/report.json`（status=PASS，problems=[]，`--collect` exit=0；`common.assets`=`c95d2e9e51c6417c…` 等于合并树 `manifest.json`）
+
+| 用例 | 状态 | 外层秒数 | exit |
+|---|---|---:|---:|
+| D-02-text | PASS | 5.337 | 0 |
+| D-02-scan | PASS | 3.812 | 0 |
+| desktop-lifetime | PASS | 4.574 | 0 |
+| desktop-exchange | PASS | 4.417 | 0 |
+| revisit | PASS | 8.027 | 0 |
+
+
+### 9.7 已知非阻断口径与保留边界（按实登记，不冒充已修）
+
+- `reader_command_get` 轮询 JSON 含 `active` 撤销位而不回传 `epoch` 字段（服务端 `pane/event` 与命令侧仍校验 `epoch` 拒绝旧序号）；与计划 §5.5 字面表述差异按实保留。
+- 统计 `stats_event` 公开接口接收客户端 `day`/`mod_ms`/`mono_ms`（生产心跳传真实 `Date`/`performance.now()`，服务端取单调与墙上较小值并加 30s 上限约束，**无** env 测试时钟分支），与计划 §5.7「测试时钟环境变量」字面表述差异已在 SD-03 透明记录。
+- `pdf_file_verified` 文件哈希缓存上限为 64 项（SD-04 已按 64 实写；计划 §5.1 草稿写 ≤8），对刻意同 size+同 mtime 原地篡改的理论残余与 r1/r2 评估一致。
+- `V-05c` 的 `pdf_cold_resumed_page` 测量字段读取外层 `dual-host` body 的 `dataset.page` 在 JSON 中为 `null`，纯展示标签小瑕疵；真实硬断言检查内层 PDF iframe `dataset.page === '3'` 已通过。
+- 跨计划剩余范围：009 其余未闭合项保留原 owner 或交 021 复核（`theme_chain`/`s11_selection` 暗色、`cold_budget`、`write_503`、`cdp_007`、`auto_flip`）；`ownership.md` 015 静态归属分母 55（18 主操作已有、29 部分实现、6 未见入口、2 需复验，跨引 4）不因本计划交付改分母。设备/平台终验归 021，跨设备同步归 020，漫画/更多格式归 016。

@@ -41,11 +41,11 @@
 
 ### 第二阶段 · Readest 对标 015～021
 
-七份 r1 草案已取号，尚未实施。以本表作为路线入口，具体任务和进度在各计划第 8、9 节。[交付设计](design/10-readest-delivery.md)规定共享文件顺序和界面先出图的要求。[257 行归属表](research/readest/ownership.md)保留原始分母，指向每一行的主责计划。
+015 已交付归档（r2 终审 pass）；016～021 其余六份 r1 草案已取号，尚未实施。以本表作为路线入口，具体任务和进度在各计划第 8、9 节。[交付设计](design/10-readest-delivery.md)规定共享文件顺序和界面先出图的要求。[257 行归属表](research/readest/ownership.md)保留原始分母，指向每一行的主责计划。
 
 | 计划 | 交接和可验结果 | 设计图 |
 |---|---|---|
-| <a id="reader-015"></a>[015 专业阅读体验与排版](plans/015-reading-and-typography.md) | 延续 010 和 012。先定窗格、会话、控制与偏好，复核 009 转交项。重排、直排、双书、专注、统计和大 PDF 都须有真实操作及冷恢复。 | [图 08](design/reader-ui/index.html#08-reading) |
+| <a id="reader-015"></a>[015 专业阅读体验与排版](plans/archived/015-reading-and-typography.md) | 已交付归档（2026-12-23，landing `2935326`，r2 pass）：30 键排版/字体与简繁原文映射、专注快捷键与续读、双窗格会话与统计、64 MiB/2048 页 PDF 与跨页来源 v2。009 未闭合项保留原 owner 或交 021，剩余差距按 [归属表](research/readest/ownership.md#reader-015) 55 行分母保留。[报告](reports/reader-015.md) · [终审 r2](reviews/reader-015-r2.md) | [图 08](design/reader-ui/index.html#08-reading) |
 | <a id="reader-016"></a>[016 全格式阅读引擎](plans/016-document-formats.md) | 先与 015、017 约定格式能力和音轨。漫画、MOBI、AZW3、FB2、网页等逐格式验证导入、目录、选区或页锚、重开和损坏拒绝。 | [图 09](design/reader-ui/index.html#09-formats) |
 | <a id="reader-017"></a>[017 智能辅助阅读](plans/017-assisted-reading.md) | 接 015 的选区与 016 的音轨。查词、翻译、问答、朗读与复习均核原文，离线、拒绝和切书不串内容。 | [图 10](design/reader-ui/index.html#10-assist) |
 | <a id="reader-018"></a>[018 高级书库与知识笔记](plans/018-library-and-notebook.md) | 接稳定书目和定位协议。智能分组、跨书正文与笔记检索、标签、摘录导出及 Notes 来源须能回到同一处原文。 | [图 11](design/reader-ui/index.html#11-notebook) |

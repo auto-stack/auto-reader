@@ -1,6 +1,6 @@
 # PDF 阅读、页书签与原文定位
 
-**READER-012 r2 · SD-01。** 本文对应 AC-01 至 AC-06。
+**READER-012 r2 · SD-01；READER-015 SD-04（2026-12-23 随 015 交付发布）。** 本文对应 AC-01 至 AC-06。
 Reader 默认启用 PDF。未部署完整资源的环境可通过 `AUTO_READER_PDF_PROBE=0` 关闭。
 测试使用隔离的 `AUTO_READER_DATA`。导入和打开都必须通过服务校验。
 

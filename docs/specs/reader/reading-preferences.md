@@ -1,6 +1,6 @@
 # reader/reading-preferences（SD-01，READER-010 提案；READER-015 增量）
 
-状态：proposed · 2026-12-23（READER-010 合同 + READER-015 T-02 增量 SD-01，随 015
+状态：canonical · 2026-12-23（READER-010 合同 + READER-015 T-02 增量 SD-01，经 r2 终审随 015
 交付发布为 canonical）。范围：阅读排版/字体偏好的版本化存储、作用域解析、旧字段兼容
 映射、资源（字体/图片）预算与安全边界、面板语义与引擎应用规则。参考冻结
 见 docs/design/04-readest-follow-on-program.md §6。

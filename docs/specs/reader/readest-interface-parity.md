@@ -1,5 +1,5 @@
 # readest-interface-parity
-状态：delivered · 2026-11-05 · 来源 [READER-008](../../plans/archived/008-readest-workspace-and-library-parity.md)（[design03 §7](../../design/03-readest-workspace-and-library.md)）。2026-12-23 追加 READER-015 SD-02 增量（见文末，随 015 交付发布）。
+状态：delivered · 2026-11-05 · 来源 [READER-008](../../plans/archived/008-readest-workspace-and-library-parity.md)（[design03 §7](../../design/03-readest-workspace-and-library.md)）。2026-12-23 追加 READER-015 SD-02 增量（见文末，已随 015 交付发布）。
 
 READER-012 的 PDF 工作区和按格式排版见文末。早期版本记录仅说明各自范围。
 
