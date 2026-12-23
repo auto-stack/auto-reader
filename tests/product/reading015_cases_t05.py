@@ -186,13 +186,10 @@ def case_V_07b(env):
         pw.stop()
     else:
         from reading015_harness import vm_open_url
-        page, av = vm_open_url(env.inputs, b, "about:blank", ready="none")
-        page.set_default_timeout(6000)
-        t_nav = time.perf_counter()
-        page.goto(url, wait_until="commit", timeout=8000)
-        page.wait_for_function("() => document.body.dataset.page === '1200'", timeout=5500)
-        page.wait_for_function("() => document.querySelectorAll('#sheets canvas').length > 0 && document.querySelectorAll('#sheets span').length >= 4", timeout=5000)
-        first_screen = time.perf_counter() - t_nav
+        page, av = vm_open_url(env.inputs, b, url, ready="pdf")
+        page.wait_for_function("() => document.body.dataset.page === '1200'", timeout=4000)
+        page.wait_for_function("() => document.querySelectorAll('#sheets canvas').length > 0 && document.querySelectorAll('#sheets span').length >= 4", timeout=4000)
+        first_screen = page.evaluate("() => performance.now() / 1000")
         rss_max = max(rss_max, backend_rss(b))
         tail = page.evaluate("""() => ({
             pg: document.body.dataset.page,

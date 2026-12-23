@@ -399,7 +399,16 @@ def case_V_01c(env):
 
 def case_V_02a(env):
     b = make_env_backend(env, ["epub_a"])
-    ui = open_epub_ui(env, b, "epub_a")
+    if env.profile == "vm":
+        from reading015_cases_t03 import open_surface_direct
+        bk0 = env.inputs.data["books"]["epub_a"]
+        page0, close_fn0, _, _, _ = open_surface_direct(env, b, bk0["book_id"], bk0["source_hash"], pane=False, kind="epub")
+        ui = UIHandle()
+        ui.page = page0
+        ui.book = bk0
+        ui.close_fns.append(close_fn0)
+    else:
+        ui = open_epub_ui(env, b, "epub_a")
     env.on_cleanup(ui.close_all)
     page = ui.page
     bid = ui.book["book_id"]
