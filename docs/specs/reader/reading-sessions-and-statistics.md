@@ -27,11 +27,11 @@
   - `vm`：原生 `doc-surface` 直接装载该 URL，内部两个子 iframe 同在 WebView2 内运行；`Back` 事件亦显式关闭两个窗格会话。
 - 默认独立、显式联动单轮无回声：
   - 默认 `link=false`：任一侧滚动/跳章不影响另一侧；两书进度、草稿（`fp/draft/put` 按 `draft_key` 隔离）和来源独立。
-  - 用户点击「联动」开关（`setLink(true)`）开启后，**仅由当前 `activePane` 的章节变化触发一轮**向另一窗格的建议跳转（按章序号 `view.goTo({index})` 建议，目标窗格自己解析真实 spine；跨格式时目标窗格自行取真实页）。联动通过 `applyingLink` 重入锁 + 目标窗格 `suppressUntil` 抑制窗口（1.5s）+ 仅活动窗格发起三重约束保证不回声：`linkRounds` 在一轮跳章后保持 1，不因目标窗格位置回报而二次反向联动。关闭联动后移动不再触发跳转。
+  - 用户点击「联动」开关（`setLink(true)`）开启后，**仅由当前 `activePane` 的章节变化触发一轮**向另一窗格的建议跳转（EPUB 目标按 `view.goTo(sec)` 跳至建议章序号并自行解析真实 spine；跨格式 PDF 目标映射为 `#page` 页码输入并派发真实 `change` 事件跳至对应页、由 PDF 宿主页自行校验渲染页（均设置目标抑制窗））。联动通过 `applyingLink` 重入锁 + 目标窗格 `suppressUntil` 抑制窗口（2s，即 `2000ms`）+ 仅活动窗格发起三重约束保证不回声：`linkRounds` 在一轮跳章后保持 1，不因目标窗格位置回报而二次反向联动。关闭联动后移动不再触发跳转。
 - 窄屏与手动恢复：
   - 宽度 `<720px` 时 `body[data-narrow="1"]`，隐藏分隔条，只显示当前 `activePane` 一侧（未关闭前提下），另一本通过顶部两书标签切换显示。
   - 窗格头部 `×` 关闭按钮调用 `closePane(id)`：向服务器 `/api/reader/pane/close` 关闭该会话、子 iframe 置 `about:blank` 并切换活动侧到剩余窗格；两侧均关闭时提示回书架重开。
-  - 子表面位置缺失、会话失效（`disposed`）或 PDF 显示 `#problem` 时，父页显示 `[id=locateBar]`「位置未找到，可手动定位章节」与章节号输入；点击「手动定位」将活动窗格跳至用户输入的目标章节/页（目标窗格重新取真实位置，不盲信旧偏移）。
+  - 子表面位置缺失、会话失效（`disposed`）或 PDF 显示 `#problem` 时，父页显示 `[id=locateBar]`「位置未找到，可手动定位章节」与章节/页输入；点击「手动定位」（`#locateGo`）调用 `manualLocate(n)`：先校验输入为正整数且在目标范围内（PDF 不超过 `#page.max`、EPUB 不超过 `book.sections.length`，无效立即判 `ok:false`），随后对 PDF 在 `#page` 输入框写入目标页并派发真实 `change` 事件（PDF 宿主页监听 `change` 调 `show`）、对 EPUB 调用 `view.goTo(ch-1)`，再以短轮询确认子表面真实位置到达目标（PDF 核对 `body.dataset.page`、EPUB 核对当前章节索引）**后才隐藏定位条**并写 `window.__dual.state.lastManual = {pane, kind, requested, ok:true, ts}`；越界或超时（1.8s）保持定位条可见并显示「定位失败…」且写 `ok:false`（不盲信旧偏移、不假报成功）。
 
 ## 3. 有效阅读时长统计（`reading_stats.at`）
 

@@ -176,6 +176,21 @@ def case_V_05b(env):
     wide = page.evaluate("""() => [document.getElementById('pane-p1').style.display, document.getElementById('pane-p2').style.display]""")
     assert wide == ["flex", "flex"], wide
 
+    # Manual locate positive + invalid out-of-range negative (EPUB pane, real button click).
+    page.evaluate("() => { window.__dual.setActive('p1'); document.getElementById('locateBar').style.display = 'flex' }")
+    page.locator("#locateCh").fill("2")
+    page.locator("#locateGo").click()
+    page.wait_for_function("() => window.__dual.state.panes.p1.section === 1 && window.__dual.state.lastManual && window.__dual.state.lastManual.ok === true", timeout=3000)
+    bar_hidden_ok = page.evaluate("() => document.getElementById('locateBar').style.display === 'none'")
+    assert bar_hidden_ok
+    page.evaluate("() => { document.getElementById('locateBar').style.display = 'flex' }")
+    page.locator("#locateCh").fill("999")
+    page.locator("#locateGo").click()
+    page.wait_for_function("() => window.__dual.state.lastManual && window.__dual.state.lastManual.ok === false", timeout=2000)
+    bar_kept_bad = page.evaluate("() => document.getElementById('locateBar').style.display !== 'none'")
+    assert bar_kept_bad and page.evaluate("() => window.__dual.state.panes.p1.section === 1")
+    env.clock.measure("epub_manual_locate", {"positive_hidden": bar_hidden_ok, "negative_kept_visible": bar_kept_bad})
+
     # Independent service positions + drafts re-read after UI activity.
     ps1 = b.req("/api/library/progress?book_id=" + a["book_id"])[1]
     prA = write_epub_progress(b, a["book_id"], 2)
@@ -183,8 +198,8 @@ def case_V_05b(env):
     env.clock.measure("progress_write_resp", {"a": prA, "b": prB})
     ga = b.req("/api/library/progress?book_id=" + a["book_id"])[1]
     gc = b.req("/api/library/progress?book_id=" + c["book_id"])[1]
-    if isinstance(ga, dict) and ga.get("ok") is not False and ga.get("chapter_number") is not None:
-        assert ga.get("chapter_number") == 2 and gc.get("chapter_number") == 1, (ga, gc)
+    assert prA.get("ok") is True and prB.get("ok") is True, (prA, prB)
+    assert isinstance(ga, dict) and ga.get("chapter_number") == 2 and gc.get("chapter_number") == 1, (ga, gc)
     # Pane state remains two independent active sessions with distinct books.
     st = b.req("/api/reader/pane/state")[1]
     active = st["state"]["active"]
@@ -251,7 +266,22 @@ def case_V_05c(env):
         } catch (e) { return false }
     }""", timeout=4000)
 
-    # Close left pane via real close button -> p2 stays active and visible; close p1 session already replaced.
+    # F-01 permanent regression: PDF manual locate via real button moves PDF to page 3 and hides bar on success;
+    # out-of-range page keeps bar visible with failure status and leaves page unchanged.
+    page.evaluate("() => { window.__dual.setActive('p2'); document.getElementById('locateBar').style.display = 'flex' }")
+    page.locator("#locateCh").fill("3")
+    page.locator("#locateGo").click()
+    page.wait_for_function("() => window.__dual.state.panes.p2.page === 3 && window.__dual.state.lastManual && window.__dual.state.lastManual.ok === true", timeout=3000)
+    pdf_bar_hidden = page.evaluate("() => document.getElementById('locateBar').style.display === 'none'")
+    assert pdf_bar_hidden
+    page.evaluate("() => { document.getElementById('locateBar').style.display = 'flex' }")
+    page.locator("#locateCh").fill("999")
+    page.locator("#locateGo").click()
+    page.wait_for_function("() => window.__dual.state.lastManual && window.__dual.state.lastManual.ok === false", timeout=2000)
+    pdf_bad_kept = page.evaluate("() => document.getElementById('locateBar').style.display !== 'none'")
+    assert pdf_bad_kept and page.evaluate("() => window.__dual.state.panes.p2.page === 3")
+    env.clock.measure("pdf_manual_locate", {"target_page": 3, "positive_hidden": pdf_bar_hidden, "negative_kept_visible": pdf_bad_kept})
+
     b.post("/api/reader/pane/close", session_id=p2["session_id"])
     # PDF cold restart position recovery: open fresh PDF session and resume saved page 2.
     pdf_cold = b.post("/api/reader/pdf/open", book_id=pdf["book_id"], source_hash=pdf["source_hash"])

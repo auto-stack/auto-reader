@@ -121,24 +121,69 @@ body[data-narrow="1"] #divider{display:none}
 
   function manualLocate(n) {
     const id = state.activePane
-    const ch = Math.max(1, Math.round(Number(n) || 1))
+    const num = Number(n)
     const p = state.panes[id]
-    try {
-      if (p.kind === 'pdf') {
-        const pageInput = frames[id].contentDocument && frames[id].contentDocument.querySelector('#page')
-        if (pageInput) { pageInput.value = String(ch); pageInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); pageInput.blur() }
-        const f = frames[id].contentWindow
-        if (f && f.show) f.show(ch)
-      } else {
-        const r = frames[id].contentWindow && frames[id].contentWindow.__reader
-        if (r && r.view) r.view.goTo(ch - 1)
-      }
-      document.getElementById('locateBar').style.display = 'none'
-      return true
-    } catch (e) {
+    const finish = okFlag => {
+      state.lastManual = { pane: id, kind: p.kind, requested: num, ok: !!okFlag, ts: Date.now() }
+      return state.lastManual
+    }
+    if (!Number.isFinite(num) || num <= 0 || Math.floor(num) !== num || state.closed.includes(id)) {
+      state.lastManual = { pane: id, kind: p.kind, requested: num, ok: false, reason: 'invalid_target', ts: Date.now() }
       showManualLocate('定位失败，请输入有效章节号')
       return false
     }
+    const ch = Math.floor(num)
+    if (p.kind === 'pdf') {
+      const doc = frames[id].contentDocument
+      const pageInput = doc && doc.querySelector('#page')
+      const maxP = pageInput && Number(pageInput.max) ? Number(pageInput.max) : 0
+      if (!pageInput || (maxP > 0 && ch > maxP)) {
+        finish(false)
+        showManualLocate('定位失败，请输入有效章节号')
+        return false
+      }
+      pageInput.value = String(ch)
+      pageInput.dispatchEvent(new Event('change', { bubbles: true }))
+      const t0 = Date.now()
+      const tick = () => {
+        try {
+          const nowPage = Number(doc.body && doc.body.dataset ? doc.body.dataset.page : 0)
+          if (nowPage === ch) {
+            finish(true)
+            document.getElementById('locateBar').style.display = 'none'
+            return
+          }
+        } catch (e) {}
+        if (Date.now() - t0 < 1800) setTimeout(tick, 70)
+        else { finish(false); showManualLocate('定位失败，目标页未就绪') }
+      }
+      tick()
+      return true
+    }
+    const r = frames[id].contentWindow && frames[id].contentWindow.__reader
+    const nsec = r && r.book && r.book.sections ? r.book.sections.length : 0
+    if (!r || !r.view || (nsec > 0 && ch > nsec)) {
+      finish(false)
+      showManualLocate('定位失败，请输入有效章节号')
+      return false
+    }
+    r.view.goTo(ch - 1)
+    const t0 = Date.now()
+    const tickE = () => {
+      try {
+        const cs = (r.view && r.view.renderer && r.view.renderer.getContents) ? (r.view.renderer.getContents() || []) : []
+        const curSec = Number(r.sectionIndex != null ? r.sectionIndex : (cs.length ? cs[0].index : -1))
+        if (curSec === ch - 1) {
+          finish(true)
+          document.getElementById('locateBar').style.display = 'none'
+          return
+        }
+      } catch (e) {}
+      if (Date.now() - t0 < 1800) setTimeout(tickE, 70)
+      else { finish(false); showManualLocate('定位失败，目标章节未就绪') }
+    }
+    tickE()
+    return true
   }
 
   function closePane(id) {
@@ -186,9 +231,19 @@ body[data-narrow="1"] #divider{display:none}
               state.linkRounds++
               suppressUntil[other] = Date.now() + 2000
               try {
-                const rr = frames[other].contentWindow && frames[other].contentWindow.__reader
-                if (rr && rr.view) rr.view.goTo(sec)
-              } catch (e) { /* target handles missing chapter itself */ }
+                if (state.panes[other].kind === 'pdf') {
+                  const dOther = frames[other].contentDocument
+                  const inOther = dOther && dOther.querySelector('#page')
+                  const maxOther = inOther && Number(inOther.max) ? Number(inOther.max) : 0
+                  if (inOther && (maxOther === 0 || sec + 1 <= maxOther)) {
+                    inOther.value = String(sec + 1)
+                    inOther.dispatchEvent(new Event('change', { bubbles: true }))
+                  }
+                } else {
+                  const rr = frames[other].contentWindow && frames[other].contentWindow.__reader
+                  if (rr && rr.view && rr.book && rr.book.sections && sec < rr.book.sections.length) rr.view.goTo(sec)
+                }
+              } catch (e) { /* target handles missing chapter/page itself */ }
               applyingLink = false
             }
           }

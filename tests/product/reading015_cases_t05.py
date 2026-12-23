@@ -316,33 +316,31 @@ def case_V_07c(env):
     # Shared import with forged source quote mismatching verified segments -> rejected, Notes count stays 1.
     export = b.post("/api/library/export-v2", book_id=cross_bk["book_id"], format="json")
     # Use import-shared with a minimal payload extracted from export file if available.
-    if isinstance(export, dict) and export.get("path") and Path(export["path"]).is_file():
-        exp_doc = json.loads(Path(export["path"]).read_text("utf-8"))
-        payload_items = exp_doc.get("items") or exp_doc.get("notes") or exp_doc.get("shared_notes") or []
-        if payload_items:
-            bad_doc = dict(exp_doc)
-            key = "items" if "items" in exp_doc else ("notes" if "notes" in exp_doc else "shared_notes")
-            import copy
-            bad_items = copy.deepcopy(payload_items)
-            item0 = bad_items[0]
-            skey = "source" if "source" in item0 else None
-            if skey:
-                sval = item0["source"]
-                if isinstance(sval, str):
-                    sj = json.loads(sval)
-                    sj["quote"] = sj["quote"] + "X"
-                    item0["source"] = compact(sj)
-                else:
-                    item0["source"]["quote"] = item0["source"]["quote"] + "X"
-            elif "source_json" in item0:
-                sj = json.loads(item0["source_json"])
-                sj["quote"] = sj["quote"] + "X"
-                item0["source_json"] = compact(sj)
-            bad_doc[key] = bad_items
-            imp_bad = b.post("/api/library/import-shared", book_id=cross_bk["book_id"], payload=compact(bad_doc), on_conflict="skip", operation_id="op-bad-c1", attempt_id="att-bad-c1")
-            lst_after = b.post("/api/fp/note/list", book_id="book:" + cross_bk["book_id"], cursor=0, limit=50)
-            assert len(lst_after.get("items") or []) == 1, (imp_bad, lst_after)
-    env.clock.measure("wrong_second_page_rejected", bad_verify)
+    assert isinstance(export, dict) and export.get("path") and Path(export["path"]).is_file(), export
+    exp_doc = json.loads(Path(export["path"]).read_text("utf-8"))
+    payload_items = exp_doc.get("items") or exp_doc.get("notes") or exp_doc.get("shared_notes") or []
+    assert isinstance(payload_items, list) and len(payload_items) >= 1, exp_doc.keys()
+    import copy
+    key = "items" if "items" in exp_doc else ("notes" if "notes" in exp_doc else "shared_notes")
+    bad_doc = dict(exp_doc)
+    bad_items = copy.deepcopy(payload_items)
+    item0 = bad_items[0]
+    if isinstance(item0.get("source"), str):
+        sj = json.loads(item0["source"])
+        sj["quote"] = sj["quote"] + "X"
+        item0["source"] = compact(sj)
+    elif isinstance(item0.get("source"), dict):
+        item0["source"]["quote"] = item0["source"]["quote"] + "X"
+    else:
+        sj = json.loads(item0["source_json"])
+        sj["quote"] = sj["quote"] + "X"
+        item0["source_json"] = compact(sj)
+    bad_doc[key] = bad_items
+    imp_bad = b.post("/api/library/import-shared", book_id=cross_bk["book_id"], payload=compact(bad_doc), on_conflict="skip", operation_id="op-bad-c1", attempt_id="att-bad-c1")
+    lst_after = b.post("/api/fp/note/list", book_id="book:" + cross_bk["book_id"], cursor=0, limit=50)
+    assert len(lst_after.get("items") or []) == 1, (imp_bad, lst_after)
+    assert (imp_bad.get("committed") or 0) == 0, imp_bad
+    env.clock.measure("tamper_import_committed", imp_bad.get("committed"))
 
     # 4. Mixed scan page segment: resolve v2 including pure image middle page rejects whole group (no partial value).
     mix_open = b.post("/api/reader/pdf/open", book_id=mix_bid, source_hash=mix_sh)
@@ -419,6 +417,7 @@ def case_V_07d(env):
     bad_cap = b.post("/api/fp/note/capture", attempt_id="att-v07d-bad", operation_id="op-v07d-bad",
                      book_id=cross_bk["book_id"], quote="不匹配的来源摘录", chapter=res["chapter"], locator=loc_v2,
                      para_ch=0, para_pi=0, text="应失败或来源不符")
+    assert bad_cap.get("ok") is False, bad_cap
     d_after = b.post("/api/fp/draft/get", draft_key=dkey)
     assert d_after.get("text") == "用户未提交草稿原文", (bad_cap, d_after)
 
@@ -461,7 +460,7 @@ def case_V_07d(env):
         if workers_after <= workers_before:
             break
         time.sleep(0.08)
-    assert workers_after <= workers_before, (workers_before, workers_after)
+    assert workers_after < workers_before, (workers_before, workers_after)
     cleanup_list.clear()
     close_fn()
 
