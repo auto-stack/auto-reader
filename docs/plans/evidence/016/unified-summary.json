@@ -1,10 +1,10 @@
 {
   "delivery_manifest_path_scratch": "D:/autostack/plan-artifacts/reader-016/builds/b08/d01-delivery.json",
-  "delivery_manifest_sha256": "46c1b2b51baca048d4e87f27080289c1c8867faa19b5ba968d51c9fc846e8882",
-  "source_fingerprint": "8663d25d07dd45a99b405ffafa28e1ded7059cf5b37e4dd7c10b311ec566b4cf",
+  "delivery_manifest_sha256": "e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c",
+  "source_fingerprint": "71117c1238b0b07b9136250040244d5edb4f671860eefd1bbe82e16ad34b29a7",
   "binary_sha256": "555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095",
   "ui_manifest_sha256": "2d6cba709da926dec7be1bb84f8c51aa7999b89adf0aa741c19a95233918a2c7",
-  "engine_manifest_sha256": "b0fa92a5ea2b66d318acdfb7fb657af8ae7f7358ad5cdc7d1d44a40d0d2161c2",
+  "engine_manifest_sha256": "47f3762438cc7d28c371a935bcbba5b08ee1b86f99b9be1e592afcc8696f8ad3",
   "cargo_lock_sha256": "2417845e6bcd77a8236f280edc60f51cd17ff633a18f8dee631ce0f6fa263f39",
   "av_routes_sha256": "c4d4e6969ee167595e3297cf625b0dffcff0f5081352ebf9edaf2bc28323bf27",
   "tool_sha256": "1559f541fe05c16d6d8813e55b73cdcb28a0e1b7651adc4f061fc236ebec201a",
@@ -31,512 +31,912 @@
     "fixtures16_gen": 10.487,
     "av_all_routes_from_log": 158.392
   },
+  "snapshot_src_files_checked_equal": 345,
+  "removed_stale_screenshots": [],
+  "self_test": {
+    "self_test": "PASS",
+    "checks": {
+      "baseline_pass": true,
+      "over_10s_rejected": true,
+      "missing_leaf_not_run": true,
+      "empty_evidence_rejected": true,
+      "unexpected_receipt_rejected": true,
+      "empty_collect_rejected": true,
+      "mixed_script_rejected": true,
+      "wrong_case_rejected": true
+    }
+  },
+  "fix_commit": "73cd5ab4d25cec8c2f4f8fadcb0957fa62ce8e4a",
   "formal_unified": {
     "vm": {
+      "out_dir_scratch": "D:\\autostack\\plan-artifacts\\reader-016\\runs\\r9-vm-r1",
       "status": "PASS",
       "exit_code": 0,
       "counts": {
-        "expected": 26,
-        "receipts": 26,
-        "pass": 26,
+        "expected": 27,
+        "receipts": 27,
+        "pass": 27,
         "fail": 0,
         "not_run": 0
       },
-      "script_sha256": "875fb105c1ec01315a560731694354249403d427da2cf05b12392df76e2b7b55",
-      "harness_sha256": "55059711357083227ced543e051343bf13ddd4fd2824e1c4a41c1cd5e3d6584f",
-      "inputs_sha256": "46c1b2b51baca048d4e87f27080289c1c8867faa19b5ba968d51c9fc846e8882",
+      "max_outer_s": 8.7374,
+      "total_outer_wall_s": 141.368,
+      "occupancy": {
+        "resource_wait_s": 0.024,
+        "occupancy_at_start": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        },
+        "occupancy_at_end": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        }
+      },
+      "collect_rc": 0,
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7",
+      "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+      "inputs_sha256": "e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c",
       "binary_sha256": "555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095",
-      "summary_json_sha256": "fbae0159d0caba942ae5f0a27c4d8e29b136ad8df45f1ac95f9c286641fb6d6d",
-      "unified_run_log_line": "SUMMARY profile=vm status=PASS parents=F-01:PASS,F-02:PASS,F-03:PASS,F-04:PASS,F-05:PASS,F-06:PASS,F-07:PASS total_wall_s=152.518 exit=0",
+      "summary_json_sha256": "a690fde401959193a56807f7b6da2a2684e7ee3520d44bed9c98060b2b436a85",
+      "unified_run_log_line": "SUMMARY profile=vm status=PASS parents=F-01:PASS,F-02:PASS,F-03:PASS,F-04:PASS,F-05:PASS,F-06:PASS,F-07:PASS total_wall_s=141.368 exit=0",
       "cases": {
         "F-01a": {
           "parent": "F-01",
           "status": "PASS",
-          "outer_wall_s": 2.1269,
-          "child_body_s": 0.8182,
-          "prep_s": 0.1137,
-          "cleanup_s": 0.2344,
+          "outer_wall_s": 2.0943,
+          "child_body_s": 0.712,
+          "prep_s": 0.1245,
+          "cleanup_s": 0.2119,
           "child_exit_code": 0
         },
         "F-01b": {
           "parent": "F-01",
           "status": "PASS",
-          "outer_wall_s": 7.6365,
-          "child_body_s": 5.5291,
-          "prep_s": 0.1236,
-          "cleanup_s": 0.8854,
+          "outer_wall_s": 6.3801,
+          "child_body_s": 4.9737,
+          "prep_s": 0.132,
+          "cleanup_s": 0.3755,
           "child_exit_code": 0
         },
         "F-01c": {
           "parent": "F-01",
           "status": "PASS",
-          "outer_wall_s": 2.2041,
-          "child_body_s": 0.829,
-          "prep_s": 0.1413,
-          "cleanup_s": 0.2655,
+          "outer_wall_s": 2.1009,
+          "child_body_s": 0.8005,
+          "prep_s": 0.1377,
+          "cleanup_s": 0.2263,
           "child_exit_code": 0
         },
         "F-02a": {
           "parent": "F-02",
           "status": "PASS",
-          "outer_wall_s": 8.9192,
-          "child_body_s": 6.7465,
-          "prep_s": 0.1402,
-          "cleanup_s": 1.0597,
+          "outer_wall_s": 7.4915,
+          "child_body_s": 6.2079,
+          "prep_s": 0.1095,
+          "cleanup_s": 0.2937,
           "child_exit_code": 0
         },
         "F-02b": {
           "parent": "F-02",
           "status": "PASS",
-          "outer_wall_s": 8.7697,
-          "child_body_s": 6.8773,
-          "prep_s": 0.1499,
-          "cleanup_s": 0.7858,
+          "outer_wall_s": 7.6476,
+          "child_body_s": 6.2566,
+          "prep_s": 0.143,
+          "cleanup_s": 0.2671,
           "child_exit_code": 0
         },
         "F-02c": {
           "parent": "F-02",
           "status": "PASS",
-          "outer_wall_s": 7.2008,
-          "child_body_s": 5.0412,
-          "prep_s": 0.1335,
-          "cleanup_s": 1.0544,
+          "outer_wall_s": 5.743,
+          "child_body_s": 4.3885,
+          "prep_s": 0.1114,
+          "cleanup_s": 0.3209,
           "child_exit_code": 0
         },
         "F-03a": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 1.7457,
-          "child_body_s": 0.3957,
-          "prep_s": 0.1408,
-          "cleanup_s": 0.2257,
+          "outer_wall_s": 1.6267,
+          "child_body_s": 0.3513,
+          "prep_s": 0.1354,
+          "cleanup_s": 0.2312,
           "child_exit_code": 0
         },
         "F-03b": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 9.7371,
-          "child_body_s": 7.5148,
-          "prep_s": 0.1357,
-          "cleanup_s": 0.9238,
+          "outer_wall_s": 8.1128,
+          "child_body_s": 6.7703,
+          "prep_s": 0.1197,
+          "cleanup_s": 0.3247,
           "child_exit_code": 0
         },
         "F-03c": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 3.0193,
-          "child_body_s": 1.5589,
-          "prep_s": 0.131,
-          "cleanup_s": 0.2273,
+          "outer_wall_s": 2.6065,
+          "child_body_s": 1.3837,
+          "prep_s": 0.1183,
+          "cleanup_s": 0.2065,
           "child_exit_code": 0
         },
         "F-03d": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 6.5037,
-          "child_body_s": 4.1441,
-          "prep_s": 0.1196,
-          "cleanup_s": 1.229,
+          "outer_wall_s": 5.2667,
+          "child_body_s": 3.8334,
+          "prep_s": 0.1123,
+          "cleanup_s": 0.3722,
           "child_exit_code": 0
         },
         "F-03e": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 2.8228,
-          "child_body_s": 1.4888,
-          "prep_s": 0.1486,
-          "cleanup_s": 0.2287,
+          "outer_wall_s": 2.6065,
+          "child_body_s": 1.337,
+          "prep_s": 0.1684,
+          "cleanup_s": 0.2014,
           "child_exit_code": 0
         },
         "F-03f": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 9.0919,
-          "child_body_s": 7.2021,
-          "prep_s": 0.134,
-          "cleanup_s": 0.7728,
+          "outer_wall_s": 8.4222,
+          "child_body_s": 7.1055,
+          "prep_s": 0.1507,
+          "cleanup_s": 0.28,
           "child_exit_code": 0
         },
         "F-03g": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 8.4831,
-          "child_body_s": 6.3055,
-          "prep_s": 0.124,
-          "cleanup_s": 1.0733,
+          "outer_wall_s": 7.1106,
+          "child_body_s": 5.7327,
+          "prep_s": 0.1164,
+          "cleanup_s": 0.278,
           "child_exit_code": 0
         },
         "F-04a": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 6.601,
-          "child_body_s": 4.4292,
-          "prep_s": 0.1431,
-          "cleanup_s": 1.0,
+          "outer_wall_s": 5.5614,
+          "child_body_s": 4.1789,
+          "prep_s": 0.1314,
+          "cleanup_s": 0.352,
           "child_exit_code": 0
         },
         "F-04b": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 9.2199,
-          "child_body_s": 7.3017,
-          "prep_s": 0.1365,
-          "cleanup_s": 0.8029,
+          "outer_wall_s": 8.7374,
+          "child_body_s": 7.3269,
+          "prep_s": 0.126,
+          "cleanup_s": 0.3133,
           "child_exit_code": 0
         },
         "F-04c": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 6.3083,
-          "child_body_s": 4.326,
-          "prep_s": 0.1229,
-          "cleanup_s": 0.9034,
+          "outer_wall_s": 5.5202,
+          "child_body_s": 4.0195,
+          "prep_s": 0.1272,
+          "cleanup_s": 0.385,
           "child_exit_code": 0
         },
         "F-04d": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 6.3689,
-          "child_body_s": 4.3895,
-          "prep_s": 0.1923,
-          "cleanup_s": 0.824,
+          "outer_wall_s": 5.6788,
+          "child_body_s": 4.156,
+          "prep_s": 0.1397,
+          "cleanup_s": 0.2938,
           "child_exit_code": 0
         },
         "F-04e": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 6.3327,
-          "child_body_s": 4.4671,
-          "prep_s": 0.1479,
-          "cleanup_s": 0.7685,
+          "outer_wall_s": 5.41,
+          "child_body_s": 4.0026,
+          "prep_s": 0.1196,
+          "cleanup_s": 0.3494,
           "child_exit_code": 0
         },
         "F-05a": {
           "parent": "F-05",
           "status": "PASS",
-          "outer_wall_s": 6.9076,
-          "child_body_s": 5.0506,
-          "prep_s": 0.1321,
-          "cleanup_s": 0.7705,
+          "outer_wall_s": 6.3467,
+          "child_body_s": 4.9131,
+          "prep_s": 0.142,
+          "cleanup_s": 0.2998,
           "child_exit_code": 0
         },
         "F-05b": {
           "parent": "F-05",
           "status": "PASS",
-          "outer_wall_s": 2.2437,
-          "child_body_s": 0.9663,
-          "prep_s": 0.123,
-          "cleanup_s": 0.2083,
+          "outer_wall_s": 2.3071,
+          "child_body_s": 0.9895,
+          "prep_s": 0.116,
+          "cleanup_s": 0.2017,
           "child_exit_code": 0
         },
         "F-06a": {
           "parent": "F-06",
           "status": "PASS",
-          "outer_wall_s": 1.6152,
-          "child_body_s": 0.3128,
-          "prep_s": 0.1309,
-          "cleanup_s": 0.2224,
+          "outer_wall_s": 1.615,
+          "child_body_s": 0.2737,
+          "prep_s": 0.1455,
+          "cleanup_s": 0.21,
           "child_exit_code": 0
         },
         "F-06b": {
           "parent": "F-06",
           "status": "PASS",
-          "outer_wall_s": 1.5428,
-          "child_body_s": 0.216,
-          "prep_s": 0.1487,
-          "cleanup_s": 0.2132,
+          "outer_wall_s": 1.5215,
+          "child_body_s": 0.1621,
+          "prep_s": 0.1486,
+          "cleanup_s": 0.2227,
           "child_exit_code": 0
         },
         "F-06c": {
           "parent": "F-06",
           "status": "PASS",
-          "outer_wall_s": 7.3841,
-          "child_body_s": 5.4823,
-          "prep_s": 0.122,
-          "cleanup_s": 0.7818,
+          "outer_wall_s": 6.4626,
+          "child_body_s": 5.1266,
+          "prep_s": 0.1201,
+          "cleanup_s": 0.2592,
           "child_exit_code": 0
         },
         "F-07a": {
           "parent": "F-07",
           "status": "PASS",
-          "outer_wall_s": 7.8264,
-          "child_body_s": 5.6443,
-          "prep_s": 0.117,
-          "cleanup_s": 1.1015,
+          "outer_wall_s": 6.9418,
+          "child_body_s": 5.6061,
+          "prep_s": 0.1235,
+          "cleanup_s": 0.2786,
           "child_exit_code": 0
         },
         "F-07b": {
           "parent": "F-07",
           "status": "PASS",
-          "outer_wall_s": 3.6533,
-          "child_body_s": 2.3449,
-          "prep_s": 0.1332,
-          "cleanup_s": 0.2201,
+          "outer_wall_s": 3.8073,
+          "child_body_s": 2.5332,
+          "prep_s": 0.1333,
+          "cleanup_s": 0.2306,
           "child_exit_code": 0
         },
         "F-07c": {
           "parent": "F-07",
           "status": "PASS",
-          "outer_wall_s": 7.96,
-          "child_body_s": 5.7841,
-          "prep_s": 0.1312,
-          "cleanup_s": 1.1118,
+          "outer_wall_s": 7.2417,
+          "child_body_s": 5.8276,
+          "prep_s": 0.1425,
+          "cleanup_s": 0.2758,
+          "child_exit_code": 0
+        },
+        "F-07d": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 6.9666,
+          "child_body_s": 5.5481,
+          "prep_s": 0.1624,
+          "cleanup_s": 0.3224,
           "child_exit_code": 0
         }
+      },
+      "summary_unified_json_sha256": "c1ca489f753ee2b86797f8b1c283d0c729b390fb42b6cea45ad8e682a63eee78",
+      "outer_gate": {
+        "resource_wait_s": 476.735,
+        "cpu_gate_wait_s": 0,
+        "job_wait_s": 470.217,
+        "final_cpu": 23.7,
+        "jobs_at_start": 0,
+        "cpu_samples_tail": [
+          32.8,
+          29.9,
+          24.1,
+          25.0,
+          24.0,
+          27.7,
+          26.6,
+          23.7
+        ],
+        "started_by": "calm_jobs_free",
+        "recheck_jobs_at_launch": 0,
+        "recheck_jobs_detail": []
+      },
+      "cpu_stats_during_run": {
+        "cpu_mean": 38.84,
+        "cpu_max": 50.1,
+        "samples": 72
       }
     },
     "vue": {
+      "out_dir_scratch": "D:\\autostack\\plan-artifacts\\reader-016\\runs\\r9-vue-r1",
       "status": "PASS",
       "exit_code": 0,
       "counts": {
-        "expected": 26,
-        "receipts": 26,
-        "pass": 26,
+        "expected": 27,
+        "receipts": 27,
+        "pass": 27,
         "fail": 0,
         "not_run": 0
       },
-      "script_sha256": "875fb105c1ec01315a560731694354249403d427da2cf05b12392df76e2b7b55",
-      "harness_sha256": "55059711357083227ced543e051343bf13ddd4fd2824e1c4a41c1cd5e3d6584f",
-      "inputs_sha256": "46c1b2b51baca048d4e87f27080289c1c8867faa19b5ba968d51c9fc846e8882",
+      "max_outer_s": 4.9577,
+      "total_outer_wall_s": 79.085,
+      "occupancy": {
+        "resource_wait_s": 0.02,
+        "occupancy_at_start": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        },
+        "occupancy_at_end": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        }
+      },
+      "collect_rc": 0,
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7",
+      "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+      "inputs_sha256": "e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c",
       "binary_sha256": "555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095",
-      "summary_json_sha256": "6691871de1d8607832a71a7a6b95b9cba5a6faff85a754976424345f1d9db9ef",
-      "unified_run_log_line": "SUMMARY profile=vue status=PASS parents=F-01:PASS,F-02:PASS,F-03:PASS,F-04:PASS,F-05:PASS,F-06:PASS,F-07:PASS total_wall_s=86.894 exit=0",
+      "summary_json_sha256": "50211bb6fa3b96aa4be1d47220d7dfe373ca046f8f3289667af5ee8f431d82e8",
+      "unified_run_log_line": "SUMMARY profile=vue status=PASS parents=F-01:PASS,F-02:PASS,F-03:PASS,F-04:PASS,F-05:PASS,F-06:PASS,F-07:PASS total_wall_s=79.085 exit=0",
       "cases": {
         "F-01a": {
           "parent": "F-01",
           "status": "PASS",
-          "outer_wall_s": 2.2038,
-          "child_body_s": 0.8879,
-          "prep_s": 0.1501,
-          "cleanup_s": 0.2193,
+          "outer_wall_s": 2.0029,
+          "child_body_s": 0.7697,
+          "prep_s": 0.1456,
+          "cleanup_s": 0.2114,
           "child_exit_code": 0
         },
         "F-01b": {
           "parent": "F-01",
           "status": "PASS",
-          "outer_wall_s": 4.3018,
-          "child_body_s": 2.5631,
-          "prep_s": 0.1694,
-          "cleanup_s": 0.623,
+          "outer_wall_s": 3.7144,
+          "child_body_s": 2.3806,
+          "prep_s": 0.1413,
+          "cleanup_s": 0.3095,
           "child_exit_code": 0
         },
         "F-01c": {
           "parent": "F-01",
           "status": "PASS",
-          "outer_wall_s": 2.1644,
-          "child_body_s": 0.8522,
-          "prep_s": 0.1306,
-          "cleanup_s": 0.2061,
+          "outer_wall_s": 2.1019,
+          "child_body_s": 0.8617,
+          "prep_s": 0.1319,
+          "cleanup_s": 0.2242,
           "child_exit_code": 0
         },
         "F-02a": {
           "parent": "F-02",
           "status": "PASS",
-          "outer_wall_s": 4.3316,
-          "child_body_s": 2.6548,
-          "prep_s": 0.1441,
-          "cleanup_s": 0.5855,
+          "outer_wall_s": 4.0397,
+          "child_body_s": 2.7763,
+          "prep_s": 0.1326,
+          "cleanup_s": 0.2416,
           "child_exit_code": 0
         },
         "F-02b": {
           "parent": "F-02",
           "status": "PASS",
-          "outer_wall_s": 3.6537,
-          "child_body_s": 1.9939,
-          "prep_s": 0.1128,
-          "cleanup_s": 0.6122,
+          "outer_wall_s": 3.1725,
+          "child_body_s": 1.8806,
+          "prep_s": 0.1259,
+          "cleanup_s": 0.2517,
           "child_exit_code": 0
         },
         "F-02c": {
           "parent": "F-02",
           "status": "PASS",
-          "outer_wall_s": 4.7873,
-          "child_body_s": 1.8596,
-          "prep_s": 0.1246,
-          "cleanup_s": 1.8277,
+          "outer_wall_s": 2.3405,
+          "child_body_s": 0.9906,
+          "prep_s": 0.1765,
+          "cleanup_s": 0.2356,
           "child_exit_code": 0
         },
         "F-03a": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 1.893,
-          "child_body_s": 0.3891,
-          "prep_s": 0.1531,
-          "cleanup_s": 0.3525,
+          "outer_wall_s": 1.8009,
+          "child_body_s": 0.3833,
+          "prep_s": 0.1522,
+          "cleanup_s": 0.2686,
           "child_exit_code": 0
         },
         "F-03b": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 5.5581,
-          "child_body_s": 3.5367,
-          "prep_s": 0.116,
-          "cleanup_s": 0.6069,
+          "outer_wall_s": 4.8336,
+          "child_body_s": 3.5082,
+          "prep_s": 0.1245,
+          "cleanup_s": 0.2569,
           "child_exit_code": 0
         },
         "F-03c": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 2.9267,
-          "child_body_s": 1.5789,
-          "prep_s": 0.1385,
-          "cleanup_s": 0.2264,
+          "outer_wall_s": 2.6388,
+          "child_body_s": 1.3561,
+          "prep_s": 0.1449,
+          "cleanup_s": 0.2126,
           "child_exit_code": 0
         },
         "F-03d": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 2.6637,
-          "child_body_s": 0.8859,
-          "prep_s": 0.2049,
-          "cleanup_s": 0.5751,
+          "outer_wall_s": 2.29,
+          "child_body_s": 0.9772,
+          "prep_s": 0.1312,
+          "cleanup_s": 0.2363,
           "child_exit_code": 0
         },
         "F-03e": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 2.7698,
-          "child_body_s": 1.4827,
-          "prep_s": 0.132,
-          "cleanup_s": 0.206,
+          "outer_wall_s": 2.8989,
+          "child_body_s": 1.4753,
+          "prep_s": 0.16,
+          "cleanup_s": 0.2617,
           "child_exit_code": 0
         },
         "F-03f": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 5.6883,
-          "child_body_s": 3.8993,
-          "prep_s": 0.2051,
-          "cleanup_s": 0.6552,
+          "outer_wall_s": 4.9577,
+          "child_body_s": 3.5486,
+          "prep_s": 0.1415,
+          "cleanup_s": 0.2702,
           "child_exit_code": 0
         },
         "F-03g": {
           "parent": "F-03",
           "status": "PASS",
-          "outer_wall_s": 4.1921,
-          "child_body_s": 2.3396,
-          "prep_s": 0.1382,
-          "cleanup_s": 0.7301,
+          "outer_wall_s": 3.5588,
+          "child_body_s": 2.2544,
+          "prep_s": 0.1409,
+          "cleanup_s": 0.2423,
           "child_exit_code": 0
         },
         "F-04a": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 3.0082,
-          "child_body_s": 1.1326,
-          "prep_s": 0.1139,
-          "cleanup_s": 0.7876,
+          "outer_wall_s": 2.3752,
+          "child_body_s": 1.0527,
+          "prep_s": 0.1666,
+          "cleanup_s": 0.2368,
           "child_exit_code": 0
         },
         "F-04b": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 5.3677,
-          "child_body_s": 3.587,
-          "prep_s": 0.1506,
-          "cleanup_s": 0.6193,
+          "outer_wall_s": 4.886,
+          "child_body_s": 3.5032,
+          "prep_s": 0.1242,
+          "cleanup_s": 0.3115,
           "child_exit_code": 0
         },
         "F-04c": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 2.4397,
-          "child_body_s": 0.7951,
-          "prep_s": 0.1256,
-          "cleanup_s": 0.5812,
+          "outer_wall_s": 2.1153,
+          "child_body_s": 0.8287,
+          "prep_s": 0.1121,
+          "cleanup_s": 0.2325,
           "child_exit_code": 0
         },
         "F-04d": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 2.5311,
-          "child_body_s": 0.8974,
-          "prep_s": 0.1496,
-          "cleanup_s": 0.5618,
+          "outer_wall_s": 2.2532,
+          "child_body_s": 0.955,
+          "prep_s": 0.111,
+          "cleanup_s": 0.2498,
           "child_exit_code": 0
         },
         "F-04e": {
           "parent": "F-04",
           "status": "PASS",
-          "outer_wall_s": 2.6764,
-          "child_body_s": 0.9097,
-          "prep_s": 0.1306,
-          "cleanup_s": 0.6562,
+          "outer_wall_s": 2.2601,
+          "child_body_s": 0.9003,
+          "prep_s": 0.1427,
+          "cleanup_s": 0.291,
           "child_exit_code": 0
         },
         "F-05a": {
           "parent": "F-05",
           "status": "PASS",
-          "outer_wall_s": 3.5483,
-          "child_body_s": 1.7593,
-          "prep_s": 0.1263,
-          "cleanup_s": 0.6713,
+          "outer_wall_s": 3.0055,
+          "child_body_s": 1.6658,
+          "prep_s": 0.1269,
+          "cleanup_s": 0.2275,
           "child_exit_code": 0
         },
         "F-05b": {
           "parent": "F-05",
           "status": "PASS",
-          "outer_wall_s": 2.2728,
-          "child_body_s": 0.9815,
-          "prep_s": 0.1245,
-          "cleanup_s": 0.2253,
+          "outer_wall_s": 2.1207,
+          "child_body_s": 0.8764,
+          "prep_s": 0.1339,
+          "cleanup_s": 0.2125,
           "child_exit_code": 0
         },
         "F-06a": {
           "parent": "F-06",
           "status": "PASS",
-          "outer_wall_s": 1.5431,
-          "child_body_s": 0.1772,
-          "prep_s": 0.1517,
-          "cleanup_s": 0.2159,
+          "outer_wall_s": 1.481,
+          "child_body_s": 0.1794,
+          "prep_s": 0.116,
+          "cleanup_s": 0.2142,
           "child_exit_code": 0
         },
         "F-06b": {
           "parent": "F-06",
           "status": "PASS",
-          "outer_wall_s": 1.5145,
-          "child_body_s": 0.1786,
-          "prep_s": 0.1285,
-          "cleanup_s": 0.2612,
+          "outer_wall_s": 1.3432,
+          "child_body_s": 0.1168,
+          "prep_s": 0.1311,
+          "cleanup_s": 0.2068,
           "child_exit_code": 0
         },
         "F-06c": {
           "parent": "F-06",
           "status": "PASS",
-          "outer_wall_s": 3.4587,
-          "child_body_s": 1.7407,
-          "prep_s": 0.1264,
-          "cleanup_s": 0.6165,
+          "outer_wall_s": 3.0488,
+          "child_body_s": 1.765,
+          "prep_s": 0.1226,
+          "cleanup_s": 0.2387,
           "child_exit_code": 0
         },
         "F-07a": {
           "parent": "F-07",
           "status": "PASS",
-          "outer_wall_s": 3.2971,
-          "child_body_s": 1.5641,
-          "prep_s": 0.141,
-          "cleanup_s": 0.5713,
+          "outer_wall_s": 2.8383,
+          "child_body_s": 1.5166,
+          "prep_s": 0.1363,
+          "cleanup_s": 0.2727,
           "child_exit_code": 0
         },
         "F-07b": {
           "parent": "F-07",
           "status": "PASS",
-          "outer_wall_s": 3.863,
-          "child_body_s": 2.5371,
-          "prep_s": 0.1261,
-          "cleanup_s": 0.2405,
+          "outer_wall_s": 3.6655,
+          "child_body_s": 2.4248,
+          "prep_s": 0.1124,
+          "cleanup_s": 0.2206,
           "child_exit_code": 0
         },
         "F-07c": {
           "parent": "F-07",
           "status": "PASS",
-          "outer_wall_s": 4.2023,
-          "child_body_s": 2.3064,
-          "prep_s": 0.1526,
-          "cleanup_s": 0.7218,
+          "outer_wall_s": 3.5575,
+          "child_body_s": 2.2064,
+          "prep_s": 0.1251,
+          "cleanup_s": 0.2959,
+          "child_exit_code": 0
+        },
+        "F-07d": {
+          "parent": "F-07",
+          "status": "PASS",
+          "outer_wall_s": 3.7455,
+          "child_body_s": 2.2993,
+          "prep_s": 0.1264,
+          "cleanup_s": 0.2884,
           "child_exit_code": 0
         }
+      },
+      "summary_unified_json_sha256": "a099130a95b8f4b45dc82eb55c8deb64f8001a1376b9f305f8a3846eaf7914d1",
+      "outer_gate": {
+        "resource_wait_s": 6.588,
+        "cpu_gate_wait_s": 0,
+        "job_wait_s": 0.0,
+        "final_cpu": 23.3,
+        "jobs_at_start": 0,
+        "cpu_samples_tail": [
+          22.4,
+          23.3
+        ],
+        "started_by": "calm_jobs_free",
+        "recheck_jobs_at_launch": 0,
+        "recheck_jobs_detail": []
+      },
+      "cpu_stats_during_run": {
+        "cpu_mean": 41.94,
+        "cpu_max": 53.1,
+        "samples": 40
       }
+    }
+  },
+  "reading_preferences_after_fix": {
+    "vue": {
+      "profile": "vue",
+      "exit": 0,
+      "pass": 28,
+      "total": 28,
+      "subprocess_wall_s": 77.934,
+      "out_dir_scratch": "D:/autostack/plan-artifacts/reader-016/runs/repair1-prefs-vue",
+      "summary_json_sha256": "d76afcf14a57a72cf1c25ec3b465a4faac76a7e7b080ae5e2b60f0730d9ae840",
+      "script_sha256_recorded": null,
+      "records": [
+        {
+          "case": "P-00.backend",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-00.frontend",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-00.window",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-00.corpus-import",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.open",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.illegal-named-reject-zero-write",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.size-real-linebox",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.columns-4-attr",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.narrow-downcolumn",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.source-verbatim-readable",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.scope-priority",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.panel-reset-fallback",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.legacy-mapping",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.readback-stable",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-badbytes-upload-guard",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-import-sfnt",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-file-served",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-select-apply",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-remove-fallback",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.image-viewer-overlay",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.image-save-original-intact",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.input-focus-guard",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.rapid-latest-wins",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.second-book-isolated",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.theme-layered",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-05.notes-down-typography-ok",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-05.fp-entry-present-degraded-honest",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-05.ann-identity-across-reflow",
+          "outcome": "PASS"
+        }
+      ],
+      "timing_provenance": "python subprocess.run Popen-to-exit wall measured by launcher (wire log line 6167 tool result)"
+    },
+    "vm": {
+      "profile": "vm",
+      "exit": 0,
+      "pass": 28,
+      "total": 28,
+      "subprocess_wall_s": 56.563,
+      "out_dir_scratch": "D:/autostack/plan-artifacts/reader-016/runs/repair1-prefs-vm",
+      "summary_json_sha256": "5854993ee301231b4349785edfac1148a8e2d1a6e6c99fa45f88e836d0f22a18",
+      "script_sha256_recorded": null,
+      "records": [
+        {
+          "case": "P-00.backend",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-00.frontend",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-00.window",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-00.corpus-import",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.open",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.illegal-named-reject-zero-write",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.size-real-linebox",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.columns-4-attr",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.narrow-downcolumn",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-01.source-verbatim-readable",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.scope-priority",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.panel-reset-fallback",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.legacy-mapping",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-02.readback-stable",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-badbytes-upload-guard",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-import-sfnt",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-file-served",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-select-apply",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.font-remove-fallback",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.image-viewer-overlay",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-03.image-save-original-intact",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.input-focus-guard",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.rapid-latest-wins",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.second-book-isolated",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-04.theme-layered",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-05.notes-down-typography-ok",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-05.fp-entry-present-degraded-honest",
+          "outcome": "PASS"
+        },
+        {
+          "case": "P-05.ann-identity-across-reflow",
+          "outcome": "PASS"
+        }
+      ],
+      "timing_provenance": "python subprocess.run Popen-to-exit wall measured by launcher (wire log line 6167 tool result)"
+    }
+  },
+  "prior_attempts_history": {
+    "review_r1_26_leaves": {
+      "vm": "26/26 PASS max 9.6131s (reviewer independent run, reviewed_commit 5d43f70)",
+      "vue": "26/26 PASS max 6.7063s"
+    },
+    "formal_r2_b08_vm": {
+      "note": "26/26 non-F-07d leaves PASS <=9.223s; F-07d functional PASS but outer 16.3021s (body 13.0663s, 3 viewports x 3 screenshots version)",
+      "script_sha256": "b959a3401cf8551a4aa89512e9b2ab093a14b0c7a9b45c4579a74494735efb1c"
+    },
+    "formal_r6_b08_vm": {
+      "note": "external CPU 70-80% contention: 17/27 outer <=10s, 10 leaves functional PASS with outer 10.3167..12.591s; max F-07d 12.591s; overall status FAIL (retained, not omitted)",
+      "script_sha256": "e2749270e26174dde1add1601f9dfbbd22bf0ddc262f854fbbf613834af7a4c5"
+    },
+    "formal_r8_b08_vm": {
+      "note": "27/27 outer <=9.9055s (calm occupancy-gated window, resource_wait_s=490.1s); 26/27 functional PASS, F-03d failed on Chromium net::ERR_UNSAFE_PORT because OS free_port() assigned port 6666; fixed by filtering Chromium restricted ports in reading015_harness.free_port (no oracle change)",
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7",
+      "harness_sha256": "55059711357083227ced543e051343bf13ddd4fd2824e1c4a41c1cd5e3d6584f"
+    },
+    "formal_r8_b08_vue": {
+      "status": "PASS",
+      "counts": "27/27 PASS",
+      "max_outer_s": 5.354,
+      "collect_rc": 0,
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7",
+      "harness_sha256": "55059711357083227ced543e051343bf13ddd4fd2824e1c4a41c1cd5e3d6584f",
+      "note": "pre-filter harness hash; final pair re-run on updated harness_sha256 for exact match"
+    },
+    "formal_r6_b08_vue": {
+      "status": "PASS",
+      "counts": "27/27 PASS",
+      "max_outer_s": 7.1225,
+      "script_sha256": "e2749270e26174dde1add1601f9dfbbd22bf0ddc262f854fbbf613834af7a4c5"
     }
   },
   "screenshots": [
@@ -546,7 +946,7 @@
       "case": "F-02a",
       "sha256": "096b28682d50095406ee96c2c6b38bd0b0c250ae65cfe48e4fc5257e7b1baa15",
       "bytes": 46899,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02a/screenshots/f02-cbz-webtoon-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-02a/screenshots/f02-cbz-webtoon-vm.png"
     },
     {
       "file": "screenshots/f02-cbr-bad-page-vm.png",
@@ -554,7 +954,7 @@
       "case": "F-02b",
       "sha256": "e9516f20946ba134d97e2c8e17d5b11657c4b0366bb1df20cb4695ab5e351e60",
       "bytes": 46210,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02b/screenshots/f02-cbr-bad-page-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-02b/screenshots/f02-cbr-bad-page-vm.png"
     },
     {
       "file": "screenshots/f02-cbr-reopen-vm.png",
@@ -562,7 +962,7 @@
       "case": "F-02b",
       "sha256": "e9c6fdf05ecdc76f77b782982c5121972cd3a09cab0e8b8c17596a5072034f6d",
       "bytes": 41744,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02b/screenshots/f02-cbr-reopen-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-02b/screenshots/f02-cbr-reopen-vm.png"
     },
     {
       "file": "screenshots/f02-bookmark-capability-vm.png",
@@ -570,7 +970,7 @@
       "case": "F-02c",
       "sha256": "631a086b45bd03c48e7b1c4e31c5ef359ebaef52450d1c4075985fa1f59116e4",
       "bytes": 42035,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-02c/screenshots/f02-bookmark-capability-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-02c/screenshots/f02-bookmark-capability-vm.png"
     },
     {
       "file": "screenshots/f03-big-mobi-surface-vm.png",
@@ -578,7 +978,7 @@
       "case": "F-03g",
       "sha256": "b6981907ad2c38cf84b78da897543ef60a15b4c6d485aa5aef0b5b64b344054f",
       "bytes": 95925,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-03g/screenshots/f03-big-mobi-surface-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-03g/screenshots/f03-big-mobi-surface-vm.png"
     },
     {
       "file": "screenshots/f04-fb2-image-surface-vm.png",
@@ -586,7 +986,7 @@
       "case": "F-04a",
       "sha256": "479eaca1304f36b0188cbb5cd3e0208928b9c1736b489b13b6a6e8a9f647e67e",
       "bytes": 67846,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-04a/screenshots/f04-fb2-image-surface-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-04a/screenshots/f04-fb2-image-surface-vm.png"
     },
     {
       "file": "screenshots/f04-fbz-member-surface-vm.png",
@@ -594,23 +994,23 @@
       "case": "F-04d",
       "sha256": "9073591fd3cb976ebb3add0eed44be21dd25bb96b5192ed6414fd4658573289c",
       "bytes": 67764,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-04d/screenshots/f04-fbz-member-surface-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-04d/screenshots/f04-fbz-member-surface-vm.png"
     },
     {
       "file": "screenshots/f04-html-sanitize-banner-vm.png",
       "profile": "vm",
       "case": "F-04e",
-      "sha256": "d3b3e9f6b2c165dd9a1f58905dab7fa65ef945a0ea6ac4fd13c7deff338d2ce1",
-      "bytes": 95894,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-04e/screenshots/f04-html-sanitize-banner-vm.png"
+      "sha256": "831b0a7d2234bd128aeaf61884a11c94c4922e30755282b1121e4bc665756eba",
+      "bytes": 116359,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-04e/screenshots/f04-html-sanitize-banner-vm.png"
     },
     {
       "file": "screenshots/f06-pairing-dialog-vm.png",
       "profile": "vm",
       "case": "F-06c",
-      "sha256": "e534edc7c819bf6ebcf3e7956569309c423d5599175f82c3884d189d51253c1a",
-      "bytes": 166523,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-06c/screenshots/f06-pairing-dialog-vm.png"
+      "sha256": "28ec2ea64e4da4f8c5930475dd11697b837b56fca172d8510e2d6a697b4c81c0",
+      "bytes": 166477,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-06c/screenshots/f06-pairing-dialog-vm.png"
     },
     {
       "file": "screenshots/f07-rapid-switch-vm.png",
@@ -618,31 +1018,39 @@
       "case": "F-07a",
       "sha256": "e4add831c815cf51b1fa925e4a09630cea2e918e6c916069b87ad1a44dca813b",
       "bytes": 36083,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07a/screenshots/f07-rapid-switch-vm.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-07a/screenshots/f07-rapid-switch-vm.png"
     },
     {
       "file": "screenshots/f07-narrow-375-dark-vm.png",
       "profile": "vm",
       "case": "F-07c",
-      "sha256": "d542aa111d3fa7a7464fbdd271aacd00f5efb41d10198c5f4fa9e3229b407257",
-      "bytes": 24114,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07c/screenshots/f07-narrow-375-dark-vm.png"
+      "sha256": "dd18d00950efe6aa9c0704e552321bb070382e8232fbf6f97242604631cabf00",
+      "bytes": 24093,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-07c/screenshots/f07-narrow-375-dark-vm.png"
     },
     {
       "file": "screenshots/f07-narrow-480-pairing-vm.png",
       "profile": "vm",
       "case": "F-07c",
-      "sha256": "5fcbd034cc71d7296397adf11b3b64c18bcbe3fc6beb4fd453c52482022b48d2",
-      "bytes": 26911,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07c/screenshots/f07-narrow-480-pairing-vm.png"
+      "sha256": "367ad18ba24b9efaa5e1f65b3ab17a137a10a9daabda5d7f1bfc437401cdefa2",
+      "bytes": 26669,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-07c/screenshots/f07-narrow-480-pairing-vm.png"
     },
     {
       "file": "screenshots/f07-wide-1200-light-vm.png",
       "profile": "vm",
       "case": "F-07c",
-      "sha256": "e0696ccc07282fa64c7d8c193eb86779c3fafe2469d21c1b4418327ec2b090f0",
-      "bytes": 58193,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vm/leaves/F-07c/screenshots/f07-wide-1200-light-vm.png"
+      "sha256": "4774baa8aeeeef6c424f6283558b6d56194923ad259f250d6d8fda6937979279",
+      "bytes": 75518,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-07c/screenshots/f07-wide-1200-light-vm.png"
+    },
+    {
+      "file": "screenshots/f07d-drawer-clean-1200x800-vm.png",
+      "profile": "vm",
+      "case": "F-07d",
+      "sha256": "421a1a4fcd87da9567d0d3d4fe8c219ed9a14a55b4fc63c1924ac926252b2b68",
+      "bytes": 78982,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vm-r1/leaves/F-07d/screenshots/f07d-drawer-clean-1200x800-vm.png"
     },
     {
       "file": "screenshots/f02-cbz-webtoon-vue.png",
@@ -650,7 +1058,7 @@
       "case": "F-02a",
       "sha256": "94b796fc4589b65ac153b32787f096c7110d6392882498684104f25e37f97468",
       "bytes": 13923,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02a/screenshots/f02-cbz-webtoon-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-02a/screenshots/f02-cbz-webtoon-vue.png"
     },
     {
       "file": "screenshots/f02-cbr-bad-page-vue.png",
@@ -658,7 +1066,7 @@
       "case": "F-02b",
       "sha256": "4271298d56384d23e0c2ac07c28b2dc3259b562264d192b1d25d4add2b8f41cb",
       "bytes": 24342,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02b/screenshots/f02-cbr-bad-page-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-02b/screenshots/f02-cbr-bad-page-vue.png"
     },
     {
       "file": "screenshots/f02-cbr-reopen-vue.png",
@@ -666,7 +1074,7 @@
       "case": "F-02b",
       "sha256": "ea5b06f5c90f1c9636dccf11f030079ff3ada0ee3f3af44bfe9eefaf9a43eba4",
       "bytes": 14546,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02b/screenshots/f02-cbr-reopen-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-02b/screenshots/f02-cbr-reopen-vue.png"
     },
     {
       "file": "screenshots/f02-bookmark-capability-vue.png",
@@ -674,7 +1082,7 @@
       "case": "F-02c",
       "sha256": "febca682d71d50114c8900562ba58936ad3649eacb96a42bf35edba24f8c890e",
       "bytes": 14133,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-02c/screenshots/f02-bookmark-capability-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-02c/screenshots/f02-bookmark-capability-vue.png"
     },
     {
       "file": "screenshots/f03-big-mobi-surface-vue.png",
@@ -682,7 +1090,7 @@
       "case": "F-03g",
       "sha256": "0bf6c7b31fd802360f88ee63fded50cb49894cea5c3c8ca511b788282c65be8b",
       "bytes": 30464,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-03g/screenshots/f03-big-mobi-surface-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-03g/screenshots/f03-big-mobi-surface-vue.png"
     },
     {
       "file": "screenshots/f04-fb2-image-surface-vue.png",
@@ -690,7 +1098,7 @@
       "case": "F-04a",
       "sha256": "219f512a48d3f06930ae70638cdd1e00ac6667ff037ea58eb0636b1fb6fa34b1",
       "bytes": 26562,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-04a/screenshots/f04-fb2-image-surface-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-04a/screenshots/f04-fb2-image-surface-vue.png"
     },
     {
       "file": "screenshots/f04-fbz-member-surface-vue.png",
@@ -698,7 +1106,7 @@
       "case": "F-04d",
       "sha256": "ba1dfde50cb391cf0e2cd37301f07e7e9c72fea77d5a1236663dc51bace0a7db",
       "bytes": 26549,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-04d/screenshots/f04-fbz-member-surface-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-04d/screenshots/f04-fbz-member-surface-vue.png"
     },
     {
       "file": "screenshots/f04-html-sanitize-banner-vue.png",
@@ -706,15 +1114,15 @@
       "case": "F-04e",
       "sha256": "4dc6b815a0204c840c49a7061a8cc59162755c97d0f021baa4ad1e9f703b06df",
       "bytes": 36380,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-04e/screenshots/f04-html-sanitize-banner-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-04e/screenshots/f04-html-sanitize-banner-vue.png"
     },
     {
       "file": "screenshots/f06-pairing-dialog-vue.png",
       "profile": "vue",
       "case": "F-06c",
-      "sha256": "5628d73f2b6f88b38bb0eff90b736db1ca357ce58cc317627c78c7a95122406b",
-      "bytes": 52972,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-06c/screenshots/f06-pairing-dialog-vue.png"
+      "sha256": "37d24563cc12420215c74d5967a7e38fa7ac758b3925082227fd9471da444d8c",
+      "bytes": 52680,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-06c/screenshots/f06-pairing-dialog-vue.png"
     },
     {
       "file": "screenshots/f07-rapid-switch-vue.png",
@@ -722,31 +1130,39 @@
       "case": "F-07a",
       "sha256": "9d28d8e2f6cb324186ad42989c9d1e25f0555bb49ebfc0d1c686629fe0344902",
       "bytes": 12413,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07a/screenshots/f07-rapid-switch-vue.png"
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-07a/screenshots/f07-rapid-switch-vue.png"
     },
     {
       "file": "screenshots/f07-narrow-375-dark-vue.png",
       "profile": "vue",
       "case": "F-07c",
-      "sha256": "12db2bbf2a7ba0bd5b5534d4306b9a0dffb5ef36ace696636326f14cb7a8494d",
-      "bytes": 16437,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07c/screenshots/f07-narrow-375-dark-vue.png"
+      "sha256": "07d19ab02f08e7e3455a7a74546b8c5962c0ede8def606805ad953499c95ae8c",
+      "bytes": 16453,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-07c/screenshots/f07-narrow-375-dark-vue.png"
     },
     {
       "file": "screenshots/f07-narrow-480-pairing-vue.png",
       "profile": "vue",
       "case": "F-07c",
-      "sha256": "2a21e0d697922feb5a7c637b8879f45c62bafb8428f249308978612b09c84683",
-      "bytes": 27106,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07c/screenshots/f07-narrow-480-pairing-vue.png"
+      "sha256": "7c194ff536e77da0d62f52186c54ff38c1b305100961f9c25225d5a25e1b71d3",
+      "bytes": 26646,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-07c/screenshots/f07-narrow-480-pairing-vue.png"
     },
     {
       "file": "screenshots/f07-wide-1200-light-vue.png",
       "profile": "vue",
       "case": "F-07c",
-      "sha256": "ca6ed51592a11278d072787ab9296f700428327ef818125793c28a1f601b4b2a",
-      "bytes": 23893,
-      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/formal-b08-vue/leaves/F-07c/screenshots/f07-wide-1200-light-vue.png"
+      "sha256": "34d0ee474d883cc4d6afeaefcbcc05367ba59d78c8c150b3312a1e7e8ce59b81",
+      "bytes": 23868,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-07c/screenshots/f07-wide-1200-light-vue.png"
+    },
+    {
+      "file": "screenshots/f07d-drawer-clean-1200x800-vue.png",
+      "profile": "vue",
+      "case": "F-07d",
+      "sha256": "9a426121243071b8c91b721e4f519ad4515aaa46ba84a958d3f64ae823583adb",
+      "bytes": 71295,
+      "source_scratch": "D:/autostack/plan-artifacts/reader-016/runs/r9-vue-r1/leaves/F-07d/screenshots/f07d-drawer-clean-1200x800-vue.png"
     }
   ]
 }
