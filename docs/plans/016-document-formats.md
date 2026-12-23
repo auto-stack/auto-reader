@@ -1,12 +1,12 @@
 ---
 plan_id: READER-016
-status: executing
+status: execution_done
 feature_name: 全格式阅读引擎与有声书配对
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 5
+current_step: 7
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -175,9 +175,9 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 - [x] T-02 · work · 依赖 T-01。实现 `formats.at`、`valid_name`、`import_book_named_json`、选择器与 ZIP 事务，跑 F-01。SD-01、AC-01。
 - [x] T-03 · work · 依赖 T-02。实现 `comic.at` 与 `mountProbe` 的固定版式分支，核页序、条漫、资源回收 F-02。SD-02、AC-02。
 - [x] T-04 · work · 依赖 T-02。新增 `reflow_formats.at`、`web_archive.at`，扩展 `toc_json`、`locator_emit` 与搜索、批注和回导。F-03～05、SD-02～03、AC-03。
-- [ ] T-05 · work · 依赖 T-01。新增 `audio_pairing.at` 与配对界面，串行接入阅读页，输出真实音轨时轴和试听证据。F-06、SD-04、AC-04。
-- [ ] T-06 · work · 依赖 T-03～05。重建受管资产和双端样本，跑 F-01～07 与受影响旧格式回归，写 `docs/reports/reader-016.md`。SD-05、AC-05。
-- [ ] T-07 · review · 依赖 T-06。暂停写入，独立复演并在 `docs/reviews/reader-016-r1.md` 记录提交与裁决。AC-06。
+- [x] T-05 · work · 依赖 T-01。新增 `audio_pairing.at` 与配对界面，串行接入阅读页，输出真实音轨时轴和试听证据。F-06、SD-04、AC-04。
+- [x] T-06 · work · 依赖 T-03～05。重建受管资产和双端样本，跑 F-01～07 与受影响旧格式回归，写 `docs/reports/reader-016.md`。SD-05、AC-05。
+- [ ] T-07 · review · 依赖 T-06。暂停写入，独立复演并在 `docs/reviews/reader-016-r*.md` 记录提交与裁决。AC-06。
 - [ ] T-08 · merge · 依赖 T-07。合并后复验共同入口、规范增量与导航，记录交付提交并归档。AC-07。
 - [ ] T-09 · merge · 依赖 T-08。核主干、留存样本与原始证据，按保护检查处理本计划工作树并如实登记清理结果。AC-07。
 
@@ -190,6 +190,13 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 - 2026-12-23 · stage: work | plan_id: READER-016 | plan_revision: 1 | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | next: T-07 final independent review. worktree=`D:/autostack/.wt/reader-016/auto-reader`，branch=`codex/reader-016-dev`，base `9c631da`（原 `base_commit=ed89488` 溯源保留），work 交接 HEAD=`5d43f707072a7c263f74b70cc1b707b41236e177`（含实现、测试、规范、报告与固化截图证据，工作树提交时 `git status` 干净）。 正式预构建：`prepare_document_build.py` 干净无 `--skip` 全量 `b08`（`resource_wait_s=160.0s`、gen-vue 305.220s、cargo dev 40.594s、Vite 23.305s、AV 158.392s）；正式统一双端 `verify_document_formats.py`（`script_sha256=875fb105…`、`harness_sha256=55059711…`、`inputs_sha256=46c1b2b5…`、`binary_sha256=555e8cc1…` 双轨一致）：`vm` 26/26 PASS（7 父组全 PASS、not_run=0、最大外层叶 9.7371s、统一总墙钟 152.518s），`vue` 26/26 PASS（最大外层叶 5.6883s、总墙钟 86.894s），两轨 `--collect` 独立复核均 exit=0，`--self-test` 8/8 反例 PASS。旧回归预构建实测：`verify_import_transport` 新增 `--server-bin` 零构建 30/30 PASS（exit 0）、PDF 三组 11+7+5=23/23 PASS（三组 `collect` 均 exit 0）、AutoDown API 16/16 与浏览器 6/6 PASS；旧 `verify_epub.py` 双档各 21/22（仅旧 `zipfx.zip` 期望码 `unsupported` 与 016 容器内容级具名码 `zip_no_books` 之差，包仍拒绝且零写入），旧 `verify_reading_preferences.py` 双档各 25/28（`P-02` 三项 UI 切域步进腿失败，已实测后端偏好 API 正常、016 对抽屉代码零 diff，详见报告 §6 归因，未改旧 oracle）。`verify_epub_product.py`/`test_reader_import_budget.py` 因体内 `auto run -r vm` 退役构建车道未原样运行，按 015 §5 先例登记并以预构建组覆盖。详见工作树 `docs/reports/reader-016.md` 与 `docs/plans/evidence/016/`。待 review 门：AC-06 独立终审；待 merge 门：AC-07 合并、`roadmap-v0.6.md` 与 `ownership.md` 归档链接更新、归档与 `wt-guard` 清理。
 
 - 2026-12-23 · stage: review | review_scope: final | plan_id: READER-016 | plan_revision: 1 | outcome: needs_fix | reviewed_commit: 5d43f707072a7c263f74b70cc1b707b41236e177 | review_doc: `docs/reviews/reader-016-r1.md` @ `2504a78a93a25940b808e71f8b93c694498bcb16` | affected: AC-03, AC-05, AC-06（SD-02, SD-05） | reviewer: Kimi Code 独立 reviewer 子代理（独立上下文，非实现会话） | next: status 回 `executing`，reopen T-05/T-06 修复 016 `format-adapter-016.js` 悬浮 `pairBar`（z-index:56）遮挡 015 样式抽屉 `全局默认` 导致点击打开配对且 `P-02` 双端 3 项失败（Finding F-01）；修复后更新资产绑定与永久 UI 断言，新跑统一双端（全叶 ≤10s）及 `verify_reading_preferences.py --inputs` 双轨 28/28，修正报告 §6.3 归因后回 `execution_done` 交独立复审；work 自有 AC-00/01/02/04 本次独立复演通过（统一 vm/vue 各 26/26、最大外层 9.6131s/6.7063s，import_transport 30/30、AutoDown API 16/16），`verify_epub` 的 `zip_no_books` 具名码裁定非阻断可接受，T-08/T-09 与 AC-07 仍留 merge。
+
+- 2026-12-23 · stage: work | plan_id: READER-016 | plan_revision: 1 | outcome: execution_done | task: repair-round-1 (reopened T-05/T-06) | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | handoff_commit: 9ff18b7fb2986ab5516a59a8465e175b39876594 | next: T-07 r2 final independent review（review_scope: final，复验 F-01 与 AC-03/AC-05/AC-06 及 SD-02/SD-05）
+  - r1 Finding F-01（review r1 `needs_fix` @ `5d43f707072a7c263f74b70cc1b707b41236e177`，review 文档 `docs/reviews/reader-016-r1.md` @ `2504a78a93a25940b808e71f8b93c694498bcb16`）已修复：根因为 016 `pairBar` 原 `right:10px;top:8px;z-index:56` 覆盖 015 抽屉 `全局默认`（`z-30`）；修复为左下 `left:12px;bottom:64px;z-index:20` 且仅 EPUB 挂载，`manifest.json` 与 `b08` 资产/delivery 已同步（后端二进制 sha 未变）。撤回此前报告中「与 016 无关」的错误归因，详见更新后 `docs/reports/reader-016.md` §6.3。
+  - 工作树提交链新增修复提交 `73cd5ab4d25cec8c2f4f8fadcb0957fa62ce8e4a`（代码/测试/harness/SD 规范/ownership），报告与固化证据提交 `9ff18b7fb2986ab5516a59a8465e175b39876594`；提交后工作树 `git status --porcelain` 为空。新增永久防遮挡叶 `F-07d`（1200/480/375 三视口 elementFromPoint 自命中、重叠面积 0、无 force 鼠标点击切 global 域不开配对再切回本书域），并加固 harness `free_port` 过滤 Chromium 受限端口（修复 OS 抽到 6666 致 `ERR_UNSAFE_PORT` 的环境偶发）。
+  - 最终同脚本同 harness 正式统一双轨：固定脚本+端口过滤 harness 版本下 `vm` **27/27 PASS**（父组 7/7 PASS，not_run=0，最大外层叶 **8.7374s**，统一总外层墙钟 141.368s，占用检查 `resource_wait_s=0.024s`），`vue` **27/27 PASS**（最大外层叶 **4.9577s**，总墙钟 79.085s，`resource_wait_s=0.02s`），两轨 `--collect` 独立复核与报告生成前重跑均 exit=0，`--self-test` **8/8 PASS**。四重绑定哈希：`script_sha256=bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7`、`harness_sha256=0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262`、`inputs_sha256=e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c`、`binary_sha256=555e8cc1dc7d40def30bac26960b8430f36606bd6461f1a5de5a86316f474095`。所有历史超 10s/失败尝试均保留记录于报告 §5.3。
+  - F-01 修复后旧偏好回归 `verify_reading_preferences.py --inputs` 双轨各 **28/28 PASS（exit 0）**：`vue` 77.934s（目录 `runs/repair1-prefs-vue`）、`vm` 56.563s（目录 `runs/repair1-prefs-vm`），运行所用 `delivery.json` sha 与上述统一批一致（`e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c`）；28 条 case/outcome 明细与 summary sha256 已固化在 `docs/plans/evidence/016/unified-summary.json`。非阻断项同步闭合：SD-01 补 `zip_no_books` 具名码、SD-05 更新左下入口与层级说明、`ownership.md` 受控分类与汇总行重算一致。
+  - 测试纪律与资源记录：正式批外层包装器按占用纪律等待他方测试/编译任务清零并 CPU<65%（≤10s 切片轮询、≤30s 进度日志，不停止任何他方进程）；外层机器占用等待 `resource_wait_s` 实测 `vm` **476.735s**、`vue` **6.588s**（与统一脚本内 `cargo/rustc` 等待 `vm` 0.024s、`vue` 0.02s 分开记录于报告 §5 与 `unified-summary.json`）。冻结边界：017 播放/TTS、019/020 在线源、Notes 未授权共享类型本地优先、`verify_epub.py` 对 `zip_no_books` 码集合差异（r1 已裁定非阻断可接受）维持原合同。
 
 ## 10. 待澄清事项
 
