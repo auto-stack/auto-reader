@@ -137,7 +137,7 @@ def case_V_05b(env):
         await d.childReader('p1').view.goTo(1)
     }""")
     page.wait_for_function("() => window.__dual.state.panes.p1.section === 1 && window.__dual.state.linkRounds >= 1", timeout=3500)
-    page.wait_for_timeout(700)
+    page.wait_for_timeout(450)
     mid_later = page.evaluate("() => ({rounds: window.__dual.state.linkRounds, p1sec: window.__dual.state.panes.p1.section, p2sec: window.__dual.state.panes.p2.section, active: window.__dual.state.activePane})")
     page.evaluate("""async () => {
         window.__dual.setLink(false)

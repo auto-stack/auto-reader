@@ -341,7 +341,7 @@ def case_V_04b(env):
         dp.set_default_timeout(2500)
         dp.goto(shell_url + "/#/", wait_until="domcontentloaded", timeout=5000)
         rmarks.append(("goto2", time.perf_counter()))
-        dp.get_by_text("我的书架").wait_for(timeout=2500)
+        dp.get_by_role("heading", name="我的书架").wait_for(timeout=2500)
         rmarks.append(("shelf_text", time.perf_counter()))
         for _ in range(30):
             if b.req("/api/reader/focus/prefs")[1]["prefs"]["last_book_id"] == "":

@@ -281,12 +281,15 @@ class Backend:
     def restart(self):
         import time as _t
         if self.proc and self.proc.poll() is None:
-            self.proc.terminate()
             try:
-                self.proc.wait(timeout=1.5)
-            except Exception:
                 subprocess.run(["taskkill", "/PID", str(self.proc.pid), "/T", "/F"], capture_output=True, timeout=5)
                 self.proc.wait(timeout=2)
+            except Exception:
+                try:
+                    self.proc.kill()
+                    self.proc.wait(timeout=1)
+                except Exception:
+                    pass
         if self.logf:
             self.logf.close()
         self.logf = open(self.log_path, "ab")

@@ -253,8 +253,7 @@ def case_V_08c(env):
     }""")
     assert warn_badge["visible"] and "回退" in warn_badge["text"], warn_badge
     env.clock.measure("missing_font_detected", warn_badge)
-    cleanup.clear()
-    close_ep()
+    # Keep the single page open; close once at final cleanup.
 
     # 5. Corrupted PDF page-state sidecar: write real position via service, corrupt it, open host once.
     pdf_open = b.post("/api/reader/pdf/open", book_id=pdf_bk["book_id"], source_hash=pdf_bk["source_hash"])
@@ -270,8 +269,7 @@ def case_V_08c(env):
     corrupt_bytes = b"{not-valid-json-state}"
     sc_path.write_bytes(corrupt_bytes)
     # Navigate the SAME surface page to PDF host URL (avoids a second full AV/WebView2 launch).
-    cleanup.clear()
-    # Reopen a fresh PDF session bound to same session id lease; reuse existing pdf_open session still active.
+    # Reuse active PDF session bound to same session id lease; reuse existing pdf_open session still active.
     psid_target = pdf_open["session_id"]
     pdf_url = f"{b.base}/api/reader/asset/pdf-host.html?session={psid_target}"
     page.goto(pdf_url, wait_until="commit", timeout=7000)
@@ -287,7 +285,6 @@ def case_V_08c(env):
     env.clock.measure("corrupt_sidecar_detected", {"state": st, "bytes_preserved": still_corrupt})
     assert st["markDisabled"] and still_corrupt, (st, still_corrupt)
     assert sha_file_ok(pdf_bk, env) is True
-    close_ep()
     env.clock.mark_body_done()
 
 
