@@ -266,6 +266,13 @@ def case_V_05c(env):
         } catch (e) { return false }
     }""", timeout=4000)
 
+    # Reload p1 iframe onto r1b session so the disposed old EPUB surface stops periodic showManualLocate in readChildPos.
+    page.evaluate("""(info) => {
+        window.__dual.state.panes.p1.sessionId = info.sid
+        document.getElementById('frame-p1').src = '/api/reader/asset/native-host.html?doc=' + encodeURIComponent(info.doc) + '&session=' + encodeURIComponent(info.sid) + '&hash=' + encodeURIComponent(info.hash)
+    }""", {"doc": a["book_id"], "sid": r1b["session_id"], "hash": a["source_hash"]})
+    page.wait_for_function("() => { const r = window.__dual.childReader('p1'); return !!(r && r.view && !r.disposed) }", timeout=5000)
+
     # F-01 permanent regression: PDF manual locate via real button moves PDF to page 3 and hides bar on success;
     # out-of-range page keeps bar visible with failure status and leaves page unchanged.
     page.evaluate("() => { window.__dual.setActive('p2'); document.getElementById('locateBar').style.display = 'flex' }")
@@ -283,7 +290,7 @@ def case_V_05c(env):
     env.clock.measure("pdf_manual_locate", {"target_page": 3, "positive_hidden": pdf_bar_hidden, "negative_kept_visible": pdf_bad_kept})
 
     b.post("/api/reader/pane/close", session_id=p2["session_id"])
-    # PDF cold restart position recovery: open fresh PDF session and resume saved page 2.
+    # PDF cold restart position recovery: open fresh PDF session and resume saved page 3 (moved from 2 by manual locate above).
     pdf_cold = b.post("/api/reader/pdf/open", book_id=pdf["book_id"], source_hash=pdf["source_hash"])
     assert pdf_cold.get("ok"), pdf_cold
     cold_url = f"{b.base}/api/reader/asset/pdf-host.html?session={pdf_cold['session_id']}"
@@ -295,7 +302,7 @@ def case_V_05c(env):
         for fr in page.frames:
             if pdf_cold["session_id"] in fr.url:
                 try:
-                    if fr.evaluate("() => document.body.dataset.page === '2'"):
+                    if fr.evaluate("() => document.body.dataset.page === '3'"):
                         resumed_ok = True
                         break
                 except Exception:
@@ -303,7 +310,7 @@ def case_V_05c(env):
         if resumed_ok:
             break
         page.wait_for_timeout(60)
-    assert resumed_ok, "cold PDF child did not resume page 2"
+    assert resumed_ok, "cold PDF child did not resume page 3"
     env.clock.measure("pdf_cold_resumed_page", page.evaluate("() => document.body.dataset.page"))
     env.clock.mark_body_done()
 
