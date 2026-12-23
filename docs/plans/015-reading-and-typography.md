@@ -1,12 +1,12 @@
 ---
 plan_id: READER-015
-status: execution_done
+status: executing
 feature_name: 专业阅读体验与排版
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 7
+current_step: 5
 total_steps: 10
 base_branch: main
 base_commit: a882a1728a06a75c6fd1da39be767c05bafceb91
@@ -154,7 +154,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - [x] T-01 · work · 依赖 T-00。补齐并引用各状态设计图。冻结 `reading_page.at` 窗格接口，新增 `tests/product/verify_professional_reading.py` 及 V-01～08 样本、反例与清单。AC-00。
 - [x] T-02 · work · 依赖 T-01。实现 `prefs.at`、`.PrefFontImport`、`prefsCss`、原文映射及浮层。运行 V-01～03，更新 SD-01。AC-01。
 - [x] T-03 · work · 依赖 T-02。在 `onKey`、`settings.at` 与新增 `reading_focus.at` 接入专注、沉浸和续读。V-04、SD-02、AC-02。
-- [x] T-04 · work · 依赖 T-03。改 `reader_session_put` 的消费端，新增 `src/back/reading_stats.at`，核对双窗格、统计及旧回执。V-05～06、SD-03、AC-03。
+- [ ] T-04 · work（T-04 代码主体已完成，因终审 F-01 双书 PDF 手动定位缺陷重开修复，完成后重验勾回） · 依赖 T-03。改 `reader_session_put` 的消费端，新增 `src/back/reading_stats.at`，核对双窗格、统计及旧回执。V-05～06、SD-03、AC-03。
 - [x] T-05 · work · 依赖 T-01 及 Notes 新来源支持。扩展 `pdf-host.js`、`pdf.at`、`engine.rs`、`sharedio.at` 及上传限制，串行整合共享会话。V-07、SD-04、AC-04。
 - [x] T-06 · work · 依赖 T-02～05。运行 V-08、旧组及全新样本，逐步核对 009 历史项，写 `docs/reports/reader-015.md`。AC-05。
 - [ ] T-07 · review · 依赖 T-06。暂停写入，独立复验并在 `docs/reviews/reader-015-r1.md` 记录提交与裁决。AC-06。
@@ -175,6 +175,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: **T-05 pass（AC-04）** | impl: PDF 限额统一 64 MiB（`67,108,864` 字节，`file_limit`）与 2048 页（`page_limit`），非 PDF 仍 30 MiB `too_large`；`library.at` PDF 分流先于通用 30 MiB，`uploads.at` `limit_for(kind,name)` 及 `begin` PDF 超限 `file_limit`；`engine.rs` `MAX_PAGE_STREAM` 8 MiB、`MAX_STREAM_TOTAL` 128 MiB，`pdf_file_verified` 按 `(路径,大小,mtime)` 缓存哈希（≤64 项）消除 206 Range 重哈希根因，`open_doc_cached` LRU ≤2，`rangeChunkSize` 1 MiB；跨页 `pdf_segments` v2（2..16 段 `p` 严格递增、每段 `check_range` 全项校验、`f/l` 几何、`b/h` 绑定书与摘要、合并 quote `
 ` 连接 ≤256B、`value` ≤1024B）无需改 Notes 冻结 schema；前端 `pdf-host.js` 跨页拖选/整组拒绝码（`page_gap`/`no_text`/`quote_limit`）保草稿与跨页标签/多段高亮回访 | SD-04: `pdf-reading.md`、`notes-featurepack-host.md` 已更新（限额迁移表与跨页 v2） | evidence: 交付 `plan-artifacts/plan-015/t03c-pipeline/builds/t03c-delivery.json`；统一 `unified-vue` 与 `unified-vm` V-07a/b/c/d 全 PASS 且 ≤10s（含 64 MiB−1/精确/+1 路径与票据两入口、2048/2049、1200 页末页真实渲染与首屏/后端 RSS 增量预算、真实鼠标跨页拖选存 Notes 单记录、错第二页 `quote_range` 与混纯扫描页 `no_text` 整组拒绝、v1 页锚不变、JSON 导出回导、冷重启与 worker/租约释放）。旧 PDF `run_pdf_group.py` service 11/11、vue 7/7、vm 5/5 全 PASS 且 `--collect` 全 exit=0（报告 `t03c-pipeline/runs/legacy-pdf/*/report.json`） | next: T-06 V-08、009 与旧版回归收口。
 - 2026-12-23 · stage: work | plan_id: READER-015 | plan_revision: 1 | outcome: **T-06 pass（AC-05）→ execution_done** | impl: 旧回归发现并修复真实产品缺陷：`reading_page.at` 20 处偏好/字体 POST handler 对 A2R 双重编码字符串响应直接 `find("\"ok\":true")` 恒假，导致 UI 偏好保存成功却不发引擎命令（已统一经 `unwrap_resp` 解包判定，写入 SD-01 说明）；009 清单复核与实机视口证据落盘 | evidence: 统一 `t03c-pipeline/runs/unified-vue/report.json`（PASS 22/22、`problems=[]`、`--collect` rc=0）与 `unified-vm/report.json`（PASS 22/22、`problems=[]`、`--collect` rc=0），`script_sha256`/`harness_sha256`/`inputs_sha256` 双报告一致；旧 PDF 23 例全 PASS；`verify_reading_preferences.py --inputs`（新增零 `auto run` 预构建模式）`vue` 28/28 PASS、`vm` 28/28 PASS（在预编译 AV 的 WebView2 内完整跑 UI 腿，无平台 SKIP 抵扣）；预构建非 `--auto` `verify_epub.py` 22/22 PASS；`--self-test` 5/5 PASS（0.56s）。旧 `verify_epub_product.py` 因体内多轮 `auto run` 与退役 `-r vm` 不符合测试纪律未直接执行旧入口，差异与等价预构建覆盖如实写入报告 §5。009 当前判定：`docs/plans/evidence/015/009-current-triage.json`（家族行合计 43、名义唯一 41、加 3 兄弟共 44 独立叶；W-08 六叶全部当前实测 PASS，其余家族保留 owner 或交 021 复核不冒充新 PASS） | report: `docs/reports/reader-015.md` | reviewed_candidate: `0f8d8a758685ea00a96176ce3fe8e47775e733de`（实现提交 `33d9ee4ca19a0f28f0d603c7498b0084bcead703`，`0f8d8a7` 为其文档/证据直接后代，`src`/`tests` 零改动；工作树 `codex/reader-015-dev` 干净） | next: T-07 暂停实施写入，独立上下文终审 AC-00～05。
+- 2026-12-23 · stage: review | plan_id: READER-015 | plan_revision: 1 | review_scope: final | outcome: **needs_fix**（final r1，AC-03 未过：F-01 PDF 手动定位静默无效且 V-05 零断言覆盖；AC-00/01/02/04 满足，AC-05 预构建替代范围内满足） | reviewed_commit: `0f8d8a758685ea00a96176ce3fe8e47775e733de`（纯文档提交 `bb61e7b15e4c82eb4e254a4b9b3d1c66d6937c9a` 仅新增 `docs/reviews/reader-015-r1.md`，`src/tests` 零改动） | review_evidence: reviewer 独立重放 9 叶（vue V-01b/V-04b/V-07a/V-07d/V-08c、vm V-02a/V-05b/V-05c/V-07c）全 PASS 且外层 ≤7.531648s，`--collect` vue/vm exit=0 且 problems=[]，`--self-test` 5/5 PASS（0.436s）；F-01 实机点击 `manualLocate(3)` PDF 仍停第 1 页且定位条被隐藏（EPUB 对照 section=1 正常） | formal_review: `docs/reviews/reader-015-r1.md`（分支提交 `bb61e7b`） | finding: F-01（`dual-host.html:127-137` PDF 分支派 `keydown` 而 `pdf-host.js` 监听 `change` 且 `window.show` 未导出；需修 `manualLocate`、V-05 永久断言并同步 SD-03） | next: status 回 `executing`，reopen T-04 交 work 修复 F-01，完成后回 `execution_done` 再交独立 final review r2；merge 待收尾门见 Review §10。
 
 ## 10. 待澄清事项
 
