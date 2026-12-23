@@ -1,13 +1,13 @@
 ---
 plan_id: READER-017
-status: drafting
+status: executing
 feature_name: 智能辅助阅读
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 plan_revision: 1
 current_step: 0
-total_steps: 9
+total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
 depends_on: [READER-012, READER-014]
@@ -97,6 +97,38 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 
 仅在实际交付时更新对应设计、路线和逐行证据，扩展项另表。
 
+### T-00 冻结参数与能力边界（2026-12-24）
+
+执行基线核实：原 `base_commit` 为 `ed89488`，因 015、016 已交付归档至 `main`，实施工作树 `D:/autostack/.wt/reader-017/auto-reader`（分支 `codex/reader-017-dev`）以 `e2dd062e317367130577d3c481daff19e2b762ac` 为实际起点；原 `base_commit` 字段保留溯源。Readest 固定提交 `3cc39ad7` 经 `git show` 逐行核验 §4/§5 全部 46 处链接行号均在界内且命中目标函数/分支（证据 `D:/autostack/plan-artifacts/reader-017/t00/readest-source-lines.json`）。
+
+两端启动与预构建纪律：沿用 016 预构建车道，新增 `tests/product/prepare_assisted_build.py`（显式预测试构建阶段，dev Rust 后端 + dev Vite + 固定 tool `tool-94fe5f566.exe` 预编译 AV 路由，产物绑定 `delivery.json` 各 sha256）与 `tests/product/verify_assisted_reading.py --profile vue|vm --inputs <delivery.json> --out-dir <新目录>`。`vue` = Chromium（真实 DOM/Audio/渲染）驱动预构建 Vite 前端与 EPUB/PDF 引擎页；`vm` = 桌面 AV WebView2（`--internal-vm-exec-ace` 预编译路由缓存 + CDP 真实 `native-host.html`/`pdf-host.html`/阅读页）配同一预构建 dev Rust 后端。正式用例体内零 Cargo/rustc/Vite 构建，外层单叶（含 setup/浏览器/cleanup）≤10.000s。旧笔记回归 `verify_notebook_interop.py` 按其既有车道在显式准备后运行，历史 SKIP 单列。
+
+**系统声音与宿主能力实测结论（T-00）**：
+- 宿主 Web Speech（`speechSynthesis`）在 Chromium headless 实测 `getVoices().length == 0`，WebView2/无头环境的声音与边界事件不可靠，因此不作为主链唯一声音源；015 `reader-focus.js` 监听 `ar:tts-start` 抢占自动滚动的约定保留，本地朗读开始时真实派发该事件。
+- 本机 Windows 系统离线语音：WinRT `Windows.Media.SpeechSynthesis.SpeechSynthesizer` 实测 6 个已装声音（en-US: David/Zira/Mark；zh-CN: Huihui/Yaoyao/Kangkang），单句 `SynthesizeTextToStreamAsync` 实测 10～40ms 产出合法 RIFF/WAVE 非静音 PCM（例：两句 149,006 B）；`windows=0.58.0`（features: `Foundation`, `Foundation_Collections`, `Media`, `Media_Core`, `Media_SpeechSynthesis`, `Media_Devices`, `Storage_Streams`, `Win32_Foundation`）、`flate2=1.1.10`、`ureq=2.12.1` 均经 `cargo build --offline` 实测可离线编译。`MediaDevice::GetDefaultAudioRenderId(Default)` 实测返回非空端点 ID，用于播放前核音频输出设备在场。最终可听播放由引擎内 `<audio>` 元素加载本机 `/api/reader/assist/tts-audio` WAV 完成，必须有真实 `playing` 事件与 `currentTime` 推进；三态失败分别具名：`voice_unavailable`（无该声音）、`audio_permission_denied`（`play()` 被拒或权限拒绝）/ `audio_device_unavailable`（无端点）、`audio_missing`（音频文件丢失/`<audio>` error）。禁用声音或任一失败下绝不产生假 `playing` 状态。
+- 016 录音交接：消费 `audio_pairing.at` 已冻结清单（`tracks[].track_sha256`、`duration_ms`、`chapters[].start_ms/end_ms`、`mappings[].book_chapter/resource_id/track_index/start_ms/end_ms`、`narration.segments[].track_index/start_ms/end_ms/text_href/text_id`）及既有 Range 流式端点 `/api/reader/audio/stream?book_id=&track_index=`，用 `<audio>` 的 `src`、`currentTime`（秒）、`playbackRate`、`timeupdate`/`ended` 控制播放与逐段跟随；缺轨/解除配对保留原句锚位置并具名提示。017 接管播放控制，不改动 016 配对存储合同。
+- 外部服务与平台分列（收费/真实个人数据外发不启用）：
+  - 本地词典容器首批实测：**StarDict**（`.ifo`+`.idx`+`.dict` 或 DictZip `.dict.dz` RA 分块原始 deflate，支持非空/多字段 `sametypesequence` 与可选 `.syn`）与**无用户口令加密 MDict**（`.mdx` v2，`Encrypted="0"` 直接支持，`Encrypted="2"` 经 RIPEMD-128 key-info 解扰支持；块压缩支持 `0` 无压缩、`2` zlib，`1` LZO 以按 LZO1X 算法规范自写的干净实现支持并用真实样本核对；含 `@@@LINK=` 重定向链 ≤5 跳与环拒绝）。测试样本全部为自制（CC0）并附样本生成器哈希；Readest 仓内 `.slob`（`!-1SLOB` 头）与 `.bgl`（`12 34 00 02` 头）只读作格式拒绝样本，不入产品资产。
+  - 非首批容器与系统词典显式拒绝/平台分列：DICT/dictd、SLOB、BGL、Yomitan、rdict 各自有独立样本、许可/来源说明与字节/结构探测，统一返回 `dict_container_unsupported` 并带具名字段 `container`（`dictd|slob|bgl|yomitan|rdict`）与原因，绝不伪装已导入。平台词典按 Readest `systemDictionary.ts` 合同：macOS/iOS/Android 为支持平台入口，Windows 实测隐藏且后端返回 `system_dict_unsupported`（`platform:"windows"`），不弹假窗、不外发。
+  - 在线词典/百科：免费无密钥真实服务 **Free Dictionary API**（`api.dictionaryapi.dev`，CC BY-SA 3.0，返回音标/释义/发音 mp3 URL，实测 200，不存在词实测 404）与 **有道词典公开 JSON**（`dict.youdao.com/jsonapi`，实测 200，网页/词条释义）、百科 **百度百科开放词条接口**（`baike.baidu.com/api/openapi/BaikeLemmaCardApi`，实测 200，返回 `title/desc/card/abstract` 摘要数据，按词条缺失字段如实降级并显示来源）。Wikipedia/Wiktionary 适配器按标准 MediaWiki API 实现：本机直连 `en.wikipedia.org`、`en.wiktionary.org`、`zh.wikipedia.org` 实测多次 6～10s 超时（curl exit 28），如实记为当前网络不可达证据；另以本地 MediaWiki 兼容夹具验证解析器正负例，绝不把夹具结果标成 Wikipedia 在线成功。网页模板提供 URL 模板（`{q}` 占位），默认只构造 URL 供用户显式点击打开，抓取模式同样须外发授权并清洗 HTML。
+  - 翻译两个获准服务：**MyMemory 公共机器翻译**（`api.mymemory.translated.net/get`，免费匿名额度、费用 0，返回 `responseData.translatedText/match` 与 `quotaFinished/responseStatus`，实测 200）与 **自定义 OpenAI 兼容端点**（`custom_openai`，OpenAI `/chat/completions` schema、自定义模板、模型名、额度与超时单独配置，测试使用本机 127.0.0.1 真实 HTTP 兼容端点，明确登记 `loopback_openai_compatible` 与费用 0，不冒充外部商业 LLM）。本机未发现运行中的 Ollama/LM Studio（11434/1234/8000 均拒绝连接）。
+
+**统一预算与合同冻结**：
+
+| 项目 | 冻结值 / 合同 |
+|---|---|
+| 选区临时查词 | trim 后非空且 ≤2048 字符（超出 `quote_too_long`）；纯图页/无文字段返回 `no_text` 并禁用文本动作，不造文字。动作请求必带 `session_id`、`book_id`、`source_hash`、`sel_seq`、`request_id`、`action` |
+| 来源复核与 Notes 约束 | EPUB 选区沿用 `reader_locator_select` 提案 + `locator_emit` + `locator_verify_core`；TXT/MD/重排文本构造 `kind="txt_range"`（`spine_index`、服务 `href`、`range.start.cfi=""`、`quote`、`context.before/after` ≤64 字符、`occurrence.scope="resource"` 与章内出现序）经 `locator_emit`/`locator_verify_core` 逐字核验；PDF 选区沿用 `pdf-host.js:proposal()` + `pdf_range(...,"verify",...)`；问答引用构造 `kind="assist_anchor"`（EPUB 无 CFI 文本锚）或 `"txt_range"`，每条引用返回前必须过 `locator_verify_core == ""`。写 Notes 走 `fp_note_capture`（quote ≤256 字符、locator ≤1024 字节，超限本地 `note_source_limit` 拒绝），TXT 用 `locator="" + para_ch/para_pi` 段锚；脚注无法反查时允许临时查词（`source_verified:false`），后端拒绝写来源/Notes（`source_unverified`） |
+| 词典导入预算与事务 | 文件组总字节 ≤256 MiB；词条 ≤2,000,000；单词条释义原文 ≤512 KiB；单解压块 ≤64 MiB（超限分别 `dict_size_limit`、`entry_too_large`、`dict_block_limit`）。StarDict 缺 `.ifo`/`.idx`/`.dict[.dz]` 为 `dict_missing_group`，`.ifo` 非法 `stardict_ifo_invalid`，`idxfilesize` 或偏移/长度越界 `stardict_idx_mismatch`；MDX 头非法 `mdx_header_invalid`，口令加密 `mdx_encrypted_password`，块/校验损坏 `mdx_block_corrupt`，链接环 `mdx_link_loop`。暂存于 `<data>/dictionary-staging/<import_id>`，全量索引解析与校验通过后才原子换名到 `<data>/dictionaries/lib/<dict_id>/` 并提交 `registry.json`；失败清理暂存且原库哈希不变。卸载从注册表禁用/移除并调用 sidecar 清出进程内 MDX 索引缓存（`dict_cache_stats` 可核 `cached_entries` 减少） |
+| 词典查询顺序与候选 | `lookup_candidates`：trim 原词 → lower / 首字母大写 / 大写 → 常见英语词形（复数 `-s/-es/-ies`、动词 `-ed/-ing` 及去 `e`、副词 `-ly` 等，按语言过滤）→ 拉丁变音符折叠；原拼写优先于词形，大小写折叠在前。提供方按设置顺序执行、支持仅重试单源（`only_provider`）、禁用/重置；外部调用前必先核授权或持久启用态。条目渲染为纯文本或 DOMParser 白名单标签（无属性、无 `script/iframe/on*`，音频经后端缓存同源 `<audio>`），外部内容只作数据 |
+| 网络默认关闭与授权 | `<data>/assist-settings.json` `network_enabled` 默认 `false`；联网提供方默认未启用。授权分持久启用（按 provider，可重置/撤销）与一次性令牌（`grant_consume` 原子改名消费，重放返回 `grant_already_used`）。首次外发确认数据含 `provider`、接收方 host、用途、`text_kind`（`selection` 或 `selection_context`）与**真正要发送的完整文本**及 sha256。`selection_only`（仅发送选区，图 18 默认勾选）只发送 `quote`；语境词典确需前后文时必须显式 `selection_context` 授权，否则后端本地拒绝 `context_not_granted`、零字节外发。`network_enabled=false` 时一切非 loopback 外发在本地拒绝 `network_disabled`（本地 loopback 自定义端点单独开关 `allow_loopback_providers`，默认 false） |
+| 外部 HTTP 原语 | sidecar `ureq` Agent：timeout 1000..20000ms（默认词典 8000ms、翻译 12000ms）、响应体上限 2 MiB（TTS 音频 32 MiB）、重定向 ≤3、错误分类 `network_timeout`/`network_error`/`http_status`/`body_limit`；返回真实 HTTP `status`、`elapsed_ms`、`content_type` 与文本/base64 字节，非 2xx 不抛未捕获异常 |
+| 翻译与双语 | 提供商单独存 `src_lang`/`tgt_lang`（逐书记住）、`model`、`prompt_template`、`monthly_char_limit`（0=不按本地额度截断，上游 `quotaFinished` 或 HTTP 429/quota 文案触发 `quota_exhausted`）、`timeout_ms`、`usage_chars/usage_month`。结果缓存键 `sha256("017-tr-v1|"+provider_id+"|"+model+"|"+src+"|"+tgt+"|"+sha256(text))`，缓存于 `<data>/assist-cache/tr/<key>.json`（读时校验内部 sha，损坏即弃旧重取并记 `cache_rebuilt`）。限额或失败时保留原文与问题、返回已译部分及未完成 id 列表，**绝不暗中切换供应商**；重试只提交指定失败段 id。双语正文/目录跳过 `pre/code/math/.katex/script/style`；正文译段用原块元素的 `data-assist-trans` 属性 + CSS `::after { content: attr(data-assist-trans); display:block; }` 独立显示（零新增 DOM 元素节点、不改 CFI、不进 DOM 选区与 `textContent` 搜索、原文从不隐藏），切换语言/关闭/切章清空属性与临时样式；PDF 固定版式用 `pdf-host` 内旁栏 `data-pdf-assist-trans` 呈现，不改文字层 |
+| 防剧透问答与语境 | 默认取证上限 `max_chapter = current_chapter`（1 基，夹在 `1..=chapter_count`），且**只检索 `chapter <= max_chapter` 的章缓存正文**（不为提示而扫描未读章）；检索审计日志记录 `max_chapter`、`chapters_searched`、`chunk_count`、各块 sha256。引用逐条回验 `quote` 在该章出现、上下文/位次匹配且 `locator_verify_core == ""`，失配丢弃并计 `dropped_citations`。无证据返回 `has_evidence:false` 与具名无依据提示（可显式确认扩大范围，用户显式确认端点 `expand_scope` 才允许超进度范围）。问答零 Notes 写入（模块不调用任何 `fp_note_*` 写接口）。语境词典取选区前后各 ≤600 字符构造 `before/after`，优先走获准语境提供方，未授权/离线时返回本地词典释义+原句上下文并标 `context_mode:"local_offline"` |
+| 朗读会话与缓存 | 播放以单调 `assist_gen` 隔离回调；句锚 `{sentence_id, spine_index, sentence_index, quote, context_before, context_after, occurrence, cfi}` 以原文句为准。发音替换（词→读法映射表）、跳过括号文本、双语朗读（原文/译文/双语交替）只改变音频输入文本，不改句锚或 CFI。TTS 缓存键含 `book_id+source_hash+voice_id+rate+engine_version+sha256(audio_text)`，落盘 `<data>/assist-tts-cache/<key>.wav` 并伴随 `<key>.sha`；读取时重算 sha 不符或 RIFF/非静音校验失败即删缓存重合成并返回 `cache_rebuilt:true`。本地语速通过 `playbackRate` 即时生效。句首在 `<audio>` `playing` 实际触发时记 `last_spoken` 并持久化 `<data>/read-aloud/<book_id>.json`（冷重启可读回恢复），临时高亮用独立 Overlayer key（不落批注、不改 CFI）并同时重绘；睡眠计时支持秒数（`sleep_seconds`）与本句结束（`sleep_after_sentence`），触发即完全停止并清计时器。切书先停播、清声道 src、`load()`、清定时器与 Overlayer 高亮、递增 `assist_gen`。章离线下载仅当源 `allow_download=true` 开放，逐句 `.part` 校验后原子发布 `complete:true` 清单，未完成绝不标离线可用 |
+| 生词卡与 Notes 意图 | 存储 `<data>/vocabulary.json`（`version:1`，`write_with_backup` 原子写）。卡身份键 `(lang, lemma_lower, sense_key)`（`sense_key` 为规范化首义项或显式义项标签，故「同词异义」可分卡、「按语言、原形、义项来源去重」成立）；例句按 `(card_id, book_id, source_hash, locator_or_occurrence)` 去重，不同出处同词追加例句（`examples` 多条可追溯）。复习字段 `level/due_at/reviews/last_grade` 独立于摘录持久化，`again`/`good` 立即落盘冷重开可读。回书中先 `locator_verify_core` 复核，`source_hash` 或上下文不符返回 `needs_relocate:true` 并保留原句摘录。写 Notes 前必须先生成预览（原文与译文/词义分栏文本、source 预览与 `intent_id`），未确认零 Notes 调用；确认后把 `operation_id`（每保存意图持久于 `<data>/vocab-note-intents.json`，重启不变）在首次发送前落盘，调用 `fp_note_capture`（新 `attempt_id` 每次），`notes_unreachable` 记 `pending` 可重试；重试沿用同一 `operation_id` 并先用 `fp_note_receipt` 对账，确保 Notes 侧至多一条。预览与正文均标注译文/AI 摘要归属，Notes 七键 `source` 仍只含原文来源 |
+| 查询/播放并发隔离 | 后端 sidecar `Mutex` 状态表按 `(session_id, action_group)` 维护 `max_sel_seq` 与 `active_request_id`；新选区使 `sel_seq` 递增，`sel_seq < max_sel_seq` 的旧请求返回 `stale_request` 且不覆盖最近结果文件。取消动作将 `request_id` 加入有界取消集（上限 1024），HTTP 请求完成前再查取消位。前端亦核对 `activeReqId` 与 `selSeq` 双丢弃迟到响应。切书/关闭面板触发取消并清空旧临时 UI |
+
 ## 6. 测试设计
 
 全部待执行。拟建 `tests/product/verify_assisted_reading.py`，在隔离书库依次运行 `python -B tests/product/verify_assisted_reading.py --profile vue --out-dir <新目录>` 与 `--profile vm` 同参命令。T-00 确认并记下两端启动命令、工具版本、服务授权和设备声音。用真实 Vue 与桌面 AV 窗口操作，桌面引擎脚本参照 [PDF 双端驱动](../../tests/pdf_workspace.py)。旧笔记回归执行 `python -B tests/product/verify_notebook_interop.py --profile vue --auto-bin <auto> --out-dir <新目录>`，另跑 vm，历史 SKIP 单列。
@@ -133,8 +165,11 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 - [ ] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
 - [ ] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
 - [ ] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
+- [ ] T-09 · merge · 依 T-08。核主干、留存具名证据并按 `wt-guard` 保护检查清理工作树与 scratch。AC-06。
 
 ## 9. 复审记录
+
+- 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 1 | task: T-00（进行中探针与合同冻结） | outcome: progress | worktree=`D:/autostack/.wt/reader-017/auto-reader`，branch=`codex/reader-017-dev`，实际基线 `e2dd062`（原 `base_commit=ed89488` 溯源保留）；`total_steps` 由 9 调整为 10（按 015/016 先例增列 T-09 保护清理步，可执行合同不变）。已完成：46 处 Readest 固定提交行号核验（全中，JSON 证据在 `plan-artifacts/reader-017/t00/`）；WinRT 6 声音/10～40ms WAV/PCM 非静音与 `MediaDevice` 默认输出端点探针通过；`windows=0.58.0`、`flate2=1.1.10`、`ureq=2.12.1` 离线 cargo 编译通过且 `ureq` HTTPS 实调 Free Dictionary API（200）与 MyMemory（200 真实中文译文）；Chromium headless `speechSynthesis` 声音数=0；Wikipedia/Wiktionary 直连超时如实登记；词典/翻译/授权/句锚/生词意图/并发隔离预算与错误码冻结于 §5 T-00 表。机器占用检查：启动时无其他 cargo/rustc/测试进程。待 T-00 收尾项：预构建 `delivery.json` 生成后在真实 AV WebView2 与 Chromium 内核对 `<audio>` WAV 播放与 016 配对音轨流交接。
 
 - stage: new | plan_id: READER-017 | plan_revision: 1 | outcome: pass | next: work T-00。依据七计划讨论、先生成再引用的界面要求、Reader `ed89488` 与 Readest `3cc39ad7` 起草。仅完成草案，尚无产品验收结果。
 
