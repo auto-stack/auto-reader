@@ -8,7 +8,7 @@ author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 9
+current_step: 10
 total_steps: 10
 base_branch: main
 base_commit: a882a1728a06a75c6fd1da39be767c05bafceb91
@@ -161,7 +161,7 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - [x] T-06 · work · 依赖 T-02～05。运行 V-08、旧组及全新样本，逐步核对 009 历史项，写 `docs/reports/reader-015.md`。AC-05。
 - [x] T-07 · review · 依赖 T-06。暂停写入，独立复验并在 `docs/reviews/reader-015-r1.md` 记录提交与裁决。AC-06。
 - [x] T-08 · merge · 依赖 T-07。主干合并验证，核 SD-01～04 和文档导航，归档并保留实际剩余任务。AC-07。
-- [ ] T-09 · merge · 依赖 T-08。核交付提交和工件留存，按仓库保护检查处置本计划工作树，登记清理实况和计数。AC-07。
+- [x] T-09 · merge · 依赖 T-08。核交付提交和工件留存，按仓库保护检查处置本计划工作树，登记清理实况和计数。AC-07。
 
 ## 9. 复审记录
 
@@ -184,6 +184,8 @@ python -B tests/product/verify_professional_reading.py --profile $p --inputs $in
 - 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: landed | outcome: **pass** | landing: `codex/reader-015-dev` rebase 到 `main`（`c573ba8`）后 `git merge --ff-only` 落地为 `29353265bac255d7867db6b17e1ce887132247c8`；rebase 前后 `wt-guard.ps1` 均 exit=0，`git range-diff` 22/22 全部 `=` 等价；原 `reviewed_commit` `24938bebbb059e6e6abec47490db8b57ae604226` → rebase 后 `3bb9c11`（rebase 后分支顶端 `dc70cc6` → `2935326`）；`src`/`tests` tree SHA 前后与 `main` 均为 `b91174f98927e6b18296365d044a0f5a3fde058b` / `d7a05be8df1df58be61ef6743231ef0c83c76cc3`；主检出他人脏文件与未跟踪文件未触碰 | next: canonical_verified 与 AC-07 合并后组合复测。
 - 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: canonical_verified | outcome: **pass（含 T-08 AC-07 合并后组合复测）** | canonical: 交付 `src`/`tests` tree 与送审被测逐字相同（`git diff` 为空），SD-01～SD-04 与实现一致并随 merge 发布（`reading-preferences.md` 与新建 `reading-sessions-and-statistics.md` `proposed`→`canonical`，`readest-interface-parity.md`/`pdf-reading.md` 头部 015 交付发布标记同步；`supersedes_spec_components` 5 文件与 `new_spec_components` 1 文件均存在，零 legacy `specs.json` 写入） | post_merge_evidence: 新显式全量预构建 `pm015-delivery.json`（新快照 `ws/pm015` 身份、gen-vue/cargo dev/Vite/AV 全新执行，inputs sha `7248498f07d8a1a2…`）上自带 `machine_occupancy` 门统一双档 `vue` 22/22 PASS（max 6.560s）、`vm` 22/22 PASS（max 7.165s）均 `--collect` exit=0、三哈希一致；旧 PDF 三组 11/7/5 全 PASS 且 `--collect` exit=0、`common.assets` 等于合并树 `manifest.json`；预构建偏好 `vue`/`vm` 各 28/28 PASS。外部 `plan-1419` 编译占用经 ≤60s 有界等待至 `cargo/rustc=0` 后启动（各阶段等待明细见报告 §9.3），全程完整耗时/逐叶秒数/会话两表固化在 `docs/reports/reader-015.md` §9。未重跑项（`verify_epub.py`、`--self-test`）因对应树 SHA 不变按 r2 基线复用并如实标注 | next: archived（T-09 清理未做前保留真实未完成计数）。
 - 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: archived | outcome: **archived（T-00～T-08 完成 9/10，T-09 待清理）** | archive_facts: 计划 `git mv` 至 `docs/plans/archived/015-reading-and-typography.md`，`status: archived`、`delivered: true`、`delivery_commit: 29353265bac255d7867db6b17e1ce887132247c8`，`current_step: 9`（T-08 `[x]`、T-09 `[ ]` 如实待清理后勾）；§9 全部历史回执（含 r1 `needs_fix` reopen 与 r2 `pass`）保留；r1/r2 Review 原样保留（`docs/reviews/reader-015-r1.md`、`docs/reviews/reader-015-r2.md`） | links_and_nav: `docs/README.md`（015 行归档、状态 10/10 口径含 r2 报告链接、分组标题、现实现 SD-03 链接与 23 张设计稿计数）、`docs/roadmap-v0.6.md`（仅 015 行与导语状态，015 行链接改归档并记交付范围与 55 行分母差距边界）、`docs/design/10-readest-delivery.md`、`docs/research/readest/ownership.md`、`docs/design/reader-ui/README.md` 与 `index.html`（015 三图标注已交付并链接归档计划）均已更新；11 份 Markdown 共 285 条本地链接脚本检查 0 断裂，`index.html` 内联脚本 `node --check` rc=0。`roadmap-v0.6.md` 采用 HEAD blob 仅暂存 015 hunk，他人未提交 hunk 与 `00-intro.md` 脏改动原样留在工作树未提交。归档口径已按 Review r2 §7 第 1/2 条记录轮询 `epoch` 字段与统计时钟接口实现 delta | next: T-09 wt-guard 清理工作树与分支、证据留存 zip 与 `.retention` 登记，完成后勾 T-09 并置 `current_step: 10`。
+
+- 2026-12-23 · stage: merge | plan_id: READER-015 | plan_revision: 1 | checkpoint: cleaned | outcome: **pass（cleaned，10/10 完成）** | cleaned_facts: landed 分支顶端 `29353265…` 经 `merge-base --is-ancestor` 核实全部在 `main`；三个 015 工作树（`auto-reader`、`auto-notes`、`auto-down`）移除前 `wt-guard.ps1` 全部 exit=0 且 `git status --porcelain` 干净，经 `git worktree remove`（非 `--force`）移除 （removed=3）；分支 `codex/reader-015-dev` 经 `git branch -d` 安全删除，Notes 分支 `codex/reader-015-notes-dev`（原 `380ee25`，无新增提交）亦删除；空组目录 `D:/autostack/.wt/reader-015` 已删除 | scratch_and_retention: `plan-artifacts/plan-015/` 原 216343 文件、逻辑字节 13095240520 全部删除（`active_scope_removed=true`，剩余 0 字节）；共享 target/二进制与主检出他人脏文件未动 | evidence_zip: 具名留存 `D:/autostack/plan-artifacts/.retention/receipts/reader-015-evidence.zip`（SHA-256 `28bc9c9ec92264db91933ca9f866a9a5af696a007c84f42a566cd3c2f1d51eff`，728 文件，未压缩 1987153 字节、zip 694371 字节；含 `t03d-delivery.json`、`final-f01-vue/vm` 报告与回执、三组 PASS 旧 PDF 报告与回执、`review-r2` 探针/回执、后验 `post-merge` 全部报告/回执/summary 与全部重放脚本 `scripts/*.py`），登记于 `.retention/policy.json` `merge_closeouts`/`last_merge_closeout` 与 `reader-015-scope-cleanup.json`，具名 hold 关闭条件为 READER-021 跨计划终验复核或 owner 确认无需重放后释放 zip | final_state: 计划 `status: archived`、`delivered: true`、T-00～T-09 全 `[x]`、`current_step: 10`；完整证据链见 `docs/reports/reader-015.md` 与 r1/r2 Review
 
 ## 10. 待澄清事项
 
