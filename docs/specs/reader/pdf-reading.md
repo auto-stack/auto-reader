@@ -105,7 +105,7 @@ CMap、标准字体和 ICC 文件走同源 `/api/reader/pdf-assets/`。
 
 | 项 | 012 旧值与行为 | 015 新值与行为 | 测试迁移 |
 |---|---|---|---|
-| PDF 文件字节 | 16 MiB：`16 MiB` 合法、`16 MiB+1` `file_limit` | 64 MiB：`64 MiB−1`、`64 MiB` 合法，`64 MiB+1` `file_limit`；`16 MiB`、`16 MiB+1` 均合法 | `pdf_workspace.check_file_budget` 改为 `64MiB−1/64MiB/64MiB+1` 上下对照并保留 `16MiB` 与 `16MiB+1` 合法断言；`probe/pdf_authority/service.py` 改测 `64MiB+1` 非 PDF 头得 `file_limit`、`16MiB+1` 非 PDF 头越过字节门后得 `invalid_pdf` |
+| PDF 文件字节 | 16 MiB：`16 MiB` 合法、`16 MiB+1` `file_limit` | 64 MiB：`64 MiB−1`、`64 MiB` 合法，`64 MiB+1` `file_limit`；`16 MiB`、`16 MiB+1` 均合法 | `pdf_workspace.check_file_budget` 改为路径实导 `64MiB` 与 `16MiB` 合法、`64MiB+1` 拒 `file_limit`，上传票据 `begin` 验证 `64MiB−1`/`16MiB+1` 合法与 `64MiB+1` `file_limit`（及非 PDF `>30MiB` `too_large`），拒绝项零脏书；`probe/pdf_authority/service.py` 改测 `64MiB+1` 非 PDF 头得 `file_limit`、`16MiB+1` 非 PDF 头越过字节门后得 `invalid_pdf`（`64MiB−1` 完整导入另由 V-07a 实导覆盖） |
 | 物理页数 | 512 页：`512` 合法、`513` `page_limit` | 2048 页：`512`、`513` 合法，`2048` 合法、`2049` `page_limit` | `check_assets` 改为 `2048/2049` 上下对照并增加显式 `513` 页合法导入断言 |
 | 外层路径导入顺序 | 通用 30 MiB 预检先拦截 `>30 MiB` PDF（报 `too_large`） | 扩展名为 `.pdf` 的分流在通用 30 MiB 之前，直接走 `64 MiB` 规则 | V-07a 及 T-00 基线复测 |
 | 上传票据 | `limit_for(kind)` 仅按 kind 限 30 MiB | `limit_for(kind, name)`：PDF 名 `.pdf` 在 `begin` 超限返回 `code="file_limit"`，`begin` 声明 64 MiB 合法、`64 MiB+1` 拒绝；原始 octet-stream 接收受 `max_file_bytes=max_wire_bytes=64 MiB` 约束，超限由受管 raw 通道拒绝且 `finish` 不落脏书目 | V-07a |

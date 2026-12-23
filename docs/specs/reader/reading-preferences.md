@@ -89,6 +89,11 @@ TXT 和 Markdown 的字号与行距沿用 [偏好设置](../../../src/front/page
 - 新命令 op=`prefs`：payload 为已校验字段子集（与写入同表校验，逐字段
   具名拒绝）。adapter 按 seq 拉取应用；应用失败（异常）计入状态事件面
   （可见反馈），不假成功。
+- A2R 后端对 `str` 返回体采用 JSON 字符串信封（双重编码）；`reading_page.at`
+  各偏好/字体/注释/进度 POST handler 必须先经 `libview.unwrap_resp` 解包再
+  判断 `"ok":true`（修复直接 `.find("\"ok\":true")` 在双重编码文本上恒假、导致 UI
+  偏好保存成功却不向 `/api/reader/command/prefs` 入队引擎命令的缺陷——015
+  旧回归预构建复验发现并修复）。
 - 样式切换保位：字段应用经分页器属性/setStyles 通道，分页器按内部锚重排
   保位；同一 quote/context/occurrence 的回访核验（verify 环）为 oracle，
   不以命令 accepted 为生效证明。
