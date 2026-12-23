@@ -2,7 +2,7 @@
 
 ## 0. 计划、工作位与实现提交
 
-- 计划：`READER-016`（`docs/plans/016-document-formats.md`，`plan_revision: 1`；原 `base_commit=ed89488` 保留溯源）。
+- 计划：`READER-016`（`docs/plans/archived/016-document-formats.md`（原活跃路径已归档），`plan_revision: 1`；原 `base_commit=ed89488` 保留溯源）。
 - 实际起点：`9c631da`（已交付并归档的 READER-015 及收尾提交所在 `main`）。工作树：`D:/autostack/.wt/reader-016/auto-reader`；分支：`codex/reader-016-dev`。
 - 工作阶段实现/测试/规范提交（review r1 基线为 `5d43f70`）：
   - 后端 sidecar、格式与配对模块、API/DB 路由、受管资产：`14da4e92425dceee04fce55db611fd95544f10dc`（`14da4e9`）
@@ -277,3 +277,27 @@ AutoDown 目录样本（`autodown_pack`，路径导入入口识别 `book.json`�
 - 与 Notes 共享来源：新格式本地批注与 JSON 导入导出已全闭环并在 `import-annotations` 校验原件/来源不符拒写；在 Notes 未协商开放新定位类型的共享来源授权前，新格式共享捕获保持本地优先边界（不伪称已同步）。`export-v2` 的 `shared_notes_status` 显式返回状态字段。
 - 平台范围：实测为 Windows 桌面 Chromium（vue 轨）与 WebView2 AV（vm 轨）；Linux、移动端、实体电纸书刷新硬件与全局硬件按键未覆盖（归 021 范围）。
 - 证据留存：全部 28 张正式实机截图、逐叶耗时/哈希汇总、修复后偏好 28/28 记录与样本 sha 已固化在 `docs/plans/evidence/016/` 与本报告；按仓库留存政策（`plan-artifacts` merge 即全删，仅具名持有例外），`D:/autostack/plan-artifacts/reader-016/` 下的构建快照与运行 scratch 在 T-09 经保护检查后清理并在 Plan §9 登记实际结果。
+
+## 9. 合并与交付收尾记录
+
+- 合并门身份：Plan `plan_revision: 1`、r2 终审 `pass`（`review_scope: final`），`reviewed_commit`（rebase 前原 SHA）`9ff18b7fb2986ab5516a59a8465e175b39876594`，其 rebase 后等价对应提交 `5fb222e4bb83712bf630e311eb43f0675c1a2ff8`；终审 Review 文档 [docs/reviews/reader-016-r2.md](../reviews/reader-016-r2.md)（纯文档提交 `b7f7b1566c58dc4ed96bbb66ad7949d14f482960`，另有首轮 [docs/reviews/reader-016-r1.md](../reviews/reader-016-r1.md) `needs_fix` 历史原样保留）。正式 Review/报告/截图证据随被审分支一并落地，截图 28 张与 `unified-summary.json` 均在 `docs/plans/evidence/016/`。
+- 检查点 `prepared` 与 `landed`：rebase 前 `wt-guard.ps1` clean，rebase 到 `main`（`aaf3703`）后 `git range-diff` 全部 `=` 等价（无补丁差异），`git merge --ff-only codex/reader-016-dev` 快进落地 `delivery_commit` = **`a7ee91142e5fcaa38724e66225b79b2a509f3ad0`**（落地时 `main` 上核验，Plan 归档提交在本节后续单列）。rebase 前后代码/测试/规范树与被审提交逐字一致（`git diff reviewed landed -- src tests docs/specs pac.at` 为 0），故既有 r9 双轨统一测试与 reviewer r2 实测证据按测试纪律有效复用，无需重跑。
+- 合并落地后主干核验：在 `main` 上运行 `python -B tests/product/verify_document_formats.py --self-test` → **8/8 PASS**（外层 0.305s，exit 0），且用户未提交 WIP（含 `docs/design/00-intro.md`、`docs/roadmap-v0.6.md` 第 12～13 行）与未跟踪文件集合前后完全一致。
+- 检查点 `canonical_verified`：`src`/`tests` 与 7 份 canonical `SD-*` spec 在落地 `main` 上的 SHA-256 全部实测记录并核对；`format-adapter-016.js` SHA-256 `81d30f9036076f5e7f3b817ec631a15fe262c0637f1dc2562d0a4d90c3f57cd0`、`manifest.json` SHA-256 `47f3762438cc7d28c371a935bcbba5b08ee1b86f99b9be1e592afcc8696f8ad3`、`verify_document_formats.py` SHA-256 `bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7`（与 `script_sha256` 完全一致）；SD-01～05 正文「状态：current-state」与实现一致，无遗留 `specs.json`。
+- 检查点 `archived`：Plan 已 `git mv` 至 `docs/plans/archived/016-document-formats.md`，frontmatter 含 `status: archived`、`delivered: true`、`delivery_commit: a7ee91142e5fcaa38724e66225b79b2a509f3ad0`、`current_step: 10`；`docs/roadmap-v0.6.md`、`docs/README.md`、`docs/design/10-readest-delivery.md`、`docs/design/reader-ui/README.md` 与 `index.html`（016 `done=true`）、`ownership.md` 与两份新 spec 计划链接全部指向 `plans/archived/`，相对链接逐一解析存在。
+- 检查点 `cleaned`：待 T-09 工作树/分支与自有 scratch 保护清理后回填（当前留显式待办，见归档 Plan §9）。
+
+### 9.1 rebase old→new 提交映射（`range-diff` 全部 `=`）
+
+| rebase 前提交 | rebase 后提交（含 `delivery_commit`） |
+|---|---|
+| `14da4e92425dceee04fce55db611fd95544f10dc` | `87ee459c6fc4d04abbca7d93e0276d48c9af2c40` |
+| `9b619086232ef1e87298d1cd48e55c2c8a52fbb6` | `e5bde4c69c4a453d454574bf76a36614e8e500ca` |
+| `e736babcbba09f05e58c784f0328f98762800bbb` | `8b61770edccf4027ac5e700b145985f896599cb9` |
+| `8973a0787f849c157ed29c15042a46196c25dc4f` | `e1c34871cf07a7bc40541271de3c58900af29bbf` |
+| `4057ffd63df205706159734a92a0929b9ba96671` | `7ddfad96c7c70cb14b3c6c04e04ea6f0c86d2421` |
+| `5d43f707072a7c263f74b70cc1b707b41236e177` | `20ccac74c48a1b23b44d83a51e9bd778b3755362` |
+| `2504a78a93a25940b808e71f8b93c694498bcb16` | `27c19de7e4e31b4d74764c3a4ee47f05cde65ad1` |
+| `73cd5ab4d25cec8c2f4f8fadcb0957fa62ce8e4a` | `f1f3baa5fef4f5bebaccf56088a0451d3b2fd207` |
+| `9ff18b7fb2986ab5516a59a8465e175b39876594` | `5fb222e4bb83712bf630e311eb43f0675c1a2ff8` |
+| `b7f7b1566c58dc4ed96bbb66ad7949d14f482960` | `a7ee91142e5fcaa38724e66225b79b2a509f3ad0` |

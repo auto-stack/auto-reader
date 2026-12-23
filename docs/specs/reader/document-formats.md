@@ -1,6 +1,6 @@
 # Spec：全格式阅读引擎与格式投影（READER-016 SD-02）
 
-状态：current-state · 2026-12-23 · 主责计划 [READER-016](../../plans/016-document-formats.md)。保留 [epub-engine-reading](epub-engine-reading.md)、[PDF 阅读规范](pdf-reading.md) 与 [AutoDown 阅读规格](autodown-reading.md) 的既有定位与表面合同。
+状态：current-state · 2026-12-23 · 主责计划 [READER-016](../../plans/archived/016-document-formats.md)。保留 [epub-engine-reading](epub-engine-reading.md)、[PDF 阅读规范](pdf-reading.md) 与 [AutoDown 阅读规格](autodown-reading.md) 的既有定位与表面合同。
 
 ## 1. 解析器、资产与运行时边界
 

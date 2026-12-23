@@ -1,12 +1,14 @@
 ---
 plan_id: READER-016
-status: reviewed
+status: archived
+delivered: true
+delivery_commit: a7ee91142e5fcaa38724e66225b79b2a509f3ad0
 feature_name: 全格式阅读引擎与有声书配对
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-23
 plan_revision: 1
-current_step: 8
+current_step: 10
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -38,23 +40,23 @@ touched_goals: []
 
 ## 3. 技术栈
 
-Reader 保留 `.at` 业务、AutoUI 文档宿主与只读离线引擎资产。现有 Foliate 固定版本为 `3d7941954a98b136316a795e8200d60c9643b141`。按 [产品资产构建入口](../../tests/product/prepare_product_assets.py) 记录实际引擎、受管适配器、许可与文件摘要。需要原生解析时沿 012 的独立组件方式验证适用工具和两种后端。CBR 读取器、MOBI/KF8 文本抽取、音频元数据和网页净化库先做许可、资源及平台可用性试验。应用不依赖 Readest 检出、探针或外部阅读器。
+Reader 保留 `.at` 业务、AutoUI 文档宿主与只读离线引擎资产。现有 Foliate 固定版本为 `3d7941954a98b136316a795e8200d60c9643b141`。按 [产品资产构建入口](../../../tests/product/prepare_product_assets.py) 记录实际引擎、受管适配器、许可与文件摘要。需要原生解析时沿 012 的独立组件方式验证适用工具和两种后端。CBR 读取器、MOBI/KF8 文本抽取、音频元数据和网页净化库先做许可、资源及平台可用性试验。应用不依赖 Readest 检出、探针或外部阅读器。
 
 ## 4. 需求分析与背景调查
 
-依据 [产品设计 §3～7](../design/01-product-design.md)、[跨计划设计](../design/10-readest-delivery.md)、[路线 016](../roadmap-v0.6.md#reader-016)、[能力分工](../research/readest/ownership.md#reader-016)、[代码地图 §4](../research/readest/code-map.md)、[006 格式矩阵](../research/readest/capability-matrix.md)、[书库规范](../specs/reader/real-library.md)、[PDF 页契约](../specs/reader/pdf-reading.md) 和 [AutoDown 规范](../specs/reader/autodown-reading.md)。用户要求逐计划列出可定位的 Readest 实现与统一生图稿。实施合同已冻结。后续按已有授权处理 Reader 与必要依赖，不推送或改动他人工作。
+依据 [产品设计 §3～7](../../design/01-product-design.md)、[跨计划设计](../../design/10-readest-delivery.md)、[路线 016](../../roadmap-v0.6.md#reader-016)、[能力分工](../../research/readest/ownership.md#reader-016)、[代码地图 §4](../../research/readest/code-map.md)、[006 格式矩阵](../../research/readest/capability-matrix.md)、[书库规范](../../specs/reader/real-library.md)、[PDF 页契约](../../specs/reader/pdf-reading.md) 和 [AutoDown 规范](../../specs/reader/autodown-reading.md)。用户要求逐计划列出可定位的 Readest 实现与统一生图稿。实施合同已冻结。后续按已有授权处理 Reader 与必要依赖，不推送或改动他人工作。
 
-当前 [本地导入](../../src/back/library.at) 的 `import_book_named_json` 只分发 PDF、EPUB、TXT、Markdown、AutoDown 和专用书包。[上传端](../../src/back/uploads.at) 的 `valid_name`、[浏览器选择器](../../src/front/file_host.ts) 和 [书架](../../src/front/pages/bookshelf.at) 的 `book_picker_filters` 也各有格式限制。普通书外层上限 30 MiB，PDF 另有限制。批量导入与封面替换的旧验证不能直接覆盖新格式。
+当前 [本地导入](../../../src/back/library.at) 的 `import_book_named_json` 只分发 PDF、EPUB、TXT、Markdown、AutoDown 和专用书包。[上传端](../../../src/back/uploads.at) 的 `valid_name`、[浏览器选择器](../../../src/front/file_host.ts) 和 [书架](../../../src/front/pages/bookshelf.at) 的 `book_picker_filters` 也各有格式限制。普通书外层上限 30 MiB，PDF 另有限制。批量导入与封面替换的旧验证不能直接覆盖新格式。
 
-[引擎适配器](../../src/assets/engine-assets/engine-adapter.js) 的 `mountProbe` 把取回的文件命名为 `product.epub` 后交给 `makeBook`。虽然仓内已有 [漫画](../../src/assets/engine-assets/foliate-comic-book.js)、[MOBI](../../src/assets/engine-assets/foliate-mobi.js)、[FB2](../../src/assets/engine-assets/foliate-fb2.js) 和 [固定版式](../../src/assets/engine-assets/foliate-fixed-layout.js) 模块，书库、服务核验及两端入口还未接通。生产改动落在受管资产与构建来源，历史测试副本不代表正式应用。
+[引擎适配器](../../../src/assets/engine-assets/engine-adapter.js) 的 `mountProbe` 把取回的文件命名为 `product.epub` 后交给 `makeBook`。虽然仓内已有 [漫画](../../../src/assets/engine-assets/foliate-comic-book.js)、[MOBI](../../../src/assets/engine-assets/foliate-mobi.js)、[FB2](../../../src/assets/engine-assets/foliate-fb2.js) 和 [固定版式](../../../src/assets/engine-assets/foliate-fixed-layout.js) 模块，书库、服务核验及两端入口还未接通。生产改动落在受管资产与构建来源，历史测试副本不代表正式应用。
 
 ## 5. 详细设计
 
-[图 17 格式例外](../design/reader-ui/17-import.png) · [按操作放大](../design/reader-ui/index.html#17-import)。左上、右上、左下、右下依次为压缩包选书、坏页恢复、网页净化提示、替换音轨。F-01 在 ZIP 中只导入勾选项。F-02 坏页允许重试或跳过，仍能回到原页。网页净化提示要解释删除的内容类别。F-06 替换音轨前可试听，取消后原映射不变。
+[图 17 格式例外](../../design/reader-ui/17-import.png) · [按操作放大](../../design/reader-ui/index.html#17-import)。左上、右上、左下、右下依次为压缩包选书、坏页恢复、网页净化提示、替换音轨。F-01 在 ZIP 中只导入勾选项。F-02 坏页允许重试或跳过，仍能回到原页。网页净化提示要解释删除的内容类别。F-06 替换音轨前可试听，取消后原映射不变。
 
 ### 设计图与操作路径
 
-[统一图册](../design/reader-ui/index.html#09-formats) · [09 多格式阅读](../design/reader-ui/09-formats.png) · [01 书架](../design/reader-ui/01-library.png) · [02 导入](../design/reader-ui/02-library-states.png) · [03 正文](../design/reader-ui/03-reading.png) · [05 PDF](../design/reader-ui/05-pdf.png) · [07 夜读](../design/reader-ui/07-night.png) · [24 格式补充状态](../design/reader-ui/24-format-states.png)（原型来源说明见图册 README 图 24 注，T-01 已登记）。
+[统一图册](../../design/reader-ui/index.html#09-formats) · [09 多格式阅读](../../design/reader-ui/09-formats.png) · [01 书架](../../design/reader-ui/01-library.png) · [02 导入](../../design/reader-ui/02-library-states.png) · [03 正文](../../design/reader-ui/03-reading.png) · [05 PDF](../../design/reader-ui/05-pdf.png) · [07 夜读](../../design/reader-ui/07-night.png) · [24 格式补充状态](../../design/reader-ui/24-format-states.png)（原型来源说明见图册 README 图 24 注，T-01 已登记）。
 
 | 参考区域 | 读者动作与需要核对的状态 | 用例 |
 |---|---|---|
@@ -151,7 +153,7 @@ python -B tests/product/verify_epub_product.py --profile $p --auto-bin $auto --o
 python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs --out-dir "$out/formats-$p"
 ```
 
-工作阶段记录实际依赖提交、可重建命令、各样本内容摘要、内存和耗时、操作证据及服务读回。旧 PDF 和 AutoDown 验证分别沿 [012 报告](../reports/reader-012-pdf.md) 和 [014 报告](../reports/reader-014-autodown.md) 重建相应输入。以受影响的路径复演，不复用历史通过数量。资产清单比对须包含既有 PDF 文件和新格式依赖。
+工作阶段记录实际依赖提交、可重建命令、各样本内容摘要、内存和耗时、操作证据及服务读回。旧 PDF 和 AutoDown 验证分别沿 [012 报告](../../reports/reader-012-pdf.md) 和 [014 报告](../../reports/reader-014-autodown.md) 重建相应输入。以受影响的路径复演，不复用历史通过数量。资产清单比对须包含既有 PDF 文件和新格式依赖。
 
 ## 7. 验收标准
 
@@ -178,7 +180,7 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 - [x] T-05 · work · 依赖 T-01。新增 `audio_pairing.at` 与配对界面，串行接入阅读页，输出真实音轨时轴和试听证据。F-06、SD-04、AC-04。
 - [x] T-06 · work · 依赖 T-03～05。重建受管资产和双端样本，跑 F-01～07 与受影响旧格式回归，写 `docs/reports/reader-016.md`。SD-05、AC-05。
 - [x] T-07 · review · 依赖 T-06。暂停写入，独立复演并在 `docs/reviews/reader-016-r*.md` 记录提交与裁决。AC-06。
-- [ ] T-08 · merge · 依赖 T-07。合并后复验共同入口、规范增量与导航，记录交付提交并归档。AC-07。
+- [x] T-08 · merge · 依赖 T-07。合并后复验共同入口、规范增量与导航，记录交付提交并归档。AC-07。
 - [ ] T-09 · merge · 依赖 T-08。核主干、留存样本与原始证据，按保护检查处理本计划工作树并如实登记清理结果。AC-07。
 
 ## 9. 复审记录
@@ -198,7 +200,13 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
   - F-01 修复后旧偏好回归 `verify_reading_preferences.py --inputs` 双轨各 **28/28 PASS（exit 0）**：`vue` 77.934s（目录 `runs/repair1-prefs-vue`）、`vm` 56.563s（目录 `runs/repair1-prefs-vm`），运行所用 `delivery.json` sha 与上述统一批一致（`e638357b75877acd69a50ebdb50fc74ddbacb4e6f065c5bc4a38ace0da114b7c`）；28 条 case/outcome 明细与 summary sha256 已固化在 `docs/plans/evidence/016/unified-summary.json`。非阻断项同步闭合：SD-01 补 `zip_no_books` 具名码、SD-05 更新左下入口与层级说明、`ownership.md` 受控分类与汇总行重算一致。
   - 测试纪律与资源记录：正式批外层包装器按占用纪律等待他方测试/编译任务清零并 CPU<65%（≤10s 切片轮询、≤30s 进度日志，不停止任何他方进程）；外层机器占用等待 `resource_wait_s` 实测 `vm` **476.735s**、`vue` **6.588s**（与统一脚本内 `cargo/rustc` 等待 `vm` 0.024s、`vue` 0.02s 分开记录于报告 §5 与 `unified-summary.json`）。冻结边界：017 播放/TTS、019/020 在线源、Notes 未授权共享类型本地优先、`verify_epub.py` 对 `zip_no_books` 码集合差异（r1 已裁定非阻断可接受）维持原合同。
 
-- 2026-12-23 · stage: review | review_scope: final | plan_id: READER-016 | plan_revision: 1 | outcome: pass | reviewed_commit: 9ff18b7fb2986ab5516a59a8465e175b39876594 | review_doc: [docs/reviews/reader-016-r2.md](../reviews/reader-016-r2.md) @ `b7f7b1566c58dc4ed96bbb66ad7949d14f482960` | affected: AC-06（闭合 r1 Finding F-01 对应 AC-03/AC-05 与 SD-02/SD-05；AC-00～AC-05 全闭合，T-00～T-07 完成，AC-07 与 T-08/T-09 留 merge） | reviewer: Kimi Code 独立 reviewer 子代理（独立上下文，非实现会话） | next: Plan `status` 置 `reviewed`、T-07 勾选 `[x]`（`current_step: 8`），交 merge T-08/T-09 合并复验、规范/路线图/ownership 归档链接发布（保留主检出 `roadmap-v0.6.md` 用户 WIP）、归档与 wt-guard 保护清理。r1 F-01 经 reviewer 三视口自写脚本独立复演闭合（重叠面积 0、无 force 点击切 global 且服务端 `global.font_size` 落盘 `None→17`、非 EPUB 零 `pairBar`）；reviewer 本轮亲测 `F-07d` 单叶 vm 7.5778s/vue 3.3249s（≤10s）、相邻受影响叶 F-06c/F-07a/F-07c 双轨全 ≤10s、`verify_reading_preferences` 双轨各 28/28 PASS（48.2946s/52.3006s）与 `--self-test` 8/8；完整 27 叶统一双轨复用 work `r9` 同哈希冻结证据（27/27、最大外层 8.7374s/4.9577s，已核回执哈希并复跑 CLI `--collect` exit 0，非 reviewer 亲跑全量批）。
+- 2026-12-23 · stage: review | review_scope: final | plan_id: READER-016 | plan_revision: 1 | outcome: pass | reviewed_commit: 9ff18b7fb2986ab5516a59a8465e175b39876594 | review_doc: [docs/reviews/reader-016-r2.md](../../reviews/reader-016-r2.md) @ `b7f7b1566c58dc4ed96bbb66ad7949d14f482960` | affected: AC-06（闭合 r1 Finding F-01 对应 AC-03/AC-05 与 SD-02/SD-05；AC-00～AC-05 全闭合，T-00～T-07 完成，AC-07 与 T-08/T-09 留 merge） | reviewer: Kimi Code 独立 reviewer 子代理（独立上下文，非实现会话） | next: Plan `status` 置 `reviewed`、T-07 勾选 `[x]`（`current_step: 8`），交 merge T-08/T-09 合并复验、规范/路线图/ownership 归档链接发布（保留主检出 `roadmap-v0.6.md` 用户 WIP）、归档与 wt-guard 保护清理。r1 F-01 经 reviewer 三视口自写脚本独立复演闭合（重叠面积 0、无 force 点击切 global 且服务端 `global.font_size` 落盘 `None→17`、非 EPUB 零 `pairBar`）；reviewer 本轮亲测 `F-07d` 单叶 vm 7.5778s/vue 3.3249s（≤10s）、相邻受影响叶 F-06c/F-07a/F-07c 双轨全 ≤10s、`verify_reading_preferences` 双轨各 28/28 PASS（48.2946s/52.3006s）与 `--self-test` 8/8；完整 27 叶统一双轨复用 work `r9` 同哈希冻结证据（27/27、最大外层 8.7374s/4.9577s，已核回执哈希并复跑 CLI `--collect` exit 0，非 reviewer 亲跑全量批）。
+
+
+- 2026-12-23 · stage: merge | checkpoint: prepared | plan_id: READER-016 | plan_revision: 1 | outcome: pass | reviewed_commit: 9ff18b7fb2986ab5516a59a8465e175b39876594 | next: rebase + ff-only land。主检出 Plan 为 `status: reviewed`、r2 `review_scope: final` verdict `pass`（`docs/reviews/reader-016-r2.md` @ `b7f7b1566c58dc4ed96bbb66ad7949d14f482960`）；worktree HEAD `b7f7b156…` 为 `reviewed_commit` 纯文档后代（`src`/`tests`/`docs/specs`/`pac.at` 零 diff），工作树 `git status` 干净，`wt-guard.ps1` 返回 `wt-guard: clean`。
+- 2026-12-23 · stage: merge | checkpoint: landed | plan_id: READER-016 | plan_revision: 1 | outcome: pass | delivery_commit: a7ee91142e5fcaa38724e66225b79b2a509f3ad0 | next: canonical_verified。rebase 到当前 `main`（`aaf3703`）前后工作树均 clean、`wt-guard.ps1` clean；`git range-diff 9c631da..b7f7b15 aaf3703..a7ee911` 全部提交 `=` 等价（共 10 个提交，映射示例：`reviewed` 原 `9ff18b7fb2` 的 rebase 后对应提交为 `5fb222e4bb83712bf630e311eb43f0675c1a2ff8`，逐提交 old→new 全量映射见报告 §9）；`git merge --ff-only codex/reader-016-dev` 成功，`main` 落地提交 `a7ee91142e5fcaa38724e66225b79b2a509f3ad0`，落地后 `main` 自测 `--self-test` 8/8 PASS（0.305s）且用户未提交 WIP/未跟踪文件零变化。
+- 2026-12-23 · stage: merge | checkpoint: canonical_verified | plan_id: READER-016 | plan_revision: 1 | outcome: pass | delivery_commit: a7ee91142e5fcaa38724e66225b79b2a509f3ad0 | next: archived。落地树 `src`/`tests`/`docs/specs`/`pac.at` 与被审 `reviewed_commit` 逐字一致（`git diff` 为 0）；11 项受管源码/测试/canonical spec 在 `main` 上的 SHA-256 已实测核对（其中 `format-adapter-016.js` `81d30f9036076f5e…`、`verify_document_formats.py` `bfcbefc1527573e7…` 与送审脚本哈希完全一致）；SD-01～05 canonical spec（`supersedes_spec_components` 5 份与 `new_spec_components` 2 份）均存在且头部 `状态：current-state` 与实现一致，无冲突文档状态；`specs.json` 未触碰。
+- 2026-12-23 · stage: merge | checkpoint: archived | plan_id: READER-016 | plan_revision: 1 | outcome: pass | delivery_commit: a7ee91142e5fcaa38724e66225b79b2a509f3ad0 | next: cleaned（T-09 保护清理，完成后单独提交 cleaned 回执并勾选 T-09）。`git mv` 归档至 `docs/plans/archived/016-document-formats.md`；frontmatter `status: archived`、`delivered: true`、`delivery_commit: a7ee91142e5fcaa38724e66225b79b2a509f3ad0`、`current_step: 10`（`plan_revision: 1`、`base_commit` 溯源保留）；T-00～T-08 `[x]`（9/10），T-09 显式留 `[ ]` 待清理。同步发布 `docs/reports/reader-016.md`（追加 §9 合并记录）、`docs/roadmap-v0.6.md` 016 行与状态行（用户第 12～13 行 WIP 保留在工作区未提交）、`docs/README.md`、`docs/design/10-readest-delivery.md`、`docs/design/reader-ui/README.md` 与 `index.html`（016 `done: true` 自动指向 `plans/archived/`）、`docs/research/readest/ownership.md` 链接（分母与分类数字不变）、两份新 spec 头部计划链接，并修正归档 Plan 内相对链接为 `../../reviews/...`。历史 review r1 正文记录当时活跃路径的文字属历史原貌保留。
 
 ## 10. 待澄清事项
 

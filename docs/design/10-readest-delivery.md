@@ -6,7 +6,7 @@
 
 用同一个书架打开不同来源的书，按阅读习惯调整版式，查词、听读、记录和检索原文。换设备后可以接着读。书籍缺页、授权到期、同步冲突或服务离线时，读者知道哪些内容已保存，可以保留现有版本并重试。阅读本机已有的书不要求登录外部服务。
 
-基线为 Reader `ed89488`。已有书架、TXT、Markdown、EPUB、PDF、AutoDown 和授权 Notes 回访。012 验收限于其[受测组合](../reviews/reader-012-r2.md)。009 [转交表](../plans/archived/009-workspace-delivery-and-import-seams-closure.md)按任务复核，历史结果与当前实测分列。015 之外的后续批次新增范围仍为草案，放入图册不代表功能可用。015 的实现与验收范围以 [015 计划](../plans/archived/015-reading-and-typography.md) 与[交付报告](../reports/reader-015.md)为准；跨引与平台/氛围/云同步等未交付差异保留在 [能力分工表](../research/readest/ownership.md#reader-015) 原分母内。
+基线为 Reader `ed89488`。已有书架、TXT、Markdown、EPUB、PDF、AutoDown 和授权 Notes 回访。012 验收限于其[受测组合](../reviews/reader-012-r2.md)。009 [转交表](../plans/archived/009-workspace-delivery-and-import-seams-closure.md)按任务复核，历史结果与当前实测分列。015、016 之外的后续批次新增范围仍为草案，放入图册不代表功能可用。015 的实现与验收范围以 [015 计划](../plans/archived/015-reading-and-typography.md) 与[交付报告](../reports/reader-015.md)为准；016 的实现与验收范围以 [016 计划](../plans/archived/016-document-formats.md) 与[交付报告](../reports/reader-016.md)为准；跨引与平台/氛围/云同步等未交付差异保留在 [能力分工表](../research/readest/ownership.md#reader-015) 原分母内。
 
 ## 2. 从源码追到读者操作
 
@@ -19,7 +19,7 @@
 | 计划与源码映射 | 本轮设计原图 | 读图顺序，左上、右上、左下、右下 |
 |---|---|---|
 | [015 专业阅读体验与排版](../plans/archived/015-reading-and-typography.md) | [图 08](reader-ui/08-reading.png) · [图 16](reader-ui/16-layout.png) · [图 23](reader-ui/23-reading-states.png) · [图册定位](reader-ui/index.html#08-reading) | 直排与版心、双书对照、阅读统计、专注控制；图 16 宽表/跨页/颜色编辑/窄窗恢复，图 23 字体回退/专注互斥/统计清除/跨页草稿四态 |
-| [016 全格式阅读引擎](../plans/016-document-formats.md) | [图 09](reader-ui/09-formats.png) · [图册定位](reader-ui/index.html#09-formats) | 双页漫画、纵向条漫、格式导入、音轨配对 |
+| [016 全格式阅读引擎](../plans/archived/016-document-formats.md) | [图 09](reader-ui/09-formats.png) · [图 24](reader-ui/24-format-states.png) · [图册定位](reader-ui/index.html#09-formats) | 双页漫画、纵向条漫、格式导入、音轨配对（已交付归档，r2 pass） |
 | [017 智能辅助阅读](../plans/017-assisted-reading.md) | [图 10](reader-ui/10-assist.png) · [图册定位](reader-ui/index.html#10-assist) | 选词查词、双语与问答、朗读控制、生词复习 |
 | [018 高级书库与知识笔记](../plans/018-library-and-notebook.md) | [图 11](reader-ui/11-notebook.png) · [图册定位](reader-ui/index.html#11-notebook) | 智能书架、跨书搜索、笔记编辑、引文导出 |
 | [019 书源、传输与数据管理](../plans/019-sources-and-backup.md) | [图 12](reader-ui/12-sources.png) · [图册定位](reader-ui/index.html#12-sources) | 导入目录、在线书库、传输队列、恢复预览 |

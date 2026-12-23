@@ -1,6 +1,6 @@
 # Spec：有声书配对、音轨索引与旁白交付（READER-016 SD-04）
 
-状态：current-state · 2026-12-23 · 主责计划 [READER-016](../../plans/016-document-formats.md)。016 交付格式、媒体索引、配对与最小试听/预览；播放控制、进度跟随、TTS 与锁屏控制归 017。
+状态：current-state · 2026-12-23 · 主责计划 [READER-016](../../plans/archived/016-document-formats.md)。016 交付格式、媒体索引、配对与最小试听/预览；播放控制、进度跟随、TTS 与锁屏控制归 017。
 
 ## 1. 支持音轨与元数据
 
