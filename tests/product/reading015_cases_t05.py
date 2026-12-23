@@ -135,7 +135,7 @@ def case_V_07a(env):
 
 
 def case_V_07b(env):
-    b = make_env_backend(env, [])
+    b = make_env_backend(env, ["cross"])
     fxs = env.inputs.data["fixtures"]
     rss_base = backend_rss(b)
     env.clock.mark_setup_done()

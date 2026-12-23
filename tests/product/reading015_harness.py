@@ -724,8 +724,7 @@ def vm_engine_page(inputs, b, book_id, kind="epub", page_ch=1):
                 doc["books"] = [x for x in doc["books"] if x.get("book_id") == ep_a["book_id"]]
                 f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     av = AVSession(av_inputs, lib_dir.parent / "av-host", ep_a["book_id"],
-                   b.base, str(lib_dir), kind="epub",
-                   extra_script="30:clickpagemsg:0:CardClick,60:clickpagemsg:0:CardClick,90:clickpagemsg:0:CardClick,120:clickpagemsg:0:CardClick")
+                   b.base, str(lib_dir), kind="epub")
     av.prefetch = "/"
     page = av.__enter__()
     page.wait_for_timeout(150)
@@ -785,8 +784,7 @@ def vm_open_url(inputs, b, url, ready="epub"):
                 doc["books"] = [x for x in doc["books"] if x.get("book_id") == target_card["book_id"]]
                 f.write_text(json.dumps(doc, ensure_ascii=False), encoding="utf-8")
     av = AVSession(av_inputs, lib_dir.parent / ("av-open-" + secrets.token_hex(3)), target_card["book_id"],
-                   b.base, str(lib_dir), kind="pdf" if boot_pdf else "epub",
-                   extra_script="30:clickpagemsg:0:CardClick,60:clickpagemsg:0:CardClick,90:clickpagemsg:0:CardClick,120:clickpagemsg:0:CardClick")
+                   b.base, str(lib_dir), kind="pdf" if boot_pdf else "epub")
     av.prefetch = "/"
     # Use default CardClick script to navigate from shelf to the single prebuilt card route.
     try:
