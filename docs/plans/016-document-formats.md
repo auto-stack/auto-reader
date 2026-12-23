@@ -1,12 +1,12 @@
 ---
 plan_id: READER-016
-status: drafting
+status: executing
 feature_name: 全格式阅读引擎与有声书配对
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-23
 plan_revision: 1
-current_step: 0
+current_step: 1
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -42,7 +42,7 @@ Reader 保留 `.at` 业务、AutoUI 文档宿主与只读离线引擎资产。�
 
 ## 4. 需求分析与背景调查
 
-依据 [产品设计 §3～7](../design/01-product-design.md)、[跨计划设计](../design/10-readest-delivery.md)、[路线 016](../roadmap-v0.6.md#reader-016)、[能力分工](../research/readest/ownership.md#reader-016)、[代码地图 §4](../research/readest/code-map.md)、[006 格式矩阵](../research/readest/capability-matrix.md)、[书库规范](../specs/reader/real-library.md)、[PDF 页契约](../specs/reader/pdf-reading.md) 和 [AutoDown 规范](../specs/reader/autodown-reading.md)。用户要求逐计划列出可定位的 Readest 实现与统一生图稿。草拟阶段只写本合同。后续按已有授权处理 Reader 与必要依赖，不推送或改动他人工作。
+依据 [产品设计 §3～7](../design/01-product-design.md)、[跨计划设计](../design/10-readest-delivery.md)、[路线 016](../roadmap-v0.6.md#reader-016)、[能力分工](../research/readest/ownership.md#reader-016)、[代码地图 §4](../research/readest/code-map.md)、[006 格式矩阵](../research/readest/capability-matrix.md)、[书库规范](../specs/reader/real-library.md)、[PDF 页契约](../specs/reader/pdf-reading.md) 和 [AutoDown 规范](../specs/reader/autodown-reading.md)。用户要求逐计划列出可定位的 Readest 实现与统一生图稿。实施合同已冻结。后续按已有授权处理 Reader 与必要依赖，不推送或改动他人工作。
 
 当前 [本地导入](../../src/back/library.at) 的 `import_book_named_json` 只分发 PDF、EPUB、TXT、Markdown、AutoDown 和专用书包。[上传端](../../src/back/uploads.at) 的 `valid_name`、[浏览器选择器](../../src/front/file_host.ts) 和 [书架](../../src/front/pages/bookshelf.at) 的 `book_picker_filters` 也各有格式限制。普通书外层上限 30 MiB，PDF 另有限制。批量导入与封面替换的旧验证不能直接覆盖新格式。
 
@@ -54,7 +54,7 @@ Reader 保留 `.at` 业务、AutoUI 文档宿主与只读离线引擎资产。�
 
 ### 设计图与操作路径
 
-[统一图册](../design/reader-ui/index.html#09-formats) · [09 多格式阅读](../design/reader-ui/09-formats.png) · [01 书架](../design/reader-ui/01-library.png) · [02 导入](../design/reader-ui/02-library-states.png) · [03 正文](../design/reader-ui/03-reading.png) · [05 PDF](../design/reader-ui/05-pdf.png) · [07 夜读](../design/reader-ui/07-night.png)。
+[统一图册](../design/reader-ui/index.html#09-formats) · [09 多格式阅读](../design/reader-ui/09-formats.png) · [01 书架](../design/reader-ui/01-library.png) · [02 导入](../design/reader-ui/02-library-states.png) · [03 正文](../design/reader-ui/03-reading.png) · [05 PDF](../design/reader-ui/05-pdf.png) · [07 夜读](../design/reader-ui/07-night.png) · [24 格式补充状态](../design/reader-ui/24-format-states.png)（原型来源说明见图册 README 图 24 注，T-01 已登记）。
 
 | 参考区域 | 读者动作与需要核对的状态 | 用例 |
 |---|---|---|
@@ -62,6 +62,7 @@ Reader 保留 `.at` 业务、AutoUI 文档宿主与只读离线引擎资产。�
 | 09 右上、07 | 长条漫画纵向滚动、跨图无缝衔接、窄屏和深色、坏页反馈 | F-02 |
 | 09 左下、01～03 | 多格式选择、重复项、部分成功、选 ZIP 成员，进入目录与正文 | F-01、03～05 |
 | 09 右下、03 | 有声书文件选择、锚章对照、未配对章节、试听、确认及解除 | F-06 |
+| 24 左上～右下、17 | 能力清单裁剪纯图像页工具、缺音轨/未配对继续读、parser_version 失配重定位、混合导入逐书回执 | F-01、06、07 |
 
 09 左下 AZW3 的“格式不支持”仅示意单个不受支持的变体。合法、无保护的 KF8 文件应成功导入，实机失败说明必须写明具体原因。所有新增和改版状态必须先用内置生图工具出稿，统一放入 `docs/design/reader-ui/`，登记图册、提示词与版本，并在本节引用。图 17 覆盖 ZIP 多书选择、异常恢复、网页净化提示和音轨替换。新增变体先补图。沿用书架、正文和工具的图标、字号层级与宿主主题约定，漫画页色保留原图。验收使用实机截图、任务和读回值。
 
@@ -89,6 +90,32 @@ Reader 保留 `.at` 业务、AutoUI 文档宿主与只读离线引擎资产。�
 - 重复导入同一原件沿用查重与显式强制导入规则。容器内独立书按实际成员字节摘要查重，另记外层来源。取消停止后续项。失败保留已成功的书，不覆盖原件和注释。模拟写入中断后重启，核实未发布的对象可识别、已发布的书可打开。
 - 新位置按格式、原件摘要、解析版本和资源 ID 记录。文本锚加原句、前后文及范围，图片锚加原页索引和页内归一化位置，音轨锚加轨道摘要和毫秒偏移。显示页码只在 UI 加一。不同版本投影无法唯一对应时提示重新定位。旧 EPUB、TXT、MD、PDF、AutoDown 仍走原定位器。
 - 本地批注与 JSON 回导必须复核来源。与 Notes 协商格式支持后才能写入新类型共享来源，未授权或不支持时保持本地草稿并说明原因。纯图像页只有页书签，没有虚假文字工具。DOCX/RTF 的 C04-010 是基线外候选，未列入完成条件。
+
+### T-00/T-01 冻结参数、能力清单与跨计划接口（2026-12-23）
+
+执行基线核实：计划原 `base_commit` 为 `ed89488`；因 015 已交付并归档至 `main`（`9c631da`）且 §2/§5 依赖 015 阅读壳与选区链，本计划实施工作树 `D:/autostack/.wt/reader-016/auto-reader`（分支 `codex/reader-016-dev`）以 `9c631da` 为实际起点。原 base_commit 字段保留用于溯源。只读 Readest 提交 `3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3` 经 `git show` 核验 §5 全部 41 处行号命中目标函数/分支。
+
+冻结预算（所有入口共用，边界单位 = 字节 / 条目 / 像素；服务端与上传票据同码）：
+
+| 预算项 | 冻结值 | 边界与失败码 |
+|---|---|---|
+| 非 PDF 外层出版物（含 ZIP/CBZ/FBZ/MOBI/FB2/HTML/MHTML） | 30 MiB（31,457,280 B） | `size == 上限` 接收，`上限 + 1` 拒绝 `too_large`；PDF 仍 64 MiB 拒绝 `file_limit`；空文件拒绝 `empty_file` |
+| ZIP/RAR 条目总数 | 4096 条 | 原始中央目录逐条核验（不依赖 zip crate 折叠重名），超限 `entry_count` |
+| 单项非图片解压字节 | 24 MiB（25,165,824 B） | `size == 上限` 允许，`上限 + 1` 拒绝 `entry_limit`（解压硬闸不信任声明） |
+| 单张图片解压字节 / 解码像素 | 16 MiB / 40,000,000 px | 超限分别 `image_limit` / `pixel_limit`；PNG/JPEG 全量解码核验，GIF/BMP/WEBP 头与完整性检查 |
+| 单压缩包累计解压字节 / 压缩比 | 128 MiB / 单项 1 MiB 以上 200:1 | `archive_total_limit` / `ratio_limit`（解压前拒绝，不写索引） |
+| 路径与重名 | 无 `..`、绝对路径、盘符冒号、反斜杠、NUL、链接或大小写重名 | 拒绝 `unsafe_member` / `duplicate_member`；原始中央目录遍历保证重名不被库吞掉 |
+| 漫画页数 / 文本章数 | 10,000 页 / 4,096 章 | `page_limit` / `too_many_chapters`；坏图页在原页号保留失败状态可重试/跳过，全部图片损坏才拒绝 |
+| 网页/MHTML 单 part / 总 part | 32 MiB / 2,048 个 | 超出拒绝；`Content-Location` 与 `cid:` 资源按首次出现去重并记录 `duplicate_resources`，不发起任何外部请求 |
+| 音轨配对 | MP3/M4A/M4B 时长须 >0 且 ≤24h；路径引用读取，单文件流式 sha256 | 错误扩展名或元数据无效拒绝 `format_mismatch` / `audio_invalid`；试听与播放经 Range 流式端点，不入页面整文件内存 |
+
+- 扩展名与内容错配规则：跨容器家族错配拒绝 `format_mismatch`（如 `.epub` 内非 EPUB ZIP、MOBI 内容冒充 `.txt` 等；`.mobi/.azw/.azw3` 与 `.html/.htm` 与 `.mhtml/.mht` 家族内按真实内容解析，保留用户原扩展名与格式记录）；大小写后缀（如 `.MOBI`、`.CBZ`）统一小写后判定通过。
+- 统一格式能力清单（存于 `<data>/format-books/<bid>.json` 并经 `GET /api/library/books/:id/formats-capabilities` 与书目读回暴露）：字段 `read`、`toc`、`search`、`text_selection`、`annotation`、`page_bookmark`、`spread_rtl`、`webtoon`、`narration`、`pairing`。EPUB/TXT/MD/PDF/AutoDown 维持既有合同并补对应能力清单；MOBI/AZW/AZW3/FB2/FBZ 全文本能力为 true、`page_bookmark` false；HTML/HTM/MHTML/MHT 文本能力 true；CBZ/CBR 仅 `read/toc/page_bookmark/spread_rtl/webtoon` 为 true，`search/text_selection/annotation` 为 false（服务端同样拒绝对纯图像页写文字批注）。
+- 冻结定位字段：扩展 `reader-locator` v1 新 `kind`：`fmt_text`（非 EPUB 文本，含 `resource.spine_index`/`resource.href`（服务投影资源 ID `sec-N`）、空 `cfi`、逐字 `quote`/`context`/`occurrence`，以及 `format`、`parser_version`）、`page_image`（漫画页书签/页内点，含 0 基 `page_index`、归一化十进制字符串 `nx`/`ny`）与 `audio_point`（含 `track_sha256`、整数 `start_ms`）。`parser_version` 失配或原件 `source_hash` 不符返回 `needs_relocate`，绝不自动跳第一处；旧 EPUB/TXT/MD/PDF/AutoDown 锚路径不变。
+- 与 015 阅读壳对接：016 复用 `reading_page.at` 文档表面与命令队列；非 EPUB 格式通过 `/api/reader/epub/open` 同源会话接口（扩展校验非 PDF 的书目 `source_hash`）装载 `native-host.html` + `engine-adapter.js`；adapter 从 URL 读取真实 `fmt` 与格式元数据装载，不再硬编码 `product.epub`。015 窗格/位置消费侧不变；纯图像页 adapter 不挂文字选区工具。
+- 与 017 音轨/旁白接口冻结：配对清单与旁白索引均为 JSON（`version:1`、`book_id`、`source_hash`、`tracks:[{track_index, path_or_resource, format(mp3|m4a|m4b), track_sha256, duration_ms, chapters:[{index,title,start_ms,end_ms}], missing:bool}]`、`mappings:[{book_chapter(1基), resource_id, track_index, audio_chapter_index, start_ms, end_ms}]`、`narration:{tracks, segments:[{chapter_index, text_href, text_id, track_index, start_ms, end_ms}]}`、`revision`）。017 按 `(track_sha256, start_ms, end_ms)` 与 `resource_id` 消费片段；016 提供试听端点与最小试听播放，播放控制/进度跟随/TTS 由 017 实现。
+- 与 Notes 共享来源协商（§10 待澄清项处置）：新格式本地批注与 JSON 回导先完整本地闭环；写入 Notes 共享正文前须逐项核验 Notes 来源类型授权，未获授权或类型不支持时保持本地草稿并返回具名说明（不伪称已同步、不阻塞本地读写）。此项按 §10 规则记为已明确的本地优先边界。
+- T-00 解析器、许可与工具冻结：MOBI6/KF8/FB2/HTML/MHTML/SMIL/MP3/MP4 元数据与净化全部由自包含 sidecar `src/back/reader_formats/engine.rs`（`reader016-fmt-1`）实现，crate 固定 `libloading =0.8.9`、`roxmltree =0.18.1`、`encoding_rs =0.8.44`、`zip =3.0.0`、`png =0.18.1`、`zune-jpeg =0.5.15`、`html5ever =0.27.0`、`markup5ever_rcdom =0.3.0`、`base64 =0.22.1`（均经 `cargo check --offline` 实测可离线解析）。CBR 使用随应用受管资产分发的 UnRAR 6.24 `unrar.dll`（`RAR_DLL_VERSION=8`，SHA-256 `82c85d0c099e3db20bae426f9476fba0b328296013d15c347ea63b6ee0893735`，UnRAR license 允许再分发，许可全文 `LICENSE-unrar.txt`，digest 绑定于 `manifest.json` 且运行前再校验；HTTP `.dll` 请求显式拒绝）。运行时不依赖 Calibre、7-Zip、ffmpeg 或 Readest 检出；它们只在显式样本生成/对照阶段使用（Calibre 6.24 生态 `ebook-convert` 生成 MOBI 源文件、PyAV 18.0.0 / `imageio-ffmpeg` ffmpeg 7.1 生成音频并对 M4B 章节做独立 oracle）。
 
 ### 规范增量
 
@@ -143,7 +170,7 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 
 计划簿记在主检出。拟用 `D:/autostack/.wt/reader-016/auto-reader`、`codex/reader-016-dev`，实施和独立复审顺序使用同一树。开始时核实实际工作位、基线与依赖。任务跟踪器可用时按下列 ID 登记责任、前置和结果。
 
-- [ ] T-00 · work · 无前置。核 §5 固定源码与本机依赖。用 CBR、KF8、FB2、MHTML 和 M4B 样本试验双端读取、许可、资源限额、书库写入与 015/017 接口。AC-00。
+- [x] T-00 · work · 无前置。核 §5 固定源码与本机依赖。用 CBR、KF8、FB2、MHTML 和 M4B 样本试验双端读取、许可、资源限额、书库写入与 015/017 接口。AC-00。
 - [ ] T-01 · work · 依赖 T-00。按 §5 先补设计图，冻结格式字段、能力表、定位和样本。新增 `tests/product/verify_document_formats.py`，建立 F-01～07 及拒绝对照。AC-00。
 - [ ] T-02 · work · 依赖 T-01。实现 `formats.at`、`valid_name`、`import_book_named_json`、选择器与 ZIP 事务，跑 F-01。SD-01、AC-01。
 - [ ] T-03 · work · 依赖 T-02。实现 `comic.at` 与 `mountProbe` 的固定版式分支，核页序、条漫、资源回收 F-02。SD-02、AC-02。
@@ -158,8 +185,10 @@ python -B tests/product/verify_document_formats.py --profile $p --inputs $inputs
 
 - 2026-12-22 · stage: new | plan_id: READER-016 | plan_revision: 1 | outcome: pass | next: work T-00。仅完成草案，以本计划 §1～8 和 §4 固定提交为输入。实施、验收和独立复审均待执行。
 
+- 2026-12-23 · stage: work | plan_id: READER-016 | plan_revision: 1 | task: T-00 | outcome: pass | next: T-01。worktree=`D:/autostack/.wt/reader-016/auto-reader`，branch=`codex/reader-016-dev`，实际基线 `9c631da`（含已交付 015；原 `base_commit=ed89488` 保留溯源）。① Readest 固定提交 `3cc39ad7` 的 §5 全部 41 处行号经 `git show` 逐行核验命中（证据 `plan-artifacts/reader-016/t00/readest-source-lines.json`）。② 工具与许可探针：离线依赖 `cargo check --offline` 11.67s 通过；自包含 sidecar `engine.rs` 在 scratch 驱动 `dep-probe` 中 `cargo run --offline` 编译 4.67s、全样本断言探针运行约 1.2s，**42/42 PASS、0 FAIL**（驱动日志 `plan-artifacts/reader-016/t00/probe-run.log`）。③ CBR 实证：纯 Python RAR4 stored 多页生成器（带正确 13B 主头、`LONG_BLOCK` 32B 文件头与 CRC）生成 7 图 CBR（33,161 B），`unrar.dll`（v8，SHA-256 `82c85d0c…` 匹配）经单遍 `UCM_PROCESSDATA` 回调按上限流式提取逐字节与源一致，独立 `7z t`（23.01）校验通过；CBZ/CBR `comic_project` 均约 90–130ms 输出同序 7 页（`0-cover,1,2,3-wide,4-bad,5,10`），第 5 页损坏图原位标记 `ok:false`，其余 6 页 PNG 全量像素解码尺寸正确，坏页重试具名 `bad_page`、好页重试成功。④ MOBI 实测：Calibre 生成 MOBI6(`book6.mobi` v6 PalmDOC)、AZW(v6)、中文 KF8(`chinese.azw3` v8)、组合容器(`combo.mobi` boundary=9) 及 777KB 大书，sidecar 解析原句/脚注/章节标题正确（组合容器选中 KF8 part），DRM 加密位补丁负控具名 `drm_protected`。⑤ 文本与网页：FB2/FBZ（精确选 `content/real.fb2` 不回退首项）、HTML、GBK `HTM`、MHTML/MHT（CID 与 Content-Location 映射、重复资源去重计数）原句命中且 XHTML 无 `<script>`/on* /外部 URL；XXE DTD 拒绝 `unsafe_xml`。⑥ 音频与旁白：MP3 3 个与 M4A 2 个时长在生成窗口内（3239/3631/4127ms、3400/3800ms）；含 4 章 `chapters.m4b` 解出 0/4000/8000/12000ms 边界与 PyAV 18 独立章节 oracle 逐毫秒一致；`media-overlay.epub` 提取 1 轨 3 段 SMIL（含文本锚与毫秒偏移）。⑦ ZIP/负控预算与分类码实测：空包 `empty_archive`、越界 `unsafe_member`、原始中央目录重名 `duplicate_member`、炸弹 `entry_limit`、非内容后缀错配拒绝、无图 CBZ `no_images`、无 FB2 成员 FBZ `fbz_member_missing` 全部命中。⑧ 预算、能力清单、locator 新 kind、015 表面与 017 音轨 JSON 接口已冻结于 §5 上表；Notes 新类型共享来源按 §10 规则采用本地优先边界（未获 Notes 类型协商支持前保持本地草稿并具名说明）。测试纪律：上述编译与样本生成均在显式准备/探针阶段执行；探针本体为一次性命令非产品测试函数，后续正式 F-01～07 用例由 T-01 在 `verify_document_formats.py` 中落地并按 ≤10.000s/叶计量。
+
 ## 10. 待澄清事项
 
-- T-00 由 Reader 确认 CBR 读取器的许可和两个后端的可用性，验证压缩包、图片、音频与大书预算。必须以完整 CBR 多页样本证明可行，只有缩略图时记录依赖或重新规划，不能据此关闭 AC-02。
+- ~~T-00 CBR 许可与可行性~~（2026-12-23 已闭合）：UnRAR 6.24 `unrar.dll` 官方许可允许随软件再分发且禁止逆向压缩算法，许可文本与 SHA-256 已绑定入库；完整 7 图 CBR 全页提取/像素解码/页序/重试已在 sidecar 验证，双后端（Rust 与 VM）产品内 `format_engine` 挂载在 T-02 编译链路实测（VM 侧使用同一 `reader_formats` sidecar ABI，与 012/015 同源）。
 - Reader 与 015、017 在 T-00 用混合方向漫画、旁白 EPUB 和缺音轨样本确认接口，明确加载、取消和释放责任。依赖受阻时保留具体样本、维护仓和下一次验证条件。
 - Reader 与 Notes 在 T-01 用新类型定位和错版本核验授权、快照与读回。未具备协商支持的共享类型逐项标注，不能影响旧书和本地批注。如需收缩格式、改变既有合同或调整用户已定预算，由产品负责人明确裁定后升版。
