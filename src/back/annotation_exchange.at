@@ -1,0 +1,271 @@
+// annotation_exchange.at — READER-018 T-06 第三方标注交换（预览 + 有据转换）。
+//
+// 当前支持两类 JSON 载荷：
+//   * AutoReader 自家导出：schema=reader-annotations-export（走既有 import 核验）
+//   * Readest 导出：$format=readest-annotations（type=annotation|bookmark|excerpt；
+//     text=原句，note=批注，style/color 为 readest 高亮样式/颜色）
+// 其它格式（ReadEra .bak、Moon+ .mrexpt）没有可验证的统一原文锚点：
+// 预览明确 unsupported，不做猜测性转换（T-06 后续工作）。
+//
+// 转换原则：只有 Readest 条目能在本书正文中唯一匹配到 (chapter, para,
+// occurrence) 时才生成候选并交由既有 import_annotations_json 校验；多候选/
+// 无候选 → 返回 manual_required（绝不静默猜第一处）。原 CFI/xpointer 不直接
+// 移植到 Reader 自己的 locator；由新的段锚（可逐字复核）重新建立。
+
+use pathx: json_escape
+use library: book_json, chapter_json
+use annotations: canonical_style
+use importann: import_annotations_json
+
+fn ax_jstr(s str) str {
+    return json.encode(s)
+}
+
+fn ax_err(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn ax_bt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+/// 卸载 Readest 条目成通用预览项（未验证锚）。
+/// kind 映射：bookmark→bookmark，excerpt→excerpt，annotation→highlight。
+fn ax_readest_entries(payload str) str {
+    var doc = json.parse("{}")
+    try { doc = json.parse(payload) } catch { return "{\"error\":\"payload invalid\",\"entries\":[],\"count\":0}" }
+    if payload.find("\"readest-annotations\"") < 0 {
+        return "{\"error\":\"not a readest annotations export\",\"entries\":[],\"count\":0}"
+    }
+    var out str = "["
+    var n int = 0
+    try {
+        let arr = doc.annotations
+        for e in arr {
+            var kind str = "highlight"
+            let etv = json.get(e, "type")
+            let et str = "" + etv
+            if et == "bookmark" { kind = "bookmark" }
+            if et == "excerpt" { kind = "excerpt" }
+            var quote str = ""
+            try { quote = "" + e.text } catch { quote = "" }
+            var note_text str = ""
+            try { note_text = "" + e.note } catch { note_text = "" }
+            var style_obj str = ""
+            try {
+                let st str = "" + e.style
+                let co str = "" + e.color
+                let cs str = canonical_style(st, co)
+                if cs != "" { style_obj = cs }
+            } catch { }
+            if n > 0 { out = out + "," }
+            var item str = "{\"kind\":" + ax_jstr(kind) + ",\"quote\":" + ax_jstr(quote)
+            item = item + ",\"comment\":" + ax_jstr(note_text)
+            if style_obj != "" { item = item + ",\"style\":" + ax_jstr(style_obj) }
+            item = item + ",\"ext_type\":" + ax_jstr(et) + ",\"ext_id\":"
+            var eid str = ""
+            try { eid = "" + e.id } catch { eid = "" }
+            item = item + ax_jstr(eid) + "}"
+            out = out + item
+            n = n + 1
+        }
+    } catch {
+        return "{\"error\":\"readest annotations invalid\",\"entries\":[],\"count\":0}"
+    }
+    out = out + "]"
+    return "{\"error\":\"\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+}
+
+/// 在本书正文里找 quote 的全部候选 (chapter, para, occurrence)。
+/// 返回 "[]" 或候选 JSON 数组文本（上限 24）。
+fn ax_candidates(book_id str, ch_total int, quote str) str {
+    if quote == "" { return "[]" }
+    var out str = "["
+    var n int = 0
+    var ch int = 1
+    while ch <= ch_total {
+        let cj str = chapter_json(book_id, ch)
+        var body str = ""
+        var ctitle str = ""
+        var skip_ch bool = false
+        try {
+            let c = json.parse(cj)
+            ctitle = "" + c.title
+            if ctitle == "内容缺失" || ctitle == "章节不存在" { skip_ch = true }
+            if skip_ch != true { body = "" + c.body }
+        } catch {
+            skip_ch = true
+        }
+        if skip_ch != true {
+            let lines = body.split("\n")
+            var pi int = 0
+            while pi < lines.len() {
+                let rawline str = "" + lines[pi]
+                let ln str = rawline.trim()
+                if ln != "" {
+                    let parts = ln.split(quote)
+                    let np int = parts.len()
+                    if np > 1 {
+                        var o int = 1
+                        while o < np {
+                            if n < 24 {
+                                if n > 0 { out = out + "," }
+                                out = out + "{\"chapter_number\":" + ch.to_string()
+                                out = out + ",\"chapter_title\":" + ax_jstr(ctitle)
+                                out = out + ",\"para_idx\":" + pi.to_string() + ",\"occurrence\":" + o.to_string() + "}"
+                                n = n + 1
+                            }
+                            o = o + 1
+                        }
+                    }
+                }
+                pi = pi + 1
+            }
+        }
+        ch = ch + 1
+    }
+    out = out + "]"
+    return out
+}
+
+fn ax_entries_json(payload str) str {
+    let loaded str = ax_readest_entries(payload)
+    let d = json.parse(loaded)
+    var e str = ""
+    try { e = json.encode(d.entries) } catch { e = "[]" }
+    if e == "" { e = "[]" }
+    return e
+}
+
+/// POST /api/library/annotation-exchange/preview {book_id, payload}
+pub fn exchange_preview_json(book_id str, payload str) str {
+    if book_id == "" { return ax_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return ax_err("book not found") }
+    let rec = json.parse(rj)
+    let ch_total int = rec.chapter_count
+    let loaded str = ax_readest_entries(payload)
+    let l = json.parse(loaded)
+    let lerr str = "" + l.error
+    if lerr != "" {
+        return ax_err(lerr)
+    }
+    let entries = l.entries
+    var out str = "["
+    var n int = 0
+    var matched int = 0
+    var ambiguous int = 0
+    var unmatched int = 0
+    try {
+        for e in entries {
+            let quote str = "" + e.quote
+            let qkind str = "" + e.kind
+            let cands str = ax_candidates(book_id, ch_total, quote)
+            let cd = json.parse(cands)
+            let cn int = cd.len()
+            var status str = "unmatched"
+            if cn == 1 { status = "matched"; matched = matched + 1 }
+            if cn > 1 { status = "ambiguous"; ambiguous = ambiguous + 1 }
+            if cn == 0 { unmatched = unmatched + 1 }
+            if n > 0 { out = out + "," }
+            var item str = "{\"index\":" + n.to_string() + ",\"kind\":" + ax_jstr(qkind)
+            item = item + ",\"quote\":" + ax_jstr(quote) + ",\"comment\":" + ax_jstr("" + e.comment)
+            item = item + ",\"status\":" + ax_jstr(status) + ",\"candidates\":" + cands
+            item = item + "}"
+            out = out + item
+            n = n + 1
+        }
+    } catch {
+        return ax_err("preview failed")
+    }
+    out = out + "]"
+    var res str = "{\"ok\":true,\"format\":\"readest\",\"count\":" + n.to_string()
+    res = res + ",\"matched\":" + matched.to_string() + ",\"ambiguous\":" + ambiguous.to_string()
+    res = res + ",\"unmatched\":" + unmatched.to_string() + ",\"entries\":" + out + "}"
+    return res
+}
+
+/// POST /api/library/annotation-exchange/import {book_id, payload, on_conflict}
+/// 所有条目必须唯一匹配到段锚；否则 manual_required (返回 manual 列表)，零写入。
+pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
+    if book_id == "" { return ax_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return ax_err("book not found") }
+    let rec = json.parse(rj)
+    let ch_total int = rec.chapter_count
+    let src_hash str = "" + rec.source_hash
+    let title str = "" + rec.title
+    let author str = "" + rec.author
+    let loaded str = ax_readest_entries(payload)
+    let l = json.parse(loaded)
+    let lerr str = "" + l.error
+    if lerr != "" { return ax_err(lerr) }
+    let entries = l.entries
+    var records str = ""
+    var manual str = "["
+    var mn int = 0
+    var n int = 0
+    var now int = time.now_sec()
+    try {
+        for e in entries {
+            let quote str = "" + e.quote
+            let qkind str = "" + e.kind
+            var cands str = "[]"
+            try { cands = ax_candidates(book_id, ch_total, quote) } catch { cands = "[]" }
+            let cd = json.parse(cands)
+            let cn int = cd.len()
+            if cn == 1 {
+                let c = cd[0]
+                let chn int = c.chapter_number
+                let pi int = c.para_idx
+                let occ int = c.occurrence
+                var rjson str = "{\"annotation_id\":" + ax_jstr(str.uuid())
+                rjson = rjson + ",\"kind\":" + ax_jstr(qkind)
+                rjson = rjson + ",\"chapter_number\":" + chn.to_string()
+                rjson = rjson + ",\"para_idx\":" + pi.to_string()
+                rjson = rjson + ",\"occurrence\":" + occ.to_string()
+                rjson = rjson + ",\"quote\":" + ax_jstr(quote)
+                rjson = rjson + ",\"comment\":" + ax_jstr("" + e.comment)
+                rjson = rjson + ",\"tags\":[],\"created_at\":" + now.to_string() + ",\"updated_at\":" + now.to_string()
+                var sty str = ""
+                try { sty = "" + e.style } catch { sty = "" }
+                if sty != "" {
+                    try {
+                        let so = json.parse(sty)
+                        rjson = rjson + ",\"style\":{\"kind\":" + ax_jstr("" + so.kind) + ",\"color\":" + ax_jstr("" + so.color) + "}"
+                    } catch { }
+                }
+                rjson = rjson + "}"
+                if n > 0 { records = records + "," }
+                records = records + rjson
+                n = n + 1
+            } else {
+                if mn > 0 { manual = manual + "," }
+                manual = manual + "{\"index\":" + n.to_string() + ",\"status\":"
+                if cn == 0 {
+                    manual = manual + "\"unmatched\",\"quote\":" + ax_jstr(quote)
+                } else {
+                    manual = manual + "\"ambiguous\",\"quote\":" + ax_jstr(quote)
+                }
+                manual = manual + ",\"candidates\":" + cands + "}"
+                mn = mn + 1
+                n = n + 1
+            }
+        }
+    } catch {
+        return ax_err("exchange import failed")
+    }
+    manual = manual + "]"
+    if mn > 0 {
+        var mr str = "{\"ok\":false,\"code\":\"manual_required\",\"message\":\"存在无法唯一对应的原句，需人工选择章节/段/出现序后再导入（未写入）\",\"manual\":" + manual + "}"
+        return mr
+    }
+    let doc str = "{\"schema\":\"reader-annotations-export\",\"version\":1,\"app\":\"auto-reader\",\"exported_at\":" + now.to_string() + ",\"book\":{\"book_id\":" + ax_jstr(book_id) + ",\"source_hash\":" + ax_jstr(src_hash) + ",\"title\":" + ax_jstr(title) + ",\"author\":" + ax_jstr(author) + "},\"annotations\":[" + records + "]}"
+    let mode str = on_conflict
+    if mode == "" { mode = "skip" }
+    return import_annotations_json(book_id, doc, mode)
+}
