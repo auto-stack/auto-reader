@@ -24,7 +24,7 @@ use vocabulary: vocab_add, vocab_list, vocab_review, vocab_revisit, vocab_note_p
 use assist_hub: hub_locator_build, hub_pdf_verify, hub_cmd_enqueue, hub_cmd_poll, hub_cmd_clear, tts_capabilities, tts_custom_config_set, tts_synth_entry, assist_tts_audio_response, assist_dict_audio_response, tts_download_chapter, tts_offline_manifest_get, read_aloud_state_get, read_aloud_state_report, read_aloud_pairing_plan, tts_custom_consent_preview
 use assist_common: ac_engine, ac_sha256
 use shelves: shelves_get_json, shelves_op_json, shelves_view_extras_json
-use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_json, metadata_batch_refresh_json, export_original_json
+use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_json, metadata_batch_refresh_json, export_original_json, metadata_set_cover_hidden_json
 use library_search: search_all_json, search_index_manage_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
@@ -1628,4 +1628,9 @@ pub fn library_metadata_batch_refresh(payload str) str {
 #[api(method = "POST", path = "/api/library/books/:id/export-original")]
 pub fn library_export_original(id str) str {
     return export_original_json(id)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/cover-hidden")]
+pub fn library_metadata_cover_hidden(book_id str, hidden bool) str {
+    return metadata_set_cover_hidden_json(book_id, hidden)
 }

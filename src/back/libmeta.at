@@ -549,3 +549,43 @@ fn mkdirs_try(path str) int {
     if r != 0 { return r }
     return 0
 }
+
+/// POST /api/library/metadata/cover-hidden —— scalar {book_id, hidden}；只改
+/// override.cover_hidden，其余 override/parsed 字段原样保留。
+pub fn metadata_set_cover_hidden_json(book_id str, hidden bool) str {
+    if book_id == "" { return me_err("book_id required") }
+    let raw str = me_raw_or_err()
+    if raw.substr(0, 1) == "!" { return me_err(raw.substr(1, raw.len() - 1)) }
+    if raw == "" { return me_err("metadata record not found") }
+    let now int = time.now_sec()
+    var out_books str = ""
+    var n int = 0
+    var found bool = false
+    try {
+        let d = json.parse(raw)
+        for b in d.books {
+            let bid str = "" + b.book_id
+            if bid == book_id {
+                let o = b.override
+                var oj str = "{\"series\":" + me_jstr("" + o.series) + ",\"series_index\":" + me_jstr("" + o.series_index)
+                oj = oj + ",\"published\":" + me_jstr("" + o.published) + ",\"publisher\":" + me_jstr("" + o.publisher)
+                oj = oj + ",\"pages\":" + ("" + o.pages) + ",\"words\":" + ("" + o.words)
+                oj = oj + ",\"language\":" + me_jstr("" + o.language) + ",\"isbn\":" + me_jstr("" + o.isbn)
+                oj = oj + ",\"description\":" + me_jstr("" + o.description) + ",\"cover_hidden\":" + me_bt(hidden) + "}"
+                out_books = out_books + me_rec(bid, json.encode(b.parsed), oj, now)
+                found = true
+            } else {
+                out_books = out_books + me_rec(bid, json.encode(b.parsed), json.encode(b.override), b.updated_at)
+            }
+            n = n + 1
+            if n > 0 { out_books = out_books + "," }
+        }
+    } catch {
+        return me_err("metadata data invalid")
+    }
+    if n > 0 { out_books = out_books.substr(0, out_books.len() - 1) }
+    if !found { return me_err("metadata record not found") }
+    let werr str = me_write_books(out_books)
+    if werr != "" { return me_err(werr) }
+    return metadata_get_json(book_id)
+}

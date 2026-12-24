@@ -1,4 +1,5 @@
 use store: BooksStore
+use.web shelfSessionSet from "src/front/ports/kb_capture.at"
 // book_detail.at — "/book/:id" 书籍详情（READER-008 T-04 Readest 式重建）。
 // 真实书：封面（受管提取/用户替换）、覆盖元数据（编辑取消零写入/保存失败
 // 具名）、阅读状态三态、书目标签、分组归属切换、可恢复移除；demo 书保持
@@ -37,7 +38,7 @@ fn status_txt(v str) str {
 
 widget book_detail {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, NativeCoverAccepted(str), NativeCoverCancelled, NativeCoverError(str), ImportSelectedCover(str), ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook }
+    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, NativeCoverAccepted(str), NativeCoverCancelled, NativeCoverError(str), ImportSelectedCover(str), ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook, ExportOriginal, ToggleCoverHidden }
 
     model {
         var picker_open bool = false
@@ -72,6 +73,16 @@ widget book_detail {
         var new_tag str = ""
         var new_group str = ""
         var confirm_remove bool = false
+        var meta_series str = ""
+        var meta_index str = ""
+        var meta_published str = ""
+        var meta_publisher str = ""
+        var meta_pages int = 0
+        var meta_words int = 0
+        var meta_language str = ""
+        var meta_isbn str = ""
+        var meta_desc str = ""
+        var cover_hidden bool = false
     }
 
     view {
@@ -140,6 +151,23 @@ widget book_detail {
                                             }
                                         }
                                     }
+                                    row {
+                                        style: "gap-2 flex-wrap"
+                                        button {
+                                            onclick: .ToggleCoverHidden
+                                            style: "px-3 py-1.5 border border-border rounded-lg text-xs text-foreground hover:bg-accent"
+                                            if .cover_hidden {
+                                                text "显示封面" {}
+                                            } else {
+                                                text "隐藏封面" {}
+                                            }
+                                        }
+                                        button {
+                                            onclick: .ExportOriginal
+                                            style: "px-3 py-1.5 border border-border rounded-lg text-xs text-foreground hover:bg-accent"
+                                            text "导出原书" {}
+                                        }
+                                    }
                                 }
                                 col {
                                     style: "gap-4 flex-1 min-w-[min(100%,17rem)]"
@@ -163,6 +191,13 @@ widget book_detail {
                                             onclick: .OpenEdit
                                             style: "text-xs text-primary hover:underline"
                                             text "编辑元数据" {}
+                                        }
+                                    }
+                                    if .meta_series != "" {
+                                        text f"丛书：${.meta_series} · 序 ${.meta_index} · 出版 ${.meta_published} · 页 ${.meta_pages} · 字 ${.meta_words}" { style: "text-xs text-muted-foreground break-words" }
+                                    } else {
+                                        if .meta_pages > 0 {
+                                            text f"页 ${.meta_pages} · 字 ${.meta_words} · ${.meta_language}" { style: "text-xs text-muted-foreground" }
                                         }
                                     }
                                     if .eff_title != .src_title {
@@ -424,6 +459,22 @@ widget book_detail {
             } catch {
                 .chapters = []
             }
+            try {
+                let mr = json.parse(unwrap_resp(Http.get("/api/library/metadata?book_id=" + .route_id)))
+                if mr.ok == true {
+                    let me = mr.effective
+                    .meta_series = "" + me.series
+                    .meta_index = "" + me.series_index
+                    .meta_published = "" + me.published
+                    .meta_publisher = "" + me.publisher
+                    .meta_pages = me.pages
+                    .meta_words = me.words
+                    .meta_language = "" + me.language
+                    .meta_isbn = "" + me.isbn
+                    .meta_desc = "" + me.description
+                    .cover_hidden = me.cover_hidden
+                }
+            } catch { }
             .loaded = true
         }
         .Back -> {
@@ -512,6 +563,47 @@ var br str = ""
             .src_author = pv.src_author
             .has_book = pv.has
             .real_format = pv.format
+        }
+        .ExportOriginal -> {
+            .op_result = "导出中…"
+            try {
+                let resp = Http.post_json("/api/library/books/" + .route_id + "/export-original", json.from_value({ book_id: .route_id }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    .op_ok = true
+                    .op_result = "原书已另存：" + ("" + r.path)
+                } else {
+                    .op_ok = false
+                    .op_result = "导出失败：" + ("" + r.error)
+                }
+            } catch {
+                .op_ok = false
+                .op_result = "导出失败：后端不可达"
+            }
+        }
+        .ToggleCoverHidden -> {
+            var nh bool = true
+            if .cover_hidden { nh = false }
+            try {
+                let resp = Http.post_json("/api/library/metadata/cover-hidden", json.from_value({ book_id: .route_id, hidden: nh }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    .cover_hidden = nh
+                    store.Reload()
+                    .op_ok = true
+                    if nh {
+                        .op_result = "封面已隐藏（书架网格/列表显示纯文字卡）"
+                    } else {
+                        .op_result = "已显示封面"
+                    }
+                } else {
+                    .op_ok = false
+                    .op_result = "保存失败：" + ("" + r.error)
+                }
+            } catch {
+                .op_ok = false
+                .op_result = "保存失败：后端不可达"
+            }
         }
         .PickCover -> {
             if .picker_open || .cover_updating { return }

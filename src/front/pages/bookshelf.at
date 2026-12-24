@@ -289,7 +289,7 @@ fn zip_batch_result_lines(resp_str str) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsSearch, GsOpen(str, int, int) }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsSearch, GsOpen(str, int, int), RefreshMeta }
 
     model {
         var picker_open bool = false
@@ -344,6 +344,7 @@ widget bookshelf {
         var gs_searched int = 0
         var gs_indexed int = 0
         var gs_note str = ""
+        var meta_refresh_note str = ""
     }
 
     view {
@@ -369,6 +370,11 @@ widget bookshelf {
                         onclick: .ToggleGlobalSearch
                         style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
                         text "跨书搜索" {}
+                    }
+                    button {
+                        onclick: .RefreshMeta
+                        style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
+                        text "刷新元数据" {}
                     }
                     button {
                         onclick: .ToggleStats
@@ -402,6 +408,9 @@ widget bookshelf {
                 }
             }
 
+            if .meta_refresh_note != "" {
+                text .meta_refresh_note { style: "text-xs text-muted-foreground shrink-0" }
+            }
             if .gs_open {
                 col {
                     style: "p-3 rounded-xl border border-border bg-card text-card-foreground gap-2 shadow-lg shrink-0"
@@ -1260,6 +1269,25 @@ widget bookshelf {
         }
         .ToggleGlobalSearch -> {
             .gs_open = !.gs_open
+        }
+        .RefreshMeta -> {
+            .meta_refresh_note = "刷新中…"
+            try {
+                let bodyjson str = json.stringify(json.from_value({ book_ids_json: "", apply: true }), null, 0)
+                let resp = Http.post_json("/api/library/metadata/batch-refresh", json.from_value({ payload: bodyjson }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    var changed int = 0
+                    for x in r.results {
+                        if x.status == "changed" { changed = changed + 1 }
+                    }
+                    .meta_refresh_note = f"元数据刷新：检查 ${r.count} 本 · 变更 ${changed} 本 · 拒绝 ${r.refused} 本"
+                } else {
+                    .meta_refresh_note = "刷新失败：" + ("" + r.error)
+                }
+            } catch {
+                .meta_refresh_note = "刷新失败：后端不可达"
+            }
         }
         .GsQueryChanged(v str) -> {
             .gs_query = v
