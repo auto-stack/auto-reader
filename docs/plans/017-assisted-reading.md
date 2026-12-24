@@ -1,12 +1,12 @@
 ---
 plan_id: READER-017
-status: executing
+status: execution_done
 feature_name: 智能辅助阅读
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 6
+current_step: 7
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -166,7 +166,7 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 - [x] T-03 · work · 依 T-01。实现 `translation.at` 和 `reading_query.at`，核验双语及带出处的问答。V-03～04，AC-02。
 - [x] T-04 · work · 依 T-01，录音联测依 016 配对接口。完成 `read_aloud.at`、跟随、计时和释放。V-05，AC-03。
 - [x] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
-- [ ] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
+- [x] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
 - [ ] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
 - [ ] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
 - [ ] T-09 · merge · 依 T-08。核主干、留存具名证据并按 `wt-guard` 保护检查清理工作树与 scratch。AC-06。
@@ -203,3 +203,5 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 
 - 2026-12-24 · stage: review | review_scope: final | plan_id: READER-017 | plan_revision: 2 | outcome: needs_fix | reviewed_commit: 9e2aed1be3e5ca4d3437908018662b0e09699ff4 | review_doc: docs/reviews/reader-017-r3.md @ 0c96621224c46a00607d94981a97df3ef8a01295 | affected: F-08 计时门（非产品功能）；T-06 reopen（T-00～T-05 保持 [x]，work_tasks 6/7，current_step 6），T-07/T-08/T-09 保持 [ ] | reviewer: Kimi Code 独立 reviewer 子代理（自 r1 resume 同一独立非实现会话） | r3 确认产品层 F-07 已闭合（reviewer 自写实机探针：r2 原输入 TXT 卡原样实点显示「已定位到原段」并高亮 ¶2、EPUB `lastCitationJump.exact=true`、PDF 不手动 pollOnce 靠自然 500ms 轮询 210.2ms 跳回第 1 页且 `opts.goToPage` 1 基基准核验正确；`V-06d`/`V-06c` 新永久断言真实有效；F-01～F-06 在新二进制 `a5f3dab7…` 未回退；`V-02d` 百度百科重试裁定合理 oracle 未弱化）。唯一新阻断 F-08：reviewer 亲跑完整 `vm` 统一批 36/36 子进程功能 PASS 但收集器 34/36（`V-06d` outer 11.1071s（prep 0.1501/body 9.5512/clean 0.3274）、`V-07a` outer 10.2070s（prep 0.1801/body 8.6143/clean 0.3475）>10s；`V-06c` 9.1811s、`V-02f` 9.2284s；runner `total_outer_wall_s` 198.89s、包外层 240.921s、批前 `resource_wait_s` 41.375s，批后有他方 `m6_daily_editing.py --render av` 等并发桌面测试负载；reviewer `vue` 36/36 PASS max 5.4503s wall 97.556s）。reviewer 未重刷掩盖超线。
 - 2026-12-24 · orchestrator 裁定（窄口径有界修复续作授权）：按 r3 Review 建议，主代理作为编排器显式批准**最多 1 次严格窄口径 r4 修复与复审**（不视作新大轮、不改 AC/分母/`total_steps`/`plan_revision: 2`/`TIME_LIMIT_S=10.0`/`LEAVES=36`）：范围仅限测试脚本编排/非断言等待与统一批前跨进程占用门优化，使 `V-06d`/`V-06a`/`V-06c` 各叶 body 分布恢复余量（EPUB 留 `V-06d`、TXT 正向+负向移入 `V-06a` 并去掉整页 reload、PDF 留 `V-06c` 去固定盲等，`V-07a` 非断言固定 sleep 改即时条件等待，`wait_build_idle` 占用识别扩至外部测试/渲染编排进程且排除自身进程树），全部既有断言与 oracle 原样保留。因 `src/`、`pac.at` 与二进制完全不动（复用官方 `a01` binary `a5f3dab7…` 与 manifest），无需重新 cargo/gen-vue/vite 预构建，仅统一新 `script_sha256` 重跑双端全量并重新固化 72 回执。r3 `11.1071s`/`10.207s` 首跑原值永久保留于 r3 Review（doc commit `0c96621…`）与报告 §12。同时顺手处理 r3 非阻断文字项（报告 §4 去掉已折叠的 `V-06e/f/g` 字样、§9.1 条件句、`docfmt-vm` 落盘真实等待 `63.705s` 口径；主 Plan §6 第 138 行旧句退役例外在归档时核对）；跨书 TXT 落地段精确定位（L-1）与非阻断壳 chrome 观感（N-04）按 r3 裁定留后续边界说明。
+
+- 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 2 | task: T-06（窄口径 r4 计时门 F-08 修复重交接） | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | next: T-07 narrow r4 independent review (bind plan_revision: 2 and new reviewed_commit 034f982c9a70c8c252ae5a05a3a43a8a90d349ec)。前置 r3：Review `docs/reviews/reader-017-r3.md` @ doc commit `0c96621224c46a00607d94981a97df3ef8a01295`（`reviewed_commit` 原 `9e2aed1…`）已独立实证产品层 F-07 闭合与 F-01～F-06 未回退，唯一阻断 F-08 计时门（reviewer 亲跑 `vm` `V-06d` outer 11.1071s、`V-07a` outer 10.2070s，原值永久保留在 r3 Review 与报告 §12，未重刷掩盖）。经编排器在主 Plan 显式授权的最多 1 次窄口径 r4（零 AC/分母/`total_steps`/`plan_revision` 变化），本轮仅改 `tests/product/verify_assisted_reading.py` 编排与非断言等待：TXT 回访正负向移入全局卡列表仅 2 张的 `V-06b`（直接打开 TXT 页一次、无 reload、最多 1 次 next），`V-06d` 仅原流程+EPUB 回访；`V-06c`/`V-06a` next 用条件等待替代固定盲等，`V-07a` 非断言固定 sleep 改即时条件+40ms 微等。另注 r4 过渡批失败均原样保留于 scratch 与报告 §12（`formal4-vm-attempt1` 外部编译潮致 4 叶超线、`formal4-vm-attempt2` 因 `V-06a` 既有卡多致 next 循环翻页使 outer 12.008s 功能全过仅超时）；AST 多重集校验 `9e2aed1` 全部 `assert_true` 描述在脚本中零减少、`LEAVES` 恰 36 键、`TIME_LIMIT_S=10.0`；`src/`/`pac.at` 对 `9e2aed1` **0 行 diff**、引擎资产未变，故复用官方 `a01`（binary sha `a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a`、原预构建总墙钟 940.030s），不重复 cargo/gen-vue/vite/AV 预构建。新正式统一双端（全新目录 `formal4-vue-final`/`formal4-vm-final` 完整 36 叶无筛选，`script_sha256=6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92`、`harness_sha256=0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262`、`inputs_sha256=5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e`、`binary_sha256=a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a` 两端一致）：`vue` 36/36 PASS（7 父组全 PASS、max outer 4.3507s、叶执行累计外层 91.719s、内层 `resource_wait_s` 0.095s、外层包装预批占用等待 77.844s、批内外部编译活跃 2.257s），`vm` 36/36 PASS（7 父组全 PASS、max outer 9.8038s、叶执行累计外层 178.344s、内层 `resource_wait_s` 0.072s、外层包装预批占用等待 661.435s、批内外部编译活跃 0.0s），72/72 单叶 `outer_wall_s <= 10.000s`，独立 scratch `--collect` 两轨 exit 0，`--self-test` 9 项 PASS。同二进制旧回归五车道（prefs 双轨 28/28×2、docfmt-vue 27/27、docfmt-vm 首轮与 full2 均 27/27）继续有效（`inputs_sha256` 与二进制未变、其脚本未改），已随新证据重新固化；旧退役 `verify_notebook_interop.py` 车道口径保持 r1/r2/r3 已认可结论。报告 `docs/reports/reader-017.md` 已补 r3 终审、F-08 原值、窄 r4 说明及文字小项修正。AC-01～AC-04 work 主张完成；AC-05 交窄口径 r4 独立复审，AC-06 留 merge。
