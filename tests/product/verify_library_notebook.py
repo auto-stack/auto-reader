@@ -1,0 +1,512 @@
+#!/usr/bin/env python3
+"""READER-018 permanent product verification: library, search, annotations, notebook state, exchange.
+
+Preparation is external: --inputs points at a source-bound delivery manifest
+(reading015_harness.Inputs) whose binaries/UI/assets are SHA-256 verified.
+This script never builds anything. Each case starts its own isolated Backend
+over a fresh copy of the deterministic 1000-book fixture and must finish in
+<=10.000 seconds (setup + child work + assertions + cleanup).
+"""
+import argparse
+import hashlib
+import json
+import shutil
+import sys
+import time
+import traceback
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import reading015_harness as h
+import workspace_fixture as wf
+
+CASE_IDS = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06']
+
+
+def call(base, path, body=None, method=None, timeout=300):
+    data = json.dumps(body, ensure_ascii=False).encode() if body is not None else None
+    req = Request(base + path, data=data, method=method or ('POST' if data is not None else 'GET'),
+                  headers={'Content-Type': 'application/json'})
+    try:
+        with urlopen(req, timeout=timeout) as r:
+            raw = r.read().decode()
+    except HTTPError as e:
+        raw = e.read().decode()
+    v = json.loads(raw)
+    while isinstance(v, str) and v and v[0] in '{["':
+        try:
+            v = json.loads(v)
+        except Exception:
+            break
+    return v
+
+
+def sha_file(p):
+    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+
+
+def make_fixture(out):
+    """1000-book base + v2 metadata (series 0/2/10, decimals, empty) + reading progress."""
+    out = Path(out)
+    if out.exists():
+        shutil.rmtree(out)
+    wf.generate(out)
+    data = out / 'data'
+    books = json.loads((data / 'library.json').read_text('utf-8'))['books']
+    empty_parsed = {"series": "", "series_index": "", "published": "", "publisher": "",
+                    "pages": 0, "words": 0, "language": "", "isbn": "", "description": ""}
+    meta = {"version": 2, "books": []}
+    series_list = ["", "山雨集", "春", "夏", "秋", "冬"]
+    idx_list = ["0", "2", "10", "2.5", ""]
+    for i, b in enumerate(books):
+        bid = b["book_id"]
+        if i % 37 == 0:
+            s, ix = "", ""
+        else:
+            s = series_list[i % 6]
+            ix = idx_list[i % 5]
+        pub = "" if i % 13 == 0 else f"{1950 + (i % 70):04d}-{1 + i % 12:02d}-{1 + i % 28:02d}"
+        pages = 0 if i % 17 == 0 else 100 + i % 900
+        words = 0 if i % 19 == 0 else 50000 + (i * 7) % 100000
+        override = {"series": s, "series_index": ix, "published": pub, "publisher": "",
+                    "pages": pages, "words": words, "language": "", "isbn": "", "description": "",
+                    "cover_hidden": (i % 23 == 0)}
+        meta["books"].append({"book_id": bid, "parsed": dict(empty_parsed), "override": override,
+                              "updated_at": 1710000000 + (i * 37) % 100000})
+        b["_series"] = s
+        b["_series_index"] = ix
+        b["_published"] = pub
+        b["_pages"] = pages
+        b["_words"] = words
+        b["_meta_upd"] = 1710000000 + (i * 37) % 100000
+    (data / "library-metadata.json").write_text(json.dumps(meta, ensure_ascii=False, separators=(",", ":")), 'utf-8')
+    (out / "fixture-books.json").write_text(json.dumps(books, ensure_ascii=False), 'utf-8')
+    rdir = data / "reading"
+    rdir.mkdir()
+    for i, b in enumerate(books):
+        if i % 5 == 0:
+            st = {"book_id": b["book_id"], "chapter_number": 1, "paragraph_index": 0,
+                  "para_hash": "sig1:1:1", "para_text": "Fixture book.", "font_size": "medium",
+                  "line_height": "comfy", "updated_at": 1715000000 + i}
+            (rdir / (b["book_id"] + ".json")).write_text(json.dumps(st, ensure_ascii=False, separators=(",", ":")), 'utf-8')
+    return out
+
+
+def prepare_library(ctx, name):
+    work = ctx['out'] / ('work-' + name)
+    work.mkdir()
+    shutil.copytree(ctx['fixture'] / 'data', work / 'library')
+    books = json.loads((ctx['fixture'] / 'fixture-books.json').read_text('utf-8'))
+    cat = json.loads((ctx['fixture'] / 'data' / 'library-catalog.json').read_text('utf-8'))
+    return work, books, cat
+
+
+def books_infer_meta(books):
+    return {b['book_id']: b for b in books}
+
+
+def md_text(title, series, idx, pages, words):
+    return ("---\n"
+            f"title: {title}\nauthor: 张三\nseries: {series}\nseries_index: {idx}\n"
+            "published: 2020-01-01\npublisher: 测试社\n"
+            f"pages: {pages}\nwords: {words}\nlanguage: zh\nisbn: 9780000000000\n"
+            "description: T02 样本描述\n---\n# 第一章 星河\n这是 T02 的正文。\n")
+
+
+# ──────────────────────────────────────────────────────────── V-01
+def case_v01(ctx):
+    work, books, cat = prepare_library(ctx, 'v01')
+    inp = ctx['inputs']
+    tags = {e['book_id']: e['tags'] for e in cat['books']}
+    status = {e['book_id']: e['status'] for e in cat['books']}
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+
+        def sop(obj):
+            return call(base, '/api/library/shelves/op', {'payload': json.dumps(obj, ensure_ascii=False)})
+
+        d = call(base, '/api/library/shelves')
+        assert d['ok'] and d['version'] == 1 and d['rules'] == [], d
+        assert d['prefs']['primary'] == 'title', d['prefs']
+        rule = {"op": "and", "children": [
+            {"field": "status", "cmp": "eq", "value": "reading"},
+            {"op": "or", "children": [
+                {"field": "format", "cmp": "eq", "value": "txt"},
+                {"field": "tag", "cmp": "contains", "value": "研究"}]}]}
+        want = sorted(b_['book_id'] for b_ in books
+                      if status[b_['book_id']] == 'reading'
+                      and (b_['format'] == 'txt' or any('研究' in t for t in tags[b_['book_id']])))
+        r = sop({"op": "preview", "rule": rule, "kind": "rule"})
+        assert r.get('ok'), r
+        got = r['ids'].split('\n') if r['ids'] else []
+        assert sorted(got) == want, (len(got), len(want))
+        r = sop({"op": "save_rule", "shelf_id": "", "name": "在读·文本", "kind": "rule",
+                 "priority": 3, "rule": rule})
+        assert r.get('ok'), r
+        d = call(base, '/api/library/shelves')
+        assert len(d['rules']) == 1 and d['evaluations'][0]['count'] == len(want), d
+        r = sop({"op": "save_rule", "shelf_id": "", "name": "独享", "kind": "exclusive",
+                 "priority": 9, "rule": rule})
+        assert r.get('ok'), r
+        before = sha_file(work / 'library' / 'library-shelves.json')
+        for bad in [{"op": "save_rule", "shelf_id": "", "name": "x", "kind": "rule",
+                     "priority": 0, "rule": {"op": "and", "children": []}},
+                    {"op": "save_rule", "shelf_id": "", "name": "x", "kind": "rule",
+                     "priority": 0, "rule": {"field": "bogus", "cmp": "eq", "value": "y"}}]:
+            rr = sop(bad)
+            assert rr.get('ok') is False, rr
+        assert sha_file(work / 'library' / 'library-shelves.json') == before
+        gids = [g['group_id'] for g in cat['groups']]
+        ga, gb = gids[0], gids[1]
+        assert sop({"op": "set_parent", "group_id": ga, "parent_id": gb}).get('ok')
+        before = sha_file(work / 'library' / 'library-shelves.json')
+        rc = sop({"op": "set_parent", "group_id": gb, "parent_id": ga})
+        assert rc.get('ok') is False and 'cycle' in rc.get('error', ''), rc
+        assert sha_file(work / 'library' / 'library-shelves.json') == before
+        assert sop({"op": "set_sort", "primary": "series", "secondary": "author",
+                    "asc": True, "asc2": True}).get('ok')
+        d = call(base, '/api/library/shelves')
+        assert d['prefs']['primary'] == 'series' and d['prefs']['secondary'] == 'author'
+        x = call(base, '/api/library/view-extras')
+        assert x['ok'] and len(x['meta']) == 1000, len(x.get('meta', {}))
+    return {"checked": ["defaults", "nested-rule-preview", "save/eval", "exclusive",
+                        "invalid-rule-rejected-no-write", "parent-cycle-rejected-no-write",
+                        "set-sort", "view-extras-1000"]}
+
+
+# ──────────────────────────────────────────────────────────── V-02
+def case_v02(ctx):
+    work, books, _ = prepare_library(ctx, 'v02')
+    inp = ctx['inputs']
+    s1 = ctx['out'] / 'v02-sample1.md'
+    s2 = ctx['out'] / 'v02-sample2.md'
+    s1.write_text(md_text('T02 元数据样本', '星河', '2.5', 321, 64000), encoding='utf-8')
+    s2.write_text(md_text('T02 元数据样本二', '云海', '0', 12, 1000), encoding='utf-8')
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        r = call(base, '/api/library/import', {'path': str(s1), 'author': '', 'force': False})
+        assert r.get('code') == 'ok', r
+        b1 = r['book_id']
+        r2 = call(base, '/api/library/import', {'path': str(s2), 'author': '', 'force': False})
+        assert r2.get('code') == 'ok', r2
+        b2 = r2['book_id']
+        g = call(base, '/api/library/metadata?book_id=' + b1)
+        assert g.get('ok') and g['parsed']['series'] == '' and g['effective']['series'] == ''
+        rf = call(base, '/api/library/metadata/refresh', {'book_id': b1})
+        assert rf.get('ok') and rf['parsed']['series'] == '星河' and rf['parsed']['series_index'] == '2.5'
+        assert rf['parsed']['pages'] == 321 and rf['parsed']['words'] == 64000
+        assert any(c['field'] == 'series' and c['old'] == '' and c['new'] == '星河' for c in rf['changes'])
+        g = call(base, '/api/library/metadata?book_id=' + b1)
+        assert g['effective']['series'] == '星河' and g['effective']['series_index'] == '2.5'
+        sv = call(base, '/api/library/metadata/save', {'payload': json.dumps({
+            "book_id": b1, "series": "人工丛书", "series_index": "0", "published": "",
+            "publisher": "", "pages": 0, "words": 0, "language": "", "isbn": "",
+            "description": "", "cover_hidden": True})})
+        assert sv.get('ok') and sv['effective']['series'] == '人工丛书'
+        assert sv['effective']['series_index'] == '0' and sv['effective']['cover_hidden'] is True
+        assert sv['parsed']['series'] == '星河'
+        vex = call(base, '/api/library/view-extras')
+        m = vex['meta'][b1]
+        assert m[0] == '人工丛书' and m[6] is True, m
+        br = call(base, '/api/library/metadata/batch-refresh', {'payload': json.dumps(
+            {"book_ids_json": json.dumps([b1, b2]), "apply": True})})
+        assert br.get('ok') and br['count'] == 2, br
+        g2 = call(base, '/api/library/metadata?book_id=' + b2)
+        assert g2['parsed']['series'] == '云海' and g2['parsed']['series_index'] == '0'
+        exp = call(base, '/api/library/books/' + b1 + '/export-original', {})
+        assert exp.get('ok'), exp
+        outp = Path(exp['path'])
+        assert outp.is_file() and exp['bytes'] == outp.stat().st_size
+        assert hashlib.sha256(outp.read_bytes()).hexdigest() == exp['sha256']
+    return {"checked": ["md-frontmatter-refresh", "parsed-vs-override", "cover-hidden-view-extras",
+                        "batch-refresh", "export-original-sha256"]}
+
+
+# ──────────────────────────────────────────────────────────── V-03
+def case_v03(ctx):
+    work, books, _ = prepare_library(ctx, 'v03')
+    inp = ctx['inputs']
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+
+        def manage(op, **kw):
+            p = {"op": op}
+            p.update(kw)
+            return call(base, '/api/library/search-index/manage', {'payload': json.dumps(p, ensure_ascii=False)})
+
+        def search(q, offset=0, limit=50, match_case=0, book_ids_json=''):
+            return call(base, '/api/library/search-all', {'query': q, 'match_case': match_case,
+                                                          'offset': offset, 'limit': limit,
+                                                          'book_ids_json': book_ids_json})
+
+        r = manage('rebuild')
+        assert r.get('ok'), r
+        r = manage('step', limit=200)
+        assert r.get('ok'), r
+        r = manage('cancel')
+        assert r.get('ok') and r['state']['building'] is False
+        cur = r['state']['cursor']
+        r = manage('start')
+        assert r['state']['cursor'] == cur and r['state']['building'] is True, r
+        guard = 0
+        while True:
+            r = manage('step', limit=64)
+            assert r.get('ok'), r
+            guard += 1
+            if r['state']['building'] is False or guard > 20:
+                break
+        st = call(base, '/api/library/search-index/status')
+        assert st['counts']['ready'] == 1000 and st['counts']['missing'] == 0, st['counts']
+        h1 = search('Fixture book 0001')
+        assert h1.get('ok') and h1['total'] >= 1
+        h2 = search('original', limit=200)
+        assert h2['total'] == 1000 and h2['emitted'] == 200 and h2['next_offset'] == 200
+        assert all(x['para_idx'] == 1 for x in h2['results'])
+        assert all(x['start'] == 30 and x['end'] == 38 for x in h2['results'])
+        h3 = search('original', offset=200, limit=200)
+        assert h3['emitted'] == 200 and h3['offset'] == 200
+        assert set(x['book_id'] for x in h3['results']).isdisjoint(set(x['book_id'] for x in h2['results']))
+        bid = h2['results'][0]['book_id']
+        bid2 = h2['results'][1]['book_id']
+        flt = json.dumps([bid, bid2])
+        h4 = search('original', book_ids_json=flt)
+        assert h4['total'] == 2 and sorted(x['book_id'] for x in h4['results']) == sorted([bid, bid2])
+        lib_path = work / 'library' / 'library.json'
+        original_lib = lib_path.read_text(encoding='utf-8')
+        doc = json.loads(original_lib)
+        for rec in doc['books']:
+            if rec['book_id'] == bid:
+                rec['source_hash'] = 'ph1:changed:' + rec['source_hash'][-8:]
+                break
+        lib_path.write_text(json.dumps(doc, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        h5 = search('original', book_ids_json=flt)
+        assert h5['total'] == 1 and any(s['book_id'] == bid and s['reason'] == 'stale' for s in h5['skipped'])
+        doc2 = json.loads(original_lib)
+        doc2['books'] = [r_ for r_ in doc2['books'] if r_['book_id'] != bid]
+        lib_path.write_text(json.dumps(doc2, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        h6 = search('original', book_ids_json=flt)
+        assert h6['total'] == 1 and all(x['book_id'] != bid for x in h6['results'])
+        lib_path.write_text(original_lib, encoding='utf-8')
+    return {"checked": ["interrupt-cancel-resume", "1000-ready", "pagination-200-offset",
+                        "utf8-byte-positions-30-38", "book-filter-2", "stale-skip",
+                        "removed-book-no-leak", "restore"]}
+
+
+# ──────────────────────────────────────────────────────────── V-04
+def case_v04(ctx):
+    work, books, _ = prepare_library(ctx, 'v04')
+    inp = ctx['inputs']
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        chap = call(base, '/api/library/chapter?book_id=' + bid + '&number=1')
+        q0 = chap['body'].split('\n')[0].strip()[:40]
+
+        def insert(kind, style='', color='', para=0, quote=None):
+            rr = call(base, '/api/library/annotations-styled', {
+                'book_id': bid, 'op': 'create', 'annotation_id': '', 'kind': kind,
+                'chapter_number': 1, 'para_idx': para, 'occurrence': 1,
+                'comment': kind + ' 测试', 'tags_json': '[]', 'quote': q0 if quote is None else quote,
+                'locator_json': '', 'style': style, 'color': color})
+            assert rr.get('ok'), rr
+            return rr
+
+        a_b = insert('bookmark', para=-1, quote='')
+        a_e = insert('excerpt', 'underline', 'blue')
+        a_h = insert('highlight', 'highlight', 'red')
+        a_c = insert('comment', quote='original', para=1)
+        all1 = call(base, '/api/library/annotations?book_id=' + bid)
+        assert len(all1['annotations']) == 4
+        ask = call(base, '/api/library/annotations-clear', {'book_id': bid, 'confirm': 0})
+        assert ask.get('ok') and ask['would_clear'] == 2 and ask['cleared'] == 0, ask
+        all_same = call(base, '/api/library/annotations?book_id=' + bid)
+        assert [a['annotation_id'] for a in all_same['annotations']] == [a['annotation_id'] for a in all1['annotations']]
+        act = call(base, '/api/library/annotations-clear', {'book_id': bid, 'confirm': 1})
+        assert act.get('ok') and act['cleared'] == 2, act
+        all2 = call(base, '/api/library/annotations?book_id=' + bid)
+        left = all2['annotations']
+        assert sorted(a['kind'] for a in left) == ['bookmark', 'excerpt'], left
+        ids = [a['annotation_id'] for a in left]
+        assert a_b['annotation_id'] in ids and a_e['annotation_id'] in ids
+        assert a_h['annotation_id'] not in ids and a_c['annotation_id'] not in ids
+        ask2 = call(base, '/api/library/annotations-clear', {'book_id': bid, 'confirm': 0})
+        assert ask2['would_clear'] == 0
+    return {"checked": ["excerpt-kind", "clear-count-no-write", "clear-confirm",
+                        "bookmark-excerpt-kept", "ids-stable", "no-op-second-clear"]}
+
+
+# ──────────────────────────────────────────────────────────── V-05
+def case_v05(ctx):
+    work, books, _ = prepare_library(ctx, 'v05')
+    inp = ctx['inputs']
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        nid = 'note-old-unknown'
+        assert call(base, '/api/library/notebook-source/state?note_id=' + nid)['state'] == 'unknown'
+        assert call(base, '/api/library/notebook-source/observe', {'note_id': nid, 'has_match': 0})['state'] == 'unknown'
+        assert call(base, '/api/library/notebook-source/observe', {'note_id': nid, 'has_match': 1})['state'] == 'linked'
+        assert call(base, '/api/library/notebook-source/observe', {'note_id': nid, 'has_match': 0})['state'] == 'deleted'
+        assert call(base, '/api/library/notebook-source/observe', {'note_id': nid, 'has_match': 1})['state'] == 'linked'
+        did = 'note-direct'
+        assert call(base, '/api/library/notebook-source/mark', {'note_id': did, 'state': 'direct'})['state'] == 'direct'
+        assert call(base, '/api/library/notebook-source/observe', {'note_id': did, 'has_match': 0})['state'] == 'direct'
+        assert (work / 'library' / 'notebook-sources.json').is_file()
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        assert call(b.base, '/api/library/notebook-source/state?note_id=' + nid)['state'] == 'linked'
+        assert call(b.base, '/api/library/notebook-source/state?note_id=' + did)['state'] == 'direct'
+    return {"checked": ["unknown-no-infer", "linked-observed", "deleted-after-prior-link",
+                        "relink", "direct-stays", "persist-across-restart"]}
+
+
+# ──────────────────────────────────────────────────────────── V-06
+def case_v06(ctx):
+    work, books, _ = prepare_library(ctx, 'v06')
+    inp = ctx['inputs']
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+
+    def payload(entries):
+        return json.dumps({"$format": "readest-annotations", "version": 1, "exportedAt": 1,
+                           "book": {"title": "Book 0", "author": "Ada"},
+                           "annotations": entries}, ensure_ascii=False)
+
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        p = payload([
+            {"id": "r1", "type": "annotation", "cfi": "epubcfi(/6/2!/4/2/2)", "text": "original",
+             "note": "cross note", "style": "highlight", "color": "red", "createdAt": 1, "updatedAt": 2},
+            {"id": "r2", "type": "excerpt", "cfi": "epubcfi(/6/2!/4/2/4)", "text": "Fixture book 0001.",
+             "note": "excerpt note", "style": "underline", "color": "blue", "createdAt": 1, "updatedAt": 2}])
+        pv = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': p})
+        assert pv.get('ok') and pv['count'] == 2 and pv['matched'] == 2
+        assert pv['entries'][0]['kind'] == 'highlight' and pv['entries'][1]['kind'] == 'excerpt'
+        c0 = pv['entries'][0]['candidates'][0]
+        assert (c0['chapter_number'], c0['para_idx'], c0['occurrence']) == (1, 1, 1)
+        imp = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': p, 'on_conflict': 'skip'})
+        assert imp.get('ok') is True and imp.get('added') == 2, imp
+        ann = call(base, '/api/library/annotations?book_id=' + bid)
+        assert sorted(a['kind'] for a in ann['annotations']) == ['excerpt', 'highlight']
+        amb = payload([{"id": "x", "type": "annotation", "cfi": "x", "text": "a", "note": "amb"}])
+        pa = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': amb})
+        assert pa.get('ambiguous', 0) >= 1
+        ia = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': amb, 'on_conflict': 'skip'})
+        assert ia.get('ok') is False and ia.get('code') == 'manual_required', ia
+        assert len(call(base, '/api/library/annotations?book_id=' + bid)['annotations']) == 2
+        # Moon+
+        def mre(eid, word, note, marker):
+            lines = ['', 'Book 0', '/x/book.md', '/x/book.md', '0', '0', '0', str(len(word)),
+                     '-28160', '1700000000000', '', note, word, marker, '0', '0']
+            return '\n'.join(lines)
+        moon = '100\nindent:true\ntrim:true\n' + '\n#\n'.join([mre('m1', 'managed original', '', '1'),
+                                                                 mre('m2', 'Fixture book 0001.', 'moon note', '0')])
+        pm = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': moon})
+        assert pm.get('ok') and pm.get('format') == 'mrexpt' and pm['matched'] == 2, pm
+        assert [e['kind'] for e in pm['entries']] == ['excerpt', 'comment']
+        im = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': moon, 'on_conflict': 'skip'})
+        assert im.get('ok') is True, im
+        # ReadEra
+        lib = {"docs": [{"data": {"doc_format": "MD", "user_title": "Book 0", "doc_authors": "Ada"},
+                         "citations": [
+                             {"note_uri": "c://u1", "note_body": "original", "note_extra": "readera note", "note_mark": 0},
+                             {"note_uri": "c://u2", "note_body": "Fixture book 0001.", "note_extra": "", "note_mark": 3}],
+                         "bookmarks": [
+                             {"note_uri": "c://u3", "note_body": "managed original", "note_extra": "bm note"}]}]}
+        bak = ctx['out'] / 'v06-readera.bak'
+        import zipfile
+        with zipfile.ZipFile(bak, 'w', zipfile.ZIP_DEFLATED) as z:
+            z.writestr('some/book/library.json', json.dumps(lib, ensure_ascii=False))
+        pr = call(base, '/api/library/annotation-exchange/preview-file', {'book_id': bid, 'path': str(bak)})
+        assert pr.get('ok') and pr.get('format') == 'readera' and pr['matched'] == 3, pr
+        assert [e['kind'] for e in pr['entries']] == ['comment', 'excerpt', 'bookmark']
+        ir = call(base, '/api/library/annotation-exchange/import-file', {'book_id': bid, 'path': str(bak), 'on_conflict': 'skip'})
+        assert ir.get('ok') is True, ir
+        # quote ref from an imported annotation
+        ann = call(base, '/api/library/annotations?book_id=' + bid)
+        target = next(a for a in ann['annotations'] if a['quote'] == 'original' and a['kind'] in ('highlight', 'excerpt', 'comment'))
+        aid = target['annotation_id']
+        cr = call(base, '/api/library/quote-ref/create', {'book_id': bid, 'annotation_id': aid})
+        assert cr.get('ok') and cr['url'] == 'autoreader://cite/' + cr['ref_id'] and cr['qr_text'] == cr['url']
+        res = call(base, '/api/library/quote-ref/resolve?ref_id=' + cr['ref_id'])
+        assert res.get('ok') and res['quote'] == 'original' and res['chapter_number'] == 1
+        rv = call(base, '/api/library/quote-ref/revoke', {'ref_id': cr['ref_id']})
+        assert rv.get('ok')
+        rr = call(base, '/api/library/quote-ref/resolve?ref_id=' + cr['ref_id'])
+        assert rr.get('ok') is False and rr.get('code') == 'revoked' and 'quote' not in rr
+        cr2 = call(base, '/api/library/quote-ref/create', {'book_id': bid, 'annotation_id': aid})
+        rf = work / 'library' / 'quote-refs.json'
+        doc = json.loads(rf.read_text('utf-8'))
+        for it in doc['refs']:
+            if it['ref_id'] == cr2['ref_id']:
+                it['quote'] = 'no-such-quote-zz'
+        rf.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
+        bad = call(base, '/api/library/quote-ref/resolve?ref_id=' + cr2['ref_id'])
+        assert bad.get('ok') is False and bad.get('code') == 'anchor_mismatch'
+    return {"checked": ["readest-preview-import", "ambiguity-manual-zero-write", "moonplus-mrexpt",
+                        "readera-bak-zip", "quote-ref-create-resolve-revoke",
+                        "tamper-anchor-mismatch"]}
+
+
+CASES = {
+    'V-01': case_v01,
+    'V-02': case_v02,
+    'V-03': case_v03,
+    'V-04': case_v04,
+    'V-05': case_v05,
+    'V-06': case_v06,
+}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--profile', choices=('vue', 'vm'), default='vue')
+    ap.add_argument('--inputs', required=True, type=Path, help='prepared delivery manifest (reading015_harness.Inputs)')
+    ap.add_argument('--out-dir', required=True, type=Path)
+    ap.add_argument('--case', nargs='*', help='subset of leaf ids (default: all)')
+    ap.add_argument('--list', action='store_true')
+    args = ap.parse_args()
+    if args.list:
+        print('\n'.join(CASE_IDS))
+        return 0
+    out = args.out_dir.resolve()
+    out.mkdir(parents=False, exist_ok=False)
+    inputs = h.Inputs(str(args.inputs))
+    chosen = args.case or CASE_IDS
+    for cid in chosen:
+        if cid not in CASES:
+            raise SystemExit('unknown case: ' + cid)
+    fixture = make_fixture(out / 'fixture')
+    ctx = {'out': out, 'fixture': fixture, 'inputs': inputs, 'profile': args.profile}
+    rows = []
+
+    for cid in chosen:
+        t0 = time.perf_counter()
+        err = ''
+        detail = {}
+        try:
+            detail = CASES[cid](ctx) or {}
+        except Exception:
+            err = traceback.format_exc(limit=8)
+        elapsed = time.perf_counter() - t0
+        ok = not err
+        if elapsed > 10.0:
+            ok = False
+            if not err:
+                err = 'case elapsed > 10.000s'
+        row = {'case': cid, 'ok': ok, 'elapsed_s': round(elapsed, 3), 'detail': detail}
+        if err:
+            row['error'] = err
+        rows.append(row)
+        print(cid, 'PASS' if ok else 'FAIL', f'{elapsed:.3f}s', ('ERROR' if err else ''))
+    total = round(sum(r['elapsed_s'] for r in rows), 3)
+    summary = {'plan': 'READER-018', 'profile': args.profile, 'inputs': str(args.inputs.resolve()),
+               'inputs_sha256': sha_file(args.inputs), 'cases': rows, 'total_elapsed_s': total,
+               'all_ok': all(r['ok'] for r in rows), 'date': '2026-12-25'}
+    (out / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print('total', total, 'all_ok', summary['all_ok'])
+    return 0 if summary['all_ok'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

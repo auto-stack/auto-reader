@@ -1,0 +1,104 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "ec793326b3d93adcb3f65ac28a401f1d356432b32e76f5fc49d6c9914918148f",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 8.675,
+      "detail": {
+        "checked": [
+          "defaults",
+          "nested-rule-preview",
+          "save/eval",
+          "exclusive",
+          "invalid-rule-rejected-no-write",
+          "parent-cycle-rejected-no-write",
+          "set-sort",
+          "view-extras-1000"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 3.701,
+      "detail": {
+        "checked": [
+          "md-frontmatter-refresh",
+          "parsed-vs-override",
+          "cover-hidden-view-extras",
+          "batch-refresh",
+          "export-original-sha256"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 6.115,
+      "detail": {
+        "checked": [
+          "interrupt-cancel-resume",
+          "1000-ready",
+          "pagination-200-offset",
+          "utf8-byte-positions-30-38",
+          "book-filter-2",
+          "stale-skip",
+          "removed-book-no-leak",
+          "restore"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 2.326,
+      "detail": {
+        "checked": [
+          "excerpt-kind",
+          "clear-count-no-write",
+          "clear-confirm",
+          "bookmark-excerpt-kept",
+          "ids-stable",
+          "no-op-second-clear"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 2.156,
+      "detail": {
+        "checked": [
+          "unknown-no-infer",
+          "linked-observed",
+          "deleted-after-prior-link",
+          "relink",
+          "direct-stays",
+          "persist-across-restart"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 4.38,
+      "detail": {
+        "checked": [
+          "readest-preview-import",
+          "ambiguity-manual-zero-write",
+          "moonplus-mrexpt",
+          "readera-bak-zip",
+          "quote-ref-create-resolve-revoke",
+          "tamper-anchor-mismatch"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 27.353,
+  "all_ok": true,
+  "date": "2026-12-25"
+}
