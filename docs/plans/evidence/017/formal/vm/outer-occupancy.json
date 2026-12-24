@@ -1,0 +1,11 @@
+{
+  "profile": "vm",
+  "outer_prebatch_wait_s": 661.435,
+  "batch_external_build_active_s": 0.0,
+  "batch_max_external_build_count": 0,
+  "monitor_samples": 166,
+  "outer_runner_wall_s": 179.081,
+  "child_exit_code": 0,
+  "quiet_gate_s": 45.0,
+  "batch_mean_cpu_pct": 35.65
+}

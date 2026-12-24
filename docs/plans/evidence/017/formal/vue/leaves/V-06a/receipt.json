@@ -3,20 +3,20 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
   "details": {
     "cleanup_errors": [],
-    "card1_id": "18f421b3-c774-45ac-a39f-264f6b593b93",
-    "card2_id": "18f421b3-cac5-401e-bf23-3ad9603d9bfd",
+    "card1_id": "18f4266f-d945-4247-9163-2916048ff400",
+    "card2_id": "18f4266f-db72-447a-a497-940da8f59b8c",
     "distinct_cards": true,
     "examples_on_card1": 2,
     "dup_example_rejected": true,
     "review_after_restart": {
       "level": 0,
-      "due_sec": 1798099267,
+      "due_sec": 1798104473,
       "reviews": 2,
       "last_grade": "again"
     },
@@ -30,15 +30,15 @@
     "f03_txt_para_pi": 2,
     "f03_notes_quote_matches": true,
     "timing_phases": {
-      "prep_s": 0.1554,
-      "body_s": 1.0484,
-      "cleanup_s": 0.2203
+      "prep_s": 0.1502,
+      "body_s": 1.0699,
+      "cleanup_s": 0.1925
     }
   },
-  "prep_s": 0.1554,
-  "child_body_s": 1.0484,
-  "cleanup_s": 0.2203,
-  "child_internal_wall_s": 1.7587,
-  "outer_wall_s": 2.3196,
+  "prep_s": 0.1502,
+  "child_body_s": 1.0699,
+  "cleanup_s": 0.1925,
+  "child_internal_wall_s": 1.7326,
+  "outer_wall_s": 2.2753,
   "child_exit_code": 0
 }

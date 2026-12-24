@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -50,15 +50,15 @@
     "system_dict_code": "system_dict_unsupported",
     "bad_registry_unchanged_verified": true,
     "timing_phases": {
-      "prep_s": 0.142,
-      "body_s": 0.1277,
-      "cleanup_s": 0.2544
+      "prep_s": 0.1335,
+      "body_s": 0.221,
+      "cleanup_s": 0.2044
     }
   },
-  "prep_s": 0.142,
-  "child_body_s": 0.1277,
-  "cleanup_s": 0.2544,
-  "child_internal_wall_s": 0.9472,
-  "outer_wall_s": 1.7577,
+  "prep_s": 0.1335,
+  "child_body_s": 0.221,
+  "cleanup_s": 0.2044,
+  "child_internal_wall_s": 0.8966,
+  "outer_wall_s": 1.4777,
   "child_exit_code": 0
 }

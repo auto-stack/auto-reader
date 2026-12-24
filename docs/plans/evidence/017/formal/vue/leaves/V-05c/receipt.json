@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -17,15 +17,15 @@
     "transform_changes_key_vs_untransformed": true,
     "bad_voice_code": "voice_unavailable",
     "timing_phases": {
-      "prep_s": 0.1213,
-      "body_s": 0.3799,
-      "cleanup_s": 0.2492
+      "prep_s": 0.1327,
+      "body_s": 0.4404,
+      "cleanup_s": 0.1836
     }
   },
-  "prep_s": 0.1213,
-  "child_body_s": 0.3799,
-  "cleanup_s": 0.2492,
-  "child_internal_wall_s": 1.0952,
-  "outer_wall_s": 1.7381,
+  "prep_s": 0.1327,
+  "child_body_s": 0.4404,
+  "cleanup_s": 0.1836,
+  "child_internal_wall_s": 1.0873,
+  "outer_wall_s": 1.6504,
   "child_exit_code": 0
 }

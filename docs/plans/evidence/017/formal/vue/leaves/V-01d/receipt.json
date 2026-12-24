@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -19,21 +19,21 @@
       "se": "false",
       "text": "查词结果×brook临时查词 · 禁用存来源自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled "
     },
-    "session_id": "pdf-18f421a3-8b42-4e0c-bf8b-588c1c19422e",
+    "session_id": "pdf-18f42661-9117-4c52-a32f-536ff8a53f8e",
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vue.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vue.png",
       "sha256": "4c4d1dae18287be1eaafe8522ae1eece92858afb2196827231b950b4ebfbce04"
     },
     "timing_phases": {
-      "prep_s": 0.1357,
-      "body_s": 1.044,
-      "cleanup_s": 0.2215
+      "prep_s": 0.1308,
+      "body_s": 0.8532,
+      "cleanup_s": 0.2194
     }
   },
-  "prep_s": 0.1357,
-  "child_body_s": 1.044,
-  "cleanup_s": 0.2215,
-  "child_internal_wall_s": 1.7667,
-  "outer_wall_s": 2.4132,
+  "prep_s": 0.1308,
+  "child_body_s": 0.8532,
+  "cleanup_s": 0.2194,
+  "child_internal_wall_s": 1.5585,
+  "outer_wall_s": 2.1529,
   "child_exit_code": 0
 }

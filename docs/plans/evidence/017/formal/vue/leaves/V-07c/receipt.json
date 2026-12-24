@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -34,19 +34,19 @@
       "disposed": true
     },
     "shot_before": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vue.png",
-      "sha256": "9f76748ce602a46d1db903bad67ae0bdebda00793ef35862ac49f1097cb8d4b3"
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vue.png",
+      "sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d"
     },
     "timing_phases": {
-      "prep_s": 0.1479,
-      "body_s": 1.2948,
-      "cleanup_s": 0.2358
+      "prep_s": 0.1271,
+      "body_s": 1.2388,
+      "cleanup_s": 0.2587
     }
   },
-  "prep_s": 0.1479,
-  "child_body_s": 1.2948,
-  "cleanup_s": 0.2358,
-  "child_internal_wall_s": 2.0301,
-  "outer_wall_s": 2.6361,
+  "prep_s": 0.1271,
+  "child_body_s": 1.2388,
+  "cleanup_s": 0.2587,
+  "child_internal_wall_s": 1.9543,
+  "outer_wall_s": 2.5043,
   "child_exit_code": 0
 }

@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -15,9 +15,9 @@
       9
     ],
     "three_sources_found": [
-      "d-18f421a5-ded9-43f1-a91b-4a7cc7e235c8",
-      "d-18f421a5-df4b-4ccd-b05b-7531399af737",
-      "d-18f421a5-dfbb-43c7-9f13-63abe78f7f52"
+      "d-18f42663-b17d-43ce-8753-8806e79cda1a",
+      "d-18f42663-b1f3-4602-baf3-f30d0c04d9e2",
+      "d-18f42663-b259-4eae-84e3-d262bd5ccb3e"
     ],
     "inflections": {
       "running": [
@@ -35,15 +35,15 @@
       "meadow"
     ],
     "timing_phases": {
-      "prep_s": 0.1438,
-      "body_s": 0.1676,
-      "cleanup_s": 0.2627
+      "prep_s": 0.1311,
+      "body_s": 0.1485,
+      "cleanup_s": 0.2183
     }
   },
-  "prep_s": 0.1438,
-  "child_body_s": 0.1676,
-  "cleanup_s": 0.2627,
-  "child_internal_wall_s": 1.0001,
-  "outer_wall_s": 1.7015,
+  "prep_s": 0.1311,
+  "child_body_s": 0.1485,
+  "cleanup_s": 0.2183,
+  "child_internal_wall_s": 0.8414,
+  "outer_wall_s": 1.4318,
   "child_exit_code": 0
 }

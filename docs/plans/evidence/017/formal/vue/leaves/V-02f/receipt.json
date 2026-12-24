@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -16,22 +16,22 @@
     "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
     "assist_audio_player": {
       "src": "/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643",
-      "currentSrc": "http://127.0.0.1:11669/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
+      "currentSrc": "http://127.0.0.1:2156/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
     },
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
       "sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396"
     },
     "timing_phases": {
-      "prep_s": 0.1243,
-      "body_s": 4.0152,
-      "cleanup_s": 0.3055
+      "prep_s": 0.1471,
+      "body_s": 2.9839,
+      "cleanup_s": 0.2428
     }
   },
-  "prep_s": 0.1243,
-  "child_body_s": 4.0152,
-  "cleanup_s": 0.3055,
-  "child_internal_wall_s": 4.8109,
-  "outer_wall_s": 5.4283,
+  "prep_s": 0.1471,
+  "child_body_s": 2.9839,
+  "cleanup_s": 0.2428,
+  "child_internal_wall_s": 3.7248,
+  "outer_wall_s": 4.3507,
   "child_exit_code": 0
 }

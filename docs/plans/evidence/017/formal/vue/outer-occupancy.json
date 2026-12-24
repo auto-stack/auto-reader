@@ -1,0 +1,11 @@
+{
+  "profile": "vue",
+  "outer_prebatch_wait_s": 77.844,
+  "batch_external_build_active_s": 2.257,
+  "batch_max_external_build_count": 3,
+  "monitor_samples": 82,
+  "outer_runner_wall_s": 92.574,
+  "child_exit_code": 0,
+  "quiet_gate_s": 15.0,
+  "batch_mean_cpu_pct": 54.34
+}

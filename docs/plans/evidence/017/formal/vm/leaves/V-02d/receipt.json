@@ -3,7 +3,7 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -35,7 +35,7 @@
         "found": true,
         "code": null,
         "status": 200,
-        "elapsed_ms": 140
+        "elapsed_ms": 156
       }
     ],
     "baidu_baike_success": {
@@ -45,12 +45,12 @@
       "attempts_used": 1
     },
     "step_ms": {
-      "free_dict_ms": 814.7,
-      "dict_audio_ms": 505.7,
-      "youdao_ms": 114.2,
-      "baidu_ms": 145.2,
-      "free_dict_404_ms": 652.2,
-      "baidu_miss_ms": 122.9
+      "free_dict_ms": 747.4,
+      "dict_audio_ms": 467.0,
+      "youdao_ms": 118.2,
+      "baidu_ms": 160.9,
+      "free_dict_404_ms": 554.4,
+      "baidu_miss_ms": 78.1
     },
     "failures": {
       "free_dict_not_found": "not_found",
@@ -59,15 +59,15 @@
     },
     "after_reset": "network_disabled",
     "timing_phases": {
-      "prep_s": 0.1229,
-      "body_s": 2.4305,
-      "cleanup_s": 0.1882
+      "prep_s": 0.1266,
+      "body_s": 2.3096,
+      "cleanup_s": 0.1739
     }
   },
-  "prep_s": 0.1229,
-  "child_body_s": 2.4305,
-  "cleanup_s": 0.1882,
-  "child_internal_wall_s": 3.0682,
-  "outer_wall_s": 3.6361,
+  "prep_s": 0.1266,
+  "child_body_s": 2.3096,
+  "cleanup_s": 0.1739,
+  "child_internal_wall_s": 2.9931,
+  "outer_wall_s": 3.5102,
   "child_exit_code": 0
 }

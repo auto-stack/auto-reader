@@ -1,6 +1,6 @@
 {
   "prebuild_total_wall_s": 940.03,
-  "generated_at": "2026-12-24 16:18:41",
+  "generated_at": "2026-12-24 18:10:52",
   "profiles": {
     "vue": {
       "status": "PASS",
@@ -12,9 +12,9 @@
         "not_run": 0
       },
       "exit_code": 0,
-      "total_outer_wall_s": 101.64,
+      "total_outer_wall_s": 91.719,
       "occupancy": {
-        "resource_wait_s": 0.076,
+        "resource_wait_s": 0.095,
         "aborted": false,
         "occupancy_at_start": {
           "unknown": false,
@@ -27,14 +27,25 @@
           "procs": []
         }
       },
-      "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+      "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
       "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
       "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
       "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
       "collect_exit": 0,
-      "collect_s": 0.6004,
-      "max_outer_wall_s": 5.4283,
-      "summary_sha256": "a6b78a21a8aab136002b9e1cd5c2603795cbb06ef280c1c75ee3a881db20e6af"
+      "collect_s": 0.5615,
+      "max_outer_wall_s": 4.3507,
+      "summary_sha256": "b3eabcfcf647f983ef55729623b983062145d32247933c0ebea25bf76e848f05",
+      "outer_occupancy": {
+        "profile": "vue",
+        "outer_prebatch_wait_s": 77.844,
+        "batch_external_build_active_s": 2.257,
+        "batch_max_external_build_count": 3,
+        "monitor_samples": 82,
+        "outer_runner_wall_s": 92.574,
+        "child_exit_code": 0,
+        "quiet_gate_s": 15.0,
+        "batch_mean_cpu_pct": 54.34
+      }
     },
     "vm": {
       "status": "PASS",
@@ -46,9 +57,9 @@
         "not_run": 0
       },
       "exit_code": 0,
-      "total_outer_wall_s": 183.096,
+      "total_outer_wall_s": 178.344,
       "occupancy": {
-        "resource_wait_s": 0.071,
+        "resource_wait_s": 0.072,
         "aborted": false,
         "occupancy_at_start": {
           "unknown": false,
@@ -61,14 +72,25 @@
           "procs": []
         }
       },
-      "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+      "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
       "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
       "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
       "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
       "collect_exit": 0,
-      "collect_s": 0.5831,
-      "max_outer_wall_s": 9.9685,
-      "summary_sha256": "3de5b68bb500d63712ccfcc81f58cc81f41884feef43deda9f7f64140782fe8d"
+      "collect_s": 0.5571,
+      "max_outer_wall_s": 9.8038,
+      "summary_sha256": "156030b9e4b4bd46356e4465646456e1914955b5a719b6436d4bd23baec24f5e",
+      "outer_occupancy": {
+        "profile": "vm",
+        "outer_prebatch_wait_s": 661.435,
+        "batch_external_build_active_s": 0.0,
+        "batch_max_external_build_count": 0,
+        "monitor_samples": 166,
+        "outer_runner_wall_s": 179.081,
+        "child_exit_code": 0,
+        "quiet_gate_s": 45.0,
+        "batch_mean_cpu_pct": 35.65
+      }
     }
   },
   "curated_screenshots": [
@@ -157,9 +179,9 @@
       "profile": "vue",
       "case": "V-07c",
       "file": "screenshots/vue-V-07c-v07c-before-clear-all-active-vue.png",
-      "sha256": "9f76748ce602a46d1db903bad67ae0bdebda00793ef35862ac49f1097cb8d4b3",
-      "bytes": 102266,
-      "source_leaf_shot_sha256": "9f76748ce602a46d1db903bad67ae0bdebda00793ef35862ac49f1097cb8d4b3",
+      "sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d",
+      "bytes": 103667,
+      "source_leaf_shot_sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d",
       "sha_matches_leaf_record": true
     },
     {
@@ -220,9 +242,9 @@
       "profile": "vm",
       "case": "V-06d",
       "file": "screenshots/vm-V-06d-v06d-ui-note-preview-before-confirm-vm.png",
-      "sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025",
-      "bytes": 120294,
-      "source_leaf_shot_sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025",
+      "sha256": "72b1a9494069d1b6f92c3b9b9fa2995667be2d98930d67308fd11cb5dac9466f",
+      "bytes": 120883,
+      "source_leaf_shot_sha256": "72b1a9494069d1b6f92c3b9b9fa2995667be2d98930d67308fd11cb5dac9466f",
       "sha_matches_leaf_record": true
     },
     {
@@ -301,6 +323,8 @@
         "not_run": 0
       },
       "summary_sha256": "249eb8c9285d1c55622c5c33e9c10ad3b39b460bc7ae56bf9384578070f80ded",
+      "inner_total_outer_wall_s": 77.569,
+      "inner_resource_wait_s": 12.136,
       "max_outer_wall_s": 4.901,
       "non_pass_cases": {},
       "lane_meta": {
@@ -323,6 +347,8 @@
         "not_run": 0
       },
       "summary_sha256": "db846e8c241eb71718fd5b133527f2ccb92b2ee7b36e10f00532496925183e19",
+      "inner_total_outer_wall_s": 153.038,
+      "inner_resource_wait_s": 0.023,
       "max_outer_wall_s": 9.4144,
       "non_pass_cases": {},
       "lane_meta": {
@@ -345,6 +371,8 @@
         "not_run": 0
       },
       "summary_sha256": "4e7c2c2d5db5b57dc3fb0f4a14e80e33ac64d0518d759f37b38a0d095754436c",
+      "inner_total_outer_wall_s": 153.953,
+      "inner_resource_wait_s": 63.705,
       "max_outer_wall_s": 8.7515,
       "non_pass_cases": {},
       "lane_meta": {

@@ -3,7 +3,7 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -13,9 +13,9 @@
       0,
       3239
     ],
-    "paired_audio_src": "http://127.0.0.1:12815/api/reader/audio/stream?book_id=18f4202a-37a7-4482-8bc3-da716905a9d9&track_index=0",
-    "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":368.6,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
-    "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-05f/work/priv-aud/track-1.mp3",
+    "paired_audio_src": "http://127.0.0.1:8181/api/reader/audio/stream?book_id=18f4202a-37a7-4482-8bc3-da716905a9d9&track_index=0",
+    "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":374.3,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
+    "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-05f/work/priv-aud/track-1.mp3",
     "missing_flagged_segments": 1,
     "after_missing": {
       "state": "error",
@@ -30,19 +30,19 @@
       "playing": false
     },
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vue.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vue.png",
       "sha256": "207e5c6b4e206d9892ae050091ce21a0b1a3f748aca097cc0a6375488a590d83"
     },
     "timing_phases": {
-      "prep_s": 0.1305,
-      "body_s": 1.0445,
-      "cleanup_s": 0.2445
+      "prep_s": 0.1212,
+      "body_s": 1.1145,
+      "cleanup_s": 0.2453
     }
   },
-  "prep_s": 0.1305,
-  "child_body_s": 1.0445,
-  "cleanup_s": 0.2445,
-  "child_internal_wall_s": 1.7511,
-  "outer_wall_s": 2.3428,
+  "prep_s": 0.1212,
+  "child_body_s": 1.1145,
+  "cleanup_s": 0.2453,
+  "child_internal_wall_s": 1.8001,
+  "outer_wall_s": 2.3619,
   "child_exit_code": 0
 }

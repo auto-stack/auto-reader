@@ -3,7 +3,7 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -16,19 +16,19 @@
     "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
     "assist_audio_player": null,
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vm-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vm.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vm-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vm.png",
       "sha256": "4636f5830f513adf53b46af2321ed0c807a6ee4ee3bbc9ec018511841b3bd1b3"
     },
     "timing_phases": {
-      "prep_s": 0.1672,
-      "body_s": 8.5825,
-      "cleanup_s": 0.281
+      "prep_s": 0.1378,
+      "body_s": 8.5363,
+      "cleanup_s": 0.2869
     }
   },
-  "prep_s": 0.1672,
-  "child_body_s": 8.5825,
-  "cleanup_s": 0.281,
-  "child_internal_wall_s": 9.398,
-  "outer_wall_s": 9.9685,
+  "prep_s": 0.1378,
+  "child_body_s": 8.5363,
+  "cleanup_s": 0.2869,
+  "child_internal_wall_s": 9.274,
+  "outer_wall_s": 9.8038,
   "child_exit_code": 0
 }

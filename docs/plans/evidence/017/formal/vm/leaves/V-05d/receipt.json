@@ -3,7 +3,7 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
   "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
   "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -16,17 +16,17 @@
       "voice_id": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enUS_ZiraM",
       "state": "playing"
     },
-    "backend_pid_after_restart": 31348,
+    "backend_pid_after_restart": 16484,
     "timing_phases": {
-      "prep_s": 0.1222,
-      "body_s": 5.8316,
-      "cleanup_s": 0.2371
+      "prep_s": 0.127,
+      "body_s": 5.3985,
+      "cleanup_s": 0.2105
     }
   },
-  "prep_s": 0.1222,
-  "child_body_s": 5.8316,
-  "cleanup_s": 0.2371,
-  "child_internal_wall_s": 6.5212,
-  "outer_wall_s": 7.0902,
+  "prep_s": 0.127,
+  "child_body_s": 5.3985,
+  "cleanup_s": 0.2105,
+  "child_internal_wall_s": 6.0456,
+  "outer_wall_s": 6.5741,
   "child_exit_code": 0
 }

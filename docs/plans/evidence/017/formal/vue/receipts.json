@@ -4,7 +4,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -22,16 +22,16 @@
       "txt_loc_len": 254,
       "cn_locator_verify": true,
       "timing_phases": {
-        "prep_s": 0.14,
-        "body_s": 0.1568,
-        "cleanup_s": 0.2242
+        "prep_s": 0.137,
+        "body_s": 0.1643,
+        "cleanup_s": 0.2047
       }
     },
-    "prep_s": 0.14,
-    "child_body_s": 0.1568,
-    "cleanup_s": 0.2242,
-    "child_internal_wall_s": 0.8829,
-    "outer_wall_s": 1.4897,
+    "prep_s": 0.137,
+    "child_body_s": 0.1643,
+    "cleanup_s": 0.2047,
+    "child_internal_wall_s": 0.8742,
+    "outer_wall_s": 1.5271,
     "child_exit_code": 0
   },
   "V-01b": {
@@ -39,7 +39,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -59,20 +59,20 @@
         "display": "none"
       },
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-01b/screenshots/v01b-epub-repeat2-lookup-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-01b/screenshots/v01b-epub-repeat2-lookup-vue.png",
         "sha256": "4a47875c8a0a0802753810708532fcb9373994139eae8dcc718f813518b5eb2c"
       },
       "timing_phases": {
-        "prep_s": 0.6117,
-        "body_s": 1.5436,
-        "cleanup_s": 0.3153
+        "prep_s": 0.1271,
+        "body_s": 1.7385,
+        "cleanup_s": 0.2173
       }
     },
-    "prep_s": 0.6117,
-    "child_body_s": 1.5436,
-    "cleanup_s": 0.3153,
-    "child_internal_wall_s": 2.7945,
-    "outer_wall_s": 3.374,
+    "prep_s": 0.1271,
+    "child_body_s": 1.7385,
+    "cleanup_s": 0.2173,
+    "child_internal_wall_s": 2.4316,
+    "outer_wall_s": 3.0103,
     "child_exit_code": 0
   },
   "V-01c": {
@@ -80,7 +80,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -103,20 +103,20 @@
       },
       "unverified_note_preview": "source_unverified",
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-01c/screenshots/v01c-footnote-lookup-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-01c/screenshots/v01c-footnote-lookup-vue.png",
         "sha256": "1e620c6769ee0acd169620802bb099f121cde177df904df9b2f0e0c91d24cf6d"
       },
       "timing_phases": {
-        "prep_s": 0.1332,
-        "body_s": 2.0741,
-        "cleanup_s": 0.2724
+        "prep_s": 0.1215,
+        "body_s": 1.9424,
+        "cleanup_s": 0.2205
       }
     },
-    "prep_s": 0.1332,
-    "child_body_s": 2.0741,
-    "cleanup_s": 0.2724,
-    "child_internal_wall_s": 2.9591,
-    "outer_wall_s": 3.851,
+    "prep_s": 0.1215,
+    "child_body_s": 1.9424,
+    "cleanup_s": 0.2205,
+    "child_internal_wall_s": 2.6327,
+    "outer_wall_s": 3.2254,
     "child_exit_code": 0
   },
   "V-01d": {
@@ -124,7 +124,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -140,22 +140,22 @@
         "se": "false",
         "text": "查词结果×brook临时查词 · 禁用存来源自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled "
       },
-      "session_id": "pdf-18f421a3-8b42-4e0c-bf8b-588c1c19422e",
+      "session_id": "pdf-18f42661-9117-4c52-a32f-536ff8a53f8e",
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vue.png",
         "sha256": "4c4d1dae18287be1eaafe8522ae1eece92858afb2196827231b950b4ebfbce04"
       },
       "timing_phases": {
-        "prep_s": 0.1357,
-        "body_s": 1.044,
-        "cleanup_s": 0.2215
+        "prep_s": 0.1308,
+        "body_s": 0.8532,
+        "cleanup_s": 0.2194
       }
     },
-    "prep_s": 0.1357,
-    "child_body_s": 1.044,
-    "cleanup_s": 0.2215,
-    "child_internal_wall_s": 1.7667,
-    "outer_wall_s": 2.4132,
+    "prep_s": 0.1308,
+    "child_body_s": 0.8532,
+    "cleanup_s": 0.2194,
+    "child_internal_wall_s": 1.5585,
+    "outer_wall_s": 2.1529,
     "child_exit_code": 0
   },
   "V-01e": {
@@ -163,7 +163,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -179,20 +179,20 @@
       },
       "empty_lookup_code": "no_text",
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-01e/screenshots/v01e-scan-disabled-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-01e/screenshots/v01e-scan-disabled-vue.png",
         "sha256": "3eedba75cc817d7c53db594d4d2fd5dd35104afe5a308ac06b619cdb70b7b8c1"
       },
       "timing_phases": {
-        "prep_s": 0.1236,
-        "body_s": 1.1007,
-        "cleanup_s": 0.2427
+        "prep_s": 0.1325,
+        "body_s": 1.1321,
+        "cleanup_s": 0.2165
       }
     },
-    "prep_s": 0.1236,
-    "child_body_s": 1.1007,
-    "cleanup_s": 0.2427,
-    "child_internal_wall_s": 1.8465,
-    "outer_wall_s": 2.4383,
+    "prep_s": 0.1325,
+    "child_body_s": 1.1321,
+    "cleanup_s": 0.2165,
+    "child_internal_wall_s": 1.8244,
+    "outer_wall_s": 2.402,
     "child_exit_code": 0
   },
   "V-01f": {
@@ -200,7 +200,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -209,20 +209,20 @@
       "context_slow_code": "stale_request",
       "context_fast_meaning": "语境新响应释义",
       "lookup_old_seq_code": "stale_request",
-      "lookup_old_seq_el_s": 0.003,
+      "lookup_old_seq_el_s": 0.0153,
       "latest_has_alpha_not_beta": true,
       "loopback_requests": 2,
       "timing_phases": {
-        "prep_s": 0.1397,
-        "body_s": 1.1409,
-        "cleanup_s": 0.2443
+        "prep_s": 0.1327,
+        "body_s": 1.213,
+        "cleanup_s": 0.2357
       }
     },
-    "prep_s": 0.1397,
-    "child_body_s": 1.1409,
-    "cleanup_s": 0.2443,
-    "child_internal_wall_s": 1.8931,
-    "outer_wall_s": 2.5186,
+    "prep_s": 0.1327,
+    "child_body_s": 1.213,
+    "cleanup_s": 0.2357,
+    "child_internal_wall_s": 1.94,
+    "outer_wall_s": 2.531,
     "child_exit_code": 0
   },
   "V-01g": {
@@ -230,7 +230,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -249,16 +249,16 @@
         "on": false
       },
       "timing_phases": {
-        "prep_s": 0.1398,
-        "body_s": 0.9894,
-        "cleanup_s": 0.3184
+        "prep_s": 0.1261,
+        "body_s": 0.7568,
+        "cleanup_s": 0.2461
       }
     },
-    "prep_s": 0.1398,
-    "child_body_s": 0.9894,
-    "cleanup_s": 0.3184,
-    "child_internal_wall_s": 1.8712,
-    "outer_wall_s": 2.5083,
+    "prep_s": 0.1261,
+    "child_body_s": 0.7568,
+    "cleanup_s": 0.2461,
+    "child_internal_wall_s": 1.4643,
+    "outer_wall_s": 2.0641,
     "child_exit_code": 0
   },
   "V-02a": {
@@ -266,7 +266,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -278,9 +278,9 @@
         9
       ],
       "three_sources_found": [
-        "d-18f421a5-ded9-43f1-a91b-4a7cc7e235c8",
-        "d-18f421a5-df4b-4ccd-b05b-7531399af737",
-        "d-18f421a5-dfbb-43c7-9f13-63abe78f7f52"
+        "d-18f42663-b17d-43ce-8753-8806e79cda1a",
+        "d-18f42663-b1f3-4602-baf3-f30d0c04d9e2",
+        "d-18f42663-b259-4eae-84e3-d262bd5ccb3e"
       ],
       "inflections": {
         "running": [
@@ -298,16 +298,16 @@
         "meadow"
       ],
       "timing_phases": {
-        "prep_s": 0.1438,
-        "body_s": 0.1676,
-        "cleanup_s": 0.2627
+        "prep_s": 0.1311,
+        "body_s": 0.1485,
+        "cleanup_s": 0.2183
       }
     },
-    "prep_s": 0.1438,
-    "child_body_s": 0.1676,
-    "cleanup_s": 0.2627,
-    "child_internal_wall_s": 1.0001,
-    "outer_wall_s": 1.7015,
+    "prep_s": 0.1311,
+    "child_body_s": 0.1485,
+    "cleanup_s": 0.2183,
+    "child_internal_wall_s": 0.8414,
+    "outer_wall_s": 1.4318,
     "child_exit_code": 0
   },
   "V-02b": {
@@ -315,7 +315,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -362,16 +362,16 @@
       "system_dict_code": "system_dict_unsupported",
       "bad_registry_unchanged_verified": true,
       "timing_phases": {
-        "prep_s": 0.142,
-        "body_s": 0.1277,
-        "cleanup_s": 0.2544
+        "prep_s": 0.1335,
+        "body_s": 0.221,
+        "cleanup_s": 0.2044
       }
     },
-    "prep_s": 0.142,
-    "child_body_s": 0.1277,
-    "cleanup_s": 0.2544,
-    "child_internal_wall_s": 0.9472,
-    "outer_wall_s": 1.7577,
+    "prep_s": 0.1335,
+    "child_body_s": 0.221,
+    "cleanup_s": 0.2044,
+    "child_internal_wall_s": 0.8966,
+    "outer_wall_s": 1.4777,
     "child_exit_code": 0
   },
   "V-02c": {
@@ -379,7 +379,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -391,7 +391,7 @@
       "once_definition_excerpt": "verb: To use; enjoy; have the full employment of.\nverb: To earn; deserve.\nverb: To bear; endure; support; put up with; t",
       "once_grant_mode": "once",
       "replay_code": "grant_already_used",
-      "web_template_url": "http://127.0.0.1:7548/search?q=brook",
+      "web_template_url": "http://127.0.0.1:1910/search?q=brook",
       "loopback_requests": 0,
       "userinfo_spoof_code": "network_disabled",
       "userinfo_sink_hits": 0,
@@ -401,16 +401,16 @@
       "corrupt_grant_code": "grant_corrupt",
       "missing_sha_code": "grant_corrupt",
       "timing_phases": {
-        "prep_s": 0.1333,
-        "body_s": 1.2168,
-        "cleanup_s": 0.3089
+        "prep_s": 0.148,
+        "body_s": 1.0791,
+        "cleanup_s": 0.2475
       }
     },
-    "prep_s": 0.1333,
-    "child_body_s": 1.2168,
-    "cleanup_s": 0.3089,
-    "child_internal_wall_s": 2.0465,
-    "outer_wall_s": 2.7381,
+    "prep_s": 0.148,
+    "child_body_s": 1.0791,
+    "cleanup_s": 0.2475,
+    "child_internal_wall_s": 1.8182,
+    "outer_wall_s": 2.4009,
     "child_exit_code": 0
   },
   "V-02d": {
@@ -418,7 +418,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -450,7 +450,7 @@
           "found": true,
           "code": null,
           "status": 200,
-          "elapsed_ms": 150
+          "elapsed_ms": 123
         }
       ],
       "baidu_baike_success": {
@@ -460,12 +460,12 @@
         "attempts_used": 1
       },
       "step_ms": {
-        "free_dict_ms": 1924.9,
-        "dict_audio_ms": 494.7,
-        "youdao_ms": 141.2,
-        "baidu_ms": 155.9,
-        "free_dict_404_ms": 579.3,
-        "baidu_miss_ms": 83.9
+        "free_dict_ms": 780.1,
+        "dict_audio_ms": 529.8,
+        "youdao_ms": 122.7,
+        "baidu_ms": 129.7,
+        "free_dict_404_ms": 577.8,
+        "baidu_miss_ms": 89.1
       },
       "failures": {
         "free_dict_not_found": "not_found",
@@ -474,16 +474,16 @@
       },
       "after_reset": "network_disabled",
       "timing_phases": {
-        "prep_s": 0.1286,
-        "body_s": 3.4539,
-        "cleanup_s": 0.2394
+        "prep_s": 0.154,
+        "body_s": 2.2596,
+        "cleanup_s": 0.2465
       }
     },
-    "prep_s": 0.1286,
-    "child_body_s": 3.4539,
-    "cleanup_s": 0.2394,
-    "child_internal_wall_s": 4.2164,
-    "outer_wall_s": 4.8484,
+    "prep_s": 0.154,
+    "child_body_s": 2.2596,
+    "cleanup_s": 0.2465,
+    "child_internal_wall_s": 3.0154,
+    "outer_wall_s": 3.6545,
     "child_exit_code": 0
   },
   "V-02e": {
@@ -491,7 +491,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -512,16 +512,16 @@
       },
       "sample_sha256_verified": true,
       "timing_phases": {
-        "prep_s": 0.1313,
-        "body_s": 0.1254,
-        "cleanup_s": 0.2167
+        "prep_s": 0.1455,
+        "body_s": 0.1139,
+        "cleanup_s": 0.2347
       }
     },
-    "prep_s": 0.1313,
-    "child_body_s": 0.1254,
-    "cleanup_s": 0.2167,
-    "child_internal_wall_s": 0.8423,
-    "outer_wall_s": 1.4525,
+    "prep_s": 0.1455,
+    "child_body_s": 0.1139,
+    "cleanup_s": 0.2347,
+    "child_internal_wall_s": 0.8884,
+    "outer_wall_s": 1.5707,
     "child_exit_code": 0
   },
   "V-02f": {
@@ -529,7 +529,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -542,23 +542,23 @@
       "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
       "assist_audio_player": {
         "src": "/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643",
-        "currentSrc": "http://127.0.0.1:11669/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
+        "currentSrc": "http://127.0.0.1:2156/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
       },
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
         "sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396"
       },
       "timing_phases": {
-        "prep_s": 0.1243,
-        "body_s": 4.0152,
-        "cleanup_s": 0.3055
+        "prep_s": 0.1471,
+        "body_s": 2.9839,
+        "cleanup_s": 0.2428
       }
     },
-    "prep_s": 0.1243,
-    "child_body_s": 4.0152,
-    "cleanup_s": 0.3055,
-    "child_internal_wall_s": 4.8109,
-    "outer_wall_s": 5.4283,
+    "prep_s": 0.1471,
+    "child_body_s": 2.9839,
+    "cleanup_s": 0.2428,
+    "child_internal_wall_s": 3.7248,
+    "outer_wall_s": 4.3507,
     "child_exit_code": 0
   },
   "V-03a": {
@@ -566,7 +566,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -590,21 +590,21 @@
         "provider": "custom_openai"
       },
       "mymemory_real": {
-        "translated": "小溪流经村庄旁。",
+        "translated": "小溪流淌在村庄旁边。",
         "cost_cny": 0
       },
       "custom_loopback_sim_cost_cny": 0,
       "timing_phases": {
-        "prep_s": 0.1611,
-        "body_s": 1.2264,
-        "cleanup_s": 0.2856
+        "prep_s": 0.1318,
+        "body_s": 1.1687,
+        "cleanup_s": 0.2135
       }
     },
-    "prep_s": 0.1611,
-    "child_body_s": 1.2264,
-    "cleanup_s": 0.2856,
-    "child_internal_wall_s": 2.0512,
-    "outer_wall_s": 2.6875,
+    "prep_s": 0.1318,
+    "child_body_s": 1.1687,
+    "cleanup_s": 0.2135,
+    "child_internal_wall_s": 1.838,
+    "outer_wall_s": 2.3929,
     "child_exit_code": 0
   },
   "V-03b": {
@@ -612,7 +612,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -627,21 +627,21 @@
       "code_math_untagged": true,
       "cleared_after_close": 0,
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-03b/screenshots/v03b-epub-bilingual-ch2-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-03b/screenshots/v03b-epub-bilingual-ch2-vue.png",
         "sha256": "e0bad208e566d63b270734bb2c1a524d585d2aace2a2fa16e05c6f17c283ddf7"
       },
       "cost_cny": 0,
       "timing_phases": {
-        "prep_s": 0.124,
-        "body_s": 1.892,
-        "cleanup_s": 0.2582
+        "prep_s": 0.1329,
+        "body_s": 1.8285,
+        "cleanup_s": 0.2192
       }
     },
-    "prep_s": 0.124,
-    "child_body_s": 1.892,
-    "cleanup_s": 0.2582,
-    "child_internal_wall_s": 2.6451,
-    "outer_wall_s": 3.2902,
+    "prep_s": 0.1329,
+    "child_body_s": 1.8285,
+    "cleanup_s": 0.2192,
+    "child_internal_wall_s": 2.5167,
+    "outer_wall_s": 3.0818,
     "child_exit_code": 0
   },
   "V-03c": {
@@ -649,7 +649,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -671,16 +671,16 @@
       "retry_new_requests": 1,
       "retry_f2_ok": true,
       "timing_phases": {
-        "prep_s": 0.1176,
-        "body_s": 0.0863,
-        "cleanup_s": 0.2578
+        "prep_s": 0.1245,
+        "body_s": 0.1156,
+        "cleanup_s": 0.2018
       }
     },
-    "prep_s": 0.1176,
-    "child_body_s": 0.0863,
-    "cleanup_s": 0.2578,
-    "child_internal_wall_s": 0.8073,
-    "outer_wall_s": 1.418,
+    "prep_s": 0.1245,
+    "child_body_s": 0.1156,
+    "cleanup_s": 0.2018,
+    "child_internal_wall_s": 0.7631,
+    "outer_wall_s": 1.3111,
     "child_exit_code": 0
   },
   "V-03d": {
@@ -688,7 +688,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -704,16 +704,16 @@
       "cache_rebuilt": true,
       "cache_value_restored": "译：Unique cache rebuild sentence 017.",
       "timing_phases": {
-        "prep_s": 0.1227,
-        "body_s": 0.5479,
-        "cleanup_s": 0.2395
+        "prep_s": 0.1293,
+        "body_s": 0.5908,
+        "cleanup_s": 0.198
       }
     },
-    "prep_s": 0.1227,
-    "child_body_s": 0.5479,
-    "cleanup_s": 0.2395,
-    "child_internal_wall_s": 1.3013,
-    "outer_wall_s": 1.9354,
+    "prep_s": 0.1293,
+    "child_body_s": 0.5908,
+    "cleanup_s": 0.198,
+    "child_internal_wall_s": 1.2343,
+    "outer_wall_s": 1.7791,
     "child_exit_code": 0
   },
   "V-03e": {
@@ -721,7 +721,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -731,20 +731,20 @@
       "ok_after_retry_excerpt": "原文：A mountain stream flows beside the village译文：译：A mountain stream flows beside the village仅重试该段关闭",
       "selbar_translate_clicked": true,
       "shot_fail": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-03e/screenshots/v03e-trans-failed-keep-original-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-03e/screenshots/v03e-trans-failed-keep-original-vue.png",
         "sha256": "3ea0024eab2177f1d013e8e3fe1ecf5df2cb3573a18c39b4c8664fe451c7b7fc"
       },
       "timing_phases": {
-        "prep_s": 0.1531,
-        "body_s": 1.1655,
-        "cleanup_s": 0.2989
+        "prep_s": 0.1385,
+        "body_s": 1.1553,
+        "cleanup_s": 0.23
       }
     },
-    "prep_s": 0.1531,
-    "child_body_s": 1.1655,
-    "cleanup_s": 0.2989,
-    "child_internal_wall_s": 2.0299,
-    "outer_wall_s": 2.6994,
+    "prep_s": 0.1385,
+    "child_body_s": 1.1553,
+    "cleanup_s": 0.23,
+    "child_internal_wall_s": 1.837,
+    "outer_wall_s": 2.3761,
     "child_exit_code": 0
   },
   "V-04a": {
@@ -752,7 +752,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -789,16 +789,16 @@
         0
       ],
       "timing_phases": {
-        "prep_s": 0.1554,
-        "body_s": 0.2173,
-        "cleanup_s": 0.2634
+        "prep_s": 0.1313,
+        "body_s": 0.2243,
+        "cleanup_s": 0.1953
       }
     },
-    "prep_s": 0.1554,
-    "child_body_s": 0.2173,
-    "cleanup_s": 0.2634,
-    "child_internal_wall_s": 1.0076,
-    "outer_wall_s": 1.6838,
+    "prep_s": 0.1313,
+    "child_body_s": 0.2243,
+    "cleanup_s": 0.1953,
+    "child_internal_wall_s": 0.8765,
+    "outer_wall_s": 1.4433,
     "child_exit_code": 0
   },
   "V-04b": {
@@ -806,7 +806,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -820,26 +820,26 @@
         "cfi": "epubcfi(/6/2!/4/2/4[p1],/1:0,/1:26)",
         "spine_index": 1,
         "occ_in_block": 1,
-        "ts": 1798099181584
+        "ts": 1798104390250
       },
       "occ1_cfi": "epubcfi(/6/2!/4/2/6[p2],/1:0,/1:42)",
       "occ2_cfi": "epubcfi(/6/2!/4/2/6[p2],/1:78,/1:120)",
       "distinct_cfi_for_occ2": true,
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-04b/screenshots/v04b-shell-qa-citations-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-04b/screenshots/v04b-shell-qa-citations-vue.png",
         "sha256": "5d7e3491d883362f362e5cd08637d864a1cbb202a42b6b85d9be91201d21b2d4"
       },
       "timing_phases": {
-        "prep_s": 0.1331,
-        "body_s": 2.5819,
-        "cleanup_s": 0.3083
+        "prep_s": 0.1247,
+        "body_s": 2.1955,
+        "cleanup_s": 0.246
       }
     },
-    "prep_s": 0.1331,
-    "child_body_s": 2.5819,
-    "cleanup_s": 0.3083,
-    "child_internal_wall_s": 3.3886,
-    "outer_wall_s": 4.0341,
+    "prep_s": 0.1247,
+    "child_body_s": 2.1955,
+    "cleanup_s": 0.246,
+    "child_internal_wall_s": 2.9014,
+    "outer_wall_s": 3.4453,
     "child_exit_code": 0
   },
   "V-04c": {
@@ -847,7 +847,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -862,16 +862,16 @@
       "local_offline_mode": "local_offline",
       "local_offline_meaning_head": "<div class=\"gloss\"><b>小溪</b>；山涧 <i>n.</i> a small stream</div>",
       "timing_phases": {
-        "prep_s": 0.1301,
-        "body_s": 0.1027,
-        "cleanup_s": 0.2454
+        "prep_s": 0.1214,
+        "body_s": 0.0983,
+        "cleanup_s": 0.1936
       }
     },
-    "prep_s": 0.1301,
-    "child_body_s": 0.1027,
-    "cleanup_s": 0.2454,
-    "child_internal_wall_s": 0.8415,
-    "outer_wall_s": 1.4957,
+    "prep_s": 0.1214,
+    "child_body_s": 0.0983,
+    "cleanup_s": 0.1936,
+    "child_internal_wall_s": 0.7296,
+    "outer_wall_s": 1.2688,
     "child_exit_code": 0
   },
   "V-04d": {
@@ -879,7 +879,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -893,16 +893,16 @@
       "after_confirm_cites": 2,
       "after_confirm_answer_head": "第三章 青玉简\n——\n青玉简藏在断桥之下，上面刻着失落的符文",
       "timing_phases": {
-        "prep_s": 0.1225,
-        "body_s": 2.2051,
-        "cleanup_s": 0.3077
+        "prep_s": 0.1262,
+        "body_s": 1.863,
+        "cleanup_s": 0.195
       }
     },
-    "prep_s": 0.1225,
-    "child_body_s": 2.2051,
-    "cleanup_s": 0.3077,
-    "child_internal_wall_s": 3.003,
-    "outer_wall_s": 3.6028,
+    "prep_s": 0.1262,
+    "child_body_s": 1.863,
+    "cleanup_s": 0.195,
+    "child_internal_wall_s": 2.4955,
+    "outer_wall_s": 3.0433,
     "child_exit_code": 0
   },
   "V-05a": {
@@ -910,7 +910,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -955,20 +955,20 @@
         0
       ],
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-05a/screenshots/v05a-tts-playing-highlight-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-05a/screenshots/v05a-tts-playing-highlight-vue.png",
         "sha256": "b85bf2a31b3da63526f02ec14b586239184a964d7d68a1d297b4c313ade3de9e"
       },
       "timing_phases": {
-        "prep_s": 0.1534,
-        "body_s": 1.6004,
-        "cleanup_s": 0.2734
+        "prep_s": 0.1176,
+        "body_s": 1.316,
+        "cleanup_s": 0.2141
       }
     },
-    "prep_s": 0.1534,
-    "child_body_s": 1.6004,
-    "cleanup_s": 0.2734,
-    "child_internal_wall_s": 2.5082,
-    "outer_wall_s": 3.1948,
+    "prep_s": 0.1176,
+    "child_body_s": 1.316,
+    "cleanup_s": 0.2141,
+    "child_internal_wall_s": 1.9697,
+    "outer_wall_s": 2.5097,
     "child_exit_code": 0
   },
   "V-05b": {
@@ -976,7 +976,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -998,16 +998,16 @@
         "hl": 0
       },
       "timing_phases": {
-        "prep_s": 0.1276,
-        "body_s": 2.9115,
-        "cleanup_s": 0.2687
+        "prep_s": 0.1244,
+        "body_s": 2.6841,
+        "cleanup_s": 0.2285
       }
     },
-    "prep_s": 0.1276,
-    "child_body_s": 2.9115,
-    "cleanup_s": 0.2687,
-    "child_internal_wall_s": 3.6765,
-    "outer_wall_s": 4.3309,
+    "prep_s": 0.1244,
+    "child_body_s": 2.6841,
+    "cleanup_s": 0.2285,
+    "child_internal_wall_s": 3.3527,
+    "outer_wall_s": 3.8876,
     "child_exit_code": 0
   },
   "V-05c": {
@@ -1015,7 +1015,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1029,16 +1029,16 @@
       "transform_changes_key_vs_untransformed": true,
       "bad_voice_code": "voice_unavailable",
       "timing_phases": {
-        "prep_s": 0.1213,
-        "body_s": 0.3799,
-        "cleanup_s": 0.2492
+        "prep_s": 0.1327,
+        "body_s": 0.4404,
+        "cleanup_s": 0.1836
       }
     },
-    "prep_s": 0.1213,
-    "child_body_s": 0.3799,
-    "cleanup_s": 0.2492,
-    "child_internal_wall_s": 1.0952,
-    "outer_wall_s": 1.7381,
+    "prep_s": 0.1327,
+    "child_body_s": 0.4404,
+    "cleanup_s": 0.1836,
+    "child_internal_wall_s": 1.0873,
+    "outer_wall_s": 1.6504,
     "child_exit_code": 0
   },
   "V-05d": {
@@ -1046,7 +1046,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1059,18 +1059,18 @@
         "voice_id": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enUS_ZiraM",
         "state": "playing"
       },
-      "backend_pid_after_restart": 35448,
+      "backend_pid_after_restart": 6836,
       "timing_phases": {
-        "prep_s": 0.1315,
-        "body_s": 2.0978,
-        "cleanup_s": 0.2676
+        "prep_s": 0.1494,
+        "body_s": 1.8122,
+        "cleanup_s": 0.2041
       }
     },
-    "prep_s": 0.1315,
-    "child_body_s": 2.0978,
-    "cleanup_s": 0.2676,
-    "child_internal_wall_s": 2.864,
-    "outer_wall_s": 3.4971,
+    "prep_s": 0.1494,
+    "child_body_s": 1.8122,
+    "cleanup_s": 0.2041,
+    "child_internal_wall_s": 2.5021,
+    "outer_wall_s": 3.0758,
     "child_exit_code": 0
   },
   "V-05e": {
@@ -1078,7 +1078,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1099,16 +1099,16 @@
         "hl": 0
       },
       "timing_phases": {
-        "prep_s": 0.1322,
-        "body_s": 1.0566,
-        "cleanup_s": 0.2208
+        "prep_s": 0.1424,
+        "body_s": 0.8786,
+        "cleanup_s": 0.2003
       }
     },
-    "prep_s": 0.1322,
-    "child_body_s": 1.0566,
-    "cleanup_s": 0.2208,
-    "child_internal_wall_s": 1.8074,
-    "outer_wall_s": 2.457,
+    "prep_s": 0.1424,
+    "child_body_s": 0.8786,
+    "cleanup_s": 0.2003,
+    "child_internal_wall_s": 1.537,
+    "outer_wall_s": 2.0927,
     "child_exit_code": 0
   },
   "V-05f": {
@@ -1116,7 +1116,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1126,9 +1126,9 @@
         0,
         3239
       ],
-      "paired_audio_src": "http://127.0.0.1:12815/api/reader/audio/stream?book_id=18f4202a-37a7-4482-8bc3-da716905a9d9&track_index=0",
-      "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":368.6,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
-      "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-05f/work/priv-aud/track-1.mp3",
+      "paired_audio_src": "http://127.0.0.1:8181/api/reader/audio/stream?book_id=18f4202a-37a7-4482-8bc3-da716905a9d9&track_index=0",
+      "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":374.3,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
+      "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-05f/work/priv-aud/track-1.mp3",
       "missing_flagged_segments": 1,
       "after_missing": {
         "state": "error",
@@ -1143,20 +1143,20 @@
         "playing": false
       },
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vue.png",
         "sha256": "207e5c6b4e206d9892ae050091ce21a0b1a3f748aca097cc0a6375488a590d83"
       },
       "timing_phases": {
-        "prep_s": 0.1305,
-        "body_s": 1.0445,
-        "cleanup_s": 0.2445
+        "prep_s": 0.1212,
+        "body_s": 1.1145,
+        "cleanup_s": 0.2453
       }
     },
-    "prep_s": 0.1305,
-    "child_body_s": 1.0445,
-    "cleanup_s": 0.2445,
-    "child_internal_wall_s": 1.7511,
-    "outer_wall_s": 2.3428,
+    "prep_s": 0.1212,
+    "child_body_s": 1.1145,
+    "cleanup_s": 0.2453,
+    "child_internal_wall_s": 1.8001,
+    "outer_wall_s": 2.3619,
     "child_exit_code": 0
   },
   "V-05g": {
@@ -1164,7 +1164,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1182,16 +1182,16 @@
       "good_manifest_after_bad_count": 3,
       "custom_download_capability_code": "download_capability_disabled",
       "timing_phases": {
-        "prep_s": 0.1406,
-        "body_s": 0.3491,
-        "cleanup_s": 0.1969
+        "prep_s": 0.1327,
+        "body_s": 0.3404,
+        "cleanup_s": 0.1798
       }
     },
-    "prep_s": 0.1406,
-    "child_body_s": 0.3491,
-    "cleanup_s": 0.1969,
-    "child_internal_wall_s": 1.016,
-    "outer_wall_s": 1.5631,
+    "prep_s": 0.1327,
+    "child_body_s": 0.3404,
+    "cleanup_s": 0.1798,
+    "child_internal_wall_s": 0.9805,
+    "outer_wall_s": 1.5421,
     "child_exit_code": 0
   },
   "V-06a": {
@@ -1199,20 +1199,20 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
     "details": {
       "cleanup_errors": [],
-      "card1_id": "18f421b3-c774-45ac-a39f-264f6b593b93",
-      "card2_id": "18f421b3-cac5-401e-bf23-3ad9603d9bfd",
+      "card1_id": "18f4266f-d945-4247-9163-2916048ff400",
+      "card2_id": "18f4266f-db72-447a-a497-940da8f59b8c",
       "distinct_cards": true,
       "examples_on_card1": 2,
       "dup_example_rejected": true,
       "review_after_restart": {
         "level": 0,
-        "due_sec": 1798099267,
+        "due_sec": 1798104473,
         "reviews": 2,
         "last_grade": "again"
       },
@@ -1226,16 +1226,16 @@
       "f03_txt_para_pi": 2,
       "f03_notes_quote_matches": true,
       "timing_phases": {
-        "prep_s": 0.1554,
-        "body_s": 1.0484,
-        "cleanup_s": 0.2203
+        "prep_s": 0.1502,
+        "body_s": 1.0699,
+        "cleanup_s": 0.1925
       }
     },
-    "prep_s": 0.1554,
-    "child_body_s": 1.0484,
-    "cleanup_s": 0.2203,
-    "child_internal_wall_s": 1.7587,
-    "outer_wall_s": 2.3196,
+    "prep_s": 0.1502,
+    "child_body_s": 1.0699,
+    "cleanup_s": 0.1925,
+    "child_internal_wall_s": 1.7326,
+    "outer_wall_s": 2.2753,
     "child_exit_code": 0
   },
   "V-06b": {
@@ -1243,7 +1243,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1259,18 +1259,22 @@
       "note_count_final": 1,
       "source_quote_exact": true,
       "note_id": "n-1",
-      "operation_id": "op-vocab-18f421b4-4edb-4101-8feb-17f4a20391fe",
+      "operation_id": "op-vocab-18f42670-61a0-46ec-b2df-0d202dd9cfe0",
+      "txt_revisit_status": "原句出处核验通过，已定位到原段",
+      "txt_revisit_para_pi": 2,
+      "broken_anchor_status": "需重新定位（保留摘录：A quiet brook runs beside the meadow in spring.）",
+      "txt_ui_card_id": "18f42670-9913-40b1-85e7-2a57a162d6a2",
       "timing_phases": {
-        "prep_s": 0.1555,
-        "body_s": 0.9001,
-        "cleanup_s": 0.2235
+        "prep_s": 0.129,
+        "body_s": 2.8113,
+        "cleanup_s": 0.3079
       }
     },
-    "prep_s": 0.1555,
-    "child_body_s": 0.9001,
-    "cleanup_s": 0.2235,
-    "child_internal_wall_s": 1.5996,
-    "outer_wall_s": 2.1472,
+    "prep_s": 0.129,
+    "child_body_s": 2.8113,
+    "cleanup_s": 0.3079,
+    "child_internal_wall_s": 3.5865,
+    "outer_wall_s": 4.1441,
     "child_exit_code": 0
   },
   "V-06c": {
@@ -1278,7 +1282,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1294,16 +1298,16 @@
       "pdf_revisit_page": "1",
       "pdf_source_quote": "brook",
       "timing_phases": {
-        "prep_s": 0.1599,
-        "body_s": 2.285,
-        "cleanup_s": 0.2287
+        "prep_s": 0.1466,
+        "body_s": 2.2038,
+        "cleanup_s": 0.2608
       }
     },
-    "prep_s": 0.1599,
-    "child_body_s": 2.285,
-    "cleanup_s": 0.2287,
-    "child_internal_wall_s": 3.0046,
-    "outer_wall_s": 3.5455,
+    "prep_s": 0.1466,
+    "child_body_s": 2.2038,
+    "cleanup_s": 0.2608,
+    "child_internal_wall_s": 2.9195,
+    "outer_wall_s": 3.4784,
     "child_exit_code": 0
   },
   "V-06d": {
@@ -1311,7 +1315,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1322,7 +1326,7 @@
       "notes_after_confirm": 1,
       "review_count_after_good": 1,
       "shot": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-06d/screenshots/v06d-ui-note-preview-before-confirm-vue.png",
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-06d/screenshots/v06d-ui-note-preview-before-confirm-vue.png",
         "sha256": "279d97958770a538ccd1748fca44b26d00c5e7158b6c6824d38ea55ddbb4ab53"
       },
       "epub_revisit_status": "原句出处核验通过，已返回原处",
@@ -1333,22 +1337,19 @@
         "cfi": "epubcfi(/6/2!/4/2/6[p2],/1:0,/1:42)",
         "spine_index": 1,
         "occ_in_block": 1,
-        "ts": 1798099217600
+        "ts": 1798104425243
       },
-      "txt_revisit_status": "原句出处核验通过，已定位到原段",
-      "txt_revisit_para_pi": 2,
-      "broken_anchor_status": "需重新定位（保留摘录：A quiet brook runs beside the meadow in spring.）",
       "timing_phases": {
-        "prep_s": 0.1497,
-        "body_s": 3.6828,
-        "cleanup_s": 0.2723
+        "prep_s": 0.1571,
+        "body_s": 2.3509,
+        "cleanup_s": 0.2078
       }
     },
-    "prep_s": 0.1497,
-    "child_body_s": 3.6828,
-    "cleanup_s": 0.2723,
-    "child_internal_wall_s": 4.431,
-    "outer_wall_s": 5.0027,
+    "prep_s": 0.1571,
+    "child_body_s": 2.3509,
+    "cleanup_s": 0.2078,
+    "child_internal_wall_s": 3.0424,
+    "outer_wall_s": 3.6002,
     "child_exit_code": 0
   },
   "V-07a": {
@@ -1356,7 +1357,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1397,29 +1398,29 @@
       "closed_via_click": true,
       "shots": [
         {
-          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07a/screenshots/v07a-1200-light-drawer-vue.png",
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07a/screenshots/v07a-1200-light-drawer-vue.png",
           "sha256": "546f20f02e0067358726a4afb4c2bc5f9045926a4a1ccb94024a508bb463dfbb"
         },
         {
-          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07a/screenshots/v07a-1200-dark-drawer-vue.png",
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07a/screenshots/v07a-1200-dark-drawer-vue.png",
           "sha256": "633029022025ddc3fe9ce631ace0a177e9ebe9978c91f7ed18edf388c46f3ba4"
         },
         {
-          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07a/screenshots/v07a-375x812-drawer-vue.png",
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07a/screenshots/v07a-375x812-drawer-vue.png",
           "sha256": "70124032a0ba4a86d8b64e1ff6bd18c67f64784535b652f18c4efcc55f45d269"
         }
       ],
       "timing_phases": {
-        "prep_s": 0.1304,
-        "body_s": 2.7625,
-        "cleanup_s": 0.295
+        "prep_s": 0.1294,
+        "body_s": 2.5459,
+        "cleanup_s": 0.2665
       }
     },
-    "prep_s": 0.1304,
-    "child_body_s": 2.7625,
-    "cleanup_s": 0.295,
-    "child_internal_wall_s": 3.5347,
-    "outer_wall_s": 4.1131,
+    "prep_s": 0.1294,
+    "child_body_s": 2.5459,
+    "cleanup_s": 0.2665,
+    "child_internal_wall_s": 3.2707,
+    "outer_wall_s": 3.8221,
     "child_exit_code": 0
   },
   "V-07b": {
@@ -1427,7 +1428,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1472,25 +1473,25 @@
       "returned_to_shelf_hash": true,
       "shots": [
         {
-          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07b/screenshots/v07b-settings-375-dark-vue.png",
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07b/screenshots/v07b-settings-375-dark-vue.png",
           "sha256": "47955c0b22cdc8577e51b56f9c8afb73f691fc50f03df197064ad6844b8f63c6"
         },
         {
-          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07b/screenshots/v07b-settings-1200-light-vue.png",
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07b/screenshots/v07b-settings-1200-light-vue.png",
           "sha256": "4c78c7ed528f96a8520c166038f5fc94e13f0ba75c46784bb722e874d63b6aad"
         }
       ],
       "timing_phases": {
-        "prep_s": 0.3809,
-        "body_s": 1.7489,
-        "cleanup_s": 0.2936
+        "prep_s": 0.1372,
+        "body_s": 1.4576,
+        "cleanup_s": 0.2551
       }
     },
-    "prep_s": 0.3809,
-    "child_body_s": 1.7489,
-    "cleanup_s": 0.2936,
-    "child_internal_wall_s": 2.7635,
-    "outer_wall_s": 3.3313,
+    "prep_s": 0.1372,
+    "child_body_s": 1.4576,
+    "cleanup_s": 0.2551,
+    "child_internal_wall_s": 2.1714,
+    "outer_wall_s": 2.7809,
     "child_exit_code": 0
   },
   "V-07c": {
@@ -1498,7 +1499,7 @@
     "profile": "vue",
     "status": "PASS",
     "error": "",
-    "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
+    "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
     "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
     "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
     "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
@@ -1529,20 +1530,20 @@
         "disposed": true
       },
       "shot_before": {
-        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vue-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vue.png",
-        "sha256": "9f76748ce602a46d1db903bad67ae0bdebda00793ef35862ac49f1097cb8d4b3"
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal4-vue-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vue.png",
+        "sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d"
       },
       "timing_phases": {
-        "prep_s": 0.1479,
-        "body_s": 1.2948,
-        "cleanup_s": 0.2358
+        "prep_s": 0.1271,
+        "body_s": 1.2388,
+        "cleanup_s": 0.2587
       }
     },
-    "prep_s": 0.1479,
-    "child_body_s": 1.2948,
-    "cleanup_s": 0.2358,
-    "child_internal_wall_s": 2.0301,
-    "outer_wall_s": 2.6361,
+    "prep_s": 0.1271,
+    "child_body_s": 1.2388,
+    "cleanup_s": 0.2587,
+    "child_internal_wall_s": 1.9543,
+    "outer_wall_s": 2.5043,
     "child_exit_code": 0
   }
 }

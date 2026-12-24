@@ -2682,11 +2682,13 @@ def case_v06a(ctx):
     assert_true(tsrc.get("quote") == tq and isinstance(tval, dict) and tval.get("para_index") == pi_real,
                 "Notes source.quote and para_index both match verified TXT line", {"quote": tsrc.get("quote"), "locator": tloc})
 
-    return {"card1_id": cid1, "card2_id": cid2, "distinct_cards": True, "examples_on_card1": len(c1["examples"]),
-            "dup_example_rejected": a_dup.get("duplicate"), "review_after_restart": c1["review"],
-            "notes_before_after_add_review": [n0, n1], "f03_bad_pi_code": bad_pi.get("code"),
-            "f03_wrong_quote_code": wrong_quote_loc.get("code"), "f03_default_preview_code": pv_omit.get("code"),
-            "f03_txt_para_pi": pi_real, "f03_notes_quote_matches": tsrc.get("quote") == tq}
+    res_a = {"card1_id": cid1, "card2_id": cid2, "distinct_cards": True, "examples_on_card1": len(c1["examples"]),
+             "dup_example_rejected": a_dup.get("duplicate"), "review_after_restart": c1["review"],
+             "notes_before_after_add_review": [n0, n1], "f03_bad_pi_code": bad_pi.get("code"),
+             "f03_wrong_quote_code": wrong_quote_loc.get("code"), "f03_default_preview_code": pv_omit.get("code"),
+             "f03_txt_para_pi": pi_real, "f03_notes_quote_matches": tsrc.get("quote") == tq}
+
+    return res_a
 
 
 def case_v06b(ctx):
@@ -2744,10 +2746,78 @@ def case_v06b(ctx):
     ns3 = ctx.b.post("/api/reader/assist/vocab/note-save", intent_id=iid)
     assert_true(ns3.get("intent", {}).get("status") == "confirmed" and ctx.relay.capture_posts == 1,
                 "confirmed intent re-save short-circuits without extra capture", ns3)
-    return {"preview_columns_ok": True, "pre_confirm_notes_count": 0, "ambiguous_status": ns1["intent"]["status"],
+    res_b = {"preview_columns_ok": True, "pre_confirm_notes_count": 0, "ambiguous_status": ns1["intent"]["status"],
             "upstream_committed_during_ambiguous": len(items_mid), "retry_status": it2.get("status"),
             "capture_posts_total": ctx.relay.capture_posts, "receipt_posts_total": ctx.relay.receipt_posts,
             "note_count_final": len(items), "source_quote_exact": src.get("quote") == rep, "note_id": nid, "operation_id": opid}
+
+    # F-07 TXT revisit (positive real click + tampered para_pi negative) in existing V-06b (direct TXT page open once, no reload).
+    ui_txt_bid, ui_txt_bsh = book_info(ctx, "assist-txt.txt")
+    ui_tq = "A quiet brook runs beside the meadow in spring."
+    st_ui_ch, ui_chj = ctx.b.req("/api/library/chapter?book_id=" + ui_txt_bid + "&number=1")
+    assert_true(st_ui_ch == 200 and isinstance(ui_chj, dict) and ui_chj.get("body"), "TXT chapter 1 fetched for revisit para index", ui_chj)
+    ui_lines = [ln.strip() for ln in str(ui_chj["body"]).strip().split("\n")]
+    ui_pi = next(i for i, ln in enumerate(ui_lines) if ui_tq in ln)
+    ui_card = add_vocab(ctx, ui_txt_bid, ui_txt_bsh, word="meadow", lemma="meadow", meaning="草地TXT卡", translation="meadow",
+                        sense_key="v06b-ui-txt-revisit", ch=1, loc="", quote=ui_tq, sentence=ui_lines[ui_pi], sv=1,
+                        extra={"para_pi": ui_pi})
+    assert_true(ui_card.get("ok") is True, "TXT verified paragraph card added for revisit click", ui_card)
+    ui_cid = ui_card["card_id"]
+    ui_exid = next(e["ex_id"] for e in ui_card["card"]["examples"] if e.get("para_pi") == ui_pi)
+    vl_all = api_in(ctx, "/api/reader/assist/vocab/list", {"book_id": "", "due_only": 0})
+    ui_n_cards = int(vl_all.get("total") or 1)
+
+    page_ui = ctx.open_shell(ctx.ui_origin() + f"/#/book/{ui_txt_bid}/chapter/1", viewport=(1200, 800))
+    page_ui.wait_for_selector("#as-top-toggle", timeout=5000)
+    page_ui.wait_for_function(f"() => (document.body.textContent || '').includes({json.dumps(ui_tq)})", timeout=4000)
+    page_ui.locator("#as-top-toggle button").first.click(timeout=2000)
+    page_ui.locator("#as-tab-vocab").locator("button").first.click(timeout=2000)
+    page_ui.wait_for_function("() => ((document.querySelector('#as-flash-word-box') || {}).textContent || '').length > 0", timeout=2500)
+    for _ in range(min(max(ui_n_cards + 1, 2), 14)):
+        cur_w = page_ui.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+        if "meadow" in cur_w:
+            break
+        page_ui.locator("#as-btn-vocab-next button").first.click(timeout=2000)
+        try:
+            page_ui.wait_for_function("() => ((document.querySelector('#as-flash-word-box') || {}).textContent || '').includes('meadow')", timeout=1200, polling=40)
+        except Exception:
+            pass
+    cur_w = page_ui.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+    assert_true("meadow" in cur_w, "TXT paragraph card shown in flashcard box before revisit click", cur_w)
+    page_ui.locator("#as-btn-vocab-revisit button").first.click(timeout=2000)
+    page_ui.wait_for_function("""(q) => {
+        const st = (document.querySelector('#as-flash-status-box') || {}).textContent || '';
+        const marked = Array.from(document.querySelectorAll('.para-marked')).some(e => (e.textContent || '').includes(q));
+        return st.includes('已定位到原段') && !st.includes('回访响应解析失败') && marked;
+    }""", arg=ui_tq, timeout=2500)
+    st_txt = page_ui.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
+
+    # Negative control on the same real button: tamper only the stored TXT para anchor.
+    vfile = ctx.data_root / "vocabulary.json"
+    saved_vfile = vfile.read_bytes()
+    try:
+        vdoc = json.loads(saved_vfile.decode("utf-8"))
+        changed = False
+        for c in vdoc.get("cards", []):
+            if c.get("card_id") == ui_cid:
+                for ex in c.get("examples", []):
+                    if ex.get("ex_id") == ui_exid:
+                        ex["para_pi"] = 999
+                        changed = True
+        assert_true(changed, "TXT card example found for negative anchor mutation", ui_cid)
+        vfile.write_text(json.dumps(vdoc, ensure_ascii=False), encoding="utf-8")
+        page_ui.locator("#as-btn-vocab-revisit button").first.click(timeout=2000)
+        page_ui.wait_for_function("""(q) => {
+            const st = (document.querySelector('#as-flash-status-box') || {}).textContent || '';
+            const stillMarked = Array.from(document.querySelectorAll('.para-marked')).some(e => (e.textContent || '').includes(q));
+            return st.includes('需重新定位') && st.includes(q) && !stillMarked && (document.body.textContent || '').includes('原书已修订');
+        }""", arg=ui_tq, timeout=2500)
+        st_bad = page_ui.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
+    finally:
+        vfile.write_bytes(saved_vfile)
+    res_b.update({"txt_revisit_status": st_txt, "txt_revisit_para_pi": ui_pi,
+                  "broken_anchor_status": st_bad, "txt_ui_card_id": ui_cid})
+    return res_b
 
 
 def case_v06c(ctx):
@@ -2849,12 +2919,15 @@ def case_v06c(ctx):
     pdf_t.wait_for_function("() => document.body.dataset.page === '2'", timeout=4000)
     page.locator("#as-top-toggle button").first.click(timeout=2500)
     page.locator("#as-tab-vocab").locator("button").first.click(timeout=2500)
-    for _ in range(5):
+    for _ in range(8):
         cur_pw = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
         if "pdfbrookrev" in cur_pw:
             break
         page.locator("#as-btn-vocab-next button").first.click(timeout=2000)
-        page.wait_for_timeout(100)
+        try:
+            page.wait_for_function("() => ((document.querySelector('#as-flash-word-box') || {}).textContent || '').includes('pdfbrookrev')", timeout=1200, polling=40)
+        except Exception:
+            pass
     cur_pw = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
     assert_true("pdfbrookrev" in cur_pw, "PDF revisit card selected in flashcard box", cur_pw)
     page.locator("#as-btn-vocab-revisit button").first.click(timeout=2500)
@@ -2918,7 +2991,7 @@ def case_v06d(ctx):
         page.wait_for_timeout(40)
     assert_true(revs >= 1, "UI grade 记住了 persisted review count", revs)
 
-    # F-07 EPUB + TXT revisit: real clicks on #as-btn-vocab-revisit (folded into V-06d to keep 36 frozen leaves).
+    # F-07 EPUB revisit: real click on #as-btn-vocab-revisit in existing V-06d (EPUB-only to keep leaf light).
     word_box_txt = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
     assert_true("brook" in word_box_txt, "EPUB card still current before revisit click", word_box_txt)
     eng_r = ctx.shell_epub_target(page)
@@ -2929,72 +3002,9 @@ def case_v06d(ctx):
     eng_r.wait_for_function(f"() => !!(window.__readerAssist && window.__readerAssist.lastCitationJump && window.__readerAssist.lastCitationJump.exact && window.__readerAssist.lastCitationJump.quote === {json.dumps(rep)})", timeout=4000)
     jump_epub = eng_r.evaluate("() => window.__readerAssist.lastCitationJump")
     st_epub = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
-
-    txt_bid, txt_bsh = book_info(ctx, "assist-txt.txt")
-    tq_txt = "A quiet brook runs beside the meadow in spring."
-    st_ch, chj = ctx.b.req("/api/library/chapter?book_id=" + txt_bid + "&number=1")
-    assert_true(st_ch == 200 and isinstance(chj, dict) and chj.get("body"), "TXT chapter 1 fetched for revisit para index", chj)
-    tlines = [ln.strip() for ln in str(chj["body"]).strip().split("\n")]
-    pi_real = next(i for i, ln in enumerate(tlines) if tq_txt in ln)
-    txt_card = add_vocab(ctx, txt_bid, txt_bsh, word="meadow", lemma="meadow", meaning="草地TXT卡", translation="meadow",
-                        sense_key="v06d-txt-card", ch=1, loc="", quote=tq_txt, sentence=tlines[pi_real], sv=1,
-                        extra={"para_pi": pi_real})
-    assert_true(txt_card.get("ok") is True, "TXT verified paragraph card added for revisit click", txt_card)
-    tx_cid = txt_card["card_id"]
-    tx_exid = next(e["ex_id"] for e in txt_card["card"]["examples"] if e.get("para_pi") == pi_real)
-
-    page.evaluate("(h) => { window.location.hash = h; }", f"#/book/{txt_bid}/chapter/1")
-    page.reload(wait_until="domcontentloaded", timeout=6000)
-    page.wait_for_selector("#as-top-toggle", timeout=5000)
-    page.wait_for_function(f"() => (document.body.textContent || '').includes({json.dumps(tq_txt)})", timeout=4000)
-    page.locator("#as-top-toggle button").first.click(timeout=2000)
-    page.locator("#as-tab-vocab").locator("button").first.click(timeout=2000)
-    page.wait_for_function("() => ((document.querySelector('#as-flash-word-box') || {}).textContent || '').length > 0", timeout=3000)
-    for _ in range(4):
-        cur_w = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
-        if "meadow" in cur_w:
-            break
-        page.locator("#as-btn-vocab-next button").first.click(timeout=2000)
-        page.wait_for_timeout(100)
-    cur_w = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
-    assert_true("meadow" in cur_w, "TXT paragraph card shown in flashcard box before revisit click", cur_w)
-    page.locator("#as-btn-vocab-revisit button").first.click(timeout=2000)
-    page.wait_for_function("""(q) => {
-        const st = (document.querySelector('#as-flash-status-box') || {}).textContent || '';
-        const marked = Array.from(document.querySelectorAll('.para-marked')).some(e => (e.textContent || '').includes(q));
-        return st.includes('已定位到原段') && !st.includes('回访响应解析失败') && marked;
-    }""", arg=tq_txt, timeout=3000)
-    st_txt = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
-
-    # Negative control on the same real button: tamper only the stored TXT para anchor.
-    vfile = ctx.data_root / "vocabulary.json"
-    saved_vfile = vfile.read_bytes()
-    try:
-        vdoc = json.loads(saved_vfile.decode("utf-8"))
-        changed = False
-        for c in vdoc.get("cards", []):
-            if c.get("card_id") == tx_cid:
-                for ex in c.get("examples", []):
-                    if ex.get("ex_id") == tx_exid:
-                        ex["para_pi"] = 999
-                        changed = True
-        assert_true(changed, "TXT card example found for negative anchor mutation", tx_cid)
-        vfile.write_text(json.dumps(vdoc, ensure_ascii=False), encoding="utf-8")
-        page.locator("#as-btn-vocab-revisit button").first.click(timeout=2500)
-        page.wait_for_function("""(q) => {
-            const st = (document.querySelector('#as-flash-status-box') || {}).textContent || '';
-            const stillMarked = Array.from(document.querySelectorAll('.para-marked')).some(e => (e.textContent || '').includes(q));
-            return st.includes('需重新定位') && st.includes(q) && !stillMarked && (document.body.textContent || '').includes('原书已修订');
-        }""", arg=tq_txt, timeout=3000)
-        st_bad = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
-    finally:
-        vfile.write_bytes(saved_vfile)
-
     return {"preview_excerpt": prev_box[:180], "notes_before_confirm": 0, "notes_after_confirm": len(items),
             "review_count_after_good": revs, "shot": shot_prev,
-            "epub_revisit_status": st_epub, "epub_revisit_jump": jump_epub,
-            "txt_revisit_status": st_txt, "txt_revisit_para_pi": pi_real,
-            "broken_anchor_status": st_bad}
+            "epub_revisit_status": st_epub, "epub_revisit_jump": jump_epub}
 
 
 # ── V-07 leaves ──
@@ -3006,7 +3016,7 @@ def case_v07a(ctx):
     page.wait_for_selector("#as-top-toggle", timeout=6000)
     eng_t = ctx.shell_epub_target(page)
     page.set_viewport_size({"width": 1200, "height": 800})
-    page.wait_for_timeout(200)
+    page.wait_for_function("() => window.innerWidth === 1200", timeout=1000)
 
     page.locator("#as-top-toggle button").first.click()
     page.wait_for_selector("#as-pane-lookup", state="visible", timeout=3000)
@@ -3039,7 +3049,7 @@ def case_v07a(ctx):
         document.documentElement.classList.add('dark');
         document.body.classList.add('dark');
     }""")
-    page.wait_for_timeout(120)
+    page.wait_for_timeout(40)
     engine_theme_dark = eng_t.evaluate("() => window.__reader.appliedSettings.theme")
     shot_dark = ctx.screenshot(page, "v07a-1200-dark-drawer")
 
@@ -3062,7 +3072,7 @@ def case_v07a(ctx):
 
     # Narrow 375x812 viewport.
     page.set_viewport_size({"width": 375, "height": 812})
-    page.wait_for_timeout(200)
+    page.wait_for_function("() => window.innerWidth === 375", timeout=1000)
     narrow = page.evaluate("""() => {
         const closeB = document.querySelector('#as-close-wrap button');
         const cr = closeB.getBoundingClientRect();
@@ -3300,7 +3310,7 @@ def machine_build_occupancy():
                 continue
             nm = (p.info.get("name") or "").lower()
             cl = " ".join(p.info.get("cmdline") or [])
-            if nm in ("cargo.exe", "rustc.exe"):
+            if nm in ("cargo.exe", "rustc.exe", "nextest.exe", "cargo-nextest.exe"):
                 procs.append({"pid": p.info["pid"], "name": nm, "cmd": cl[:180]})
     except Exception as e:
         return {"unknown": True, "error": str(e), "count": -1, "procs": []}
