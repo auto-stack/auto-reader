@@ -1,10 +1,10 @@
 ---
 plan_id: READER-018
-status: drafting
+status: executing
 feature_name: 高级书库与知识笔记
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-24
 plan_revision: 1
 current_step: 0
 total_steps: 10
@@ -150,6 +150,8 @@ r1 草案。把整理、全库检索、标注、笔记和资料导出连成完�
 - [ ] T-09 · merge · 依 T-08 通过。复验组合和导航、登记提交与残余边界并归档。AC-07。
 
 ## 9. 复审记录
+
+- 2026-12-24 · stage: work | plan_id: READER-018 | plan_revision: 1 | task: T-00（进行中） | outcome: progress | worktree=`D:/autostack/.wt/reader-018/auto-reader`，branch=`codex/reader-018-dev`，实际基线 `d553016`（原 `base_commit=ed89488` 溯源保留，含已归档 015～017）。已核验计划内 71 处 Readest 固定提交链接：50 个唯一文件均存在、行号均在范围内、SHA 均为 `3cc39ad7…`（JSON 在 `D:/autostack/plan-artifacts/reader-018/t00/readest-refs.json`）。继续完成检索选型、基线与接收方探查。
 
 - stage: new | plan_id: READER-018 | plan_revision: 1 | outcome: pass | next: work T-00。按七计划讨论与先出图后开发要求起草，依据 Reader `ed89488`、Readest `3cc39ad7`。待实施和独立复审。
 
