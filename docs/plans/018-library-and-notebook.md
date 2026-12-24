@@ -159,6 +159,8 @@ r1 草案。把整理、全库检索、标注、笔记和资料导出连成完�
 
 ## 9. 复审记录
 
+- 2026-12-25 · stage: work | plan_id: READER-018 | plan_revision: 1 | task: T-05（Jade 前置核查与报告补充） | outcome: progress | worktree commit `fe2f1ec`。核查当前 `D:/autostack/auto-jade` 检出：后端 api 仅有 ws_root/tree/read_wiki/read_source/write_wiki/search_wiki/create_page/daily_note 等本地 Wiki 路由（模块 api/drafts/lifecycle/util/wsys），没有面向外部知识库的“接收授权 Notes 引用/最小出处/幂等 receipt/撤销”公共入口，也无授权 scope。按计划 §10，登记最小前置（Jade 公共接入层 + 认证 scope/receive-reference 端点 + receipt + 撤销 + 稳定引用解析 + 示例凭据）；**AC-04 Jade 腿未闭合，不以本地导出或 create_page/write_wiki 伪装交接**。已将核查写入计划 §10「T-05 Jade 前置核查（2026-12-25）」与 `docs/reports/reader-018.md` §5，并补充后续 live 多页签/冲突/主窗口改文 scratch 证据（fe2f1ec 报告提交；证据见 `docs/plans/evidence/018/t05-nbtabs-smoke/`）。本轮仅文档/核查，未运行产品测试。
+
 - 2026-12-25 · stage: work | plan_id: READER-018 | plan_revision: 1 | task: T-05（冲突 Rebase/Submit 与主窗口改文回访，进行中） | outcome: progress | worktree commit `9eac59b`。扩展 live Notes smoke：在 Conflict 状态点 `Rebase`→`Submit`，轮询 `note_get` 得 n-1 body=`CONFLICT DRAFT keep me`、revision 4（冲突解除且本地稿被认领）；随后 `note/update expected_revision=4` 把 n-1 改为 `MAIN WINDOW edited body`，点 n-2 页签再切回 n-1 页签，textarea 显示 `MAIN WINDOW edited body`、pageerrors[]。截图 `conflict-resolved.png`、`main-window-revisit.png` 与更新 summary 固化 `docs/plans/evidence/018/t05-nbtabs-smoke/`。仍未验证/未做：Notes 真主窗口进程改文（此处经同一 API simulated）、Jade 显式引用交接/撤销授权、多页签跨 reload 持久化；上述 smoke 未并入永久 gate。
 
 - 2026-12-25 · stage: work | plan_id: READER-018 | plan_revision: 1 | task: T-05（真实 Notes 修订冲突 UI，进行中） | outcome: progress | worktree commit `265dccb`。扩展 live Notes multi-tab smoke：切回 n-1 页签后 `note_get` 见 revision=2、body=DRAFT TAB ONE unsaved text（恢复的未提交稿经自动保存持久化）；随后外部 `/api/fp/note/update expected_revision=2` 成功把 n-1 推到 revision=3 body=`external edit: server truth`；等待约 1.6s 后把 textarea 改为 `CONFLICT DRAFT keep me`，2.5s 后 body 文本出现 `Conflict` 且显示服务器 external 正文，textarea 仍保留本地冲突草稿，pageerrors[]。截图 `conflict.png` 与更新 summary 固化 `docs/plans/evidence/018/t05-nbtabs-smoke/`。该 scratch 仍不在永久 gate；Rebase/Submit 后冲突解除、Notes 主窗口改文（冷回读）、Jade 交接/撤销授权、跨 reload 页签持久化未验证。
@@ -215,4 +217,6 @@ r1 草案。把整理、全库检索、标注、笔记和资料导出连成完�
 
 - T-00 由 Reader 负责人对千书固定样本记录冷载、热查、索引时间、磁盘和内存，核对 009 移交预算。未确定预算前不报性能通过。以两端均可中断和恢复为选型前置。
 - Reader、Notes、Jade 和 AutoOS 负责人核实现有公开交接及撤销方式，提供可复验的开发授权、版本和示例后启动真实交接。若缺能力，登记最小前置，禁止用伪成功关闭 AC-04。
+
+- T-05 Jade 前置核查（2026-12-25）：检查当前 `D:/autostack/auto-jade` 检出。其后端 `src/back/api.at` 仍只暴露本地 Wiki API（ws_root/tree/read_wiki/read_source/write_wiki/search_wiki/create_page/daily_note 等）；模块只有 api/drafts/lifecycle/util/wsys，未发现可供外部知识库调用的「接收授权 Notes 引用 / 最小出处 / 幂等回执 / 撤销」公共入口，也无授权 scope 语义。按本节“缺能力登记最小前置，禁止伪成功关闭 AC-04”：AC-04 的 Jade 腿未闭合，V-05 的 Jade 接收/拒绝/冷回访不得计为通过；不采用本地导出或 create_page/write_wiki 伪装交接。最小前置 = Jade 公共接入层：带认证 scope 的 receive-reference 端点、接收 receipt（幂等键+接受/拒绝状态）、撤销入口、稳定引用解析（含原文版本身份）、示例与授权测试凭据；补齐后另行实现与验证。
 - 手写与校对由 Reader、AutoUI 在 T-00 列出重排和触笔可行性证据，再由产品负责人决定纳入修订或保留缺口。云端删除与跨设备行为随 020 核验，系统深链注册由 021 核验，均需按单项留存。
