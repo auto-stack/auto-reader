@@ -1,12 +1,12 @@
 ---
 plan_id: READER-017
-status: executing
+status: reviewed
 feature_name: 智能辅助阅读
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 6
+current_step: 8
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -166,8 +166,8 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 - [x] T-03 · work · 依 T-01。实现 `translation.at` 和 `reading_query.at`，核验双语及带出处的问答。V-03～04，AC-02。
 - [x] T-04 · work · 依 T-01，录音联测依 016 配对接口。完成 `read_aloud.at`、跟随、计时和释放。V-05，AC-03。
 - [x] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
-- [ ] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
-- [ ] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
+- [x] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
+- [x] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
 - [ ] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
 - [ ] T-09 · merge · 依 T-08。核主干、留存具名证据并按 `wt-guard` 保护检查清理工作树与 scratch。AC-06。
 
@@ -208,3 +208,6 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 
 - 2026-12-24 · stage: review | review_scope: occupancy-verification | plan_id: READER-017 | plan_revision: 2 | outcome: needs_fix | reviewed_commit: 034f982c9a70c8c252ae5a05a3a43a8a90d349ec | review_doc_pending_pure_doc_commit: docs/reviews/reader-017-r4.md（字节原文先留存 scratch `reader-017-r4-review-preserve.md`，为保持分支 HEAD 与 reviewed_commit `034f982` 逐字相等供纯占用重跑，将与其后 occupancy-only Review 一并做纯 Review 文档提交） | affected: 仅 AC-05 的干净窗 vm 计时验证；T-06 暂按惯例重开标记（work 6/7，current_step 6，但零代码/脚本/二进制修改），T-07～T-09 [ ] | reviewer: Kimi Code 独立 reviewer 子代理（自 r1 resume 同一独立非实现会话） | r4 reviewer 独立 AST 条件+消息审计确认 279/279 断言零删减、`LEAVES=36`、`TIME_LIMIT_S=10.0`、`plan_revision: 2` 不变、快照 `src` 与工作树 `src` 0 差异、`script_sha256=6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92`；108 次亲跑子进程回执功能断言 100% PASS（error 空）。reviewer 亲跑 `vue` 全量 **36/36 PASS**（max `V-02f` 4.2056s、wall 90.509s、外层预批等待 47.277s、批内 rustc 0.0s）；r4 编排修复本身确认有效（`vm` 首跑 `V-06b` 7.9971s/`V-06c` 7.318s/`V-06d` 7.3866s 在 79.191s rustc 侵入下仍全过）。两次 `vm` 因外部环境未闭合计时门：首跑未改旧叶 `V-05b` outer 10.1668s（功能 PASS，批内 rustc 侵入 79.191s，预批等 1028.569s）；次跑批内 rustc 仅 1.099s 但非 rustc 外部 `auto-ui-tool` 循环使批均 CPU 达 52.21%（work 干净批仅 35.65%），`V-06d` 11.5793s、`V-07a` 13.5323s（原目录均保留未删）；第三次纯 CPU 门（45s 均值 <32%）等满 1200.72s 未放批超时（`best45_mean_cpu=38.72%`）。所有超线原值已在 r4 Review 正文完整自包含记录。
 - 2026-12-24 · orchestrator 授权（occupancy-only 纯占用确认，零代码/脚本/二进制改动）：按 r4 Review 建议，主代理编排器显式批准**在不改任何代码/测试/脚本/二进制的前提下**做干净窗纯重跑与 occupancy-only 窄确认：`reviewed_commit` 固定 `034f982c9a70c8c252ae5a05a3a43a8a90d349ec`、`script_sha256` 固定 `6491e812…`、二进制 `a5f3dab7…` 与 manifest 不变，零构建。外部占用门（git 外 scratch 脚本）改为严格阻断一切外部 `rustc.exe` 且总 CPU 水位阈值（结合已证可过的低 CPU 窗，批内监控 `rustc` 活跃秒与非 rustc 高 CPU 秒供透明核验）；跑出完整 `vm` 36/36 PASS、exit 0、每叶 outer ≤10.000s 的干净批后，由 reviewer 做 occupancy-only 窄确认（只核回执/四重 sha/≤10s/断言未变与占用事实，按纪律保留并披露失败尝试，不做代码修复审查）。非阻断小项（`wrapper-pre-wait.log` 的 `.gitignore` 忽略需 merge 时 `git add -f`、报告 §12 补 r4/r5 Review 链接与 4 位小数显示）留 merge 文案提交处理，不为此移动 `reviewed_commit`。
+
+- 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 2 | task: T-06（occupancy-only 冻结树交接确认） | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | reviewed_commit 固定 `034f982c9a70c8c252ae5a05a3a43a8a90d349ec`、script_sha256 `6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92`、binary `a5f3dab7…` 与 manifest `5b79dc0a…` 零漂移（零代码/测试/二进制改动、零构建）。编排器干净占用窗旁证批 `runs/occ-clean-work-vm-1` 36/36 PASS exit 0 max outer 9.7371s 交付独立 occupancy-only reviewer 确认。
+- 2026-12-24 · stage: review | review_scope: final | plan_id: READER-017 | plan_revision: 2 | outcome: pass | reviewed_commit: 034f982c9a70c8c252ae5a05a3a43a8a90d349ec | review_doc: [docs/reviews/reader-017-r5.md](../reviews/reader-017-r5.md) @ `3fb67719aae5568cebc942ebcef1dfb582b7999c`（r4 独立 Review `docs/reviews/reader-017-r4.md` @ `eb9c7d10e188916e3b5d4ac22ce685895d7e38d9` 为其纯文档父提交；二者对 `034f982` 的 `src`/`tests`/`docs/specs`/`pac.at` 0 diff，`reviewed_commit` 固定不变） | affected: AC-05 独立终审 pass 闭合（F-07 与 F-08 均 CLOSED，AC-01～AC-04 成立，AC-06 与 T-08/T-09 留 merge）；T-00～T-07 全 [x]（8/8），T-08/T-09 [ ]，status: reviewed，current_step: 8，plan_revision: 2 保持 | reviewer: Kimi Code 独立 reviewer 子代理（自 r1 resume 同一独立非实现会话） | reviewer occupancy-only 亲跑完整 `vm`（`occ_clean_run.py` `--cpu-max-pct 47.0 --streak-s 20`，目录 `review-occ/r5-vm-1`）第 1 次尝试即 36/36 PASS、7 父组全 PASS、exit 0、单叶 outer 全 ≤10.000s（max `V-02f` 9.7443s，`V-06b/c/d` 8.2391/7.7305/8.1865s），外层预批等待 22.83s、脚本内 `resource_wait_s` 0.082s、批内 `rustc` 侵入 0.0s、批均 CPU 32.2%，runner `total_outer_wall_s` 188.519s；scratch 副本 `--collect` exit 0，`--self-test` 9/9 PASS。复用其 r4 亲跑全绿 `vue` 批（同 script/binary sha，36/36 PASS max 4.2056s）并核验 work 固化 C_r4 72 回执 sha 未变全 ≤10s、scratch `--collect` 双轨 exit 0。历史 r1/r3/r4 超线原值已在各自 Review 自包含永久保留。下一步交 merge T-08/T-09（`prepared`/`landed`/`canonical_verified`/`archived`/`cleaned` 五 checkpoint）。
