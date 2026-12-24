@@ -1,0 +1,562 @@
+// library_search.at — READER-018 T-03 全库原文索引与跨书检索。
+//
+// 索引：<data>/library-search/<book_id>/manifest.json + seg-<chapter>.json。
+// 身份 = book_id + source_hash + parser_revision(fmt→"ls1:<fmt>:v1") + index_version("ls1")。
+// 逐章建索引（一章一个 segment 文件，写后读回校验）；manifest 只在全部
+// 章处理完后写 state:"ready"（或 state:"skipped", reason:"no_text"）。
+// 建索引进度状态 <data>/library-search/state.json；可分步（step）并在
+// 任何一步后停（cancel），再次 start 从 cursor 续建；rebuild 把 cursor 归 0。
+//
+// 检索只遍历当前 library.json 中的活跃书；manifest 身份任一不符即跳过
+// （stale/corrupt），不会返回旧 revision 的命中。共享笔记不在本地索引，
+// 其检索仍由 Notes 服务按其授权范围裁剪（经既有 /api/fp/note/search）。
+//
+// 返回的 start/end 是 trim 后段文本内的 UTF-8 字节偏移（与 searchv2 同口径），
+// 同段多次出现逐命中返回（occurrence 1-based）；query ≤200 字节。
+
+use pathx: json_escape, join, mkdirs
+use library: data_dir, books_json, book_json, chapter_json
+use hashx: ph1
+
+fn ls_index_version() str {
+    return "ls1"
+}
+
+fn ls_parser_rev(fmt str) str {
+    return "ls1:" + fmt + ":v1"
+}
+
+pub fn ls_root() str {
+    return join(data_dir(), "library-search")
+}
+
+fn ls_state_path() str {
+    return ls_root() + "/state.json"
+}
+
+fn ls_dir(bid str) str {
+    return join(ls_root(), bid)
+}
+
+fn ls_manifest_path(bid str) str {
+    return join(ls_dir(bid), "manifest.json")
+}
+
+fn ls_seg_path(bid str, ch int) str {
+    return ls_dir(bid) + "/seg-" + ch.to_string() + ".json"
+}
+
+fn ls_jstr(s str) str {
+    return json.encode(s)
+}
+
+fn ls_err(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn ls_ok(extra str) str {
+    var out str = "{\"ok\":true"
+    if extra != "" {
+        out = out + "," + extra
+    }
+    out = out + "}"
+    return out
+}
+
+fn ls_bt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn ls_state_default() str {
+    return "{\"version\":1,\"building\":false,\"cursor\":0,\"total\":0,\"built\":0,\"skipped\":0,\"failed\":0,\"updated_at\":0}"
+}
+
+fn ls_state_read() str {
+    let p str = ls_state_path()
+    if !fs.exists(p) { return ls_state_default() }
+    let raw str = fs.read_text(p)
+    if raw == "" { return ls_state_default() }
+    try {
+        let s = json.parse(raw)
+        if s.version != 1 { return ls_state_default() }
+        let cur int = s.cursor
+        let tot int = s.total
+        var out str = "{\"version\":1,\"building\":" + ls_bt(s.building) + ",\"cursor\":" + cur.to_string()
+        out = out + ",\"total\":" + tot.to_string() + ",\"built\":" + ("" + s.built) + ",\"skipped\":" + ("" + s.skipped) + ",\"failed\":" + ("" + s.failed)
+        out = out + ",\"updated_at\":" + ("" + s.updated_at) + "}"
+        return out
+    } catch {
+        return ls_state_default()
+    }
+    return ls_state_default()
+}
+
+fn ls_state_write(text str) int {
+    let rc int = mkdirs(ls_root())
+    if rc != 0 { return rc }
+    return fs.write_text(ls_state_path(), text)
+}
+
+/// 返回 manifest 状态：ready|not_indexed|no_text|stale|corrupt|failed。
+fn ls_manifest_state(bid str, src_hash str, fmt str) str {
+    if bid.find("/") >= 0 || bid.find("..") >= 0 { return "corrupt" }
+    let p str = ls_manifest_path(bid)
+    if !fs.exists(p) { return "not_indexed" }
+    if fs.is_dir(p) { return "corrupt" }
+    if fs.file_size(p) > 4194304 { return "corrupt" }
+    let raw str = fs.read_text(p)
+    if raw == "" { return "corrupt" }
+    try {
+        let m = json.parse(raw)
+        if m.version != 1 { return "stale" }
+        if ("" + m.index_version) != ls_index_version() { return "stale" }
+        if ("" + m.book_id) != bid { return "corrupt" }
+        if ("" + m.source_hash) != src_hash { return "stale" }
+        if ("" + m.parser_revision) != ls_parser_rev(fmt) { return "stale" }
+        let st str = "" + m.state
+        if st == "ready" { return "ready" }
+        if st == "skipped" { return "no_text" }
+        return "failed"
+    } catch {
+        return "corrupt"
+    }
+    return "corrupt"
+}
+
+/// 取当前活跃书的 JSON 文本（不足时返回空串）。
+fn ls_book_records() str {
+    let raw str = books_json()
+    if raw == "" { return "" }
+    return raw
+}
+
+fn ls_write_manifest(bid str, source_hash str, fmt str, chn int, text_bytes int, seg_list str, state str, reason str) str {
+    let now int = time.now_sec()
+    var man str = "{\"version\":1,\"book_id\":" + ls_jstr(bid) + ",\"source_hash\":" + ls_jstr(source_hash)
+    man = man + ",\"parser_revision\":" + ls_jstr(ls_parser_rev(fmt)) + ",\"index_version\":" + ls_jstr(ls_index_version())
+    man = man + ",\"state\":" + ls_jstr(state) + ",\"reason\":" + ls_jstr(reason) + ",\"chapters\":" + chn.to_string()
+    man = man + ",\"text_bytes\":" + text_bytes.to_string() + ",\"segments\":[" + seg_list + "],\"built_at\":" + now.to_string() + "}"
+    let p str = ls_manifest_path(bid)
+    let wrc int = fs.write_text(p, man)
+    if wrc != 0 { return "write_failed" }
+    let back str = fs.read_text(p)
+    if back != man { return "readback_failed" }
+    return ""
+}
+
+/// 逐章建一本书的段索引；返回 {"state":"ready|skipped|failed","reason":...} JSON。
+fn ls_build_book(bid str, src_hash str, fmt str, chn int) str {
+    let dir str = ls_dir(bid)
+    let mk int = mkdirs(dir)
+    if mk != 0 {
+        return "{\"state\":\"failed\",\"reason\":\"index_dir_failed\"}"
+    }
+    var entries_total int = 0
+    var text_bytes int = 0
+    var seg_list str = ""
+    var has_text bool = false
+    var failed str = ""
+    var ch int = 1
+    while ch <= chn {
+        if failed != "" { break }
+        let cj str = chapter_json(bid, ch)
+        var ctitle str = ""
+        var body str = ""
+        var missing bool = true
+        try {
+            let c = json.parse(cj)
+            ctitle = "" + c.title
+            body = "" + c.body
+            missing = false
+            if ctitle == "内容缺失" { missing = true }
+            if ctitle == "章节不存在" { missing = true }
+        } catch {
+            missing = true
+        }
+        if !missing {
+            let lines = body.split("\n")
+            var entries str = ""
+            var ec int = 0
+            var idx int = 0
+            while idx < lines.len() {
+                let rawline str = "" + lines[idx]
+                let ln str = rawline.trim()
+                if ln != "" {
+                    if ec > 0 { entries = entries + "," }
+                    var e str = "{\"chapter\":" + ch.to_string() + ",\"para\":" + idx.to_string() + ",\"text\":" + ls_jstr(ln) + "}"
+                    entries = entries + e
+                    ec = ec + 1
+                    entries_total = entries_total + 1
+                    text_bytes = text_bytes + ln.len()
+                }
+                idx = idx + 1
+            }
+            var seg_text str = "{\"version\":1,\"chapter\":" + ch.to_string() + ",\"title\":" + ls_jstr(ctitle) + ",\"entries\":[" + entries + "]}"
+            let sp str = ls_seg_path(bid, ch)
+            let sw int = fs.write_text(sp, seg_text)
+            if sw != 0 {
+                failed = "seg_write_failed"
+            } else {
+                let rb str = fs.read_text(sp)
+                if rb != seg_text {
+                    failed = "seg_readback_failed"
+                }
+            }
+            if failed == "" {
+                let sha str = ph1(seg_text, seg_text.len())
+                var sj str = "{\"chapter\":" + ch.to_string() + ",\"file\":\"seg-" + ch.to_string() + ".json\",\"sha256\":\"" + sha + "\",\"entries\":" + ec.to_string() + "}"
+                if seg_list != "" { seg_list = seg_list + "," }
+                seg_list = seg_list + sj
+                if ec > 0 { has_text = true }
+            }
+        }
+        ch = ch + 1
+    }
+    if failed != "" {
+        return "{\"state\":\"failed\",\"reason\":" + ls_jstr(failed) + "}"
+    }
+    if !has_text {
+        let werr str = ls_write_manifest(bid, src_hash, fmt, chn, 0, seg_list, "skipped", "no_text")
+        if werr != "" {
+            return "{\"state\":\"failed\",\"reason\":" + ls_jstr(werr) + "}"
+        }
+        return "{\"state\":\"skipped\",\"reason\":\"no_text\"}"
+    }
+    let merr str = ls_write_manifest(bid, src_hash, fmt, chn, text_bytes, seg_list, "ready", "")
+    if merr != "" {
+        return "{\"state\":\"failed\",\"reason\":" + ls_jstr(merr) + "}"
+    }
+    return "{\"state\":\"ready\",\"reason\":\"\",\"entries\":" + entries_total.to_string() + ",\"text_bytes\":" + text_bytes.to_string() + "}"
+}
+
+fn ls_state_set_int(text str, fieldname str, value int) str {
+    return text
+}
+
+fn ls_state_put(building bool, cursor int, total int, built int, skipped int, failed int) int {
+    let now int = time.now_sec()
+    var s str = "{\"version\":1,\"building\":" + ls_bt(building) + ",\"cursor\":" + cursor.to_string()
+    s = s + ",\"total\":" + total.to_string() + ",\"built\":" + built.to_string() + ",\"skipped\":" + skipped.to_string()
+    s = s + ",\"failed\":" + failed.to_string() + ",\"updated_at\":" + now.to_string() + "}"
+    return ls_state_write(s)
+}
+
+/// 统计覆盖/过期/未建/缺文本/失败（遍历当前活跃书）。
+fn ls_status_counts_json() str {
+    let raw str = ls_book_records()
+    if raw == "" { return "{\"total\":0,\"ready\":0,\"stale\":0,\"missing\":0,\"no_text\":0,\"failed\":0,\"corrupt\":0}" }
+    var total int = 0
+    var ready int = 0
+    var stale int = 0
+    var missing int = 0
+    var no_text int = 0
+    var failed int = 0
+    var corrupt int = 0
+    try {
+        let lib = json.parse(raw)
+        for b in lib.books {
+            let bid str = "" + b.book_id
+            let src str = "" + b.source_hash
+            let fmt str = "" + b.format
+            let st str = ls_manifest_state(bid, src, fmt)
+            total = total + 1
+            if st == "ready" { ready = ready + 1 }
+            if st == "stale" { stale = stale + 1 }
+            if st == "not_indexed" { missing = missing + 1 }
+            if st == "no_text" { no_text = no_text + 1 }
+            if st == "failed" { failed = failed + 1 }
+            if st == "corrupt" { corrupt = corrupt + 1 }
+        }
+    } catch {
+        return "{\"error\":\"library data invalid\",\"total\":0}"
+    }
+    var out str = "{\"total\":" + total.to_string() + ",\"ready\":" + ready.to_string() + ",\"stale\":" + stale.to_string()
+    out = out + ",\"missing\":" + missing.to_string() + ",\"no_text\":" + no_text.to_string() + ",\"failed\":" + failed.to_string() + ",\"corrupt\":" + corrupt.to_string() + "}"
+    return out
+}
+
+/// POST /api/library/search-index/manage — payload JSON 操作。
+/// {op:"status"} | {op:"start"} | {op:"step",limit:N} | {op:"cancel"} | {op:"rebuild"}。
+pub fn search_index_manage_json(payload str) str {
+    var p = json.parse("{}")
+    try {
+        p = json.parse(payload)
+    } catch {
+        return ls_err("payload invalid")
+    }
+    var opstr str = ""
+    try {
+        opstr = "" + p.op
+    } catch {
+        return ls_err("op required")
+    }
+    if opstr == "status" {
+        var out str = "{\"ok\":true,\"state\":" + ls_state_read() + ",\"counts\":" + ls_status_counts_json() + "}"
+        return out
+    }
+    if opstr == "cancel" {
+        let st = json.parse(ls_state_read())
+        let cursor int = st.cursor
+        let total int = st.total
+        let built int = st.built
+        let skipped int = st.skipped
+        let failed int = st.failed
+        let rc int = ls_state_put(false, cursor, total, built, skipped, failed)
+        if rc != 0 { return ls_err("state write failed") }
+        var out2 str = "{\"ok\":true,\"state\":" + ls_state_read() + "}"
+        return out2
+    }
+    if opstr == "rebuild" || opstr == "start" {
+        let raw str = ls_book_records()
+        if raw == "" { return ls_err("library unavailable") }
+        var total int = 0
+        try {
+            let lib = json.parse(raw)
+            total = lib.books.len()
+        } catch {
+            return ls_err("library data invalid")
+        }
+        let old = json.parse(ls_state_read())
+        var cursor int = 0
+        if opstr == "start" {
+            try { cursor = old.cursor } catch { }
+            if cursor < 0 || cursor > total { cursor = 0 }
+        }
+        let rc2 int = ls_state_put(true, cursor, total, 0, 0, 0)
+        if rc2 != 0 { return ls_err("state write failed") }
+        var out3 str = "{\"ok\":true,\"state\":" + ls_state_read() + "}"
+        return out3
+    }
+    if opstr == "step" {
+        var lim int = 4
+        try { lim = p.limit } catch { }
+        if lim < 1 { lim = 1 }
+        if lim > 64 { lim = 64 }
+        let st_text str = ls_state_read()
+        let st = json.parse(st_text)
+        if st.building != true { return ls_err("index build not started") }
+        let raw str = ls_book_records()
+        if raw == "" { return ls_err("library unavailable") }
+        var lib = json.parse("{}")
+        try { lib = json.parse(raw) } catch { return ls_err("library data invalid") }
+        let total int = lib.books.len()
+        var cursor int = st.cursor
+        var built int = st.built
+        var skipped int = st.skipped
+        var failed int = st.failed
+        var done int = 0
+        while done < lim && cursor < total {
+            let book = lib.books[cursor]
+            let bid str = "" + book.book_id
+            let src str = "" + book.source_hash
+            let fmt str = "" + book.format
+            let chn int = book.chapter_count
+            let st0 str = ls_manifest_state(bid, src, fmt)
+            if st0 == "ready" {
+                built = built + 1
+            } else {
+                let rstr str = ls_build_book(bid, src, fmt, chn)
+                var stt str = ""
+                try {
+                    let robj = json.parse(rstr)
+                    stt = "" + robj.state
+                } catch {
+                    stt = "failed"
+                }
+                if stt == "ready" { built = built + 1 }
+                if stt == "skipped" { skipped = skipped + 1 }
+                if stt != "ready" && stt != "skipped" { failed = failed + 1 }
+            }
+            cursor = cursor + 1
+            done = done + 1
+        }
+        var building bool = true
+        if cursor >= total { building = false }
+        let rc3 int = ls_state_put(building, cursor, total, built, skipped, failed)
+        if rc3 != 0 { return ls_err("state write failed") }
+        var out4 str = "{\"ok\":true,\"state\":" + ls_state_read() + "}"
+        return out4
+    }
+    return ls_err("unknown op: " + opstr)
+}
+
+fn ls_hits_append(acc str, bid str, title str, author str, fmt str, ch int, ctitle str, para int, start int, end int, occ int, text str) str {
+    var out str = acc
+    if out != "" { out = out + "," }
+    out = out + "{\"book_id\":" + ls_jstr(bid) + ",\"title\":" + ls_jstr(title) + ",\"author\":" + ls_jstr(author)
+    out = out + ",\"format\":" + ls_jstr(fmt) + ",\"chapter_number\":" + ch.to_string()
+    out = out + ",\"chapter_title\":" + ls_jstr(ctitle) + ",\"para_idx\":" + para.to_string()
+    out = out + ",\"start\":" + start.to_string() + ",\"end\":" + end.to_string() + ",\"occurrence\":" + occ.to_string()
+    out = out + ",\"para_text\":" + ls_jstr(text) + "}"
+    return out
+}
+
+/// 跨书原文检索。返回 O(n) 命中分页与覆盖情况/跳过原因。
+/// 超过扫描预算（字节）时 truncated:true 并停止扫描（可继续用更窄 query 检索）。
+pub fn search_all_json(query str, match_case int, offset int, limit int, book_ids_json str) str {
+    let q0 str = query.trim()
+    if q0 == "" { return ls_err("query required") }
+    if q0.len() > 200 { return ls_err("query too long (<=200 bytes)") }
+    if offset < 0 { return ls_err("offset must be >= 0") }
+    var lim int = limit
+    if lim == 0 { lim = 50 }
+    if lim < 1 { return ls_err("limit must be >= 1") }
+    if lim > 200 { return ls_err("limit too large (<=200)") }
+    var filt str = ""
+    if book_ids_json.trim() != "" {
+        try {
+            let arr = json.parse(book_ids_json)
+            for x in arr {
+                let xs str = "" + x
+                if xs != "" && xs.find("/") < 0 && xs.find("..") < 0 {
+                    if filt != "" { filt = filt + "\n" }
+                    filt = filt + xs
+                }
+            }
+        } catch {
+            return ls_err("book_ids_json invalid")
+        }
+    }
+    let cur str = books_json()
+    if cur == "" { return ls_err("library unavailable") }
+    let ql str = q0.lower()
+    let qb int = ql.len()
+    var qm str = ""
+    if match_case == 0 { qm = ql } else { qm = q0 + "" }
+    var results str = ""
+    var skipped str = ""
+    var total int = 0
+    var emitted int = 0
+    var searched int = 0
+    var skipped_books int = 0
+    var index_ready int = 0
+    var truncated bool = false
+    var scan_bytes int = 0
+    let scan_budget int = 40000000
+    try {
+        let lib = json.parse(cur)
+        for b in lib.books {
+            let bid str = "" + b.book_id
+            if filt != "" {
+                let fence str = "\n" + filt + "\n"
+                if fence.find("\n" + bid + "\n") < 0 { continue }
+            }
+            let src str = "" + b.source_hash
+            let fmt str = "" + b.format
+            let alt_title str = "" + b.title
+            let alt_author str = "" + b.author
+            let mst str = ls_manifest_state(bid, src, fmt)
+            if mst != "ready" {
+                if skipped != "" { skipped = skipped + "," }
+                skipped = skipped + "{\"book_id\":" + ls_jstr(bid) + ",\"reason\":" + ls_jstr(mst) + "}"
+                skipped_books = skipped_books + 1
+                continue
+            }
+            // 读 manifest 段表
+            var segs_json str = ""
+            try {
+                let mraw str = fs.read_text(ls_manifest_path(bid))
+                let m = json.parse(mraw)
+                segs_json = json.encode(m.segments)
+            } catch {
+                if skipped != "" { skipped = skipped + "," }
+                skipped = skipped + "{\"book_id\":" + ls_jstr(bid) + ",\"reason\":\"corrupt\"}"
+                skipped_books = skipped_books + 1
+                continue
+            }
+            var bad_seg bool = false
+            let segs = json.parse(segs_json)
+            for sg in segs {
+                if bad_seg || truncated { break }
+                let chn int = sg.chapter
+                let sfile str = "" + sg.file
+                let spath str = ls_dir(bid) + "/" + sfile
+                if !fs.exists(spath) {
+                    bad_seg = true
+                } else {
+                    let sraw str = fs.read_text(spath)
+                    let sha str = ph1(sraw, sraw.len())
+                    if sha != ("" + sg.sha256) {
+                        bad_seg = true
+                    } else {
+                        scan_bytes = scan_bytes + sraw.len()
+                        if scan_bytes > scan_budget { truncated = true }
+                        if !truncated {
+                            var segobj = json.parse("{}")
+                            var seg_ok bool = true
+                            try {
+                                segobj = json.parse(sraw)
+                                let _title_probe str = "" + segobj.title
+                            } catch {
+                                seg_ok = false
+                            }
+                            if !seg_ok {
+                                bad_seg = true
+                            } else {
+                                let ctitle str = "" + segobj.title
+                                for e in segobj.entries {
+                                    if truncated { break }
+                                    let text str = "" + e.text
+                                    var hay str = ""
+                                    if match_case == 0 { hay = text.lower() } else { hay = text + "" }
+                                    let parts = hay.split(qm)
+                                    let np int = parts.len()
+                                    if np > 1 {
+                                        var pos int = 0
+                                        var k int = 0
+                                        var occ int = 0
+                                        while k < np {
+                                            let pp str = "" + parts[k]
+                                            let plen int = pp.len()
+                                            if k > 0 {
+                                                occ = occ + 1
+                                                let stpos int = pos - qb
+                                                let endpos int = pos
+                                                total = total + 1
+                                                if total > offset && emitted < lim {
+                                                    results = ls_hits_append(results, bid, alt_title, alt_author, fmt, chn, ctitle, e.para, stpos, endpos, occ, text)
+                                                    emitted = emitted + 1
+                                                }
+                                            }
+                                            pos = pos + plen
+                                            if k + 1 < np { pos = pos + qb }
+                                            k = k + 1
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if bad_seg {
+                if skipped != "" { skipped = skipped + "," }
+                skipped = skipped + "{\"book_id\":" + ls_jstr(bid) + ",\"reason\":\"corrupt\"}"
+                skipped_books = skipped_books + 1
+                // 不把这本书已统计的命中当作可信：若已累加 total 则撤销已不可行的准确值，
+                // 契约要求坏段不返回旧内容。为简单起见遇到坏段直接整体失败而不泄漏。
+                // 这里返回明确错误，让 UI 重试重建；已累计结果不输出。
+                return "{\"ok\":false,\"error\":\"index segment corrupt; rebuild required\",\"book_id\":" + ls_jstr(bid) + "}"
+            }
+            if !truncated {
+                searched = searched + 1
+                index_ready = index_ready + 1
+            }
+        }
+    } catch {
+        return ls_err("search failed")
+    }
+    var next_off int = -1
+    if offset + emitted < total { next_off = offset + emitted }
+    var out str = "{\"ok\":true,\"query\":" + ls_jstr(q0) + ",\"results\":[" + results + "]"
+    out = out + ",\"total\":" + total.to_string() + ",\"offset\":" + offset.to_string() + ",\"limit\":" + lim.to_string()
+    out = out + ",\"next_offset\":" + next_off.to_string() + ",\"emitted\":" + emitted.to_string()
+    out = out + ",\"searched_books\":" + searched.to_string() + ",\"indexed_books\":" + index_ready.to_string()
+    out = out + ",\"skipped_books\":" + skipped_books.to_string() + ",\"skipped\":[" + skipped + "]"
+    out = out + ",\"truncated\":" + ls_bt(truncated) + "}"
+    return out
+}

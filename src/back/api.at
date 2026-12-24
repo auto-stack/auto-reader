@@ -24,6 +24,7 @@ use vocabulary: vocab_add, vocab_list, vocab_review, vocab_revisit, vocab_note_p
 use assist_hub: hub_locator_build, hub_pdf_verify, hub_cmd_enqueue, hub_cmd_poll, hub_cmd_clear, tts_capabilities, tts_custom_config_set, tts_synth_entry, assist_tts_audio_response, assist_dict_audio_response, tts_download_chapter, tts_offline_manifest_get, read_aloud_state_get, read_aloud_state_report, read_aloud_pairing_plan, tts_custom_consent_preview
 use assist_common: ac_engine, ac_sha256
 use shelves: shelves_get_json, shelves_op_json, shelves_view_extras_json
+use library_search: search_all_json, search_index_manage_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
 pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
@@ -1586,4 +1587,19 @@ pub fn library_shelves_sort(primary str, secondary str, asc bool) str {
     if asc { asc_s = "true" }
     let payload str = "{\"op\":\"set_sort\",\"primary\":\"" + json_escape(primary) + "\",\"secondary\":\"" + json_escape(secondary) + "\",\"asc\":" + asc_s + "}"
     return shelves_op_json(payload)
+}
+
+#[api(method = "POST", path = "/api/library/search-index/manage")]
+pub fn library_search_index_manage(payload str) str {
+    return search_index_manage_json(payload)
+}
+
+#[api(method = "GET", path = "/api/library/search-index/status")]
+pub fn library_search_index_status() str {
+    return search_index_manage_json("{\"op\":\"status\"}")
+}
+
+#[api(method = "POST", path = "/api/library/search-all")]
+pub fn library_search_all(query str, match_case int, offset int, limit int, book_ids_json str) str {
+    return search_all_json(query, match_case, offset, limit, book_ids_json)
 }
