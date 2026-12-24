@@ -130,7 +130,7 @@ pub fn mask_md_frontmatter(text str, is_md bool) str {
     return joined
 }
 
-fn md_front_value(text str, key str) str {
+pub fn md_front_value(text str, key str) str {
     if !text.starts_with("---") { return "" }
     let lines = text.split("\n")
     if lines.len() < 3 { return "" }

@@ -21,6 +21,7 @@
 use pathx: json_escape
 use library: data_dir, write_with_backup, books_json, get_reading_json
 use catalog: catalog_get_json
+use libmeta: metadata_effective_lines
 
 pub fn shelves_path() str {
     return data_dir() + "/library-shelves.json"
@@ -264,32 +265,7 @@ fn rule_eval_at(author_l str, tags_json str, status str, fmt_l str, series_l str
 /// 读 metadata 边车到行进表：book_id\tseries\tindex\tpublished\tpages\twords\tupdated_at\thidden
 /// 不存在 → 空串（不是错误）。逐行查找用 lookup_line（a2r 后端无 JS Map）。
 fn meta_lines() str {
-    var out str = ""
-    let mp str = data_dir() + "/library-metadata.json"
-    if !fs.exists(mp) { return out }
-    if fs.is_dir(mp) { return out }
-    let raw str = fs.read_text(mp)
-    if raw == "" { return out }
-    try {
-        let doc = json.parse(raw)
-        if doc.version != 1 { return "" }
-        for m in doc.books {
-            let bid str = "" + m.book_id
-            var series str = "" + m.series
-            var sidx str = "" + m.series_index
-            var pubdate str = "" + m.published
-            let pages int = m.pages
-            let words int = m.words
-            let ua int = m.updated_at
-            let hidden bool = m.cover_hidden
-            var line str = bid + "\t" + series + "\t" + sidx + "\t" + pubdate + "\t"
-            line = line + pages.to_string() + "\t" + words.to_string() + "\t" + ua.to_string() + "\t"
-            line = line + bt(hidden)
-            if out != "" { out = out + "\n" }
-            out = out + line
-        }
-    } catch { }
-    return out
+    return metadata_effective_lines()
 }
 
 fn lookup_line(lines str, bid str) str {

@@ -796,18 +796,26 @@ widget bookshelf {
                                 button {
                                     onclick: .CardClick(book.book_id, book.selected, book.format)
                                     style: "w-full cursor-pointer aspect-[3/4] focus-visible:ring-2 focus-visible:ring-primary rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
-                                    if book.cover_uri != "" {
-                                        img {
-                                            src: book.cover_uri
-                                            style: "w-full h-full object-cover"
+                                    if book.cover_hidden == true {
+                                        col {
+                                            style: "w-full h-full items-center justify-center px-3 py-4 gap-2 bg-muted"
+                                            text book.title { style: "text-lg font-serif font-semibold text-foreground text-center line-clamp-3" }
+                                            text book.author { style: "text-xs text-muted-foreground text-center line-clamp-2" }
                                         }
                                     } else {
-                                        img {
-                                            src: book.jacket_uri
-                                            fit: "cover"
-                                            style: "absolute inset-0 w-full h-full object-cover"
+                                        if book.cover_uri != "" {
+                                            img {
+                                                src: book.cover_uri
+                                                style: "w-full h-full object-cover"
+                                            }
+                                        } else {
+                                            img {
+                                                src: book.jacket_uri
+                                                fit: "cover"
+                                                style: "absolute inset-0 w-full h-full object-cover"
+                                            }
+                                            text book.title { style: "relative text-lg font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
                                         }
-                                        text book.title { style: "relative text-lg font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
                                     }
                                     col {
                                         style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-xs uppercase"
@@ -868,13 +876,17 @@ widget bookshelf {
                                 style: "items-center gap-3 px-2 py-3 border-b border-border hover:bg-accent/50 transition-colors"
                                 col {
                                     style: "h-14 w-11 rounded-sm bg-muted items-center justify-center overflow-hidden shrink-0"
-                                    if book.cover_uri != "" {
-                                        img {
-                                            src: book.cover_uri
-                                            style: "w-full h-full object-cover"
-                                        }
+                                    if book.cover_hidden == true {
+                                        text book.initial { style: "text-lg font-serif font-semibold text-foreground" }
                                     } else {
-                                        img { src: book.jacket_uri, fit: "cover", style: "w-full h-full object-cover" }
+                                        if book.cover_uri != "" {
+                                            img {
+                                                src: book.cover_uri
+                                                style: "w-full h-full object-cover"
+                                            }
+                                        } else {
+                                            img { src: book.jacket_uri, fit: "cover", style: "w-full h-full object-cover" }
+                                        }
                                     }
                                 }
                                 button {

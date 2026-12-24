@@ -1025,8 +1025,12 @@ pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str
                         extra = extra + num_pad(prog) + "\t" + num_pad(pages) + "\t" + num_pad(words) + "\t"
                         extra = extra + has_series + "\t" + has_pub + "\t" + has_pages + "\t" + has_words + "\t" + hidden_txt + "\t"
                         extra = extra + json_str_text(nat_pad(sseries) + "|" + sidx_pad(sidx))
+                        var row_out str = rr
+                        if hidden_txt == "true" {
+                            row_out = row_out.replace("\"selected\":false}", "\"cover_hidden\":true,\"selected\":false}")
+                        }
                         if rows_out != "" { rows_out = rows_out + "\n" }
-                        rows_out = rows_out + rr + "\t" + extra
+                        rows_out = rows_out + row_out + "\t" + extra
                     }
                 }
             }
