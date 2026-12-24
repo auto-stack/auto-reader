@@ -131,9 +131,9 @@ fn rule_valid_at(rule_json str, path str, depth int) str {
     try {
         let node = json.parse(nj)
         var opstr str = ""
-        if json.has_key(node, "op") {
+        try {
             opstr = "" + node.op
-        }
+        } catch { }
         if opstr == "and" || opstr == "or" {
             let ch = node.children
             let cn int = ch.len()
@@ -221,9 +221,9 @@ fn rule_eval_at(author_l str, tags_json str, status str, fmt_l str, series_l str
     try {
         let node = json.parse(nj)
         var opstr str = ""
-        if json.has_key(node, "op") {
+        try {
             opstr = "" + node.op
-        }
+        } catch { }
         if opstr == "and" {
             var all bool = true
             var i int = 0
@@ -642,9 +642,9 @@ pub fn shelves_op_json(payload str) str {
             let verr str = rule_check(rj)
             if verr != "" { return err_json(verr) }
             var ev_kind str = "rule"
-            if json.has_key(p, "kind") {
+            try {
                 ev_kind = "" + p.kind
-            }
+            } catch { }
             let ev str = eval_rule(rj, ev_kind)
             var evp = json.parse(ev)
             if ("" + evp.error) != "" { return err_json("" + evp.error) }
@@ -653,9 +653,9 @@ pub fn shelves_op_json(payload str) str {
         }
         if op == "save_rule" {
             var shelf_id str = ""
-            if json.has_key(p, "shelf_id") {
+            try {
                 shelf_id = "" + p.shelf_id
-            }
+            } catch { }
             let name str = ("" + p.name).trim()
             let kind str = "" + p.kind
             if name == "" { return err_json("书架名不能为空") }

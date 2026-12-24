@@ -436,7 +436,9 @@ fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
     if sort_by != "title" {
         if sort_by != "recent" {
             if sort_by != "imported" {
-                return "sort_by 必须 title|recent|imported"
+                if sort_by != "author" && sort_by != "updated" && sort_by != "created" && sort_by != "series" && sort_by != "size" && sort_by != "format" && sort_by != "published" && sort_by != "progress" && sort_by != "pages" && sort_by != "time_remaining" {
+                    return "sort_by 必须 title|recent|imported|author|updated|created|series|size|format|published|progress|pages|time_remaining"
+                }
             }
         }
     }

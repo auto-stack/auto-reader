@@ -1579,3 +1579,11 @@ pub fn library_shelves_op(payload str) str {
 pub fn library_view_extras() str {
     return shelves_view_extras_json()
 }
+
+#[api(method = "POST", path = "/api/library/shelves/sort")]
+pub fn library_shelves_sort(primary str, secondary str, asc bool) str {
+    var asc_s str = "false"
+    if asc { asc_s = "true" }
+    let payload str = "{\"op\":\"set_sort\",\"primary\":\"" + json_escape(primary) + "\",\"secondary\":\"" + json_escape(secondary) + "\",\"asc\":" + asc_s + "}"
+    return shelves_op_json(payload)
+}

@@ -1,6 +1,6 @@
 // Library view calculations shared by Vue and the native VM.
 // Refresh builds immutable Unicode-safe normalized rows. Warm actions filter
-// the complete library, sort owned string values, and render one 48-card page.
+// the complete library, sort owned str values, and render one 48-card page.
 // JSON envelopes keep control characters out of the tab/newline row framing.
 
 /// ASCII大小写折叠；只替换26个ASCII字符，绝不按字节重组Unicode。
@@ -28,7 +28,7 @@ fn nat_pad(s str) str {
         let c str = low.substr(i, 1)
         if c.is_digit() {
             // Only ASCII digit boundaries become slice endpoints. Preserve
-            // the complete Unicode span between runs in both string models.
+            // the complete Unicode span between runs in both str models.
             out = out + low.substr(segment_start, i - segment_start)
             var run_len int = 0
             var j int = i
@@ -76,7 +76,7 @@ fn msort(text str) str {
     }
     // Key and unique book_id precede the payload. The tab delimiter sorts
     // before printable key characters, preserving short-prefix ordering.
-    // Both public list runtimes sort these complete strings in place.
+    // Both public list runtimes sort these complete strs in place.
     items.sort()
     var out str = ""
     var index int = 0
@@ -140,7 +140,7 @@ fn query_hit_folded(q str, title str, author str, tags_line str) bool {
 pub fn unwrap_resp(raw str) str {
     var out str = raw.trim()
     var layer int = 0
-    // Decode only actual JSON string envelopes. Converting an already
+    // Decode only actual JSON str envelopes. Converting an already
     // parsed object to str in the VM exposes its internal heap ID.
     while layer < 2 {
         if !(out.starts_with("\"")) { return out }
@@ -232,7 +232,7 @@ fn json_text_of(arr dynamic) str {
 
 /// 字符串 → JSON 字符串字面量文本（含引号）。
 pub fn json_str_text(s str) str {
-    // The scalar string encoder preserves Unicode and all JSON control
+    // The scalar str encoder preserves Unicode and all JSON control
     // escapes. Dynamic-container encoding is deliberately not used here.
     return json.stringify(s, null, 0)
 }
@@ -253,7 +253,7 @@ fn default_jacket(bid str, kind str) str {
 }
 
 /// First complete Unicode symbol for the generated cover, including UTF-16
-/// surrogate pairs in Vue and UTF-8 scalar strings in the native runtime.
+/// surrogate pairs in Vue and UTF-8 scalar strs in the native runtime.
 pub fn cover_initial(s str) str {
     if s == "" { return "书" }
     let pieces = s.split("")
@@ -674,7 +674,7 @@ fn reload_detail(books_resp str, catalog_resp str, rid str) str {
 
 
 /// Immutable normalized rows. Rebuilt only after a data refresh/mutation.
-/// Every string is JSON-quoted; tags and group IDs remain real arrays.
+/// Every str is JSON-quoted; tags and group IDs remain real arrays.
 pub fn build_view_cache(books_resp str, catalog_resp str) str {
     var error_text str = ""
     var groups_json str = "[]"
@@ -810,7 +810,7 @@ fn sort_field(text str, zero str, one str) str {
     return text.replace(zero, zero + one)
 }
 
-/// Warm computation: filter the entire immutable cache, sort owned strings,
+/// Warm computation: filter the entire immutable cache, sort owned strs,
 /// return full filtered IDs plus only the requested page of render cards.
 pub fn page_view(cached_lines str, qx str, sb str, asc_s str, fst str, fft str, fg str, sel str, requested_page int, per_page int, initial_total int) str {
     if initial_total > 0 && cached_lines == "" { return page_error(initial_total) }
@@ -938,7 +938,7 @@ pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str
     var error_text str = "" + base.error
     if error_text != "" {
         var eo str = "{\"version\":2,\"rows\":\"\",\"total\":" + ("" + base.total) + ",\"error\":" + json_str_text(error_text)
-        eo = eo + ",\"groups\":" + json_text_of(base.groups) + ",\"hierarchy\":[],\"rules\":[],\"prefs\":{\"primary\":\"title\",\"secondary\":\"none\",\"asc\":true,\"asc2\":true}}"
+        eo = eo + ",\"groups\":" + json.stringify(base.groups, null, 0) + ",\"hierarchy\":[],\"rules\":[],\"prefs\":{\"primary\":\"title\",\"secondary\":\"none\",\"asc\":true,\"asc2\":true}}"
         return eo
     }
     var hierarchy_json str = "[]"
@@ -948,9 +948,9 @@ pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str
     try {
         let ex = json.parse(unwrap_resp(extras_resp))
         if ex.ok == true {
-            hierarchy_json = json_text_of(ex.shelves.hierarchy)
-            rules_json = json_text_of(ex.shelves.rules)
-            vprefs = json_text_of(ex.shelves.prefs)
+            hierarchy_json = json.stringify(ex.shelves.hierarchy, null, 0)
+            rules_json = json.stringify(ex.shelves.rules, null, 0)
+            vprefs = json.stringify(ex.shelves.prefs, null, 0)
             meta_obj = ex.meta
         }
     } catch { }
@@ -1005,17 +1005,17 @@ pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str
                         }
                         if upd < created { upd = created }
                         if read_ua > upd { upd = read_ua }
-                        let opened int = ("" + json.parse("" + f[1])).to_int()
+                        let opened int = ("" + f[1]).to_int()
                         if opened > upd { upd = opened }
-                        let has_series str = "false"
+                        var has_series str = "false"
                         if sseries != "" { has_series = "true" }
-                        let has_pub str = "false"
+                        var has_pub str = "false"
                         if spub != "" { has_pub = "true" }
-                        let has_pages str = "false"
+                        var has_pages str = "false"
                         if pages > 0 { has_pages = "true" }
-                        let has_words str = "false"
+                        var has_words str = "false"
                         if words > 0 { has_words = "true" }
-                        let hidden_txt str = "false"
+                        var hidden_txt str = "false"
                         if hidden { hidden_txt = "true" }
                         var extra str = json_str_text(nat_pad(sauthor)) + "\t"
                         extra = extra + num_pad(upd) + "\t" + num_pad(created) + "\t"
@@ -1035,7 +1035,7 @@ pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str
     if error_text != "" { rows_out = "" }
     var out str = "{\"version\":2,\"rows\":" + json_str_text(rows_out)
     out = out + ",\"total\":" + ("" + base.total) + ",\"error\":" + json_str_text(error_text)
-    out = out + ",\"groups\":" + json_text_of(base.groups)
+    out = out + ",\"groups\":" + json.stringify(base.groups, null, 0)
     out = out + ",\"hierarchy\":" + hierarchy_json
     out = out + ",\"rules\":" + rules_json
     out = out + ",\"prefs\":" + vprefs + "}"
@@ -1043,17 +1043,20 @@ pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str
 }
 
 /// 丛书序（"0"、"2"、"10"、"2.5"）→ 可比较小数串；缺序用高值排在同丛书末尾。
-fn sidx_pad(s string) str {
+fn sidx_pad(s str) str {
     let t str = s.trim()
     if t == "" {
         return "999999999999.999999"
     }
     var int_part str = t
     var frac str = ""
-    let dot int = t.find(".")
+    let dot int = int_part.find(".")
     if dot >= 0 {
-        int_part = t.substr(0, dot)
-        frac = t.substr(dot + 1, t.len() - dot - 1)
+        let src str = int_part
+        let a str = src.substr(0, dot)
+        let b str = src.substr(dot + 1, src.len() - dot - 1)
+        int_part = a
+        frac = b
     }
     var ipad str = ""
     while int_part.len() < 12 {
@@ -1069,7 +1072,7 @@ fn sidx_pad(s string) str {
 }
 
 /// 扩展行（fields 11..27）的排序值；"" 表示该字段缺失（排到末尾）。
-fn s18_val(row string, key string) str {
+fn s18_val(row str, key str) str {
     let f = row.split("\t")
     if f.len() < 28 {
         return ""
@@ -1109,7 +1112,7 @@ fn s18_val(row string, key string) str {
 
 /// READER-018 扩展视图计算：全库过滤（含书架 ID 过滤）、主次排序（同向；
 /// 次键受主方向支配）、缺失值（page/published/series/时长）无论升降序都排在末尾。
-pub fn page_view18(cached_lines string, qx string, sb string, asc_s string, fst string, fft string, fg string, sel string, requested_page int, per_page int, initial_total int, sb2 string, shelf_ids string) str {
+pub fn page_view18(cached_lines str, qx str, sb str, asc_s str, fst str, fft str, fg str, sel str, requested_page int, per_page int, initial_total int, sb2 str, shelf_ids str) str {
     if initial_total > 0 && cached_lines == "" { return page_error(initial_total) }
     try {
         let zero str = "" + json.parse("\"\\u0000\"")
@@ -1166,10 +1169,9 @@ pub fn page_view18(cached_lines string, qx string, sb string, asc_s string, fst 
                     if sb != "title" && sb != "none" && sb != "" { k1 = s18_val(rr, sb) }
                     var k2 str = ""
                     if sb2 != "" && sb2 != "none" { k2 = s18_val(rr, sb2) }
-                    if k2 == "" { k2 = zero }
                     var candidate str = ""
                     var miss int = 0
-                    if k1 == "" { miss = 1; k1 = zero }
+                    if k1 == "" { miss = 1 }
                     candidate = sort_field(k1, zero, one) + separator
                     candidate = candidate + sort_field(k2, zero, one) + separator
                     candidate = candidate + sort_field(bid, zero, one) + separator

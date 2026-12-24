@@ -2,7 +2,7 @@
 // query/sort/filter/selection/page actions use the full cache and render 48 cards.
 // Preference writes are serialized and coalesced independently of read errors.
 use back.api: Book, list_books
-use libview: build_view_cache, page_view, unwrap_resp, esc_json, catalog_prefs_text_of, fetch_library_text
+use libview: build_view_cache18, page_view18, unwrap_resp, esc_json, catalog_prefs_text_of, fetch_library_text
 
 store BooksStore {
     model {
@@ -28,6 +28,8 @@ store BooksStore {
         var view_mode str = "grid"
         var sort_by str = "title"
         var sort_asc bool = true
+        var sort2 str = "none"
+        var shelf_filter str = ""
         var fstatus str = "all"
         var fformat str = "all"
         var fgroup str = ""
@@ -54,7 +56,7 @@ store BooksStore {
     }
 
 
-    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str), TouchOpened(str), AddSel(str), RemoveSel(str), SetSelection(str), PrevPage, NextPage, ClearFilters, Invalidate }
+    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str), TouchOpened(str), AddSel(str), RemoveSel(str), SetSelection(str), PrevPage, NextPage, ClearFilters, SetSort2(str), SetShelfFilter(str), Invalidate }
 
     on {
         .Init -> {
@@ -102,12 +104,25 @@ store BooksStore {
                     }
                 } catch { }
             }
-            let cache_text str = build_view_cache(library_text, catalog_text)
+            let extras_text str = fetch_library_text("/api/library/view-extras")
+            let cache_text str = build_view_cache18(library_text, catalog_text, extras_text)
             let cache_result = json.parse(cache_text)
             .cached_rows = "" + cache_result.rows
             .lib_total = cache_result.total
             .groups = cache_result.groups
             .catalog_err = "" + cache_result.error
+            if .catalog_err == "" {
+                let vp = cache_result.prefs
+                let vprim str = "" + vp.primary
+                if vprim != "" {
+                    .sort_by = vprim
+                    .sort_asc = vp.asc
+                }
+                let vsec str = "" + vp.secondary
+                if vsec != "" {
+                    .sort2 = vsec
+                }
+            }
             .page_count = 1
             .loading = false
             if .catalog_err != "" { return }
@@ -115,7 +130,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -167,12 +182,25 @@ store BooksStore {
                     }
                 } catch { }
             }
-            let cache_text str = build_view_cache(library_text, catalog_text)
+            let extras_text str = fetch_library_text("/api/library/view-extras")
+            let cache_text str = build_view_cache18(library_text, catalog_text, extras_text)
             let cache_result = json.parse(cache_text)
             .cached_rows = "" + cache_result.rows
             .lib_total = cache_result.total
             .groups = cache_result.groups
             .catalog_err = "" + cache_result.error
+            if .catalog_err == "" {
+                let vp = cache_result.prefs
+                let vprim str = "" + vp.primary
+                if vprim != "" {
+                    .sort_by = vprim
+                    .sort_asc = vp.asc
+                }
+                let vsec str = "" + vp.secondary
+                if vsec != "" {
+                    .sort2 = vsec
+                }
+            }
             .page_count = 1
             .loading = false
             if .catalog_err != "" { return }
@@ -180,7 +208,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -196,11 +224,12 @@ store BooksStore {
             .fstatus = "all"
             .fformat = "all"
             .fgroup = ""
+            .shelf_filter = ""
             .page_index = 1
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -265,7 +294,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -378,11 +407,12 @@ store BooksStore {
         .SetSort(sb str) -> {
             if !.cache_ready { return }
             .sort_by = sb
+            try { Http.post_json("/api/library/shelves/sort", json.from_value({ primary: .sort_by, secondary: .sort2, asc: .sort_asc })) } catch { }
             .page_index = 1
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -443,11 +473,12 @@ store BooksStore {
         .ToggleAsc -> {
             if !.cache_ready { return }
             .sort_asc = !.sort_asc
+            try { Http.post_json("/api/library/shelves/sort", json.from_value({ primary: .sort_by, secondary: .sort2, asc: .sort_asc })) } catch { }
             .page_index = 1
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -514,7 +545,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -633,12 +664,25 @@ store BooksStore {
                     }
                 } catch { }
             }
-            let cache_text str = build_view_cache(library_text, catalog_text)
+            let extras_text str = fetch_library_text("/api/library/view-extras")
+            let cache_text str = build_view_cache18(library_text, catalog_text, extras_text)
             let cache_result = json.parse(cache_text)
             .cached_rows = "" + cache_result.rows
             .lib_total = cache_result.total
             .groups = cache_result.groups
             .catalog_err = "" + cache_result.error
+            if .catalog_err == "" {
+                let vp = cache_result.prefs
+                let vprim str = "" + vp.primary
+                if vprim != "" {
+                    .sort_by = vprim
+                    .sort_asc = vp.asc
+                }
+                let vsec str = "" + vp.secondary
+                if vsec != "" {
+                    .sort2 = vsec
+                }
+            }
             .page_count = 1
             .loading = false
             if .catalog_err != "" { return }
@@ -646,7 +690,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -705,12 +749,25 @@ store BooksStore {
                     }
                 } catch { }
             }
-            let cache_text str = build_view_cache(library_text, catalog_text)
+            let extras_text str = fetch_library_text("/api/library/view-extras")
+            let cache_text str = build_view_cache18(library_text, catalog_text, extras_text)
             let cache_result = json.parse(cache_text)
             .cached_rows = "" + cache_result.rows
             .lib_total = cache_result.total
             .groups = cache_result.groups
             .catalog_err = "" + cache_result.error
+            if .catalog_err == "" {
+                let vp = cache_result.prefs
+                let vprim str = "" + vp.primary
+                if vprim != "" {
+                    .sort_by = vprim
+                    .sort_asc = vp.asc
+                }
+                let vsec str = "" + vp.secondary
+                if vsec != "" {
+                    .sort2 = vsec
+                }
+            }
             .page_count = 1
             .loading = false
             if .catalog_err != "" { return }
@@ -718,7 +775,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -761,7 +818,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -791,7 +848,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -814,7 +871,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -866,12 +923,25 @@ store BooksStore {
                     }
                 } catch { }
             }
-            let cache_text str = build_view_cache(library_text, catalog_text)
+            let extras_text str = fetch_library_text("/api/library/view-extras")
+            let cache_text str = build_view_cache18(library_text, catalog_text, extras_text)
             let cache_result = json.parse(cache_text)
             .cached_rows = "" + cache_result.rows
             .lib_total = cache_result.total
             .groups = cache_result.groups
             .catalog_err = "" + cache_result.error
+            if .catalog_err == "" {
+                let vp = cache_result.prefs
+                let vprim str = "" + vp.primary
+                if vprim != "" {
+                    .sort_by = vprim
+                    .sort_asc = vp.asc
+                }
+                let vsec str = "" + vp.secondary
+                if vsec != "" {
+                    .sort2 = vsec
+                }
+            }
             .page_count = 1
             .loading = false
             if .catalog_err != "" { return }
@@ -879,7 +949,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -894,7 +964,7 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n
@@ -909,7 +979,40 @@ store BooksStore {
             if !.cache_ready { return }
             var direction str = "false"
             if .sort_asc { direction = "true" }
-            let page_text str = page_view(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total)
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
+            let page_result = json.parse(page_text)
+            .visible = page_result.books
+            .visible_n = page_result.n
+            .filtered_ids = "" + page_result.ids
+            .page_index = page_result.page
+            .page_count = page_result.pages
+            .catalog_err = "" + page_result.error
+            if .catalog_err != "" { .cache_ready = false }
+        }
+        .SetSort2(k str) -> {
+            if !.cache_ready { return }
+            .sort2 = k
+            .page_index = 1
+            try { Http.post_json("/api/library/shelves/sort", json.from_value({ primary: .sort_by, secondary: .sort2, asc: .sort_asc })) } catch { }
+            var direction str = "false"
+            if .sort_asc { direction = "true" }
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
+            let page_result = json.parse(page_text)
+            .visible = page_result.books
+            .visible_n = page_result.n
+            .filtered_ids = "" + page_result.ids
+            .page_index = page_result.page
+            .page_count = page_result.pages
+            .catalog_err = "" + page_result.error
+            if .catalog_err != "" { .cache_ready = false }
+        }
+        .SetShelfFilter(sid str) -> {
+            if !.cache_ready { return }
+            .shelf_filter = sid
+            .page_index = 1
+            var direction str = "false"
+            if .sort_asc { direction = "true" }
+            let page_text str = page_view18(.cached_rows, .query, .sort_by, direction, .fstatus, .fformat, .fgroup, .selected, .page_index, 48, .lib_total, .sort2, .shelf_filter)
             let page_result = json.parse(page_text)
             .visible = page_result.books
             .visible_n = page_result.n

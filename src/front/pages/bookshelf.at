@@ -67,13 +67,56 @@ style chip_st = "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs"
 
 /// 下一个排序键（循环）。
 fn sort_next(sb str) str {
-    if sb == "title" {
-        return "recent"
-    }
-    if sb == "recent" {
-        return "imported"
-    }
+    if sb == "title" { return "author" }
+    if sb == "author" { return "updated" }
+    if sb == "updated" { return "created" }
+    if sb == "created" { return "series" }
+    if sb == "series" { return "size" }
+    if sb == "size" { return "format" }
+    if sb == "format" { return "published" }
+    if sb == "published" { return "progress" }
+    if sb == "progress" { return "pages" }
+    if sb == "pages" { return "time_remaining" }
+    if sb == "time_remaining" { return "recent" }
+    if sb == "recent" { return "imported" }
+    if sb == "imported" { return "title" }
     return "title"
+}
+
+fn sort_label(k str) str {
+    if k == "author" { return "排序：作者" }
+    if k == "updated" { return "排序：更新" }
+    if k == "created" { return "排序：创建" }
+    if k == "series" { return "排序：丛书" }
+    if k == "size" { return "排序：大小" }
+    if k == "format" { return "排序：格式" }
+    if k == "published" { return "排序：出版日期" }
+    if k == "progress" { return "排序：进度" }
+    if k == "pages" { return "排序：页数" }
+    if k == "time_remaining" { return "排序：剩余时间" }
+    if k == "recent" { return "排序：最近阅读" }
+    if k == "imported" { return "排序：导入顺序" }
+    return "排序：题名"
+}
+
+fn sort2_next(k str) str {
+    if k == "none" { return "author" }
+    if k == "author" { return "title" }
+    if k == "title" { return "series" }
+    if k == "series" { return "published" }
+    if k == "published" { return "pages" }
+    if k == "pages" { return "none" }
+    return "none"
+}
+
+fn sort2_label(k str) str {
+    if k == "none" { return "次排序：无" }
+    if k == "title" { return "次排序：题名" }
+    if k == "author" { return "次排序：作者" }
+    if k == "series" { return "次排序：丛书" }
+    if k == "published" { return "次排序：出版日期" }
+    if k == "pages" { return "次排序：页数" }
+    return "次排序：无"
 }
 
 /// 状态筛选下一值（循环）。
@@ -246,7 +289,7 @@ fn zip_batch_result_lines(resp_str str) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str) }
 
     model {
         var picker_open bool = false
@@ -289,6 +332,9 @@ widget bookshelf {
         var stats_filter str = ""
         var stats_confirm_open bool = false
         var resume_hint str = ""
+        var rule_shelves = []
+        var rule_evals = []
+        var active_shelf str = ""
     }
 
     view {
@@ -400,9 +446,7 @@ widget bookshelf {
                     button {
                         onclick: .CycleSort
                         style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                        if .store.sort_by == "recent" { text "排序：最近阅读" {} } else {
-                            if .store.sort_by == "imported" { text "排序：导入顺序" {} } else { text "排序：题名" {} }
-                        }
+                        text sort_label(.store.sort_by) {}
                     }
                     button {
                         onclick: .ToggleAsc
@@ -412,6 +456,11 @@ widget bookshelf {
                         } else {
                             text "↓ 降" {}
                         }
+                    }
+                    button {
+                        onclick: .CycleSort2
+                        style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+                        text sort2_label(.store.sort2) {}
                     }
                     button {
                         onclick: .CycleStatus
@@ -463,6 +512,29 @@ widget bookshelf {
                     }
                 }
 
+                if .rule_shelves.len() > 0 {
+                    row {
+                        style: "items-center gap-2 flex-wrap shrink-0 text-sm"
+                        text "智能书架：" { style: "text-muted-foreground" }
+                        button {
+                            onclick: .FilterRule("")
+                            style: if .active_shelf == "" { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                            text "全部规则" {}
+                        }
+                        for rule in .rule_shelves {
+                            button {
+                                onclick: .FilterRule(rule.shelf_id)
+                                style: if .active_shelf == rule.shelf_id { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                                text rule.name {}
+                                for ev in .rule_evals {
+                                    if ev.shelf_id == rule.shelf_id {
+                                        text f" ${ev.count}" { style: "text-xs opacity-75" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if .store.cache_ready && .store.groups.len() > 0 {
                     row {
                         style: "items-center gap-2 flex-wrap shrink-0 text-sm"
@@ -993,6 +1065,14 @@ widget bookshelf {
             store.Init()
             .import_result = ""
             try {
+                let sr str = unwrap_resp(Http.get("/api/library/shelves"))
+                let sj = json.parse(sr)
+                if sj.ok == true {
+                    .rule_shelves = sj.rules
+                    .rule_evals = sj.evaluations
+                }
+            } catch { }
+            try {
                 if shelfSessionGet("ar-015-resume-done") != "1" {
                     shelfSessionSet("ar-015-resume-done", "1")
                     let fpr str = unwrap_resp(Http.get("/api/reader/focus/prefs"))
@@ -1094,6 +1174,21 @@ widget bookshelf {
         .CycleSort -> {
             store.SetSort(sort_next(.store.sort_by))
         }
+        .CycleSort2 -> {
+            store.SetSort2(sort2_next(.store.sort2))
+        }
+        .FilterRule(sid str) -> {
+            .active_shelf = sid
+            var ids str = ""
+            if sid != "" {
+                for ev in .rule_evals {
+                    if ev.shelf_id == sid {
+                        ids = "" + ev.ids
+                    }
+                }
+            }
+            store.SetShelfFilter(ids)
+        }
         .ToggleAsc -> {
             store.ToggleAsc()
         }
@@ -1104,7 +1199,7 @@ widget bookshelf {
         .CycleFormat -> {
             store.SetFilter("format", format_next(.store.fformat))
         }
-        .ClearFilters -> { store.ClearFilters() }
+        .ClearFilters -> { .active_shelf = ""; store.ClearFilters() }
         .PrevPage -> { store.PrevPage() }
         .NextPage -> { store.NextPage() }
         .RetryLibrary -> { store.Reload() }
