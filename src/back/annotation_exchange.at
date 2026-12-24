@@ -411,17 +411,26 @@ pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
 
 /// POST /api/library/annotation-exchange/preview-file {book_id, path}
 /// path 指向 ReadEra .bak（zip）时解出 library.json 后走同一预览逻辑。
+fn ax_exchange_file_text(path str) str {
+    let z str = ax_readera_zip_text(path)
+    if z != "" { return z }
+    if !fs.exists(path) { return "" }
+    if fs.is_dir(path) { return "" }
+    let txt str = fs.read_text(path)
+    return txt
+}
+
 pub fn exchange_preview_file_json(book_id str, path str) str {
     if path == "" { return ax_err("path required") }
-    let lib str = ax_readera_zip_text(path)
-    if lib == "" { return ax_err("not a ReadEra backup (zip library.json unreadable)") }
+    let lib str = ax_exchange_file_text(path)
+    if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
     return exchange_preview_json(book_id, lib)
 }
 
 /// POST /api/library/annotation-exchange/import-file {book_id, path, on_conflict}
 pub fn exchange_import_file_json(book_id str, path str, on_conflict str) str {
     if path == "" { return ax_err("path required") }
-    let lib str = ax_readera_zip_text(path)
-    if lib == "" { return ax_err("not a ReadEra backup (zip library.json unreadable)") }
+    let lib str = ax_exchange_file_text(path)
+    if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
     return exchange_import_json(book_id, lib, on_conflict)
 }

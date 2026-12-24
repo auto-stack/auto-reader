@@ -1,0 +1,13 @@
+{
+  "plan": "READER-018",
+  "task": "T-06 scratch Vue smoke: external format preview and import in the annotation drawer",
+  "date": "2026-12-25",
+  "observed": {
+    "preview": "外部格式 readest：共 1 条 · 可自动匹配 1 · 歧义 0 · 未匹配 0（未写入）",
+    "import": "外部导入完成（added one highlight, comment=ui exchange note）",
+    "api_annotation_count": 1,
+    "pageerrors": []
+  },
+  "screenshot": "exchange-import.png",
+  "note": "Scratch UI smoke; permanent gate V-06 still exercises the same exchange APIs at API level."
+}
