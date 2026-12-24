@@ -76,7 +76,7 @@ fn ax_readest_entries(payload str) str {
         return "{\"error\":\"readest annotations invalid\",\"entries\":[],\"count\":0}"
     }
     out = out + "]"
-    return "{\"error\":\"\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"readest\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 在本书正文里找 quote 的全部候选 (chapter, para, occurrence)。
@@ -131,8 +131,62 @@ fn ax_candidates(book_id str, ch_total int, quote str) str {
     return out
 }
 
+/// Moon+ Reader .mrexpt：明文，3 行头之后每块以 "\n#\n" 分隔；
+/// 块内 line 12 为高亮原文、line 11 为批注（marker line 13=="0"）。
+fn ax_mrexpt_entries(payload str) str {
+    var text str = payload.replace("\r\n", "\n")
+    text = text.replace("\r", "\n")
+    let blocks = text.split("\n#\n")
+    var out str = "["
+    var n int = 0
+    var bi int = 0
+    while bi < blocks.len() {
+        let block str = "" + blocks[bi]
+        let lines = block.split("\n")
+        var off int = 0
+        if lines.len() >= 3 {
+            let h1 str = "" + lines[1]
+            if h1.starts_with("indent:") { off = 3 }
+        }
+        let avail int = lines.len() - off
+        if avail >= 13 {
+            let entry_id str = ("" + lines[off]).trim()
+            var note_text str = ""
+            var word str = ""
+            var marker str = ""
+            if avail >= 14 { marker = ("" + lines[off + 13]).trim() }
+            if marker == "0" {
+                note_text = ("" + lines[off + 11]).trim()
+                word = ("" + lines[off + 12]).trim()
+            } else {
+                word = ("" + lines[off + 12]).trim()
+            }
+            if word != "" {
+                var kind str = "excerpt"
+                if note_text != "" { kind = "comment" }
+                if n > 0 { out = out + "," }
+                var it str = "{\"kind\":" + ax_jstr(kind) + ",\"quote\":" + ax_jstr(word)
+                it = it + ",\"comment\":" + ax_jstr(note_text)
+                it = it + ",\"ext_type\":\"mrexpt\",\"ext_id\":" + ax_jstr(entry_id) + "}"
+                out = out + it
+                n = n + 1
+            }
+        }
+        bi = bi + 1
+    }
+    out = out + "]"
+    return "{\"error\":\"\",\"format\":\"mrexpt\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+}
+
+/// 自动识别 JSON 的 Readest 导出或明文 Moon+ .mrexpt。
+fn ax_payload_entries(payload str) str {
+    if payload.find("indent:") >= 0 { return ax_mrexpt_entries(payload) }
+    if payload.find("\n#\n") >= 0 { return ax_mrexpt_entries(payload) }
+    return ax_readest_entries(payload)
+}
+
 fn ax_entries_json(payload str) str {
-    let loaded str = ax_readest_entries(payload)
+    let loaded str = ax_payload_entries(payload)
     let d = json.parse(loaded)
     var e str = ""
     try { e = json.encode(d.entries) } catch { e = "[]" }
@@ -147,7 +201,7 @@ pub fn exchange_preview_json(book_id str, payload str) str {
     if rj == "" { return ax_err("book not found") }
     let rec = json.parse(rj)
     let ch_total int = rec.chapter_count
-    let loaded str = ax_readest_entries(payload)
+    let loaded str = ax_payload_entries(payload)
     let l = json.parse(loaded)
     let lerr str = "" + l.error
     if lerr != "" {
@@ -182,7 +236,9 @@ pub fn exchange_preview_json(book_id str, payload str) str {
         return ax_err("preview failed")
     }
     out = out + "]"
-    var res str = "{\"ok\":true,\"format\":\"readest\",\"count\":" + n.to_string()
+    var fmt_out str = ""
+    try { fmt_out = "" + l.format } catch { fmt_out = "readest" }
+    var res str = "{\"ok\":true,\"format\":" + ax_jstr(fmt_out) + ",\"count\":" + n.to_string()
     res = res + ",\"matched\":" + matched.to_string() + ",\"ambiguous\":" + ambiguous.to_string()
     res = res + ",\"unmatched\":" + unmatched.to_string() + ",\"entries\":" + out + "}"
     return res
@@ -199,7 +255,7 @@ pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
     let src_hash str = "" + rec.source_hash
     let title str = "" + rec.title
     let author str = "" + rec.author
-    let loaded str = ax_readest_entries(payload)
+    let loaded str = ax_payload_entries(payload)
     let l = json.parse(loaded)
     let lerr str = "" + l.error
     if lerr != "" { return ax_err(lerr) }
