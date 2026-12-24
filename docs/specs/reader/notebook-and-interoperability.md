@@ -306,3 +306,46 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
 - `python tests/product/verify_annotation_editor.py --auto-bin <auto> --out-dir <隔离>`
   ——注释投影（含 CFI/样式字段）13 例。
 - `python tests/annotations/verify_local.py --profile vue|vm`——v1/v2 兼容与旧端点回归。
+
+
+## READER-018 SD-04 来源状态、第三方标注交换与受控引用（部分交付）
+
+### 来源可核验状态（T-05）
+
+`<data>/notebook-sources.json` v1 按 note_id 存 `state ∈ linked|direct|deleted|unknown`，不保存 Notes 正文。
+`POST /api/library/notebook-source/observe {note_id,has_match}`：has_match=1→linked（此前 direct 保持 direct）；
+无匹配时只有此前已证明的 linked（或 deleted 再缺）→deleted，否则 unknown，永不从“同句缺失”反推删除。
+`POST /api/library/notebook-source/mark {note_id,state}`（创建后 direct；FpCreateSubmit 成功从 `note.note_id` 标记）、
+`GET /api/library/notebook-source/state?note_id=`。reading page `FpEditStart` 在 quote(+CFI) 对照后调用 observe，
+模板标签 Covered「来源批注在架/来自原文/来源批注已删除（笔记保留）/来源状态无法核对（笔记保留）」。
+冷重启后状态仍存（永久 gate V-05）。
+
+### 第三方标注交换（T-06）
+
+`src/back/annotation_exchange.at` + `POST /api/library/annotation-exchange/preview`（`{book_id,payload}`）：
+- Readest JSON：`$format=readest-annotations`；type annotation→highlight、excerpt→excerpt、bookmark→bookmark；
+  text→quote、note→comment；style/color 经 `canonical_style` 校验保留。
+- Moon+ `.mrexpt` 明文：3 行头后 `\n#\n` 分块；marker(13)="0" 时 note=line11、quote=line12；纯高亮→excerpt、
+  带 note→comment。字段缺失/未知标记优雅跳过。
+- ReadEra `.bak` zip：`zip.list_json` 寻找根或任意子目录 `library.json`（≤8MiB），读 `docs[].citations/bookmarks` 的
+  `note_body`→quote、`note_extra`→comment（citations 为 excerpt/comment，bookmarks 为 bookmark）。
+- 所有外部条目按 quote（原文大小写准确）在本书章/段/出现序枚举候选：唯一候选→以新 uuid 建 v1 段锚记录，
+  组装 `reader-annotations-export`（book_id 与当前 source_hash）交既有 `import_annotations_json` 逐条核验；
+  多候选/无候选→`{ok:false,code:"manual_required",manual:[{index,status,quote,candidates:[...]}]}` 且零写入。
+- `preview-file`/`import-file {book_id,path[,on_conflict]}` 支持 `.bak` zip 或文本 JSON/.mrexpt 文件路径。
+  UI：注释抽屉输入 `导出文件路径` 后「外部格式预览/外部导入(冲突跳过/冲突覆盖)」；预览显示 `<fmt>：共 N 条 ·
+  可自动匹配 X · 歧义 Y · 未匹配 Z（未写入）`，成功显示已导入/重复/替换计数并重载标注。
+- 自产 Reader 导出回导路径仍走既有 `import-annotations-file`（同一 `import_annotations_json` 核验门）；第三方
+  entry 的 CFI/xpointer 不直接写入本地 locator，而以按本书记录重新核验的段锚替代。
+
+### 受控引用 ID / 深链（T-06）
+
+`<data>/quote-refs.json` v1 由 `POST /api/library/quote-ref/create {book_id,annotation_id}` 产生 `cite-<uuid>`：
+存 book_id、annotation_id、source_hash、quote、chapter_number、para_idx、occurrence、created_at、revoked_at；
+`url` 与 `qr_text` 同为 `autoreader://cite/<ref_id>`（不含原句）。`POST /api/library/quote-ref/revoke {ref_id}`
+写 revoked_at。`GET /api/library/quote-ref/resolve?ref_id=` 重新查书、比对当前 source_hash、按当前 chapter
+正文核 quote+occurrence；失败仅回 code（revoked/not_found/edition_changed/book_missing/chapter_missing/
+anchor_mismatch），错误对象不含 quote。
+
+**未完成边界**：人工在候选列表中选章/段/出现序的 UI、二维码位图、`autoreader://` 系统协议注册/着陆页重新授权、
+四种引文卡模板与 PNG、模板变量白名单等未交付；永久 gate V-06 为 API 层（Vue UI 冒烟为 scratch 脚本）。
