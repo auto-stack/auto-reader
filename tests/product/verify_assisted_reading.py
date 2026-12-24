@@ -42,7 +42,7 @@ REQUIRED_PARENTS = {
     "V-03": {"ac": "AC-02", "desc": "选区与章节双语显示层隔离、代码/公式跳过、逐书偏好、双服务切换、额度/失败/取消/缓存重建与原文保留"},
     "V-04": {"ac": "AC-02", "desc": "按进度防剧透检索、引文逐条原件复核与跳回、扩范围二次确认、语境词典授权粒度、问答零写 Notes"},
     "V-05": {"ac": "AC-03", "desc": "真实离线 TTS 发声/标记/瞬时高亮/播放控制/睡眠/恢复/权限与坏源不假播放、016 配对接管与缺轨、离线预合成清单"},
-    "V-06": {"ac": "AC-04", "desc": "生词按义分卡与多出处例句去重、复习持久化、Notes 预览确认前零写入、歧义提交重试对账收敛、改文后回访"},
+    "V-06": {"ac": "AC-04", "desc": "生词按义分卡与多出处例句去重、复习持久化、回书中真实 UI 跳转（EPUB/TXT/PDF）、Notes 预览确认前零写入、歧义提交重试对账收敛、改文后回访"},
     "V-07": {"ac": "AC-05", "desc": "1200×800/375×812 明暗与键盘焦点草稿恢复、设置窄屏可读退出、批量清空与撤销会话释放（支撑独立终审复演）"},
 }
 
@@ -651,8 +651,15 @@ class CaseContext:
 
     def ui_origin(self):
         if self.ui is None:
-            self.ui = h.StaticUI(self.inputs["ui_dir"], self.inputs["ui"]["path"], self.b.base)
-            self.ui.__enter__()
+            for _ in range(30):
+                ui = h.StaticUI(self.inputs["ui_dir"], self.inputs["ui"]["path"], self.b.base)
+                ui.__enter__()
+                if int(ui.httpd.server_port) not in h.CHROMIUM_RESTRICTED_PORTS:
+                    self.ui = ui
+                    break
+                ui.__exit__(None, None, None)
+            else:
+                raise RuntimeError("failed to bind non-restricted StaticUI port")
         return self.ui.url
 
     def boot_vm_page(self, target_url, on_req=None, viewport=None, custom_av=None):
@@ -794,6 +801,34 @@ class CaseContext:
                     pass
             time.sleep(0.05)
         raise AssertionError("Shell EPUB engine target with __assist017 not found")
+
+    def shell_pdf_target(self, page):
+        deadline = time.monotonic() + 4.0
+        ready_js = "() => !!(window.__assistPdf017 && document.querySelector('body[data-page]'))"
+        while time.monotonic() < deadline:
+            try:
+                for f in page.frames:
+                    try:
+                        if f.evaluate(ready_js):
+                            return f
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            if self.profile == "vm":
+                try:
+                    for av in self.avs:
+                        for c in av.browser.contexts:
+                            for p in c.pages:
+                                try:
+                                    if "pdf-host.html" in p.url and p.evaluate(ready_js):
+                                        return p
+                                except Exception:
+                                    pass
+                except Exception:
+                    pass
+            time.sleep(0.05)
+        raise AssertionError("Shell PDF surface target with __assistPdf017 not found")
 
     def screenshot(self, page, name):
         p = self.out_dir / "screenshots" / (name + "-" + self.profile + ".png")
@@ -1523,7 +1558,10 @@ def case_v02d(ctx):
     set_assist_settings(ctx, {"network_enabled": 1, "free_dict_enabled": 1, "youdao_dict_enabled": 1, "baidu_baike_enabled": 1})
     out = {}
 
+    step_ms = {}
+    ts0 = time.monotonic()
     fd = api_in(ctx, "/api/reader/assist/lookup", {"query": "brook", "only_provider": "free_dict_api", "session_id": "on-fd"})
+    step_ms["free_dict_ms"] = round((time.monotonic() - ts0) * 1000, 1)
     r_fd = fd["online_results"][0]
     assert_true(r_fd.get("found") is True and r_fd.get("definition") and r_fd.get("phonetic"), "FreeDict live brook", r_fd)
     out["free_dict"] = {"found": True, "phonetic": r_fd.get("phonetic"), "audio_url": r_fd.get("audio_url"),
@@ -1541,8 +1579,9 @@ def case_v02d(ctx):
     c_st, c_hd, c_bytes = http_raw_get(ctx.b.base + "/api/reader/assist/dict-audio?" + q_enc({"url": au}))
     assert_true(c_st == 200 and c_bytes == fake_frame, "dict-audio serves cached MP3 for allowlisted URL", (c_st, len(c_bytes)))
     cache_mp3.unlink()
+    ts_au = time.monotonic()
     try:
-        a_st, a_hd, a_bytes = http_raw_get(ctx.b.base + "/api/reader/assist/dict-audio?" + q_enc({"url": au}))
+        a_st, a_hd, a_bytes = http_raw_get(ctx.b.base + "/api/reader/assist/dict-audio?" + q_enc({"url": au}), timeout=8)
     except Exception as ex:
         a_st, a_hd, a_bytes = -1, {}, str(ex).encode("utf-8")
     is_mp3 = len(a_bytes) > 500 and (a_bytes[:3] == b"ID3" or (len(a_bytes) > 1 and a_bytes[0] == 0xFF and (a_bytes[1] & 0xE0) == 0xE0) or b"ID3" in a_bytes[:32] or a_bytes[:4] == b"RIFF")
@@ -1553,22 +1592,48 @@ def case_v02d(ctx):
     out["dict_audio_proxy"] = {"allowlist_reject_status": bad_st, "cache_hit_status": c_st, "cache_hit_bytes": len(c_bytes),
                                "live_upstream_status": a_st, "live_mp3": is_mp3, "live_bytes": len(a_bytes)}
 
+    step_ms["dict_audio_ms"] = round((time.monotonic() - ts_au) * 1000, 1)
+    ts_yd = time.monotonic()
     yd = api_in(ctx, "/api/reader/assist/lookup", {"query": "brook", "only_provider": "youdao_dict", "session_id": "on-yd"})
+    step_ms["youdao_ms"] = round((time.monotonic() - ts_yd) * 1000, 1)
     r_yd = yd["online_results"][0]
     assert_true(r_yd.get("found") is True and (r_yd.get("definition") or r_yd.get("phonetic")), "Youdao live brook", r_yd)
     out["youdao"] = {"found": True, "phonetic": r_yd.get("phonetic"), "definition_head": str(r_yd.get("definition", ""))[:100]}
 
-    bk = api_in(ctx, "/api/reader/assist/lookup", {"query": "溪流", "lang": "zh", "only_provider": "baidu_baike", "session_id": "on-bk"})
-    r_bk = bk["online_results"][0]
+    # Baidu public BaikeLemmaCardApi intermittently returns HTTP 200 {"errno":2} (~60-70% upstream gateway error)
+    # instead of lemma JSON. Retry real external calls for the known-existing lemma within a bounded budget;
+    # the found/definition oracle is unchanged and every attempt outcome is recorded in details.
+    bk_attempts = []
+    bk_t0 = time.monotonic()
+    for bk_i in range(10):
+        bk = api_in(ctx, "/api/reader/assist/lookup", {"query": "溪流", "lang": "zh", "only_provider": "baidu_baike", "session_id": f"on-bk-{bk_i}"})
+        r_bk = bk["online_results"][0]
+        bk_attempts.append({"attempt": bk_i + 1, "found": r_bk.get("found") is True,
+                            "code": r_bk.get("code"), "status": r_bk.get("status"),
+                            "elapsed_ms": r_bk.get("elapsed_ms")})
+        if r_bk.get("found") is True and (r_bk.get("definition") or r_bk.get("subtitle")):
+            break
+        if time.monotonic() - bk_t0 > 3.0:
+            break
+        page_wait = 0.08
+        time.sleep(page_wait)
     assert_true(r_bk.get("found") is True and (r_bk.get("definition") or r_bk.get("subtitle")), "Baidu Baike live lemma 溪流", r_bk)
-    out["baidu_baike_success"] = {"found": True, "title_head": str(r_bk.get("definition", ""))[:100], "subtitle": r_bk.get("subtitle")}
+    out["baidu_baike_attempts"] = bk_attempts
+    step_ms["baidu_ms"] = round((time.monotonic() - bk_t0) * 1000, 1)
+    out["baidu_baike_success"] = {"found": True, "title_head": str(r_bk.get("definition", ""))[:100], "subtitle": r_bk.get("subtitle"),
+                                  "attempts_used": len(bk_attempts)}
 
+    ts_fd404 = time.monotonic()
     fd404 = api_in(ctx, "/api/reader/assist/lookup", {"query": "zzqneverword9876", "only_provider": "free_dict_api", "session_id": "on-fd404"})
+    step_ms["free_dict_404_ms"] = round((time.monotonic() - ts_fd404) * 1000, 1)
     r404 = fd404["online_results"][0]
     assert_true(r404.get("found") is False and r404.get("code") == "not_found" and r404.get("external_sent") is True, "FreeDict 404 not_found", r404)
+    ts_bkm = time.monotonic()
     bk_miss = api_in(ctx, "/api/reader/assist/lookup", {"query": "zzqneverlemma9876", "lang": "zh", "only_provider": "baidu_baike", "session_id": "on-bkm"})
+    step_ms["baidu_miss_ms"] = round((time.monotonic() - ts_bkm) * 1000, 1)
     r_bkm = bk_miss["online_results"][0]
     assert_true(r_bkm.get("found") is False, "Baidu Baike missing lemma failure evidence", r_bk_m := r_bkm)
+    out["step_ms"] = step_ms
     out["failures"] = {"free_dict_not_found": r404.get("code"), "baidu_missing_found": r_bkm.get("found"), "baidu_missing_code": r_bkm.get("code")}
 
     rst = api_in(ctx, "/api/reader/assist/settings/reset-network", {})
@@ -2730,9 +2795,79 @@ def case_v06c(ctx):
         vfile.write_bytes(saved_vfile)
     rv_restore = api_get(ctx, f"/api/reader/assist/vocab/revisit?card_id={quote(cid)}&example_id={quote(exid)}")
     assert_true(rv_restore.get("revisit_ok") is True, "restored locator revisits cleanly", rv_restore)
-    return {"note_updated_in_notes": True, "revisit_after_notes_edit_ok": rv1.get("revisit_ok"),
-            "negative_control_code_or_reason": rv_bad.get("reason"), "negative_needs_relocate": rv_bad.get("needs_relocate"),
-            "kept_excerpt_matches": rv_bad.get("kept_excerpt") == rep, "restored_revisit_ok": rv_restore.get("revisit_ok")}
+    res_c = {"note_updated_in_notes": True, "revisit_after_notes_edit_ok": rv1.get("revisit_ok"),
+             "negative_control_code_or_reason": rv_bad.get("reason"), "negative_needs_relocate": rv_bad.get("needs_relocate"),
+             "kept_excerpt_matches": rv_bad.get("kept_excerpt") == rep, "restored_revisit_ok": rv_restore.get("revisit_ok")}
+
+    # F-07 PDF branch: real 回书中 click
+    bid, bsh = book_info(ctx, "assist-text.pdf")
+    shell_url = ctx.ui_origin() + f"/#/book/{bid}/chapter/1"
+    page = ctx.open_shell(shell_url, viewport=(1200, 800))
+    page.wait_for_selector("#as-top-toggle", timeout=6000)
+    pdf_t = ctx.shell_pdf_target(page)
+    pdf_t.wait_for_function("() => document.body.dataset.page === '1'", timeout=4000)
+    sel = pdf_t.evaluate("""(word) => {
+        const spans = Array.from(document.querySelectorAll('#sheets span')).filter(s => s.firstChild && s.firstChild.nodeType === 3);
+        for (const sp of spans) {
+            const t = sp.firstChild;
+            const at = (t.data || '').indexOf(word);
+            if (at >= 0) {
+                const rg = document.createRange();
+                rg.setStart(t, at);
+                rg.setEnd(t, at + word.length);
+                const s = getSelection();
+                s.removeAllRanges();
+                s.addRange(rg);
+                document.dispatchEvent(new Event('selectionchange', {bubbles: true}));
+                document.dispatchEvent(new MouseEvent('mouseup', {bubbles: true}));
+                return {ok: true, text: rg.toString(), selected: window.__pdfSelected};
+            }
+        }
+        return {ok: false};
+    }""", "brook")
+    assert_true(sel.get("ok") is True and sel.get("text") == "brook" and sel.get("selected"),
+                "PDF page-1 quote selected and resolved to a proposal", sel)
+    pdf_sel = sel["selected"]
+    sid = pdf_t.url.split("session=", 1)[1].split("&", 1)[0]
+    st_r, resolved = ctx.b.req("/api/reader/pdf/range",
+                               body={"session_id": sid, "book_id": bid, "source_hash": bsh,
+                                     "op": "resolve", "input": json.dumps(pdf_sel)})
+    assert_true(st_r == 200 and isinstance(resolved, dict) and resolved.get("ok") is True and resolved.get("chapter") == 1,
+                "PDF range locator resolved on page 1", {"st": st_r, "resolved": resolved})
+    verified = api_in(ctx, "/api/reader/assist/pdf/verify",
+                      {"session_id": sid, "book_id": bid, "source_hash": bsh, "locator": resolved["value"]})
+    assert_true(verified.get("ok") is True and verified.get("source_verified") is True and verified.get("chapter") == 1,
+                "PDF page-1 source passes original verification", verified)
+    pq = verified["quote"]
+    pdf_card = add_vocab(ctx, bid, bsh, word="pdfbrookrev", lemma=pq, meaning="PDF 回书页卡", translation=pq,
+                         sense_key="v06g-pdf-card", ch=1, loc=verified["locator_json"], quote=pq,
+                         sentence="A brook runs under the wooden bridge near the village.", sv=1)
+    assert_true(pdf_card.get("ok") is True, "verified PDF card added for revisit click", pdf_card)
+
+    # Use the real PDF page control to move away from the source page first.
+    pdf_t.evaluate("() => document.getElementById('next').click()")
+    pdf_t.wait_for_function("() => document.body.dataset.page === '2'", timeout=4000)
+    page.locator("#as-top-toggle button").first.click(timeout=2500)
+    page.locator("#as-tab-vocab").locator("button").first.click(timeout=2500)
+    for _ in range(5):
+        cur_pw = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+        if "pdfbrookrev" in cur_pw:
+            break
+        page.locator("#as-btn-vocab-next button").first.click(timeout=2000)
+        page.wait_for_timeout(100)
+    cur_pw = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+    assert_true("pdfbrookrev" in cur_pw, "PDF revisit card selected in flashcard box", cur_pw)
+    page.locator("#as-btn-vocab-revisit button").first.click(timeout=2500)
+    page.wait_for_function("() => ((document.querySelector('#as-flash-status-box') || {}).textContent || '').includes('已返回原书第 1 页')",
+                           timeout=3000)
+    pdf_t.evaluate("() => window.__assistPdf017.pollOnce()")
+    pdf_t.wait_for_function("() => document.body.dataset.page === '1'", timeout=3500)
+    jumped = pdf_t.evaluate("() => ({page: document.body.dataset.page, text: (document.querySelector('#sheets') || {}).textContent || ''})")
+    status = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
+    assert_true("brook" in jumped["text"], "PDF surface really navigated back to the source page containing the quote", jumped)
+    out_pdf = {"pdf_revisit_status": status, "pdf_revisit_page": jumped["page"], "pdf_source_quote": pq}
+    res_c.update(out_pdf)
+    return res_c
 
 
 def case_v06d(ctx):
@@ -2782,8 +2917,84 @@ def case_v06d(ctx):
             break
         page.wait_for_timeout(40)
     assert_true(revs >= 1, "UI grade 记住了 persisted review count", revs)
+
+    # F-07 EPUB + TXT revisit: real clicks on #as-btn-vocab-revisit (folded into V-06d to keep 36 frozen leaves).
+    word_box_txt = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+    assert_true("brook" in word_box_txt, "EPUB card still current before revisit click", word_box_txt)
+    eng_r = ctx.shell_epub_target(page)
+    eng_r.evaluate("() => { window.__readerAssist.lastCitationJump = null; }")
+    page.locator("#as-btn-vocab-revisit button").first.click(timeout=2000)
+    page.wait_for_function("() => ((document.querySelector('#as-flash-status-box') || {}).textContent || '').includes('已返回原处')", timeout=3000)
+    eng_r.evaluate("() => window.__assist017.pollOnce()")
+    eng_r.wait_for_function(f"() => !!(window.__readerAssist && window.__readerAssist.lastCitationJump && window.__readerAssist.lastCitationJump.exact && window.__readerAssist.lastCitationJump.quote === {json.dumps(rep)})", timeout=4000)
+    jump_epub = eng_r.evaluate("() => window.__readerAssist.lastCitationJump")
+    st_epub = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
+
+    txt_bid, txt_bsh = book_info(ctx, "assist-txt.txt")
+    tq_txt = "A quiet brook runs beside the meadow in spring."
+    st_ch, chj = ctx.b.req("/api/library/chapter?book_id=" + txt_bid + "&number=1")
+    assert_true(st_ch == 200 and isinstance(chj, dict) and chj.get("body"), "TXT chapter 1 fetched for revisit para index", chj)
+    tlines = [ln.strip() for ln in str(chj["body"]).strip().split("\n")]
+    pi_real = next(i for i, ln in enumerate(tlines) if tq_txt in ln)
+    txt_card = add_vocab(ctx, txt_bid, txt_bsh, word="meadow", lemma="meadow", meaning="草地TXT卡", translation="meadow",
+                        sense_key="v06d-txt-card", ch=1, loc="", quote=tq_txt, sentence=tlines[pi_real], sv=1,
+                        extra={"para_pi": pi_real})
+    assert_true(txt_card.get("ok") is True, "TXT verified paragraph card added for revisit click", txt_card)
+    tx_cid = txt_card["card_id"]
+    tx_exid = next(e["ex_id"] for e in txt_card["card"]["examples"] if e.get("para_pi") == pi_real)
+
+    page.evaluate("(h) => { window.location.hash = h; }", f"#/book/{txt_bid}/chapter/1")
+    page.reload(wait_until="domcontentloaded", timeout=6000)
+    page.wait_for_selector("#as-top-toggle", timeout=5000)
+    page.wait_for_function(f"() => (document.body.textContent || '').includes({json.dumps(tq_txt)})", timeout=4000)
+    page.locator("#as-top-toggle button").first.click(timeout=2000)
+    page.locator("#as-tab-vocab").locator("button").first.click(timeout=2000)
+    page.wait_for_function("() => ((document.querySelector('#as-flash-word-box') || {}).textContent || '').length > 0", timeout=3000)
+    for _ in range(4):
+        cur_w = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+        if "meadow" in cur_w:
+            break
+        page.locator("#as-btn-vocab-next button").first.click(timeout=2000)
+        page.wait_for_timeout(100)
+    cur_w = page.evaluate("() => (document.querySelector('#as-flash-word-box') || {}).textContent || ''")
+    assert_true("meadow" in cur_w, "TXT paragraph card shown in flashcard box before revisit click", cur_w)
+    page.locator("#as-btn-vocab-revisit button").first.click(timeout=2000)
+    page.wait_for_function("""(q) => {
+        const st = (document.querySelector('#as-flash-status-box') || {}).textContent || '';
+        const marked = Array.from(document.querySelectorAll('.para-marked')).some(e => (e.textContent || '').includes(q));
+        return st.includes('已定位到原段') && !st.includes('回访响应解析失败') && marked;
+    }""", arg=tq_txt, timeout=3000)
+    st_txt = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
+
+    # Negative control on the same real button: tamper only the stored TXT para anchor.
+    vfile = ctx.data_root / "vocabulary.json"
+    saved_vfile = vfile.read_bytes()
+    try:
+        vdoc = json.loads(saved_vfile.decode("utf-8"))
+        changed = False
+        for c in vdoc.get("cards", []):
+            if c.get("card_id") == tx_cid:
+                for ex in c.get("examples", []):
+                    if ex.get("ex_id") == tx_exid:
+                        ex["para_pi"] = 999
+                        changed = True
+        assert_true(changed, "TXT card example found for negative anchor mutation", tx_cid)
+        vfile.write_text(json.dumps(vdoc, ensure_ascii=False), encoding="utf-8")
+        page.locator("#as-btn-vocab-revisit button").first.click(timeout=2500)
+        page.wait_for_function("""(q) => {
+            const st = (document.querySelector('#as-flash-status-box') || {}).textContent || '';
+            const stillMarked = Array.from(document.querySelectorAll('.para-marked')).some(e => (e.textContent || '').includes(q));
+            return st.includes('需重新定位') && st.includes(q) && !stillMarked && (document.body.textContent || '').includes('原书已修订');
+        }""", arg=tq_txt, timeout=3000)
+        st_bad = page.evaluate("() => (document.querySelector('#as-flash-status-box') || {}).textContent || ''")
+    finally:
+        vfile.write_bytes(saved_vfile)
+
     return {"preview_excerpt": prev_box[:180], "notes_before_confirm": 0, "notes_after_confirm": len(items),
-            "review_count_after_good": revs, "shot": shot_prev}
+            "review_count_after_good": revs, "shot": shot_prev,
+            "epub_revisit_status": st_epub, "epub_revisit_jump": jump_epub,
+            "txt_revisit_status": st_txt, "txt_revisit_para_pi": pi_real,
+            "broken_anchor_status": st_bad}
 
 
 # ── V-07 leaves ──
@@ -2793,6 +3004,7 @@ def case_v07a(ctx):
     url = ctx.ui_origin() + f"/#/book/{pbid}/chapter/1"
     page = ctx.open_shell(url, viewport=(1200, 800))
     page.wait_for_selector("#as-top-toggle", timeout=6000)
+    eng_t = ctx.shell_epub_target(page)
     page.set_viewport_size({"width": 1200, "height": 800})
     page.wait_for_timeout(200)
 
@@ -2820,7 +3032,6 @@ def case_v07a(ctx):
         const el = document.querySelector('[data-auto-tag="doc-surface"]');
         return {hasDocSurface: !!el, darkClass: document.documentElement.classList.contains('dark')};
     }""")
-    eng_t = ctx.shell_epub_target(page)
     eng_sid = eng_t.evaluate("() => window.__reader.sessionId")
     ctx.b.post("/api/reader/command", session_id=eng_sid, op="settings", index=0, font_size="", layout="", theme="dark", flow_mode="")
     eng_t.wait_for_function("() => window.__reader.appliedSettings && window.__reader.appliedSettings.theme === 'dark'", timeout=3000)

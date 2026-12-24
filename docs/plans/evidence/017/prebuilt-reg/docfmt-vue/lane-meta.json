@@ -2,6 +2,6 @@
   "tag": "docfmt-vue",
   "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vue --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vue --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
   "rc": 0,
-  "wall_s": 75.165,
-  "finished_at": "2026-12-24 11:51:07"
+  "wall_s": 90.327,
+  "finished_at": "2026-12-24 16:07:16"
 }

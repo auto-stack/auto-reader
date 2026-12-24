@@ -5,62 +5,62 @@
   {
    "case": "P-00.backend",
    "outcome": "PASS",
-   "detail": "prebuilt binary 6386 books reachable",
+   "detail": "prebuilt binary 8308 books reachable",
    "secs": null
   },
   {
    "case": "P-00.frontend",
    "outcome": "PASS",
-   "detail": "prebuilt Vite StaticUI 6390 (no dev server / no build)",
+   "detail": "prebuilt Vite StaticUI 8312 (no dev server / no build)",
    "secs": null
   },
   {
    "case": "P-00.window",
    "outcome": "PASS",
-   "detail": "vm AV WebView2 prebuilt route surface attached (port 6391)",
+   "detail": "vm AV WebView2 prebuilt route surface attached (port 8313)",
    "secs": null
   },
   {
    "case": "P-00.corpus-import",
    "outcome": "PASS",
-   "detail": "18f41400",
+   "detail": "18f421f7",
    "secs": null
   },
   {
    "case": "P-01.open",
    "outcome": "PASS",
-   "detail": "engine mount book=18f41400",
-   "secs": 2.2
+   "detail": "engine mount book=18f421f7",
+   "secs": 2.25
   },
   {
    "case": "P-01.illegal-named-reject-zero-write",
    "outcome": "PASS",
    "detail": "rejected_bad_font_size: value out of range",
-   "secs": 0.06
+   "secs": 0.04
   },
   {
    "case": "P-01.size-real-linebox",
    "outcome": "PASS",
    "detail": "api=17 computed=17px",
-   "secs": 2.63
+   "secs": 2.62
   },
   {
    "case": "P-01.columns-4-attr",
    "outcome": "PASS",
    "detail": "attr=4 api=4",
-   "secs": 3.03
+   "secs": 3.04
   },
   {
    "case": "P-01.narrow-downcolumn",
    "outcome": "PASS",
    "detail": "narrow cols=1",
-   "secs": 4.55
+   "secs": 4.56
   },
   {
    "case": "P-01.source-verbatim-readable",
    "outcome": "PASS",
    "detail": "len=363",
-   "secs": 0.04
+   "secs": 0.0
   },
   {
    "case": "P-02.scope-priority",
@@ -72,13 +72,13 @@
    "case": "P-02.panel-reset-fallback",
    "outcome": "PASS",
    "detail": "book={'columns': 4} eff=19",
-   "secs": 2.55
+   "secs": 2.53
   },
   {
    "case": "P-02.legacy-mapping",
    "outcome": "PASS",
    "detail": "legacy={'font_size': 19, 'line_height': 16} put=True",
-   "secs": 0.03
+   "secs": 0.07
   },
   {
    "case": "P-02.readback-stable",
@@ -95,8 +95,8 @@
   {
    "case": "P-03.font-import-sfnt",
    "outcome": "PASS",
-   "detail": "{'ok': True, 'font_id': 'f18f41405-d25e-44d7-9197-c1f609af6592', 'name': 'ar-smoke-regular', 'ext': '.ttf', 'size': 116}",
-   "secs": 0.01
+   "detail": "{'ok': True, 'font_id': 'f18f421fc-a9ba-4786-a563-d3722f0cb529', 'name': 'ar-smoke-regular', 'ext': '.ttf', 'size': 116}",
+   "secs": 0.03
   },
   {
    "case": "P-03.font-file-served",
@@ -107,14 +107,14 @@
   {
    "case": "P-03.font-select-apply",
    "outcome": "PASS",
-   "detail": "applied=custom:f18f41405-d25e-44d7-9197-c1f609af6592",
-   "secs": 5.08
+   "detail": "applied=custom:f18f421fc-a9ba-4786-a563-d3722f0cb529",
+   "secs": 5.06
   },
   {
    "case": "P-03.font-remove-fallback",
    "outcome": "PASS",
    "detail": "family=serif",
-   "secs": 2.53
+   "secs": 2.54
   },
   {
    "case": "P-03.image-viewer-overlay",
@@ -126,13 +126,13 @@
    "case": "P-03.image-save-original-intact",
    "outcome": "PASS",
    "detail": "ok=True saved=1",
-   "secs": 0.06
+   "secs": 0.04
   },
   {
    "case": "P-04.input-focus-guard",
    "outcome": "PASS",
    "detail": "sections 10→10",
-   "secs": 2.85
+   "secs": 2.84
   },
   {
    "case": "P-04.rapid-latest-wins",
@@ -143,14 +143,14 @@
   {
    "case": "P-04.second-book-isolated",
    "outcome": "PASS",
-   "detail": "ok 18f41409",
-   "secs": 0.01
+   "detail": "ok 18f42200",
+   "secs": 0.03
   },
   {
    "case": "P-04.theme-layered",
    "outcome": "PASS",
-   "detail": "engine theme dark seen=True waited=0.26s（有界等待 ≤8s；壳与正文分层沿 007 合同）",
-   "secs": 2.39
+   "detail": "engine theme dark seen=True waited=0.25s（有界等待 ≤8s；壳与正文分层沿 007 合同）",
+   "secs": 2.34
   },
   {
    "case": "P-05.notes-down-typography-ok",
@@ -168,7 +168,7 @@
    "case": "P-05.ann-identity-across-reflow",
    "outcome": "PASS",
    "detail": "create=True honest_v1=True identity_kept=True verify={'ok': True, 'anchored': False, 'match': False, 'reason': 'record has no v2 locator (legac",
-   "secs": 1.62
+   "secs": 1.59
   }
  ],
  "exit": 0,

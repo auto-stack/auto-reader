@@ -3201,7 +3201,10 @@ widget reading_page {
                             if .as_needs_reloc {
                                 text "原书已修订，需重新定位；原句摘录已保留。" { style: "text-xs text-amber-700 font-medium" }
                             }
-                            text .as_flash_status { style: "text-xs text-muted-foreground" }
+                            col {
+                                id: "as-flash-status-box"
+                                text .as_flash_status { style: "text-xs text-muted-foreground" }
+                            }
                             text .as_vocab_action_msg { style: "text-xs text-primary" }
                         }
                     }
@@ -4371,47 +4374,149 @@ widget reading_page {
         }
         .AssistVocabRevisit -> {
             if .as_flash_cid != "" {
-                var __c46 str = "/api/reader/assist/vocab/revisit?card_id="
-                __c46 = __c46 + .as_flash_cid
-                __c46 = __c46 + "&example_id="
-                __c46 = __c46 + .as_flash_exid
-                let u str = __c46
+                var u str = "/api/reader/assist/vocab/revisit?card_id="
+                u = u + .as_flash_cid
+                u = u + "&example_id="
+                u = u + .as_flash_exid
                 let r str = unwrap_resp(Http.get(u))
+                var st_ok bool = false
+                var ok_rev bool = false
+                var needs_rel bool = false
+                var lj str = ""
+                var q str = ""
+                var bid_t str = ""
+                var ch int = 1
+                var pi int = -1
+                var kept str = ""
+                var fmt_t str = ""
                 try {
                     let ro = json.parse(r)
                     if ro.revisit_ok == true {
-                        .as_needs_reloc = false
-                        .as_flash_status = "原句出处核验通过，已返回原处"
-                        let lj str = "" + ro.locator_json
-                        let lo = json.parse(lj)
-                        let q str = "" + lo.quote
-                        let sp0 str = "" + lo.resource.spine_index
-                        var cj str = "{\"spine_index\":"
-                        var __c47 str = cj
-                        __c47 = __c47 + sp0
-                        __c47 = __c47 + ",\"chapter\":"
-                        cj = __c47
-                        var __c48 str = cj
-                        __c48 = __c48 + sp0
-                        __c48 = __c48 + ",\"quote\":\""
-                        __c48 = __c48 + esc_json(q)
-                        __c48 = __c48 + "\",\"occ_in_block\":1}"
-                        cj = __c48
-                        var pl str = "{\"citation\":"
-                        var __c49 str = pl
-                        __c49 = __c49 + cj
-                        __c49 = __c49 + "}"
-                        pl = __c49
-                        let _c str = assistCmdEnqueue(.epub_sid, "assist_query_jump", pl)
-                    } else {
-                        if ro.needs_relocate == true { .as_needs_reloc = true }
-                        let kep str = "" + ro.kept_excerpt
-                        var __c50 str = "需重新定位（保留摘录："
-                        __c50 = __c50 + kep
-                        __c50 = __c50 + "）"
-                        .as_flash_status = __c50
+                        ok_rev = true
                     }
-                } catch { .as_flash_status = "回访响应解析失败" }
+                    if ro.needs_relocate == true {
+                        needs_rel = true
+                    }
+                    if ok_rev {
+                        lj = "" + ro.locator_json
+                        q = "" + ro.quote
+                        bid_t = "" + ro.book_id
+                        let c0 str = "" + ro.chapter
+                        ch = c0.to_int()
+                        let p0 str = "" + ro.para_pi
+                        pi = p0.to_int()
+                        fmt_t = "" + ro.fmt
+                    } else {
+                        kept = "" + ro.kept_excerpt
+                    }
+                    st_ok = true
+                } catch {
+                    st_ok = false
+                }
+                if !st_ok {
+                    .as_flash_status = "回访响应解析失败"
+                } else if ok_rev {
+                    .as_needs_reloc = false
+                    var jumped_epub bool = false
+                    if fmt_t == "epub" && lj != "" {
+                        try {
+                            let lo = json.parse(lj)
+                            let sp0 str = "" + lo.resource.spine_index
+                            var lq str = q
+                            try {
+                                let lq0 str = "" + lo.quote
+                                if lq0 != "" {
+                                    lq = lq0
+                                }
+                            } catch {
+                                lq = q
+                            }
+                            var cj str = "{\"spine_index\":"
+                            cj = cj + sp0
+                            cj = cj + ",\"chapter\":"
+                            cj = cj + sp0
+                            cj = cj + ",\"quote\":\""
+                            cj = cj + esc_json(lq)
+                            cj = cj + "\",\"occ_in_block\":1}"
+                            var pl str = "{\"citation\":"
+                            pl = pl + cj
+                            pl = pl + "}"
+                            let _c str = assistCmdEnqueue(.epub_sid, "assist_query_jump", pl)
+                            jumped_epub = true
+                        } catch {
+                            jumped_epub = false
+                        }
+                    }
+                    if jumped_epub {
+                        .as_flash_status = "原句出处核验通过，已返回原处"
+                    } else if fmt_t == "pdf" {
+                        if bid_t != "" && bid_t != .route_id {
+                            var nav_p str = "原句出处核验通过，正在返回原书第 "
+                            nav_p = nav_p + ch.to_string()
+                            nav_p = nav_p + " 页"
+                            .as_flash_status = nav_p
+                            var ru_p str = "/book/"
+                            ru_p = ru_p + bid_t
+                            ru_p = ru_p + "/chapter/"
+                            ru_p = ru_p + ch.to_string()
+                            router.push(ru_p)
+                        } else if .pdf_sid != "" {
+                            var pj str = "{\"page\":"
+                            pj = pj + ch.to_string()
+                            pj = pj + "}"
+                            let _cpdf str = assistCmdEnqueue(.pdf_sid, "assist_query_jump", pj)
+                            var pv_s str = "原句出处核验通过，已返回原书第 "
+                            pv_s = pv_s + ch.to_string()
+                            pv_s = pv_s + " 页"
+                            .as_flash_status = pv_s
+                        } else {
+                            .as_flash_status = "原句出处核验通过，但 PDF 会话未就绪"
+                        }
+                    } else if fmt_t == "txt" && pi >= 0 {
+                        if bid_t != "" && bid_t != .route_id {
+                            var nav_s str = "原句出处核验通过，正在返回原书第 "
+                            nav_s = nav_s + ch.to_string()
+                            nav_s = nav_s + " 章"
+                            .as_flash_status = nav_s
+                            var ru str = "/book/"
+                            ru = ru + bid_t
+                            ru = ru + "/chapter/"
+                            ru = ru + ch.to_string()
+                            router.push(ru)
+                        } else {
+                            for pp in .paragraphs {
+                                if pp.idx == pi {
+                                    .cur_para_text = "" + pp.text
+                                }
+                            }
+                            .cur_paragraph = pi
+                            var stg str = "p"
+                            stg = stg + pi.to_string()
+                            .scroll_target = stg
+                            .scroll_request = .scroll_request + 1
+                            .restored_note = f"已跳转：第 ${ch} 章 ¶${pi}"
+                            .as_flash_status = "原句出处核验通过，已定位到原段"
+                        }
+                    } else {
+                        var pv_s str = "原句出处核验通过（已核原书第 "
+                        pv_s = pv_s + ch.to_string()
+                        pv_s = pv_s + " 章/页）"
+                        .as_flash_status = pv_s
+                    }
+                } else {
+                    if needs_rel {
+                        .as_needs_reloc = true
+                    } else {
+                        .as_needs_reloc = false
+                    }
+                    .cur_paragraph = -1
+                    .cur_para_text = ""
+                    .restored_note = ""
+                    var fail_s str = "需重新定位（保留摘录："
+                    fail_s = fail_s + kept
+                    fail_s = fail_s + "）"
+                    .as_flash_status = fail_s
+                }
             }
         }
         .AssistVocabNotePrev -> {

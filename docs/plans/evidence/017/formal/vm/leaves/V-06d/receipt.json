@@ -3,10 +3,10 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
+  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
-  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
+  "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
+  "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
   "details": {
     "cleanup_errors": [],
     "preview_excerpt": "写入 Notes 预览（原文与词义/译文分栏）【原文】\nThe brook winds past the old stone bridge.\n\n【词义/译文】\n小溪（闪卡释义）\n\n【参考译文】\na small stream\n\n词：brook\n（说明：方括号分栏中的词义/译文为辅助输出，Notes 来源仅为上方原文）确认写入 Notes重试写入取消",
@@ -14,19 +14,32 @@
     "notes_after_confirm": 1,
     "review_count_after_good": 1,
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-06d/screenshots/v06d-ui-note-preview-before-confirm-vm.png",
-      "sha256": "72b1a9494069d1b6f92c3b9b9fa2995667be2d98930d67308fd11cb5dac9466f"
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vm-final/leaves/V-06d/screenshots/v06d-ui-note-preview-before-confirm-vm.png",
+      "sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025"
     },
+    "epub_revisit_status": "原句出处核验通过，已返回原处",
+    "epub_revisit_jump": {
+      "quote": "The brook winds past the old stone bridge.",
+      "range_text": "The brook winds past the old stone bridge.",
+      "exact": true,
+      "cfi": "epubcfi(/6/2!/4/2/6[p2],/1:0,/1:42)",
+      "spine_index": 1,
+      "occ_in_block": 1,
+      "ts": 1798099392168
+    },
+    "txt_revisit_status": "原句出处核验通过，已定位到原段",
+    "txt_revisit_para_pi": 2,
+    "broken_anchor_status": "需重新定位（保留摘录：A quiet brook runs beside the meadow in spring.）",
     "timing_phases": {
-      "prep_s": 0.1793,
-      "body_s": 6.0826,
-      "cleanup_s": 0.2688
+      "prep_s": 0.1734,
+      "body_s": 7.7501,
+      "cleanup_s": 0.2761
     }
   },
-  "prep_s": 0.1793,
-  "child_body_s": 6.0826,
-  "cleanup_s": 0.2688,
-  "child_internal_wall_s": 6.8561,
-  "outer_wall_s": 7.4355,
+  "prep_s": 0.1734,
+  "child_body_s": 7.7501,
+  "cleanup_s": 0.2761,
+  "child_internal_wall_s": 8.5185,
+  "outer_wall_s": 9.105,
   "child_exit_code": 0
 }

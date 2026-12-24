@@ -660,7 +660,9 @@ pub fn vocab_revisit(card_id str, example_id str) str {
             okp_t = okp_t + ch.to_string()
             okp_t = okp_t + ",\"locator_json\":\"\",\"quote\":\""
             okp_t = okp_t + json_escape(q)
-            okp_t = okp_t + "\"}"
+            okp_t = okp_t + "\",\"para_pi\":"
+            okp_t = okp_t + pi.to_string()
+            okp_t = okp_t + ",\"fmt\":\"txt\"}"
             return okp_t
         }
         var nm_t str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":true,\"reason\":\"txt_para_line_mismatch\",\"kept_excerpt\":\""
@@ -678,7 +680,7 @@ pub fn vocab_revisit(card_id str, example_id str) str {
             okp = okp + json_escape(lj)
             okp = okp + "\",\"quote\":\""
             okp = okp + json_escape(q)
-            okp = okp + "\"}"
+            okp = okp + "\",\"para_pi\":-1,\"fmt\":\"pdf\"}"
             return okp
         }
         let __rets4 str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":true,\"reason\":\"pdf_source_or_page_mismatch\",\"kept_excerpt\":\""
@@ -703,7 +705,7 @@ pub fn vocab_revisit(card_id str, example_id str) str {
     okj = okj + json_escape(lj)
     okj = okj + "\",\"quote\":\""
     okj = okj + json_escape(q)
-    okj = okj + "\"}"
+    okj = okj + "\",\"para_pi\":-1,\"fmt\":\"epub\"}"
     return okj
 }
 

@@ -2245,6 +2245,10 @@ export function installPdfAssist017(opts) {
                 else if (c.op === 'assist_lookup') await doPdfLookup()
                 else if (c.op === 'assist_translate') await doPdfTranslate()
                 else if (c.op === 'assist_bilingual') await togglePdfBilingual(p.on)
+                else if (c.op === 'assist_query_jump' && p && p.page != null) {
+                    const page = Number(p.page)
+                    if (Number.isInteger(page) && page > 0) await opts.goToPage(page)
+                }
                 else if (c.op === 'assist_clear') { tts.stop('clear'); togglePdfBilingual(false); domApi.closePanel() }
             }
         } catch (e) {}

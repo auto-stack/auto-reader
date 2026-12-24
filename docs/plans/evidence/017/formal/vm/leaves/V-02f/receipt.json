@@ -3,10 +3,10 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
+  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
-  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
+  "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
+  "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
   "details": {
     "cleanup_errors": [],
     "bad_import_status_excerpt": "本地词典管理已装 1 部自制英汉词典甲stardict · 10 词条已启用卸载词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）格式识别：auto+ 导入词典导入被拒：missing_dir · 词典目录不存在或无权限读取（原词库未改动）",
@@ -16,19 +16,19 @@
     "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
     "assist_audio_player": null,
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vm.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vm-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vm.png",
       "sha256": "4636f5830f513adf53b46af2321ed0c807a6ee4ee3bbc9ec018511841b3bd1b3"
     },
     "timing_phases": {
-      "prep_s": 0.1411,
-      "body_s": 7.6482,
-      "cleanup_s": 0.2024
+      "prep_s": 0.1672,
+      "body_s": 8.5825,
+      "cleanup_s": 0.281
     }
   },
-  "prep_s": 0.1411,
-  "child_body_s": 7.6482,
-  "cleanup_s": 0.2024,
-  "child_internal_wall_s": 8.3553,
-  "outer_wall_s": 9.0182,
+  "prep_s": 0.1672,
+  "child_body_s": 8.5825,
+  "cleanup_s": 0.281,
+  "child_internal_wall_s": 9.398,
+  "outer_wall_s": 9.9685,
   "child_exit_code": 0
 }

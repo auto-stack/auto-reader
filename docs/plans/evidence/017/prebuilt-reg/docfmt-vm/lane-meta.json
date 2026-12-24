@@ -1,7 +1,7 @@
 {
   "tag": "docfmt-vm",
   "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vm --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
-  "rc": 1,
-  "wall_s": 150.396,
-  "finished_at": "2026-12-24 11:53:37"
+  "rc": 0,
+  "wall_s": 153.662,
+  "finished_at": "2026-12-24 16:09:49"
 }

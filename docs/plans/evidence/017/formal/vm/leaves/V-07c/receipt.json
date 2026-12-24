@@ -3,10 +3,10 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
+  "script_sha256": "135f09f3120f042cbfecf79dedeb656bce14abe83ec4edc75d4ad23d3b3c329b",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
-  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
+  "inputs_sha256": "5b79dc0aac4b932be49693c8bc368b14a5f87bbbb29fa24d0be1008a8c07f78e",
+  "binary_sha256": "a5f3dab7d3d417e9527a3edc99fe5be3bba9c1f5a1e360a504c087eb57d3bc9a",
   "details": {
     "cleanup_errors": [],
     "pre_clear": {
@@ -34,19 +34,19 @@
       "disposed": true
     },
     "shot_before": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vm.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal3-vm-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vm.png",
       "sha256": "abf5e5c9ce2407a3071e7042c92d32e74fede8ed1b920a3f7d70a2f44cadccaf"
     },
     "timing_phases": {
-      "prep_s": 0.122,
-      "body_s": 7.1369,
-      "cleanup_s": 0.2119
+      "prep_s": 0.121,
+      "body_s": 5.4187,
+      "cleanup_s": 0.2239
     }
   },
-  "prep_s": 0.122,
-  "child_body_s": 7.1369,
-  "cleanup_s": 0.2119,
-  "child_internal_wall_s": 7.7739,
-  "outer_wall_s": 8.3728,
+  "prep_s": 0.121,
+  "child_body_s": 5.4187,
+  "cleanup_s": 0.2239,
+  "child_internal_wall_s": 6.0955,
+  "outer_wall_s": 6.6767,
   "child_exit_code": 0
 }

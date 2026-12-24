@@ -280,7 +280,7 @@
     "reader-transform.js": "083fb2239889516a51838f5ac7cd209407a455e438ade16dcb79e7ea89719479",
     "unrar.dll": "82c85d0c099e3db20bae426f9476fba0b328296013d15c347ea63b6ee0893735",
     "vendor-015.json": "03642df5bded0a7f5cf3c40fb95cf5abab661c811bd59252f9f0010934074fed",
-    "assist-engine-017.js": "5883a8c786aad3c6041f353356a74edce32181e6cd6e8a626a4dd00c3d9d596c"
+    "assist-engine-017.js": "7626a389e00c766822bf0e32a8339e8aa0a0e076ea63b3dfecf9295aff63c639"
   },
   "pdfjs": {
     "package": "pdfjs-dist@6.2.108",
