@@ -1,0 +1,17 @@
+{
+  "plan": "READER-018",
+  "task": "T-05 scratch live Notes Vue smoke: two notes open as tabs, draft checkpoint restored on switch",
+  "date": "2026-12-25",
+  "observed": {
+    "notes_service_interface": "notes.fpack/1",
+    "captures": ["n-1 (title original, body first note text for tab)", "n-2 (title Fixture book 0001., body second note text for tab)"],
+    "list_drawer_initial": ["Fixture book 0001. | 1 | 回访", "original | 1 | 回访"],
+    "after_open_note1": {"buttons_original": 2, "textareas": ["", "first note text for tab"]},
+    "filled_unsaved_draft": "DRAFT TAB ONE unsaved text",
+    "after_open_note2": {"textareas": ["", "second note text for tab"], "tabs_counts": {"original": 2, "Fixture book 0001.": 2}},
+    "after_tab_switch_back": {"textareas": ["", "DRAFT TAB ONE unsaved text"]},
+    "pageerrors": []
+  },
+  "screenshots": ["notes-list.png", "tab1-open.png", "tab2-open.png", "tab1-switchback.png"],
+  "note": "Scratch smoke using live prebuilt Notes service + backend; not yet part of the permanent verify_library_notebook.py gate."
+}
