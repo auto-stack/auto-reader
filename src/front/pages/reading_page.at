@@ -1281,8 +1281,14 @@ widget reading_page {
                         if .nb_src_state == "deleted" {
                             text "来源批注已删除（笔记保留）" { style: "text-xs text-destructive" }
                         }
+                        if .nb_src_state == "linked" {
+                            text "来源批注在架" { style: "text-xs text-muted-foreground" }
+                        }
                         if .nb_src_state == "alive" {
                             text "来源批注在架" { style: "text-xs text-muted-foreground" }
+                        }
+                        if .nb_src_state == "direct" {
+                            text "来自原文" { style: "text-xs text-muted-foreground" }
                         }
                         if .nb_src_state == "unknown" {
                             text "来源状态无法核对（笔记保留）" { style: "text-xs text-muted-foreground" }
@@ -6112,6 +6118,13 @@ widget reading_page {
                 .fp_draft = ""
                 .fp_op_create = ""
                 .FpCheckpointClear(fp_draft_key("local", "reader", "create", "main"))
+                try {
+                    let ecap = json.parse(library_json_input(resp))
+                    let capnid str = "" + ecap.note.note_id
+                    if capnid != "" {
+                        Http.post_json("/api/library/notebook-source/mark", json.from_value({ note_id: capnid, state: "direct" }))
+                    }
+                } catch { }
                 .FpListLoad()
             } else {
                 if !cp_ok {
@@ -6283,13 +6296,20 @@ widget reading_page {
                                 if found {
                                     .nb_src_state = "alive"
                                 } else {
-                                    .nb_src_state = "deleted"
+                                    .nb_src_state = "unknown"
                                 }
                             } else {
                                 .nb_src_state = "unknown"
                             }
                         }
                     }
+                    try {
+                        var hm int = 0
+                        if .nb_src_state == "alive" { hm = 1 }
+                        let osr = Http.post_json("/api/library/notebook-source/observe", json.from_value({ note_id: nid, has_match: hm }))
+                        let osj = json.parse(unwrap_resp(osr))
+                        if osj.ok == true { .nb_src_state = "" + osj.state }
+                    } catch { }
                     var cresp str = ""
                     try {
                         cresp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") }))

@@ -25,6 +25,7 @@ use assist_hub: hub_locator_build, hub_pdf_verify, hub_cmd_enqueue, hub_cmd_poll
 use assist_common: ac_engine, ac_sha256
 use shelves: shelves_get_json, shelves_op_json, shelves_view_extras_json
 use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_json, metadata_batch_refresh_json, export_original_json, metadata_set_cover_hidden_json
+use notebook_source: ns_observe_json, ns_mark_json, ns_get_json
 use library_search: search_all_json, search_index_manage_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
@@ -1638,4 +1639,19 @@ pub fn library_metadata_cover_hidden(book_id str, hidden bool) str {
 #[api(method = "POST", path = "/api/library/annotations-clear")]
 pub fn library_clear_annotations(book_id str, confirm int) str {
     return db.library_clear_annotations(book_id, confirm)
+}
+
+#[api(method = "POST", path = "/api/library/notebook-source/observe")]
+pub fn library_notebook_source_observe(note_id str, has_match int) str {
+    return ns_observe_json(note_id, has_match)
+}
+
+#[api(method = "POST", path = "/api/library/notebook-source/mark")]
+pub fn library_notebook_source_mark(note_id str, state str) str {
+    return ns_mark_json(note_id, state)
+}
+
+#[api(method = "GET", path = "/api/library/notebook-source/state")]
+pub fn library_notebook_source_state(note_id str) str {
+    return ns_get_json(note_id)
 }
