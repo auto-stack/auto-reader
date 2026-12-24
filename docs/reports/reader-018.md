@@ -1,0 +1,58 @@
+# READER-018 · 高级书库与知识笔记 — 阶段交付报告（work 中）
+
+> 状态：**work 进行中**；本报告是阶段记录，不是最终验收结论。AC-06 独立复审与 AC-07 合并尚未完成。
+> 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
+> 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
+
+## 1. 已落地范围
+
+| 任务 | 实现 | 主要证据（scratch 或永久 gate） |
+|---|---|---|
+| T-00 | 71 处 Readest 引用存在性/行号校验 `docs/plans/evidence/018/t00/readest-refs.json`；千书 fixture（书名/同句/系列 0/2/10/为空/小数）；预算与选型记录在计划 §5「T-00 冻结」 | 计划 §5/§9；`gate V-01/03` |
+| T-01 | `shelves.at` 规则树 + `library-shelves.json` v1（preview/save_rule/delete_rule/set_parent 环拒绝/set_sort，exclusive）；扩展 13 排序键；`libview.build_view_cache18` 与 `book_store` 双排序、智能书架；书架头部规则行/次排序 | `test_shelves_api.py`；Vue `t01-smoke`（`docs/plans/evidence/018/t01-smoke/`）；gate V-01 |
+| T-02 | `library-metadata.json` v2 parsed/override 有效值；metadata GET/save/refresh/batch-refresh；`export-original` 原件副本 sha 读回；`cover-hidden` 标量路由；view-extras meta；隐藏封面网格/列表；详情页元数据行、导出原书、隐藏/显示封面；书架「刷新元数据」按钮 | `test_metadata_api.py`、`ui_t02_detail_smoke.py`、`ui_hidden_cover_smoke.py`；`docs/plans/evidence/018/t02-*/`；gate V-02 |
+| T-03 | `library_search.at` 单书 `ls1` 分段索引 `library-search/<book>/manifest|seg-*|state`；manage status/rebuild/start/step/cancel（可恢复）；`search-all` 最多 200 条/40MiB/跳过原因/UTF-8 字节区间；书架「跨书搜索」面板结果摘要与 `GsOpen` 精确跳转 + 段落标记 | `test_search_api.py`、`ui_search_flow.py`；`t03-smoke`；gate V-03 |
+| T-04 | 独立 `excerpt` kind；`annotations-clear {confirm:0|1}` 计数零写入→确认只删 highlight/comment 保留 bookmark/excerpt；注释抽屉摘录按钮、类型/颜色筛选、上/下条、清除确认块 | `test_annclear_api.py`、`ui_annclear_smoke.py`；`t04-annclear-smoke`；gate V-04 |
+| T-05 | `<data>/notebook-sources.json` v1 四态 `unknown|linked|deleted|direct`；observe/mark/state 路由；`FpEditStart` 改走 observe 不再由缺失反推删除；`FpCreateSubmit` 成功 mark direct；来源状态四态文案 | `test_notebook_source_api.py`；gate V-05；UI 未实机验证 |
+| T-06 | `annotation_exchange.at` Readest JSON / Moon+ `.mrexpt` / ReadEra `.bak` 解析→quote 章段出现序候选→唯一匹配才交 `import_annotations_json`；歧义/无候选 `manual_required` 零写入；preview-file/import-file 文本 fallback；注释抽屉外部预览/导入按钮；`quote_ref.at` create/resolve/revoke/deep-link 错误码与重验；`cite_landing.at` `/cite/:ref` 落地再核验并跳段落；`quote_card.at` 4 布局 HTML 预览/另存读回 | `test_exchange_api.py`、`test_mrexpt_api.py`、`test_readera_api.py`、`test_quote_ref_api.py`、`test_quote_card_api.py`、`ui_exchange_smoke.py`、`ui_cite_landing_smoke.py`；gate V-06 |
+| T-07 | `tests/product/verify_library_notebook.py` 永久 gate（不编译，manifest 校验）：V-01..V-07；`--profile vue` 7/7 PASS；SD-01/03/04/05 增量与 SD-02 新规范 `docs/specs/reader/library-search-index.md` | `docs/plans/evidence/018/gate-prelim-r5/summary.json`；gate-run7 表见 §3 |
+
+## 2. 关键产物和契约增量
+
+- 新增后端模块：`shelves.at`、`libmeta.at`、`library_search.at`、`notebook_source.at`、`annotation_exchange.at`、`quote_ref.at`、`quote_card.at`。
+- 新增前端：`bookshelf` 规则行/次排序/跨书搜索/刷新元数据；`book_detail` 元数据/导出原书/隐藏封面；`reading_page` 摘录+筛选+确认清除、外部交换预览/导入；`cite_landing.at` 与 `/cite/:ref` 路由。
+- 规范：`docs/specs/reader/library-search-index.md`（新 SD-02）；SD-01/03/04/05 的 READER-018 增量节（含明确未完成边界）。
+
+## 3. 最近永久 gate 实测（gate-run7，profile vue）
+
+命令：
+
+```
+python -B tests/product/verify_library_notebook.py --profile vue \
+  --inputs D:/autostack/plan-artifacts/reader-018/build/n01-delivery.json \
+  --out-dir D:/autostack/plan-artifacts/reader-018/t00/gate-run7
+```
+
+| 叶 | 行为摘要 | 结果 | 耗时 |
+|---|---|---|---:|
+| V-01 | 1000 书规则预览/oracle 对照、save/eval、exclusive、坏规则/组环零写、set_sort prefs、view-extras 1000 | PASS | 4.195s |
+| V-02 | md frontmatter refresh、parsed/override、hidden→view-extras、batch-refresh、export-original sha | PASS | 3.596s |
+| V-03 | 中断 cancel/start 续建、1000 ready、分页/字节区间、book filter、stale/removed、restore | PASS | 5.754s |
+| V-04 | excerpt、clear confirm=0 零写→confirm=1 只清 highlight/comment、保留 ID | PASS | 2.265s |
+| V-05 | 来源四态机转移、direct 保持、冷重启保持 | PASS | 1.997s |
+| V-06 | Readest/Moon+/ReadEra preview/import、歧义零写、quote-ref、quote-card preview/save/sha | PASS | 4.720s |
+| V-07 | 3 书缩库 Vue：1200×800 / 375×812 无横向溢出+截图、阅读页正文 | PASS | 4.350s |
+
+- 总计 **26.877s**，7/7 PASS，全部 ≤10s（新叶规则）。
+- 证据 summary：`docs/plans/evidence/018/gate-prelim-r5/summary.json`；V-07 截图见 `gate-prelim-r2/`。
+- 早前自测/冒烟（scratch、非统一永久批）：`t00`..`t06` 各 smoke、`test_*_api.py` 全部 PASS；它们不计作 AC-06 独立复演。
+
+## 4. 未完成与风险（不得忽略）
+
+- T-07 未完成：`--profile vm` **尚未驱动真实 AV**（脚本当前仅记录 profile；V-07 UI 叶仍是 Chromium），V-07 缺 IME、规则编辑器交互、暗色、重开错误、抽屉焦点；V-01 尚无独立 oracle 的完整排序全序矩阵。
+- T-06：quote card 仅 HTML，缺 PNG 像素渲染、字体加载、模板变量白名单、可切换预览 UI；二维码位图、`autoreader://` 系统协议注册与真正授权模型未做；人工选择歧义候选的 UI 未做。
+- T-04：选区范围调整（替代记录核验后撤旧）、动作重排、颜色不透明度/复制保换行、上/下条实点回访未完成。
+- T-05：多页签/在途保存与修订冲突冲突 UI、Notes 主窗改文、Jade 显式引用交接/撤销授权（缺外部能力时应按计划 §10 登记最小前置，**不得伪称成功**）。
+- T-02：在线元数据查找、逐字段来源预览、设置搜索定位、外部书目链接、离线坏图写失败反例未完成。
+- T-03：正则/近似等高级检索、搜索面板分页、逐书 skipped 渲染未完成。
+- AC-01～AC-05 尚未逐条闭合；AC-06 独立复审尚未进行；AC-07 合并/归档未进行。**不能据此声称 goal 完成。**
