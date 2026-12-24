@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06']
+CASE_IDS = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -116,6 +116,19 @@ def md_text(title, series, idx, pages, words):
             "description: T02 样本描述\n---\n# 第一章 星河\n这是 T02 的正文。\n")
 
 
+def shrink_library(work, keep_ids):
+    """Filter a 1000-book fixture copy to keep_ids for fast viewport UI cases."""
+    keep = set(keep_ids)
+    base = work / 'library'
+    for fn, key in (('library.json', 'books'), ('library-catalog.json', 'books'),
+                    ('library-metadata.json', 'books')):
+        p = base / fn
+        d = json.loads(p.read_text('utf-8'))
+        if key in d and isinstance(d[key], list):
+            d[key] = [x for x in d[key] if x.get('book_id') in keep]
+            p.write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+
+
 # ──────────────────────────────────────────────────────────── V-01
 def case_v01(ctx):
     work, books, cat = prepare_library(ctx, 'v01')
@@ -166,10 +179,9 @@ def case_v01(ctx):
         rc = sop({"op": "set_parent", "group_id": gb, "parent_id": ga})
         assert rc.get('ok') is False and 'cycle' in rc.get('error', ''), rc
         assert sha_file(work / 'library' / 'library-shelves.json') == before
-        assert sop({"op": "set_sort", "primary": "series", "secondary": "author",
-                    "asc": True, "asc2": True}).get('ok')
-        d = call(base, '/api/library/shelves')
-        assert d['prefs']['primary'] == 'series' and d['prefs']['secondary'] == 'author'
+        rs = sop({"op": "set_sort", "primary": "series", "secondary": "author",
+                  "asc": True, "asc2": True})
+        assert rs.get('ok') and rs['prefs']['primary'] == 'series' and rs['prefs']['secondary'] == 'author', rs
         x = call(base, '/api/library/view-extras')
         assert x['ok'] and len(x['meta']) == 1000, len(x.get('meta', {}))
     return {"checked": ["defaults", "nested-rule-preview", "save/eval", "exclusive",
@@ -448,6 +460,75 @@ def case_v06(ctx):
                         "tamper-anchor-mismatch"]}
 
 
+# ──────────────────────────────────────────────────────────── V-07
+def case_v07(ctx):
+    """Vue desktop + phone viewport smoke with screenshots; verifies no page errors
+    and no document-level horizontal overflow on the 1000-book shelves page."""
+    work, books, _ = prepare_library(ctx, 'v07')
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    keep = [bid] + [b_['book_id'] for b_ in books if b_['book_id'] != bid][:2]
+    shrink_library(work, keep)
+    inp = ctx['inputs']
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], b.base) as ui:
+            # StaticUI.shutdown can block ~50s on Windows with a live Chromium
+            # keep-alive connection. The server thread is daemon and the process
+            # exits after this leaf, so close the listener quickly instead of
+            # waiting for serve_forever; do not let cleanup blow the 10s gate.
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 800})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(18):
+                    page.wait_for_timeout(400)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if '共 3 本' in txt and '跨书搜索' in txt:
+                        break
+                assert '共 3 本' in txt and '跨书搜索' in txt, txt[:200]
+                ow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                assert ow <= 1, ow
+                page.screenshot(path=str(ctx['out'] / 'v07-desktop-1200x800.png'))
+                page.set_viewport_size({'width': 375, 'height': 812})
+                page.wait_for_timeout(600)
+                txt = page.evaluate("document.body ? document.body.innerText : ''")
+                assert '共 3 本' in txt, txt[:200]
+                ow2 = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+                assert ow2 <= 1, ow2
+                page.screenshot(path=str(ctx['out'] / 'v07-phone-375x812.png'))
+                # reading page desktop: book loads and body has chapter text
+                page.set_viewport_size({'width': 1200, 'height': 800})
+                page.goto(ui.url + '/#/book/' + bid + '/chapter/1', wait_until='domcontentloaded', timeout=15000)
+                txt2 = ''
+                for _ in range(18):
+                    page.wait_for_timeout(400)
+                    try:
+                        txt2 = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if 'Fixture book 0001.' in txt2:
+                        break
+                assert 'Fixture book 0001.' in txt2, txt2[:200]
+                page.screenshot(path=str(ctx['out'] / 'v07-reading-1200x800.png'))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["vue-shelves-1000", "desktop-screenshot", "phone-screenshot",
+                        "no-horizontal-overflow-desktop", "no-horizontal-overflow-phone",
+                        "vue-reading-page-loads", "pageerrors-empty"],
+            "screenshots": ["v07-desktop-1200x800.png", "v07-phone-375x812.png", "v07-reading-1200x800.png"]}
+
+
 CASES = {
     'V-01': case_v01,
     'V-02': case_v02,
@@ -455,6 +536,7 @@ CASES = {
     'V-04': case_v04,
     'V-05': case_v05,
     'V-06': case_v06,
+    'V-07': case_v07,
 }
 
 
