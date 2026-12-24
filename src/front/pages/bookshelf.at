@@ -289,7 +289,7 @@ fn zip_batch_result_lines(resp_str str) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str) }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsSearch, GsOpen(str, int, int) }
 
     model {
         var picker_open bool = false
@@ -335,6 +335,15 @@ widget bookshelf {
         var rule_shelves = []
         var rule_evals = []
         var active_shelf str = ""
+        var gs_open bool = false
+        var gs_query str = ""
+        var gs_loading bool = false
+        var gs_results = []
+        var gs_total int = 0
+        var gs_skipped int = 0
+        var gs_searched int = 0
+        var gs_indexed int = 0
+        var gs_note str = ""
     }
 
     view {
@@ -356,6 +365,11 @@ widget bookshelf {
                 }
                 row {
                     style: "items-center gap-2 flex-wrap max-w-full"
+                    button {
+                        onclick: .ToggleGlobalSearch
+                        style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
+                        text "跨书搜索" {}
+                    }
                     button {
                         onclick: .ToggleStats
                         style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
@@ -388,6 +402,49 @@ widget bookshelf {
                 }
             }
 
+            if .gs_open {
+                col {
+                    style: "p-3 rounded-xl border border-border bg-card text-card-foreground gap-2 shadow-lg shrink-0"
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        text "跨书搜索" { style: "text-sm font-semibold text-foreground" }
+                        input {
+                            value: .gs_query
+                            oninput: .GsQueryChanged
+                            onenter: .GsSearch
+                            placeholder: "搜索全库原文（子串，≤200 字节）"
+                            style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary w-full min-w-0 sm:min-w-48 sm:flex-1 max-w-md"
+                        }
+                        button {
+                            onclick: .GsSearch
+                            style: "px-3 py-2 bg-primary text-primary-foreground rounded-lg text-sm"
+                            text "搜索" {}
+                        }
+                        button {
+                            onclick: .ToggleGlobalSearch
+                            style: "px-3 py-2 border border-border rounded-lg text-sm"
+                            text "收起" {}
+                        }
+                    }
+                    if .gs_note != "" {
+                        text .gs_note { style: "text-xs text-muted-foreground" }
+                    }
+                    if .gs_total > 0 {
+                        text f"已检索 ${.gs_searched} 本书 · 命中 ${.gs_total} 处 · 跳过 ${.gs_skipped} 本（未建索引/过期/无文本）" { style: "text-xs text-muted-foreground" }
+                    }
+                    for r in .gs_results {
+                        col {
+                            onclick: .GsOpen(r.book_id, r.chapter_number, r.para_idx)
+                            style: "items-start gap-0.5 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-accent transition-colors"
+                            text f"《${r.title}》 · ${r.author} · 第 ${r.chapter_number} 章 · ¶${r.para_idx}" { style: "text-xs text-muted-foreground" }
+                            text r.para_text { style: "text-sm text-foreground line-clamp-2" }
+                        }
+                    }
+                    if .gs_total > 50 {
+                        text f"仅显示前 50 条（共 ${.gs_total} 处）；可缩小关键词" { style: "text-xs text-muted-foreground" }
+                    }
+                }
+            }
             if .zip_select_open {
                 col {
                     style: "p-3 rounded-xl border border-border bg-card text-card-foreground gap-2 shadow-lg shrink-0"
@@ -1188,6 +1245,44 @@ widget bookshelf {
                 }
             }
             store.SetShelfFilter(ids)
+        }
+        .ToggleGlobalSearch -> {
+            .gs_open = !.gs_open
+        }
+        .GsQueryChanged(v str) -> {
+            .gs_query = v
+        }
+        .GsSearch -> {
+            .gs_loading = true
+            .gs_note = "搜索中…"
+            .gs_results = []
+            .gs_total = 0
+            try {
+                let resp = Http.post_json("/api/library/search-all", json.from_value({ query: .gs_query, match_case: 0, offset: 0, limit: 50, book_ids_json: "" }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    .gs_results = r.results
+                    .gs_total = r.total
+                    .gs_skipped = r.skipped_books
+                    .gs_searched = r.searched_books
+                    .gs_indexed = r.indexed_books
+                    if r.total == 0 {
+                        .gs_note = "无命中（索引可能尚未建立）"
+                    } else {
+                        .gs_note = ""
+                    }
+                } else {
+                    .gs_note = "搜索失败：" + ("" + r.error)
+                }
+            } catch {
+                .gs_note = "搜索失败：后端不可达"
+            }
+            .gs_loading = false
+        }
+        .GsOpen(bid str, ch int, pi int) -> {
+            let jt str = "{\"book_id\":\"" + esc_json(bid) + "\",\"chapter\":" + ch.to_string() + ",\"para\":" + pi.to_string() + "}"
+            shelfSessionSet("ar-018-search-jump", jt)
+            router.push("/book/" + bid + "/chapter/" + ch.to_string())
         }
         .ToggleAsc -> {
             store.ToggleAsc()

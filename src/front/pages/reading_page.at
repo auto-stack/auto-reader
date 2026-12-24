@@ -36,6 +36,8 @@ use notesfp.fp_editor: FpNoteEditor
 use notesfp.fp_host: fp_state_next, fp_draft_key
 use fmt: pct1
 use libview: unwrap_resp, esc_json
+use.web shelfSessionGet from "src/front/ports/kb_capture.at"
+use.web shelfSessionSet from "src/front/ports/kb_capture.at"
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
 use.web mountProductEngine from "src/front/ports/engine_host.at"
@@ -3689,7 +3691,21 @@ widget reading_page {
                 if pr_v != "" { .as_bi_provider = pr_v }
             } catch { }
             .as_last_ch = .chapter_num
-
+            try {
+                let sjt str = shelfSessionGet("ar-018-search-jump")
+                if sjt != "" {
+                    let sj = json.parse(sjt)
+                    let jb str = "" + sj.book_id
+                    let jch int = sj.chapter
+                    let jpi int = sj.para
+                    if jb == .route_id && .is_real {
+                        if jch == .chapter_num {
+                            shelfSessionSet("ar-018-search-jump", "")
+                            .JumpTo(jch, jpi)
+                        }
+                    }
+                }
+            } catch { }
 
         }
         .AssistToggle -> {
