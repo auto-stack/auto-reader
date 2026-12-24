@@ -45,6 +45,6 @@ dep notesfp {
 
 # READER-012 受管 PDF 字形核验。声明、实现和版本与原件探针共用。
 rust_sidecar {
-    modules: ["reader_pdf:src/back/reader_pdf/engine.rs", "reader_autodown:src/back/reader_autodown/engine.rs", "reader_formats:src/back/reader_formats/engine.rs", "reader_assist:src/back/reader_assist/engine.rs"]
+    modules: ["reader_pdf:src/back/reader_pdf/engine.rs", "reader_autodown:src/back/reader_autodown/engine.rs", "reader_formats:src/back/reader_formats/engine.rs", "reader_assist:src/back/reader_assist/engine.rs", "ql_bridge:src/back/ql_bridge/engine.rs"]
     deps: ["hayro-interpret:=0.7.0", "kurbo:=0.13.1", "sha2:=0.10.9", "autodown-core:path:../../../auto-down/autodown/packages/engine/rust", "libloading:=0.8.9", "roxmltree:=0.18.1", "encoding_rs:=0.8.44", "zip:=3.0.0", "png:=0.18.1", "zune-jpeg:=0.5.15", "html5ever:=0.27.0", "markup5ever_rcdom:=0.3.0", "base64:=0.22.1", "flate2:=1.1.10", "ureq:=2.12.1", "windows:{ version = '=0.58.0', features = ['Foundation', 'Foundation_Collections', 'Media', 'Media_Core', 'Media_SpeechSynthesis', 'Media_Devices', 'Storage_Streams', 'Win32_Foundation'] }"]
 }

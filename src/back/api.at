@@ -10,6 +10,7 @@ use epub: epub_img_type_of
 use annotations
 use uploads
 use pathx: json_escape
+use ql_bridge: ql_bridge_open
 use sharedio: sh_import
 use pdf: pdf_range, pdf_file, pdf_source_ok
 use hashx: ph1
@@ -1562,4 +1563,26 @@ pub fn reader_assist_read_aloud_pairing_plan(book_id str) str {
 #[api(method = "POST", path = "/api/reader/assist/wordlens")]
 pub fn reader_assist_wordlens(input_json str) str {
     return wordlens_plan(input_json)
+}
+
+// PLAN-087 / AutoOS PLAN-087：选区快查调用 ql-broker open（caller 固定 auto-reader）。
+// 正文仅经 <state_dir>/ql-in/<req_id>.txt 临时文件传递（broker 读取即删），绝不上 argv；
+// 空白选区与非法 req_id 零写盘、零 spawn；凭据由 broker 按 policy 自取，不经过后端或页面。
+#[api(method = "POST", path = "/api/ql/open")]
+pub fn ql_open(text str, req_id str, origin_hwnd str, source str, t0_ms str) str {
+    if req_id.len() < 1 || req_id.len() > 64 {
+        return "{\"ok\":false,\"err_code\":\"invalid_request_id\"}"
+    }
+    if text.trim() == "" {
+        return "{\"ok\":false,\"err_code\":\"empty_selection\"}"
+    }
+    var payload str = "{\"install_env\":\"" + json_escape(Env.get("QL_LOOKUP_INSTALL"))
+    payload = payload + "\",\"broker_env\":\"" + json_escape(Env.get("QL_BROKER_EXE"))
+    payload = payload + "\",\"req_id\":\"" + json_escape(req_id)
+    payload = payload + "\",\"origin_hwnd\":\"" + json_escape(origin_hwnd)
+    payload = payload + "\",\"t0_ms\":\"" + json_escape(t0_ms)
+    payload = payload + "\",\"source\":\"" + json_escape(source)
+    payload = payload + "\",\"text\":\"" + json_escape(text)
+    payload = payload + "\"}"
+    return ql_bridge_open(payload)
 }

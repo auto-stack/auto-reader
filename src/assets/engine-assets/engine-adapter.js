@@ -365,6 +365,115 @@ export async function mountProbe(opts) {
         for (let i = 0; i < 3 && typeof v === 'string'; i++) { try { v = JSON.parse(v) } catch (e) { break } }
         return v
     }
+    // PLAN-087：选区快查（只读实时 DOM 选区 → Reader 后端 ql-broker open → 系统级共享面板）。
+    // 快捷键/菜单均只传正文到 Reader 后端，凭据与调用方 principal 由后端/broker 固定；
+    // 外层空白选区直接拒绝且零网络请求。单字选区不进 canonical locator（q.length<2 skip），
+    // 由独立小气泡与 Ctrl+Shift+L 覆盖。
+    const lookupState = { lastResult: null, inflight: 0, seq: 0 }
+    window.__readerLookup = lookupState
+    let lastSelDoc = null
+    let lastRawSel = ''
+    const liveRawSelection = () => {
+        try {
+            if (lastSelDoc) {
+                const s = lastSelDoc.getSelection()
+                if (s && !s.isCollapsed) return String(s.toString() || '')
+            }
+        } catch (e) { /* ignore */ }
+        return lastRawSel
+    }
+    const qlReqId = () => {
+        try {
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return 'r' + window.crypto.randomUUID().replace(/-/g, '')
+            }
+        } catch (e) { /* fallback */ }
+        lookupState.seq += 1
+        return 'r' + Date.now().toString(36) + lookupState.seq.toString(36)
+    }
+    const openLookupText = async rawText => {
+        const raw = String(rawText == null ? '' : rawText)
+        if (raw.trim() === '') {
+            lookupState.lastResult = { ok: false, err_code: 'empty_selection', skipped_network: true }
+            say('lookup skipped empty_selection')
+            return lookupState.lastResult
+        }
+        const reqId = qlReqId()
+        const t0 = String(Date.now())
+        lookupState.inflight++
+        try {
+            const res = await unwrap(await fetch(apiRoot + '/api/ql/open', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: raw, req_id: reqId, origin_hwnd: '', source: '', t0_ms: t0 }),
+            }))
+            lookupState.lastResult = (res && typeof res === 'object') ? res : { ok: false, err_code: 'bad_response' }
+            lookupState.lastResult.req_id = lookupState.lastResult.req_id || reqId
+            say('lookup open result ok=' + lookupState.lastResult.ok + ' err=' + (lookupState.lastResult.err_code || ''))
+            return lookupState.lastResult
+        } catch (e) {
+            lookupState.lastResult = { ok: false, err_code: 'network_error' }
+            say('lookup open error')
+            return lookupState.lastResult
+        } finally {
+            lookupState.inflight = Math.max(0, lookupState.inflight - 1)
+        }
+    }
+    const onLookupKey = e => {
+        if (!e || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey || e.repeat || e.isComposing) return
+        if (e.key !== 'L' && e.key !== 'l') return
+        if (keyTargetIsInput(e)) return
+        e.preventDefault()
+        if (e.stopImmediatePropagation) e.stopImmediatePropagation()
+        openLookupText(liveRawSelection())
+    }
+    const qlBubble = { el: null, range: null }
+    const hideLookupBubble = () => { if (qlBubble.el) qlBubble.el.style.display = 'none' }
+    const qlBubbleEnsure = () => {
+        if (qlBubble.el && qlBubble.el.isConnected) return qlBubble.el
+        const b = document.createElement('div')
+        b.setAttribute('data-ql-bubble', '1')
+        b.style.cssText = 'position:absolute;z-index:71;display:none;padding:3px;border-radius:8px;'
+            + 'background:rgba(28,30,38,.96);box-shadow:0 4px 16px rgba(0,0,0,.28);font:12px/1 system-ui,sans-serif;user-select:none;'
+        b.innerHTML = '<button data-ql-act="lookup" title="快查" style="background:transparent;color:#e8eaf0;border:1px solid transparent;border-radius:6px;padding:5px 8px;cursor:pointer;">快查</button>'
+        b.addEventListener('mousedown', e => e.preventDefault())
+        document.addEventListener('mousedown', e => {
+            if (qlBubble.el && qlBubble.el.style.display !== 'none' && !qlBubble.el.contains(e.target)) hideLookupBubble()
+        }, true)
+        b.addEventListener('click', e => {
+            const btn = e.target.closest('button')
+            if (!btn || btn.getAttribute('data-ql-act') !== 'lookup') return
+            const doc = qlBubble.range ? qlBubble.range.startContainer.ownerDocument : lastSelDoc
+            let raw = ''
+            try { const s = doc && doc.getSelection(); if (s) raw = s.toString() || '' } catch (err) { raw = '' }
+            if (!raw) raw = lastRawSel
+            openLookupText(raw)
+        })
+        host.appendChild(b)
+        qlBubble.el = b
+        return b
+    }
+    const showLookupBubble = (range, rawText) => {
+        try {
+            const b = qlBubbleEnsure()
+            qlBubble.range = range
+            lastRawSel = String(rawText || '')
+            const fr = range && range.getBoundingClientRect ? range.getBoundingClientRect() : null
+            let frameRect = null
+            try { frameRect = range.startContainer.ownerDocument.defaultView.frameElement.getBoundingClientRect() } catch (e) { frameRect = null }
+            const hr = host.getBoundingClientRect()
+            if (!fr || !frameRect) { hideLookupBubble(); return }
+            b.style.display = 'block'
+            const bw = b.offsetWidth, bh = b.offsetHeight
+            let left = frameRect.left + fr.left - hr.left + host.scrollLeft
+            let top = frameRect.top + fr.top - hr.top + host.scrollTop - bh - 6
+            if (top < 0) top = frameRect.top + fr.bottom - hr.top + host.scrollTop + 6
+            if (left + bw > host.clientWidth) left = Math.max(0, host.clientWidth - bw)
+            if (left < 0) left = 0
+            b.style.left = left + 'px'
+            b.style.top = top + 'px'
+        } catch (e) { hideLookupBubble() }
+    }
+    window.addEventListener('keydown', onLookupKey)
     const sbEnsure = () => {
         if (selbar.el && selbar.el.isConnected) return selbar.el
         const bar = document.createElement('div')
@@ -377,6 +486,7 @@ export async function mountProbe(opts) {
             '<button data-sb-act="assist_lookup" data-sb-assist="lookup" title="查词">查词</button>',
             '<button data-sb-act="assist_translate" data-sb-assist="translate" title="翻译">翻译</button>',
             '<button data-sb-act="assist_read" data-sb-assist="read" title="朗读">朗读</button>',
+            '<button data-sb-act="lookup" title="快查">快查</button>',
             '<span data-sb-sep style="width:1px;height:16px;background:#454b58;"></span>',
             '<button data-sb-style="highlight" title="高亮底色">高亮底色</button>',
             '<button data-sb-style="underline" title="下划线">下划线</button>',
@@ -419,6 +529,7 @@ export async function mountProbe(opts) {
             if (t.hasAttribute('data-sb-color')) { selbar.color = t.getAttribute('data-sb-color'); markColor(); return }
             const act = t.getAttribute('data-sb-act')
             if (act === 'close') { hideSelBar(); return }
+            if (act === 'lookup') { openLookupText(liveRawSelection()); return }
             if (act === 'copy') {
                 const q = selbar.cur ? selbar.cur.quote : ''
                 try {
@@ -524,8 +635,11 @@ export async function mountProbe(opts) {
 
     const onSectionMouseUp = async (index, doc) => {
         if (!textSelectionEnabled016) return
+        lastSelDoc = doc
         const sel = doc.getSelection()
-        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) { hideLookupBubble(); return }
+        lastRawSel = String(sel.toString() || '')
+        if (!lastRawSel.trim()) { hideLookupBubble(); return }
         const range = sel.getRangeAt(0)
         // 预取服务端同构 canonical 文本（缓存按 book 隔离）；withOriginalRange 内同步算引文与 CFI。
         const texts = []
@@ -569,6 +683,7 @@ export async function mountProbe(opts) {
         if (!mapped.ok) {
             window.__reader.selectionError = mapped
             hideSelBar()
+            showLookupBubble(range, lastRawSel)
             say(mapped.message || '选区映射失败，请重新选择')
             window.__reader.events.push({
                 msg: { kind: 'locator_ambiguous', session_id: sessionId, book_id: bookId, reason: mapped.reason },
@@ -577,7 +692,8 @@ export async function mountProbe(opts) {
             return
         }
         window.__reader.selectionError = null
-        if (mapped.skip) return
+        if (mapped.skip) { showLookupBubble(range, lastRawSel); return }
+        hideLookupBubble()
         const quote = mapped.quote, cfi = mapped.cfi, occ = mapped.occ
         const msg = {
             schema_version: 1,
@@ -653,6 +769,7 @@ export async function mountProbe(opts) {
         })
         doc.addEventListener('mouseup', () => { onSectionMouseUp(index, doc) })
         doc.addEventListener('keydown', onKey)
+        doc.addEventListener('keydown', onLookupKey)
         // READER-010 T-04：引擎面图片点击 → image_open 事件（章节内 img 序）。
         // 页面据 (resource_index, img_index) 映射本章受管图库打开查看浮层；
         // 映射失配由页面诚实提示（不假开）。

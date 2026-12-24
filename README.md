@@ -102,6 +102,7 @@ AutoOS 通过 [`apps/auto-reader`](https://github.com/auto-stack/auto-os/tree/ma
 - [010 排版与阅读控制](docs/plans/archived/010-reading-typography-and-controls-parity.md)：当前状态与FeaturePack修订见[规划入口](docs/README.md)。
 - [011 标注笔记本](docs/plans/archived/011-annotations-notebook-and-interoperability.md)：已交付归档（2026-11-29，main ebd62c8）；历史状态与FeaturePack修订见[规划入口](docs/README.md)。
 - [012 PDF正式阅读](docs/plans/archived/012-pdf-product-reading-and-page-locators.md)：[双端验收和已知限制](docs/reports/reader-012-pdf.md)。
+- [022 系统级快查选区接入](docs/plans/022-quick-lookup-selection-featurepack.md)：跨仓消费计划，主导计划为 AutoOS `docs/plans/087-system-quick-lookup-featurepack.md`（共享 `quick-lookup.fpack/1` 快查服务与 `FpLookupPanel`）。
 
 Readest 里程碑按功能和主要界面分别验收。PDF 后续还有漫画与更多格式、辅助阅读、书源、备份和同步。各计划的交付记录不能直接换算为覆盖率。
 

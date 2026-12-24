@@ -1,0 +1,2 @@
+// Native quick-lookup bridge ABI supplied by rust_sidecar.
+pub fn ql_bridge_open(input str) str;
