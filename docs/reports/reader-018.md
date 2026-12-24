@@ -56,3 +56,8 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - T-02：在线元数据查找、逐字段来源预览、设置搜索定位、外部书目链接、离线坏图写失败反例未完成。
 - T-03：正则/近似等高级检索、搜索面板分页、逐书 skipped 渲染未完成。
 - AC-01～AC-05 尚未逐条闭合；AC-06 独立复审尚未进行；AC-07 合并/归档未进行。**不能据此声称 goal 完成。**
+
+## 5. 2026-12-25 后续进展与 Jade 前置核查
+
+- 本报告 §4 所述“多页签/冲突未验证”已被后续 scratch live Notes 冒烟部分补充（证据 `docs/plans/evidence/018/t05-nbtabs-smoke/`）：两页签打开/切换与未提交稿恢复；外部 revision 冲突出现 `Conflict` 并保留本地草稿；`Rebase`→`Submit` 后 server body=冲突草稿 revision 4；经 note/update 模拟主窗口改文后切走再切回显示新正文。该证据仍为 scratch、不入永久 gate。
+- **Jade 前置核查（2026-12-25）**：检查 `D:/autostack/auto-jade` 当前检出，后端 `src/back/api.at` 只有本地 Wiki API（ws_root/tree/read_wiki/read_source/write_wiki/search_wiki/create_page/daily_note 等），模块只有 api/drafts/lifecycle/util/wsys；未发现“接收授权 Notes 引用、最小出处、幂等 receipt、撤销”的公共入口或授权 scope。按计划 §10：AC-04 的 Jade 腿未闭合，V-05 的 Jade 接收/拒绝/冷回访不得计为通过，不用本地导出或 create_page/write_wiki 伪装交接。已登记最小前置：Jade 公共接入层（认证 scope 的 receive-reference 端点、receipt、撤销、稳定引用解析、示例与授权凭据），补齐后另行实现与验证。
