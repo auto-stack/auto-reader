@@ -1,6 +1,6 @@
 {
-  "prebuild_total_wall_s": 468.468,
-  "generated_at": "2026-12-24 10:53:06",
+  "prebuild_total_wall_s": 848.885,
+  "generated_at": "2026-12-24 11:56:30",
   "profiles": {
     "vue": {
       "status": "PASS",
@@ -12,9 +12,9 @@
         "not_run": 0
       },
       "exit_code": 0,
-      "total_outer_wall_s": 88.241,
+      "total_outer_wall_s": 91.634,
       "occupancy": {
-        "resource_wait_s": 0.038,
+        "resource_wait_s": 0.046,
         "aborted": false,
         "occupancy_at_start": {
           "unknown": false,
@@ -27,14 +27,14 @@
           "procs": []
         }
       },
-      "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
-      "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
-      "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+      "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
+      "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
+      "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
       "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
       "collect_exit": 0,
-      "collect_s": 0.6638,
-      "max_outer_wall_s": 4.9593,
-      "summary_sha256": "4f30954dec777319388ade64f621c5ee2ceb612cb8517bad09fdf4be689b7bd3"
+      "collect_s": 0.5955,
+      "max_outer_wall_s": 6.1079,
+      "summary_sha256": "5d54169848cba6305bdf9a0ea625b782acbfac6d0ba70f2e6c58a515c5eff783"
     },
     "vm": {
       "status": "PASS",
@@ -46,9 +46,9 @@
         "not_run": 0
       },
       "exit_code": 0,
-      "total_outer_wall_s": 164.636,
+      "total_outer_wall_s": 167.545,
       "occupancy": {
-        "resource_wait_s": 0.04,
+        "resource_wait_s": 0.047,
         "aborted": false,
         "occupancy_at_start": {
           "unknown": false,
@@ -61,14 +61,14 @@
           "procs": []
         }
       },
-      "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
-      "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
-      "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+      "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
+      "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
+      "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
       "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
       "collect_exit": 0,
-      "collect_s": 0.654,
-      "max_outer_wall_s": 7.9684,
-      "summary_sha256": "8242e07c449643bb800d566af850282dd2f952f5010f95612f7639b5db47aaf6"
+      "collect_s": 0.6025,
+      "max_outer_wall_s": 9.0182,
+      "summary_sha256": "644d3942888134b7aea56f42bcbeb9e54a076a471bf3fe02eb1abfa99cedec3a"
     }
   },
   "curated_screenshots": [
@@ -138,20 +138,20 @@
     {
       "profile": "vue",
       "case": "V-07a",
-      "file": "screenshots/vue-V-07a-v07a-1200-dark-drawer-vue.png",
-      "sha256": "633029022025ddc3fe9ce631ace0a177e9ebe9978c91f7ed18edf388c46f3ba4",
-      "bytes": 54566,
-      "source_leaf_shot_sha256": null,
-      "sha_matches_leaf_record": null
+      "file": "screenshots/vue-V-07a-v07a-1200-light-drawer-vue.png",
+      "sha256": "d99624cd2ac314965d59ae16881f79b61590fdb3ab5a6ad3f7c14e4a85d9c75b",
+      "bytes": 39653,
+      "source_leaf_shot_sha256": "d99624cd2ac314965d59ae16881f79b61590fdb3ab5a6ad3f7c14e4a85d9c75b",
+      "sha_matches_leaf_record": true
     },
     {
       "profile": "vue",
       "case": "V-07b",
-      "file": "screenshots/vue-V-07b-v07b-settings-1200-light-vue.png",
-      "sha256": "4c78c7ed528f96a8520c166038f5fc94e13f0ba75c46784bb722e874d63b6aad",
-      "bytes": 50018,
-      "source_leaf_shot_sha256": null,
-      "sha_matches_leaf_record": null
+      "file": "screenshots/vue-V-07b-v07b-settings-375-dark-vue.png",
+      "sha256": "47955c0b22cdc8577e51b56f9c8afb73f691fc50f03df197064ad6844b8f63c6",
+      "bytes": 40169,
+      "source_leaf_shot_sha256": "47955c0b22cdc8577e51b56f9c8afb73f691fc50f03df197064ad6844b8f63c6",
+      "sha_matches_leaf_record": true
     },
     {
       "profile": "vue",
@@ -184,9 +184,9 @@
       "profile": "vm",
       "case": "V-01d",
       "file": "screenshots/vm-V-01d-v01d-pdf-verified-lookup-vm.png",
-      "sha256": "2a27c4dc2a75f8c140e308d90d2ba729897486f7623612b4af94ea78d83b599a",
-      "bytes": 64275,
-      "source_leaf_shot_sha256": "2a27c4dc2a75f8c140e308d90d2ba729897486f7623612b4af94ea78d83b599a",
+      "sha256": "96a8c2fc4693a911a30df153d9abff68f21db08369cf6a33cffbf299eab1a395",
+      "bytes": 64582,
+      "source_leaf_shot_sha256": "96a8c2fc4693a911a30df153d9abff68f21db08369cf6a33cffbf299eab1a395",
       "sha_matches_leaf_record": true
     },
     {
@@ -220,28 +220,28 @@
       "profile": "vm",
       "case": "V-06d",
       "file": "screenshots/vm-V-06d-v06d-ui-note-preview-before-confirm-vm.png",
-      "sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025",
-      "bytes": 120294,
-      "source_leaf_shot_sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025",
+      "sha256": "72b1a9494069d1b6f92c3b9b9fa2995667be2d98930d67308fd11cb5dac9466f",
+      "bytes": 120883,
+      "source_leaf_shot_sha256": "72b1a9494069d1b6f92c3b9b9fa2995667be2d98930d67308fd11cb5dac9466f",
       "sha_matches_leaf_record": true
     },
     {
       "profile": "vm",
       "case": "V-07a",
-      "file": "screenshots/vm-V-07a-v07a-1200-dark-drawer-vm.png",
-      "sha256": "01317beb8bf934cbbcd146454ab674c2a0cf447cb13a33b7d3d76402ef50c56c",
-      "bytes": 61932,
-      "source_leaf_shot_sha256": null,
-      "sha_matches_leaf_record": null
+      "file": "screenshots/vm-V-07a-v07a-1200-light-drawer-vm.png",
+      "sha256": "5a13d82cd099fe2a68bd204efcab563cda2e650c2985f6be9d0da827a00fb46c",
+      "bytes": 60901,
+      "source_leaf_shot_sha256": "5a13d82cd099fe2a68bd204efcab563cda2e650c2985f6be9d0da827a00fb46c",
+      "sha_matches_leaf_record": true
     },
     {
       "profile": "vm",
       "case": "V-07b",
-      "file": "screenshots/vm-V-07b-v07b-settings-1200-light-vm.png",
-      "sha256": "9ff3c816ef2ae7afa7a8a54179d316434b26a8a7b6a8aa0190b7a7e04f1ff66e",
-      "bytes": 51934,
-      "source_leaf_shot_sha256": null,
-      "sha_matches_leaf_record": null
+      "file": "screenshots/vm-V-07b-v07b-settings-375-dark-vm.png",
+      "sha256": "ce3d7f71a980450d4e3f025216ea7920d343eae43930f145f8572d34a54b1775",
+      "bytes": 41199,
+      "source_leaf_shot_sha256": "ce3d7f71a980450d4e3f025216ea7920d343eae43930f145f8572d34a54b1775",
+      "sha_matches_leaf_record": true
     },
     {
       "profile": "vm",
@@ -262,13 +262,13 @@
       },
       "records_total": 28,
       "skips": [],
-      "summary_sha256": "4a706bc7bf101aad3b2d91cd4c182b0a3eb5db03077bb0fa9b56c39fa67b2937",
+      "summary_sha256": "129e329644ef4d122ede852ea73cc1384fd508a37af85341d938f581c784e847",
       "lane_meta": {
         "tag": "prefs-vue",
         "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_reading_preferences.py --profile vue --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\prefs-vue --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
         "rc": 0,
-        "wall_s": 50.735,
-        "finished_at": "2026-12-24 10:37:35"
+        "wall_s": 47.832,
+        "finished_at": "2026-12-24 11:49:00"
       },
       "script_sha256": "26e0e903f24f03ac88aeb4baee418aa70ad15d71b4689d77ca2a4b3f6b61ea4c"
     },
@@ -280,13 +280,13 @@
       },
       "records_total": 28,
       "skips": [],
-      "summary_sha256": "38774a57afbf51ce9c9ef32066267d6ec6a66f5e4a2982303c39c7998f3876e8",
+      "summary_sha256": "94985fadf8e227557a5766b6bae5fe51b7233b43c9dbab8ac4b3fa9535ad45a0",
       "lane_meta": {
         "tag": "prefs-vm",
         "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_reading_preferences.py --profile vm --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\prefs-vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
         "rc": 0,
-        "wall_s": 57.064,
-        "finished_at": "2026-12-24 10:38:32"
+        "wall_s": 51.894,
+        "finished_at": "2026-12-24 11:49:52"
       },
       "script_sha256": "26e0e903f24f03ac88aeb4baee418aa70ad15d71b4689d77ca2a4b3f6b61ea4c"
     },
@@ -300,15 +300,15 @@
         "fail": 0,
         "not_run": 0
       },
-      "summary_sha256": "d8c68ab50a4628e0557627e58393562156e31e60429afb29fa53a515e99fc5ad",
-      "max_outer_wall_s": 5.2133,
+      "summary_sha256": "1a347fd491422e095edcb3b029ac2ed8823f072e2a50ce63c21524a0f047393c",
+      "max_outer_wall_s": 4.7853,
       "non_pass_cases": {},
       "lane_meta": {
         "tag": "docfmt-vue",
         "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vue --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vue --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
         "rc": 0,
-        "wall_s": 138.276,
-        "finished_at": "2026-12-24 10:40:51"
+        "wall_s": 75.165,
+        "finished_at": "2026-12-24 11:51:07"
       },
       "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7"
     },
@@ -318,27 +318,19 @@
       "counts": {
         "expected": 27,
         "receipts": 27,
-        "pass": 25,
-        "fail": 2,
+        "pass": 26,
+        "fail": 1,
         "not_run": 0
       },
-      "summary_sha256": "1fb61dac38bbe2e9dc8a336d315d2b7ed7f60fd8edb68772cf06a9c5eb0fdd59",
-      "max_outer_wall_s": 17.6299,
+      "summary_sha256": "e68f218ec791ccf3e497b867b48a05061f96cf64a661f1bf1286397d1c048577",
+      "max_outer_wall_s": 10.2307,
       "non_pass_cases": {
-        "F-05a": {
+        "F-04b": {
           "collector_status": "FAIL",
           "receipt_status": "PASS",
-          "outer_wall_s": 11.5697,
-          "child_body_s": 9.8162,
-          "detail": "outer_wall 11.5697 > 10.0s",
-          "receipt_error": ""
-        },
-        "F-06c": {
-          "collector_status": "FAIL",
-          "receipt_status": "PASS",
-          "outer_wall_s": 17.6299,
-          "child_body_s": 15.7999,
-          "detail": "outer_wall 17.6299 > 10.0s",
+          "outer_wall_s": 10.2307,
+          "child_body_s": 8.9956,
+          "detail": "outer_wall 10.2307 > 10.0s",
           "receipt_error": ""
         }
       },
@@ -346,48 +338,30 @@
         "tag": "docfmt-vm",
         "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vm --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
         "rc": 1,
-        "wall_s": 206.523,
-        "finished_at": "2026-12-24 10:44:17"
+        "wall_s": 150.396,
+        "finished_at": "2026-12-24 11:53:37"
       },
       "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7"
     },
     "docfmt-vm-full2": {
-      "exit": 1,
-      "status": "FAIL",
+      "exit": 0,
+      "status": "PASS",
       "counts": {
         "expected": 27,
         "receipts": 27,
-        "pass": 25,
-        "fail": 2,
+        "pass": 27,
+        "fail": 0,
         "not_run": 0
       },
-      "summary_sha256": "08435a6558de15f84afb547bf277d656a547ee89d7debb4410705cbdee29fff7",
-      "max_outer_wall_s": 10.9406,
-      "non_pass_cases": {
-        "F-02b": {
-          "collector_status": "FAIL",
-          "receipt_status": "FAIL",
-          "outer_wall_s": 6.6555,
-          "child_body_s": null,
-          "detail": "status=FAIL; empty evidence or recorded error",
-          "receipt_error": "AssertionError: close cancels page requests and disposes surface :: {'page_requests_inflight': 1, 'page_requests_peak': 1, 'tracked_requests_inflight': 0, 'tracked_controllers': 0, 'disposed': True, 'mounted_frames': 0}"
-        },
-        "F-03f": {
-          "collector_status": "FAIL",
-          "receipt_status": "PASS",
-          "outer_wall_s": 10.9406,
-          "child_body_s": 8.2204,
-          "detail": "outer_wall 10.9406 > 10.0s",
-          "receipt_error": ""
-        }
-      },
+      "summary_sha256": "9c91a9846140315c6f26cf72c20451ff7f3c1b269f1af0eaf07d3e843bd276d1",
+      "max_outer_wall_s": 8.5258,
+      "non_pass_cases": {},
       "lane_meta": {
         "tag": "docfmt-vm-full2",
-        "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vm-full2",
-        "rc": 1,
-        "wall_s": 160.267,
-        "rerun_of": "docfmt-vm",
-        "finished_at": "2026-12-24 10:51:57"
+        "cmd": "C:\\Python314\\python.exe -B tests/product/verify_document_formats.py --profile vm --inputs D:/autostack/plan-artifacts/reader-017/build/a01-delivery.json --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vm-full2",
+        "rc": 0,
+        "wall_s": 146.687,
+        "finished_at": "2026-12-24 11:56:18"
       },
       "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7"
     }
@@ -439,10 +413,10 @@
   "self_test_exit": 0,
   "self_test_stdout": "{\"self_test\": \"PASS\", \"checks\": {\"baseline_pass\": true, \"over_10s_rejected\": true, \"missing_leaf_not_run\": true, \"empty_evidence_rejected\": true, \"unexpected_receipt_rejected\": true, \"empty_collect_rejected\": true, \"mixed_script_rejected\": true, \"wrong_case_rejected\": true, \"child_not_run_exit3\": true}}",
   "delivery": {
-    "sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
     "binary": {
       "path": "C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/a01-09787d8d-back.exe",
-      "sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c"
+      "sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d"
     },
     "ui": {
       "path": "D:/autostack/plan-artifacts/reader-017/build/ui-a01.json",
@@ -452,16 +426,16 @@
       "path": "D:/autostack/plan-artifacts/reader-017/build/ws/a01/src/assets/engine-assets/manifest.json",
       "sha256": "6d63893e84fabac3666e134a529a21bf8ad87897a347141ee268334f940813d1"
     },
-    "source_fingerprint": "e5c60f8a897f454ebc78bd509e6d1f364d3ca57ffe96a52dcafca609651cfc65",
+    "source_fingerprint": "0e7080ed6170720bdc046022abfb69e694aabae1e57b1f057051ff64a22c89f6",
     "timings_seconds": {
-      "copy_s": 0.184,
-      "gen_vue": 202.779085,
-      "cargo_metadata_offline": 2.104,
-      "cargo_dev": 13.3056,
-      "vite_dev": 16.23444,
-      "fixtures17_gen": 0.414
+      "copy_s": 0.163,
+      "gen_vue": 367.860969,
+      "cargo_metadata_offline": 2.166,
+      "cargo_dev": 13.491167,
+      "vite_dev": 29.395914,
+      "fixtures17_gen": 0.476
     },
-    "av_routes_sha256": "d9fbb25ceb1bee006fca849ca1bef665dfb295b892db9c3c244676d890fe6ac3",
+    "av_routes_sha256": "4507bc37e96bee59076c1b97fbcc1ae7fa76de7a5e074d4d3c5a17c5693e6dd0",
     "assist_engine_sha": "5883a8c786aad3c6041f353356a74edce32181e6cd6e8a626a4dd00c3d9d596c"
   }
 }

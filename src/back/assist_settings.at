@@ -295,11 +295,11 @@ pub fn assist_settings_reset_network() str {
 }
 
 pub fn is_loopback_url(url str) bool {
-    let u str = url.lower()
-    if u.contains("://127.0.0.1") || u.contains("://localhost") {
-        return true
-    }
-    return false
+    let r str = ac_engine("url_info", url, "")
+    let o = json.parse(r)
+    var lb bool = false
+    try { if o.ok == true && o.loopback == true { lb = true } } catch { lb = false }
+    return lb
 }
 
 fn provider_flag_name(provider str) str {
@@ -352,14 +352,36 @@ pub fn authorize_request(provider str, url str, body str, text_kind str, grant_i
         if !fs.exists(gp) {
             return "{\"ok\":false,\"code\":\"grant_already_used\",\"network_sent\":false}"
         }
-        let graw str = fs.read_text(gp)
-        let gobj = json.parse(graw)
-        let gprov str = ""
-        gprov = gprov + gobj.provider
-        let gsha str = ""
-        gsha = gsha + gobj.request_sha256
-        let gtk str = ""
-        gtk = gtk + gobj.text_kind
+        let sha_path str = gp
+        sha_path = sha_path + ".sha"
+        if !fs.exists(sha_path) {
+            return "{\"ok\":false,\"code\":\"grant_corrupt\",\"network_sent\":false,\"message\":\"授权文件缺少完整性摘要\"}"
+        }
+        var exp_sha str = ""
+        try { exp_sha = fs.read_text(sha_path).trim() } catch { exp_sha = "" }
+        if exp_sha == "" {
+            return "{\"ok\":false,\"code\":\"grant_corrupt\",\"network_sent\":false}"
+        }
+        var gprov str = ""
+        var gsha str = ""
+        var gtk str = ""
+        var parse_ok bool = false
+        try {
+            let graw str = fs.read_text(gp)
+            let gobj = json.parse(graw)
+            let p0 str = "" + gobj.provider
+            let s0 str = "" + gobj.request_sha256
+            let t0 str = "" + gobj.text_kind
+            gprov = p0
+            gsha = s0
+            gtk = t0
+            parse_ok = true
+        } catch {
+            parse_ok = false
+        }
+        if !parse_ok || gprov == "" || gsha == "" {
+            return "{\"ok\":false,\"code\":\"grant_corrupt\",\"network_sent\":false}"
+        }
         if gprov != prov {
             return "{\"ok\":false,\"code\":\"grant_provider_mismatch\",\"network_sent\":false}"
         }
@@ -371,12 +393,6 @@ pub fn authorize_request(provider str, url str, body str, text_kind str, grant_i
         let full_req str = exact_req + b
         if ac_sha256(full_req) != gsha {
             return "{\"ok\":false,\"code\":\"grant_request_mismatch\",\"network_sent\":false,\"message\":\"实际外发请求与确认预览不一致\"}"
-        }
-        let sha_path str = gp
-        sha_path = sha_path + ".sha"
-        var exp_sha str = ""
-        if fs.exists(sha_path) {
-            exp_sha = fs.read_text(sha_path).trim()
         }
         let consume_raw str = ac_engine("grant_consume", gp, exp_sha)
         let co = json.parse(consume_raw)

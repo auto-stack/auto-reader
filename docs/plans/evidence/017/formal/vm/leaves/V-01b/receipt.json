@@ -3,10 +3,10 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
-  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
+  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
   "details": {
     "cleanup_errors": [],
     "card": {
@@ -23,19 +23,19 @@
       "display": "none"
     },
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-01b/screenshots/v01b-epub-repeat2-lookup-vm.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-01b/screenshots/v01b-epub-repeat2-lookup-vm.png",
       "sha256": "fa3a29d4d3a6440251d2b22911d305b04eede439104d778c894edd40120177ac"
     },
     "timing_phases": {
-      "prep_s": 0.1337,
-      "body_s": 5.4288,
-      "cleanup_s": 0.134
+      "prep_s": 0.1288,
+      "body_s": 5.3959,
+      "cleanup_s": 0.1986
     }
   },
-  "prep_s": 0.1337,
-  "child_body_s": 5.4288,
-  "cleanup_s": 0.134,
-  "child_internal_wall_s": 6.0114,
-  "outer_wall_s": 6.6079,
+  "prep_s": 0.1288,
+  "child_body_s": 5.3959,
+  "cleanup_s": 0.1986,
+  "child_internal_wall_s": 6.0334,
+  "outer_wall_s": 6.6318,
   "child_exit_code": 0
 }

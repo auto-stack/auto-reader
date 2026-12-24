@@ -5,68 +5,68 @@
   {
    "case": "P-00.backend",
    "outcome": "PASS",
-   "detail": "prebuilt binary 11254 books reachable",
+   "detail": "prebuilt binary 6386 books reachable",
    "secs": null
   },
   {
    "case": "P-00.frontend",
    "outcome": "PASS",
-   "detail": "prebuilt Vite StaticUI 11258 (no dev server / no build)",
+   "detail": "prebuilt Vite StaticUI 6390 (no dev server / no build)",
    "secs": null
   },
   {
    "case": "P-00.window",
    "outcome": "PASS",
-   "detail": "vm AV WebView2 prebuilt route surface attached (port 11259)",
+   "detail": "vm AV WebView2 prebuilt route surface attached (port 6391)",
    "secs": null
   },
   {
    "case": "P-00.corpus-import",
    "outcome": "PASS",
-   "detail": "18f4101c",
+   "detail": "18f41400",
    "secs": null
   },
   {
    "case": "P-01.open",
    "outcome": "PASS",
-   "detail": "engine mount book=18f4101c",
-   "secs": 2.32
+   "detail": "engine mount book=18f41400",
+   "secs": 2.2
   },
   {
    "case": "P-01.illegal-named-reject-zero-write",
    "outcome": "PASS",
    "detail": "rejected_bad_font_size: value out of range",
-   "secs": 0.03
+   "secs": 0.06
   },
   {
    "case": "P-01.size-real-linebox",
    "outcome": "PASS",
    "detail": "api=17 computed=17px",
-   "secs": 2.64
+   "secs": 2.63
   },
   {
    "case": "P-01.columns-4-attr",
    "outcome": "PASS",
    "detail": "attr=4 api=4",
-   "secs": 3.02
+   "secs": 3.03
   },
   {
    "case": "P-01.narrow-downcolumn",
    "outcome": "PASS",
    "detail": "narrow cols=1",
-   "secs": 4.6
+   "secs": 4.55
   },
   {
    "case": "P-01.source-verbatim-readable",
    "outcome": "PASS",
    "detail": "len=363",
-   "secs": 0.01
+   "secs": 0.04
   },
   {
    "case": "P-02.scope-priority",
    "outcome": "PASS",
    "detail": "global=19 book=20 eff=20",
-   "secs": 5.92
+   "secs": 5.9
   },
   {
    "case": "P-02.panel-reset-fallback",
@@ -78,37 +78,37 @@
    "case": "P-02.legacy-mapping",
    "outcome": "PASS",
    "detail": "legacy={'font_size': 19, 'line_height': 16} put=True",
-   "secs": 0.07
+   "secs": 0.03
   },
   {
    "case": "P-02.readback-stable",
    "outcome": "PASS",
    "detail": "",
-   "secs": 0.02
+   "secs": 0.03
   },
   {
    "case": "P-03.font-badbytes-upload-guard",
    "outcome": "PASS",
    "detail": "upload 事务面由 UI 正例承担（见下）",
-   "secs": 0.03
+   "secs": 0.0
   },
   {
    "case": "P-03.font-import-sfnt",
    "outcome": "PASS",
-   "detail": "{'ok': True, 'font_id': 'f18f41021-7a2c-46a0-92a3-c284ed4072dc', 'name': 'ar-smoke-regular', 'ext': '.ttf', 'size': 116}",
-   "secs": 0.03
+   "detail": "{'ok': True, 'font_id': 'f18f41405-d25e-44d7-9197-c1f609af6592', 'name': 'ar-smoke-regular', 'ext': '.ttf', 'size': 116}",
+   "secs": 0.01
   },
   {
    "case": "P-03.font-file-served",
    "outcome": "PASS",
    "detail": "sfnt head",
-   "secs": 0.01
+   "secs": 0.0
   },
   {
    "case": "P-03.font-select-apply",
    "outcome": "PASS",
-   "detail": "applied=custom:f18f41021-7a2c-46a0-92a3-c284ed4072dc",
-   "secs": 5.09
+   "detail": "applied=custom:f18f41405-d25e-44d7-9197-c1f609af6592",
+   "secs": 5.08
   },
   {
    "case": "P-03.font-remove-fallback",
@@ -120,7 +120,7 @@
    "case": "P-03.image-viewer-overlay",
    "outcome": "PASS",
    "detail": "{'open': True, 'save': True, 'fit': True, 'actual': True, 'prev': True, 'next': True}",
-   "secs": 1.52
+   "secs": 1.51
   },
   {
    "case": "P-03.image-save-original-intact",
@@ -132,7 +132,7 @@
    "case": "P-04.input-focus-guard",
    "outcome": "PASS",
    "detail": "sections 10→10",
-   "secs": 2.84
+   "secs": 2.85
   },
   {
    "case": "P-04.rapid-latest-wins",
@@ -143,32 +143,32 @@
   {
    "case": "P-04.second-book-isolated",
    "outcome": "PASS",
-   "detail": "ok 18f41025",
-   "secs": 0.04
+   "detail": "ok 18f41409",
+   "secs": 0.01
   },
   {
    "case": "P-04.theme-layered",
    "outcome": "PASS",
-   "detail": "engine theme dark seen=True waited=0.25s（有界等待 ≤8s；壳与正文分层沿 007 合同）",
-   "secs": 2.33
+   "detail": "engine theme dark seen=True waited=0.26s（有界等待 ≤8s；壳与正文分层沿 007 合同）",
+   "secs": 2.39
   },
   {
    "case": "P-05.notes-down-typography-ok",
    "outcome": "PASS",
    "detail": "eff=22（无 notes 服务注入）",
-   "secs": 2.65
+   "secs": 2.64
   },
   {
    "case": "P-05.fp-entry-present-degraded-honest",
    "outcome": "PASS",
    "detail": "抽屉开/服务缺席具名失败面",
-   "secs": 2.52
+   "secs": 2.56
   },
   {
    "case": "P-05.ann-identity-across-reflow",
    "outcome": "PASS",
    "detail": "create=True honest_v1=True identity_kept=True verify={'ok': True, 'anchored': False, 'match': False, 'reason': 'record has no v2 locator (legac",
-   "secs": 1.61
+   "secs": 1.62
   }
  ],
  "exit": 0,

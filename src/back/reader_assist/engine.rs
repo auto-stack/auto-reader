@@ -268,7 +268,7 @@ fn urldecode(s: &str) -> Vec<u8> {
 
 fn http_agent() -> &'static ureq::Agent {
     static AGENT: OnceLock<ureq::Agent> = OnceLock::new();
-    AGENT.get_or_init(|| ureq::AgentBuilder::new().redirects(3).build())
+    AGENT.get_or_init(|| ureq::AgentBuilder::new().redirects(0).build())
 }
 
 fn run_http_blocking<F: FnOnce() -> String>(f: F) -> String {
@@ -285,7 +285,7 @@ fn http_req(url: &str, input: &serde_json::Value) -> String {
 
 fn http_req_direct(url: &str, input: &serde_json::Value) -> String {
     let method = input.get("method").and_then(|v| v.as_str()).unwrap_or("GET").to_uppercase();
-    let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(8000).clamp(500, 30_000);
+    let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(8000).clamp(1000, 20_000);
     let max_bytes = input.get("max_bytes").and_then(|v| v.as_u64()).unwrap_or(2_097_152).clamp(1024, 33_554_432);
     let want_b64 = input.get("want_b64").and_then(|v| v.as_bool()).unwrap_or(false);
     let body_text = input.get("body").and_then(|v| v.as_str()).unwrap_or("");
@@ -2923,6 +2923,57 @@ fn epub_cfi_str(managed: &str, input: &serde_json::Value) -> String {
     format!("{{\"ok\":true,\"cfi\":{}}}", jstr(&cfi))
 }
 
+fn url_host_info(url: &str) -> Option<(String, bool, bool)> {
+    let u = url.trim();
+    let lower = u.to_ascii_lowercase();
+    let pos = lower.find("://")?;
+    let scheme = &lower[..pos];
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let rest = &u[pos + 3..];
+    let end = rest.find(|c| c == '/' || c == '?' || c == '#').unwrap_or(rest.len());
+    let auth = &rest[..end];
+    if auth.is_empty() || auth.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    let has_userinfo = auth.contains('@');
+    let hostport = match auth.rfind('@') {
+        Some(at) => &auth[at + 1..],
+        None => auth,
+    };
+    if hostport.is_empty() {
+        return None;
+    }
+    let host = if hostport.starts_with('[') {
+        let close = hostport.find(']')?;
+        let h = hostport[1..close].to_ascii_lowercase();
+        let tail = &hostport[close + 1..];
+        if !tail.is_empty() {
+            if !tail.starts_with(':') || tail.len() <= 1 || !tail[1..].bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+        }
+        h
+    } else {
+        let (h_part, p_opt) = match hostport.rfind(':') {
+            Some(cp) => (&hostport[..cp], Some(&hostport[cp + 1..])),
+            None => (hostport, None),
+        };
+        if let Some(pp) = p_opt {
+            if pp.is_empty() || !pp.bytes().all(|b| b.is_ascii_digit()) {
+                return None;
+            }
+        }
+        h_part.to_ascii_lowercase()
+    };
+    if host.is_empty() {
+        return None;
+    }
+    let loopback = !has_userinfo && (host == "127.0.0.1" || host == "localhost" || host == "::1");
+    Some((host, loopback, has_userinfo))
+}
+
 pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>) -> String {
     let op = op.as_ref();
     let a = a.as_ref();
@@ -3035,6 +3086,12 @@ pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>
         }
         "dict_cache_stats" => dict_cache_stats(),
         "char_len" => format!("{{\"ok\":true,\"chars\":{}}}", a.chars().count()),
+        "url_info" => {
+            match url_host_info(a) {
+                Some((h, lb, ui)) => format!("{{\"ok\":true,\"host\":{},\"loopback\":{},\"userinfo\":{}}}", jstr(&h), lb, ui),
+                None => "{\"ok\":false,\"code\":\"invalid_url\",\"loopback\":false}".to_string(),
+            }
+        }
         "fs_copy_staging" => {
             let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
             fs_copy_to_staging(a, &input)

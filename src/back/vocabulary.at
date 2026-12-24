@@ -7,7 +7,7 @@ use auto.json: JsonValue
 use pathx: join, json_escape
 use library: data_dir, book_json, write_with_backup, locator_verify_core
 use pdf: pdf_source_ok
-use assist_common: ac_err, ac_sha256, ac_engine, ac_chapter_body
+use assist_common: ac_err, ac_sha256, ac_engine, ac_chapter_body, ac_verify_locator
 
 fn vocab_path() str {
     let d str = data_dir()
@@ -225,8 +225,8 @@ pub fn vocab_add(input_json str) str {
     try { cb = "" + o.context_before } catch { cb = "" }
     var ca str = ""
     try { ca = "" + o.context_after } catch { ca = "" }
-    var sv int = 1
-    try { let __ivt5 str = "" + o.source_verified; sv = __ivt5.to_int() } catch { sv = 1 }
+    var sv int = 0
+    try { let __ivt5 str = "" + o.source_verified; sv = __ivt5.to_int() } catch { sv = 0 }
 
     if sv == 1 && bid != "" {
         let cur_bj str = book_json(bid)
@@ -242,23 +242,30 @@ pub fn vocab_add(input_json str) str {
         }
         let fmt str = ""
         fmt = fmt + brec.format
-        if lj != "" {
-            if fmt == "pdf" {
-                if !pdf_source_ok(bid, bsh, lj, quote, ch) {
-                    return ac_err("source_verify_failed", "PDF 选区未通过原件复核")
-                }
-            } else {
-                let verr str = locator_verify_core(bid, lj)
-                if verr != "" {
-                    return ac_err("source_verify_failed", verr)
-                }
+        if fmt == "pdf" {
+            if lj == "" || !pdf_source_ok(bid, bsh, lj, quote, ch) {
+                return ac_err("source_verify_failed", "PDF 选区未通过原件复核")
             }
-        } else if fmt != "pdf" {
-            // Verify quote exists in chapter body verbatim when source_verified claimed.
+        } else if lj != "" {
+            let verr str = ac_verify_locator(bid, bsh, lj, quote)
+            if verr != "" {
+                return ac_err("source_verify_failed", verr)
+            }
+        } else if fmt == "txt" {
+            // TXT 段锚：para_pi 行必须在章内且该行逐字包含 quote（quote 与段索引一致）。
             let body str = ac_chapter_body(bid, ch)
-            if body.find(quote) < 0 {
-                return ac_err("source_verify_failed", "选区文字不在本章正文中")
+            let tlines = body.split("\n")
+            if pi < 0 || pi >= tlines.len() || body == "" {
+                return ac_err("source_verify_failed", "TXT 段行号越界或缺失")
             }
+            var tln str = ""
+            tln = tln + tlines[pi]
+            let tlt str = tln.trim()
+            if tlt == "" || tlt.find(quote) < 0 {
+                return ac_err("source_verify_failed", "TXT 指定段行不含所选 quote")
+            }
+        } else {
+            return ac_err("source_verify_failed", "缺少可核验的来源定位器")
         }
     }
 
@@ -283,7 +290,7 @@ pub fn vocab_add(input_json str) str {
     var bfmt str = "manual"
     if bid != "" && book_json(bid) != "" {
         let bobj = json.parse(book_json(bid))
-        bfmt = bfmt + bobj.format
+        bfmt = "" + bobj.format
     }
     new_ex = new_ex + "\",\"format\":\""
     new_ex = new_ex + json_escape(bfmt)
@@ -629,6 +636,38 @@ pub fn vocab_revisit(card_id str, example_id str) str {
         return __rets3
     }
     let fmt str = ac_fmt_of_book(bid)
+    if fmt == "txt" && lj == "" {
+        var pi int = -1
+        try { let pis str = "" + e.para_pi; pi = pis.to_int() } catch { pi = -1 }
+        let tbody str = ac_chapter_body(bid, ch)
+        let tlines = tbody.split("\n")
+        var ok_para bool = false
+        var cur_sh str = ""
+        let cbj = json.parse(cur_bj)
+        try { let cs str = "" + cbj.source_hash; cur_sh = cs } catch { cur_sh = "" }
+        if pi >= 0 && pi < tlines.len() && (bsh == "" || bsh == cur_sh) {
+            var tln str = ""
+            tln = tln + tlines[pi]
+            let tlt str = tln.trim()
+            if tlt != "" && tlt.find(q) >= 0 {
+                ok_para = true
+            }
+        }
+        if ok_para {
+            var okp_t str = "{\"ok\":true,\"revisit_ok\":true,\"needs_relocate\":false,\"book_id\":\""
+            okp_t = okp_t + json_escape(bid)
+            okp_t = okp_t + "\",\"chapter\":"
+            okp_t = okp_t + ch.to_string()
+            okp_t = okp_t + ",\"locator_json\":\"\",\"quote\":\""
+            okp_t = okp_t + json_escape(q)
+            okp_t = okp_t + "\"}"
+            return okp_t
+        }
+        var nm_t str = "{\"ok\":false,\"revisit_ok\":false,\"needs_relocate\":true,\"reason\":\"txt_para_line_mismatch\",\"kept_excerpt\":\""
+        nm_t = nm_t + json_escape(snt)
+        nm_t = nm_t + "\"}"
+        return nm_t
+    }
     if fmt == "pdf" {
         if pdf_source_ok(bid, bsh, lj, q, ch) {
             let okp str = "{\"ok\":true,\"revisit_ok\":true,\"needs_relocate\":false,\"book_id\":\""
@@ -812,11 +851,26 @@ pub fn vocab_note_preview(input_json str) str {
             return ac_err("source_verify_failed", "EPUB 出处定位器复核未通过")
         }
     } else {
-        // TXT/MD 等使用服务冻结 reader_para 段锚路径（locator 传空 + para_ch/para_pi）。
+        // TXT 段锚（locator 传空 + para_ch/para_pi）：行号必须有效且该行逐字含 quote。
         loc_param = ""
         para_ch = ch
-        para_pi = e.para_pi
-        if para_pi < 0 { para_pi = 0 }
+        var raw_pi int = -1
+        try { let rps str = "" + e.para_pi; raw_pi = rps.to_int() } catch { raw_pi = -1 }
+        if raw_pi < 0 {
+            return ac_err("source_unverified", "TXT 段锚缺少有效段行号，禁止写来源")
+        }
+        para_pi = raw_pi
+        let tbody str = ac_chapter_body(bid, para_ch)
+        let tlines = tbody.split("\n")
+        if para_pi >= tlines.len() || tbody == "" {
+            return ac_err("source_verify_failed", "TXT 段行号越界，拒绝写 Notes")
+        }
+        var tln str = ""
+        tln = tln + tlines[para_pi]
+        let tlt str = tln.trim()
+        if tlt == "" || tlt.find(q) < 0 {
+            return ac_err("source_verify_failed", "TXT 段行内容与 quote 不一致，拒绝写 Notes")
+        }
     }
     let w str = ""
     w = w + c.word

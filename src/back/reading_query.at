@@ -91,19 +91,30 @@ fn effective_max_chapter(book_id str, cur_chapter int, scope_token str) int {
     var mx int = cur_chapter
     if mx < 1 { mx = 1 }
     let pch int = progress_ch_of(book_id)
-    if pch > 0 && mx > pch {
-        mx = pch
+    if pch > 0 {
+        if mx > pch { mx = pch }
+    } else if mx > 1 {
+        mx = 1
     }
     if scope_token != "" {
-        let tp str = join(scope_grant_dir(), scope_token + ".json")
-        if fs.exists(tp) {
-            let t = json.parse(fs.read_text(tp))
-            let tb str = ""
-            tb = tb + t.book_id
-            let tmax int = t.max_chapter_allowed
-            if tb == book_id {
-                mx = tmax
+        var tb str = ""
+        var tmax int = 0
+        var tok_ok bool = false
+        try {
+            let tp str = join(scope_grant_dir(), scope_token + ".json")
+            if fs.exists(tp) {
+                let t = json.parse(fs.read_text(tp))
+                let tbs str = "" + t.book_id
+                let tms str = "" + t.max_chapter_allowed
+                tb = tbs
+                tmax = tms.to_int()
+                tok_ok = true
             }
+        } catch {
+            tok_ok = false
+        }
+        if tok_ok && tb == book_id && tmax > 0 {
+            mx = tmax
         }
     }
     if mx > total { mx = total }
@@ -637,7 +648,7 @@ fn finish_with_llm(bid str, max_ch int, q str, chapters_searched str, retrieval_
         let tcfg_raw str = query_tr_cfg_raw()
         let tco = json.parse(tcfg_raw)
         let burl str = ""
-        burl = burl + tco.co_base_url
+        try { burl = burl + tco.co_base_url } catch { burl = "" }
         if burl != "" {
             let inb str = "{\"base_url\":\""
             inb = inb + json_escape(burl)
@@ -655,7 +666,7 @@ fn finish_with_llm(bid str, max_ch int, q str, chapters_searched str, retrieval_
                 u = u + b.url
                 let body str = ""
                 body = body + b.body
-                let auth_r str = authorize_request("custom_openai", u, body, "selection", grant_id)
+                let auth_r str = authorize_request("custom_openai", u, body, "selection_context", grant_id)
                 let ao = json.parse(auth_r)
                 if ao.ok == true {
                     var hreq str = "{\"method\":\"POST\",\"timeout_ms\":15000,\"headers\":{\"Content-Type\":\"application/json\"},\"body\":\""
@@ -671,53 +682,61 @@ fn finish_with_llm(bid str, max_ch int, q str, chapters_searched str, retrieval_
                         let po = json.parse(praw)
                         if po.ok == true {
                             let content str = ""
-                            content = content + po.content
-                            // Verify 「...」 claims against retrieved verified quotes only.
-                            var v_cnt int = 0
-                            var r_cnt int = 0
-                            let qparts = content.split("「")
-                            var qi int = 0
-                            for qp in qparts {
-                                if qi > 0 {
-                                    let qp_str str = ""
-                                    qp_str = qp_str + qp
-                                    let subp = qp_str.split("」")
-                                    let first_piece = subp.len() > 0
-                                    if first_piece {
-                                        var claimed str = ""
-                                        var ci2 int = 0
-                                        for cp in subp {
-                                            if ci2 == 0 { claimed = "" + cp }
-                                            ci2 = ci2 + 1
-                                        }
-                                        if claimed != "" && !ctx_str.contains(claimed) {
-                                            r_cnt = r_cnt + 1
-                                        } else if claimed != "" {
-                                            v_cnt = v_cnt + 1
+                            try { content = content + po.content } catch { content = "" }
+                            if content != "" {
+                                var v_cnt int = 0
+                                var r_cnt int = 0
+                                let qparts = content.split("「")
+                                var qi int = 0
+                                for qp in qparts {
+                                    if qi > 0 {
+                                        let qp_str str = ""
+                                        qp_str = qp_str + qp
+                                        let subp = qp_str.split("」")
+                                        let first_piece = subp.len() > 0
+                                        if first_piece {
+                                            var claimed str = ""
+                                            var ci2 int = 0
+                                            for cp in subp {
+                                                if ci2 == 0 { claimed = "" + cp }
+                                                ci2 = ci2 + 1
+                                            }
+                                            if claimed != "" && !ctx_str.contains(claimed) {
+                                                r_cnt = r_cnt + 1
+                                            } else if claimed != "" {
+                                                v_cnt = v_cnt + 1
+                                            }
                                         }
                                     }
+                                    qi = qi + 1
                                 }
-                                qi = qi + 1
-                            }
-                            llm_info = "{\"mode\":\"llm_checked\",\"quotes_verified\":"
-                            llm_info = llm_info + v_cnt.to_string()
-                            llm_info = llm_info + ",\"quotes_rejected\":"
-                            llm_info = llm_info + r_cnt.to_string()
-                            llm_info = llm_info + "}"
-                            if r_cnt == 0 {
-                                answer = content
-                                answer_mode = "llm_quote_verified"
+                                llm_info = "{\"mode\":\"llm_checked\",\"quotes_verified\":"
+                                llm_info = llm_info + v_cnt.to_string()
+                                llm_info = llm_info + ",\"quotes_rejected\":"
+                                llm_info = llm_info + r_cnt.to_string()
+                                llm_info = llm_info + "}"
+                                if r_cnt == 0 {
+                                    answer = content
+                                    answer_mode = "llm_quote_verified"
+                                } else {
+                                    answer_mode = "llm_unverified_fell_back_extractive"
+                                }
                             } else {
-                                answer_mode = "llm_unverified_fell_back_extractive"
+                                llm_info = "\"llm_empty_reply\""
                             }
+                        } else {
+                            llm_info = "\"llm_parse_failed\""
                         }
+                    } else {
+                        llm_info = "\"llm_http_failed\""
                     }
                 } else {
-                    let ec str = ""
-                    ec = ec + ao.code
-                    llm_info = llm_info + ec
-                    llm_info = llm_info + "\""
+                    var ec str = "provider_not_authorized"
+                    try { ec = "" + ao.code } catch { ec = "provider_not_authorized" }
+                    llm_info = "\"" + json_escape(ec) + "\""
                 }
+            } else {
+                llm_info = "\"llm_build_failed\""
             }
         } else {
             llm_info = "\"llm_not_configured\""

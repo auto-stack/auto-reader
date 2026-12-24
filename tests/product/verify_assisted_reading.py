@@ -74,6 +74,59 @@ def compact(v):
     return json.dumps(v, ensure_ascii=False, separators=(",", ":"))
 
 
+class LanSink:
+    """Counts any request reaching a non-loopback LAN IP socket (for zero-bypass proofs)."""
+
+    def __init__(self):
+        self.hits = []
+        self.lock = threading.Lock()
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def _handle(self):
+                n = int(self.headers.get("Content-Length") or 0)
+                b = self.rfile.read(n) if n else b""
+                with owner.lock:
+                    owner.hits.append((self.path, b.decode("utf-8", errors="replace")))
+                body = b'{"choices":[{"message":{"content":"unexpected-sink-hit"}}]}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(body)
+                self.close_connection = True
+
+            do_POST = _handle
+            do_GET = _handle
+
+        ips = []
+        for name, addrs in h.psutil.net_if_addrs().items():
+            for a in addrs:
+                if a.family == socket.AF_INET and a.address and not a.address.startswith("127.") and not a.address.startswith("169.254."):
+                    ips.append(a.address)
+        assert_true(bool(ips), "non-loopback IPv4 interface available for bypass sink", ips)
+        self.ip = ips[0]
+        self.httpd = ThreadingHTTPServer((self.ip, 0), Handler)
+        self.httpd.daemon_threads = True
+        self.port = self.httpd.server_port
+        self.thread = threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.03}, daemon=True)
+        self.thread.start()
+
+    def close(self):
+        try:
+            self.httpd.shutdown()
+        except Exception:
+            pass
+        try:
+            self.httpd.server_close()
+        except Exception:
+            pass
+
+
 class LoopbackOpenAI:
     """Local HTTP stand-in for an OpenAI-compatible endpoint. Never pretends to be a real external service."""
 
@@ -86,6 +139,7 @@ class LoopbackOpenAI:
         self.fail_once_used = False
         self.fixed_reply = ""
         self.prefix = "译："
+        self.redirect_to = ""
         self.log_path = Path(out_dir) / "loopback-requests.jsonl"
         owner = self
 
@@ -112,6 +166,16 @@ class LoopbackOpenAI:
                         owner.fail_once_used = True
                     fixed = owner.fixed_reply
                     prefix = owner.prefix
+                    redir = owner.redirect_to
+
+                if redir:
+                    self.send_response(302)
+                    self.send_header("Location", redir)
+                    self.send_header("Content-Length", "0")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    self.close_connection = True
+                    return
 
                 if delay > 0:
                     time.sleep(min(delay, 8000) / 1000.0)
@@ -1389,10 +1453,60 @@ def case_v02c(ctx):
     ow = wt["online_results"][0]
     assert_true(ow.get("mode") == "open_url" and ow.get("action") == "open_external_on_click" and ow.get("external_sent") is False
                 and "q=brook" in ow.get("url", "") and lp.count() == n_lp_before, "web template open_url constructs URL with zero send", ow)
+    # F-01 regression: userinfo loopback-lookalike host must NOT bypass network master off.
+    sink = LanSink()
+    try:
+        set_assist_settings(ctx, {"network_enabled": 0, "allow_loopback_providers": 1, "custom_openai_enabled": 1})
+        api_in(ctx, "/api/reader/assist/translation/config", {"co_base_url": f"http://127.0.0.1@{sink.ip}:{sink.port}/v1", "co_timeout_ms": 1500})
+        ui_r = api_in(ctx, "/api/reader/assist/translation/batch",
+                      {"book_id": ctx.inputs["books"]["assist.epub"]["book_id"], "source_hash": ctx.inputs["books"]["assist.epub"]["source_hash"],
+                       "items_json": compact([{"id": "u1", "text": "USERINFO_BYPASS_SENTINEL_017", "tag": "p"}]),
+                       "provider": "custom_openai", "batch_id": "f01-userinfo-netoff"})
+        urow = ui_r["results"][0]
+        assert_true(urow.get("ok") is False and urow.get("code") == "network_disabled" and len(sink.hits) == 0,
+                    "userinfo loopback spoof refused by network master with zero LAN send", {"row": urow, "sink_hits": len(sink.hits)})
+
+        # F-01 redirect hop: loopback endpoint returning 302 to non-loopback must not auto-follow.
+        lp_r = ctx.loopback()
+        lp_r.redirect_to = f"http://{sink.ip}:{sink.port}/redirect-should-not-follow"
+        api_in(ctx, "/api/reader/assist/translation/config", {"co_base_url": lp_r.base_url, "co_timeout_ms": 1500})
+        rd_r = api_in(ctx, "/api/reader/assist/translation/batch",
+                      {"book_id": ctx.inputs["books"]["assist.epub"]["book_id"], "source_hash": ctx.inputs["books"]["assist.epub"]["source_hash"],
+                       "items_json": compact([{"id": "r1", "text": "REDIRECT_BYPASS_SENTINEL_017", "tag": "p"}]),
+                       "provider": "custom_openai", "batch_id": "f01-redirect-nofollow"})
+        rrow = rd_r["results"][0]
+        assert_true(rrow.get("ok") is False and lp_r.count() >= 1 and len(sink.hits) == 0,
+                    "loopback 302 redirect to non-loopback not followed (zero LAN hits)", {"row": rrow, "lp_r": lp_r.count(), "sink_hits": len(sink.hits)})
+        lp_r.redirect_to = ""
+
+        # F-06 regression: corrupt grant file and missing .sha handled as JSON refusal (no disconnect).
+        set_assist_settings(ctx, {"network_enabled": 1, "allow_loopback_providers": 0, "free_dict_enabled": 0})
+        gid_bad1 = mint_once(ctx, "free_dict_api", pv["url"], pv.get("body") or "", "selection")
+        gdir = ctx.data_root / "assist-grants"
+        (gdir / f"{gid_bad1}.json").write_text("{broken-json", encoding="utf-8")
+        bc1 = api_in(ctx, "/api/reader/assist/lookup",
+                     {"query": "brook", "only_provider": "free_dict_api", "grant_id": gid_bad1, "grant_provider": "free_dict_api", "session_id": "corrupt-g1"})
+        c1r = bc1["online_results"][0]
+        assert_true(c1r.get("external_sent") is False and c1r.get("code") in ("grant_corrupt", "grant_payload_mismatch", "grant_already_used"),
+                    "corrupt grant file refused cleanly without send", c1r)
+        gid_bad2 = mint_once(ctx, "free_dict_api", pv["url"], pv.get("body") or "", "selection")
+        (gdir / f"{gid_bad2}.json.sha").unlink()
+        bc2 = api_in(ctx, "/api/reader/assist/lookup",
+                     {"query": "brook", "only_provider": "free_dict_api", "grant_id": gid_bad2, "grant_provider": "free_dict_api", "session_id": "corrupt-g2"})
+        c2r = bc2["online_results"][0]
+        assert_true(c2r.get("code") == "grant_corrupt" and c2r.get("external_sent") is False,
+                    "grant with missing integrity sha returns grant_corrupt JSON", c2r)
+        out_extra = {"userinfo_spoof_code": urow.get("code"), "userinfo_sink_hits": len(sink.hits),
+                     "redirect_row_ok": rrow.get("ok"), "redirect_sink_hits": 0, "redirect_loopback_hits": lp_r.count(),
+                     "corrupt_grant_code": c1r.get("code"), "missing_sha_code": c2r.get("code")}
+    finally:
+        sink.close()
     set_assist_settings(ctx, {"network_enabled": 0, "free_dict_enabled": 0})
-    return {"offline_master_code": o0.get("code"), "once_url_host": pv.get("host"), "once_found": o1.get("found"),
-            "once_definition_excerpt": str(o1.get("definition", ""))[:120], "once_grant_mode": o1.get("grant_mode"),
-            "replay_code": o_re.get("code"), "web_template_url": ow.get("url"), "loopback_requests": lp.count()}
+    out_base = {"offline_master_code": o0.get("code"), "once_url_host": pv.get("host"), "once_found": o1.get("found"),
+                "once_definition_excerpt": str(o1.get("definition", ""))[:120], "once_grant_mode": o1.get("grant_mode"),
+                "replay_code": o_re.get("code"), "web_template_url": ow.get("url"), "loopback_requests": lp.count()}
+    out_base.update(out_extra)
+    return out_base
 
 
 def http_raw_get(url, timeout=15):
@@ -1832,21 +1946,30 @@ def case_v03e(ctx):
 
 def set_progress_chapter(ctx, bid, ch):
     ts = int(time.time())
-    for font, lh in (("medium", "1.6"), ("16", "1.6"), ("small", "1.5")):
-        payload = {"book_id": bid, "chapter_number": ch, "paragraph_index": 0, "updated_at": ts,
-                   "font_size": font, "line_height": lh}
-        r = ctx.b.post("/api/library/progress", book_id=bid, payload=compact(payload), para_text="")
-        if isinstance(r, dict) and (r.get("ok") is True or r.get("chapter_number") == ch or r.get("saved") is True):
-            pr = ctx.b.req("/api/library/progress?book_id=" + quote(bid))[1]
-            return {"ok": True, "payload_try": font, "readback": pr}
-    # Fallback: progress record absent -> progress_ch_of returns 0, cap still governed by current_chapter=1.
-    return {"ok": False, "last_try": r, "readback": ctx.b.req("/api/library/progress?book_id=" + quote(bid))[1]}
+    payload = {"book_id": bid, "chapter_number": ch, "paragraph_index": -1, "updated_at": ts,
+               "font_size": "medium", "line_height": "comfy"}
+    r = ctx.b.post("/api/library/progress", book_id=bid, payload=compact(payload), para_text="")
+    assert_true(isinstance(r, dict) and (r.get("ok") is True or r.get("chapter_number") == ch), "progress write chapter accepted", r)
+    st, pr = ctx.b.req("/api/library/progress?book_id=" + quote(bid))
+    assert_true(st == 200 and isinstance(pr, dict) and pr.get("chapter_number") == ch,
+                "progress readback confirms saved chapter", pr)
+    return {"ok": True, "readback_chapter": pr.get("chapter_number")}
 
 
 def case_v04a(ctx):
     bid, bsh = book_info(ctx, "assist.epub")
     n_before = len(ctx.notes_items(bid))
+    # F-04 regression: with no saved progress (pch=0), current_chapter=3 must NOT search unread chapters without scope_token.
+    q_noprog = api_in(ctx, "/api/reader/assist/query",
+                      {"book_id": bid, "source_hash": bsh, "query": "青玉简", "current_chapter": 3})
+    assert_true(q_noprog.get("max_chapter") == 1 and q_noprog.get("chapters_searched") == [1] and q_noprog.get("has_evidence") is False,
+                "no-progress pch=0 defaults max_chapter to 1 without scope token", q_noprog)
     prog = set_progress_chapter(ctx, bid, 1)
+    # Progress-saved clamp: even asking current_chapter=3 clamps back to saved chapter 1.
+    q_after_prog3 = api_in(ctx, "/api/reader/assist/query",
+                           {"book_id": bid, "source_hash": bsh, "query": "青玉简", "current_chapter": 3})
+    assert_true(q_after_prog3.get("max_chapter") == 1 and q_after_prog3.get("chapters_searched") == [1],
+                "saved chapter-1 progress clamps current_chapter=3 to max_chapter=1", q_after_prog3)
 
     q_unread = api_in(ctx, "/api/reader/assist/query",
                       {"book_id": bid, "source_hash": bsh, "query": "青玉简", "current_chapter": 1})
@@ -1892,9 +2015,33 @@ def case_v04a(ctx):
         assert_true(vr.get("match") is True and c.get("chapter", 99) <= 3, "expanded citation verified against original", vr)
         exp_verified += 1
 
+    # F-02 regression: use_llm=1 with unauthorized loopback provider must return valid parseable JSON fallback (no broken llm_info string).
+    lp_qa = setup_loopback_tr(ctx)
+    lp_qa_n0 = lp_qa.count()
+    set_assist_settings(ctx, {"allow_loopback_providers": 0, "network_enabled": 0})
+    q_llm_unauth = api_in(ctx, "/api/reader/assist/query",
+                          {"book_id": bid, "source_hash": bsh, "query": "林岚", "current_chapter": 1, "use_llm": 1})
+    assert_true(isinstance(q_llm_unauth, dict) and q_llm_unauth.get("ok") is True and q_llm_unauth.get("has_evidence") is True
+                and len(str(q_llm_unauth.get("answer", ""))) > 0 and q_llm_unauth.get("notes_written") is False
+                and lp_qa.count() == lp_qa_n0,
+                "unauthorized use_llm=1 falls back to valid extractive JSON with zero LLM send", q_llm_unauth)
+
+    # F-06 regression: corrupt scope-token JSON file must not disconnect handler or expand scope.
+    tp_scope = ctx.data_root / "assist-scope-grants" / (tok + ".json")
+    assert_true(tp_scope.is_file(), "scope token file persisted", str(tp_scope))
+    orig_scope_bytes = tp_scope.read_bytes()
+    tp_scope.write_text("{corrupt-scope", encoding="utf-8")
+    q_bad_tok = api_in(ctx, "/api/reader/assist/query",
+                       {"book_id": bid, "source_hash": bsh, "query": "青玉简", "current_chapter": 3, "scope_token": tok})
+    assert_true(q_bad_tok.get("max_chapter") == 1 and q_bad_tok.get("chapters_searched") == [1] and q_bad_tok.get("has_evidence") is False,
+                "corrupt scope file ignored safely without scope expansion or disconnect", q_bad_tok)
+    tp_scope.write_bytes(orig_scope_bytes)
+
     n_after = len(ctx.notes_items(bid))
     assert_true(n_before == n_after == 0, "query & expand wrote zero Notes entries", (n_before, n_after))
-    return {"progress_write": {"ok": prog.get("ok"), "readback_present": prog.get("readback") not in ("", None)},
+    return {"progress_write": prog, "no_progress_max_chapter": q_noprog.get("max_chapter"),
+            "qa_llm_unauth_fallback": {"ok": q_llm_unauth.get("ok"), "answer_mode": q_llm_unauth.get("answer_mode"), "llm_check": q_llm_unauth.get("llm_check")},
+            "corrupt_scope_max_chapter": q_bad_tok.get("max_chapter"),
             "unread_query": {"has_evidence": False, "max_chapter": q_unread.get("max_chapter"), "chapters": q_unread.get("chapters_searched"), "citations": q_unread.get("citation_count")},
             "audit_chapters": adoc.get("chapters_searched"), "audit_rtext_len": len(rtext),
             "name_citations_verified": len(ver_list), "expand_no_confirm_code": ex0.get("code"),
@@ -2403,9 +2550,78 @@ def case_v06a(ctx):
     assert_true(c2["sense_key"] == "metaphor" and c2["meaning"] == "溪畔隐喻义", "distinct sense card intact", c2)
     n1 = len(ctx.notes_items(bid))
     assert_true(n0 == n1 == 0, "vocab add/review wrote zero Notes entries", (n0, n1))
+
+    # F-03 regressions: source_verified default is 0; explicit sv=1 requires genuine matching source anchor.
+    txt_bid, txt_bsh = book_info(ctx, "assist-txt.txt")
+    tq = "A quiet brook runs beside the meadow in spring."
+    bad_pi = api_in(ctx, "/api/reader/assist/vocab/add",
+                    {"word": "brook", "lemma": "brook", "meaning": "假段锚", "sense_key": "f03-bad-pi",
+                     "book_id": txt_bid, "source_hash": txt_bsh, "chapter": 1, "locator_json": "", "para_pi": 999,
+                     "quote": tq, "sentence": tq, "source_verified": 1})
+    assert_true(bad_pi.get("ok") is False and bad_pi.get("code") == "source_verify_failed",
+                "TXT para_pi=999 with sv=1 rejected source_verify_failed", bad_pi)
+
+    wrong_quote_loc = api_in(ctx, "/api/reader/assist/vocab/add",
+                             {"word": "brook", "lemma": "brook", "meaning": "假quote", "sense_key": "f03-bad-quote",
+                              "book_id": bid, "source_hash": bsh, "chapter": 1, "locator_json": l1,
+                              "quote": "brook", "sentence": rep, "source_verified": 1})
+    assert_true(wrong_quote_loc.get("ok") is False and wrong_quote_loc.get("code") == "source_verify_failed",
+                "EPUB locator whose quote differs from vocab quote rejected", wrong_quote_loc)
+
+    # Omitted source_verified defaults to 0 and note-preview refuses it without Notes write.
+    omit_sv = api_in(ctx, "/api/reader/assist/vocab/add",
+                     {"word": "brook", "lemma": "brook", "meaning": "未核验默认", "sense_key": "f03-default-unv",
+                      "book_id": txt_bid, "source_hash": txt_bsh, "chapter": 1, "locator_json": "",
+                      "quote": tq, "sentence": tq})
+    assert_true(omit_sv.get("ok") is True, "omitted source_verified explicit unverified vocab allowed", omit_sv)
+    ex_omit = [e for e in omit_sv["card"]["examples"] if e.get("sense_key") in (None, "") and e.get("source_verified") in (0, False)]
+    ex_omit = [e for e in omit_sv["card"]["examples"] if e.get("source_verified") in (0, False) and e.get("locator_json") == ""]
+    assert_true(bool(ex_omit), "omitted source_verified stored source_verified=0", omit_sv["card"]["examples"])
+    ex_omit_id = ex_omit[-1]["ex_id"]
+    pv_omit = api_in(ctx, "/api/reader/assist/vocab/note-preview", {"card_id": omit_sv["card_id"], "example_id": ex_omit_id})
+    assert_true(pv_omit.get("ok") is False and pv_omit.get("code") == "source_unverified",
+                "omitted source_verified card refused by note-preview", pv_omit)
+    n_before_txt_ok = len(ctx.notes_items(txt_bid))
+
+    # Valid TXT paragraph anchor: verified 1, revisit_ok on unchanged book, note-save writes matching para_index + quote.
+    st_ch, chj = ctx.b.req("/api/library/chapter?book_id=" + txt_bid + "&number=1")
+    assert_true(st_ch == 200 and isinstance(chj, dict) and chj.get("body"), "TXT chapter 1 fetched for para index", chj)
+    tlines = [ln.strip() for ln in str(chj["body"]).strip().split("\n")]
+    pi_real = next(i for i, ln in enumerate(tlines) if tq in ln)
+    good_txt = api_in(ctx, "/api/reader/assist/vocab/add",
+                      {"word": "brook", "lemma": "brook", "meaning": "小溪段锚释义", "translation": "small stream", "sense_key": "f03-good-txt",
+                       "book_id": txt_bid, "source_hash": txt_bsh, "chapter": 1, "locator_json": "", "para_pi": pi_real,
+                       "quote": tq, "sentence": tlines[pi_real], "source_verified": 1})
+    assert_true(good_txt.get("ok") is True, "valid TXT paragraph anchor accepted", good_txt)
+    ex_good = [e for e in good_txt["card"]["examples"] if e.get("para_pi") == pi_real and e.get("source_verified") in (1, True)]
+    assert_true(len(ex_good) == 1 and ex_good[0].get("format") == "txt", "TXT verified example has real para_pi and format txt", good_txt["card"]["examples"])
+    ex_good_id = ex_good[0]["ex_id"]
+    rv_txt = api_get(ctx, f"/api/reader/assist/vocab/revisit?card_id={good_txt['card_id']}&example_id={ex_good_id}")
+    assert_true(rv_txt.get("revisit_ok") is True and rv_txt.get("needs_relocate") is False and rv_txt.get("quote") == tq,
+                "valid TXT paragraph anchor revisits consistently on unchanged book", rv_txt)
+    pv_txt = api_in(ctx, "/api/reader/assist/vocab/note-preview", {"card_id": good_txt["card_id"], "example_id": ex_good_id})
+    assert_true(pv_txt.get("ok") is True and pv_txt.get("notes_written") is False and len(ctx.notes_items(txt_bid)) == n_before_txt_ok,
+                "TXT preview succeeds and writes zero Notes before confirm", pv_txt)
+    sv_txt = ctx.b.post("/api/reader/assist/vocab/note-save", intent_id=pv_txt["intent_id"])
+    assert_true(isinstance(sv_txt, dict) and sv_txt.get("intent", {}).get("status") == "confirmed",
+                "confirmed TXT paragraph note saves", sv_txt)
+    t_items = ctx.notes_items(txt_bid)
+    assert_true(len(t_items) == n_before_txt_ok + 1, "TXT confirmed note exactly one in Notes", len(t_items))
+    tsrc = t_items[0].get("source") or {}
+    tloc = tsrc.get("locator")
+    if isinstance(tloc, str):
+        tloc = json.loads(tloc)
+    tval = (tloc or {}).get("value")
+    if isinstance(tval, str):
+        tval = json.loads(tval)
+    assert_true(tsrc.get("quote") == tq and isinstance(tval, dict) and tval.get("para_index") == pi_real,
+                "Notes source.quote and para_index both match verified TXT line", {"quote": tsrc.get("quote"), "locator": tloc})
+
     return {"card1_id": cid1, "card2_id": cid2, "distinct_cards": True, "examples_on_card1": len(c1["examples"]),
             "dup_example_rejected": a_dup.get("duplicate"), "review_after_restart": c1["review"],
-            "notes_before_after": [n0, n1]}
+            "notes_before_after_add_review": [n0, n1], "f03_bad_pi_code": bad_pi.get("code"),
+            "f03_wrong_quote_code": wrong_quote_loc.get("code"), "f03_default_preview_code": pv_omit.get("code"),
+            "f03_txt_para_pi": pi_real, "f03_notes_quote_matches": tsrc.get("quote") == tq}
 
 
 def case_v06b(ctx):
@@ -2551,7 +2767,7 @@ def case_v06d(ctx):
         items = ctx.notes_items(bid)
         if len(items) >= 1:
             break
-        page.wait_for_timeout(80)
+        page.wait_for_timeout(40)
     assert_true(len(items) == 1, "confirm button wrote exactly 1 note to real Notes", len(items))
 
     page.locator("#as-btn-vocab-good button").first.click()
@@ -2564,7 +2780,7 @@ def case_v06d(ctx):
                 revs = c["review"]["reviews"]
         if revs >= 1:
             break
-        page.wait_for_timeout(80)
+        page.wait_for_timeout(40)
     assert_true(revs >= 1, "UI grade 记住了 persisted review count", revs)
     return {"preview_excerpt": prev_box[:180], "notes_before_confirm": 0, "notes_after_confirm": len(items),
             "review_count_after_good": revs, "shot": shot_prev}

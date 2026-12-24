@@ -3,10 +3,10 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
-  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
+  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
   "details": {
     "cleanup_errors": [],
     "sel": {
@@ -19,21 +19,21 @@
       "se": "false",
       "text": "查词结果×brook临时查词 · 禁用存来源自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled "
     },
-    "session_id": "pdf-18f40f58-e4f0-4841-935b-7ec670830166",
+    "session_id": "pdf-18f413cd-9780-4c2f-9d53-e07c785e0e48",
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vm.png",
-      "sha256": "2a27c4dc2a75f8c140e308d90d2ba729897486f7623612b4af94ea78d83b599a"
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vm.png",
+      "sha256": "96a8c2fc4693a911a30df153d9abff68f21db08369cf6a33cffbf299eab1a395"
     },
     "timing_phases": {
-      "prep_s": 0.1305,
-      "body_s": 5.1147,
-      "cleanup_s": 0.19
+      "prep_s": 0.1308,
+      "body_s": 4.9279,
+      "cleanup_s": 0.1894
     }
   },
-  "prep_s": 0.1305,
-  "child_body_s": 5.1147,
-  "cleanup_s": 0.19,
-  "child_internal_wall_s": 5.7602,
-  "outer_wall_s": 6.4106,
+  "prep_s": 0.1308,
+  "child_body_s": 4.9279,
+  "cleanup_s": 0.1894,
+  "child_internal_wall_s": 5.5644,
+  "outer_wall_s": 6.1831,
   "child_exit_code": 0
 }

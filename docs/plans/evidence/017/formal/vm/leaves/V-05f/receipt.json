@@ -3,19 +3,19 @@
   "profile": "vm",
   "status": "PASS",
   "error": "",
-  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
-  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
+  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
   "details": {
     "cleanup_errors": [],
     "paired_segment_window_ms": [
       0,
       3239
     ],
-    "paired_audio_src": "http://127.0.0.1:1453/api/reader/audio/stream?book_id=18f40f06-8b5b-430f-b30f-3798461e98bc&track_index=0",
-    "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":395,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start_m",
-    "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-05f/work/priv-aud/track-1.mp3",
+    "paired_audio_src": "http://127.0.0.1:7858/api/reader/audio/stream?book_id=18f4134b-c2e5-4472-9aab-da8e08e5d713&track_index=0",
+    "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":260.5,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
+    "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-05f/work/priv-aud/track-1.mp3",
     "missing_flagged_segments": 1,
     "after_missing": {
       "state": "error",
@@ -30,19 +30,19 @@
       "playing": false
     },
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vm.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vm-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vm.png",
       "sha256": "869f9fe3150c4bcae29ccd62a0cb63c7b18196c5ba6b7834602ad98dc1795c2e"
     },
     "timing_phases": {
-      "prep_s": 0.1318,
-      "body_s": 5.1325,
-      "cleanup_s": 0.1326
+      "prep_s": 0.1556,
+      "body_s": 5.155,
+      "cleanup_s": 0.2139
     }
   },
-  "prep_s": 0.1318,
-  "child_body_s": 5.1325,
-  "cleanup_s": 0.1326,
-  "child_internal_wall_s": 5.7167,
-  "outer_wall_s": 6.3299,
+  "prep_s": 0.1556,
+  "child_body_s": 5.155,
+  "cleanup_s": 0.2139,
+  "child_internal_wall_s": 5.8563,
+  "outer_wall_s": 6.5913,
   "child_exit_code": 0
 }

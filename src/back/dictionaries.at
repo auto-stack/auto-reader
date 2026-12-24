@@ -648,17 +648,11 @@ pub fn online_dict_request_build(provider str, input_json str) str {
 }
 
 fn url_host_only(url str) str {
-    var rest str = url
-    let p int = rest.find("://")
-    if p >= 0 {
-        let cut int = p + 3
-        rest = rest.substr(cut, rest.len() - cut)
-    }
-    let slash int = rest.find("/")
-    if slash >= 0 {
-        rest = rest.substr(0, slash)
-    }
-    return rest
+    let r str = ac_engine("url_info", url, "")
+    let o = json.parse(r)
+    var h str = ""
+    try { let h0 str = "" + o.host; h = h0 } catch { h = "" }
+    return h
 }
 
 pub fn dict_consent_preview(provider str, input_json str, text_kind str, purpose str) str {

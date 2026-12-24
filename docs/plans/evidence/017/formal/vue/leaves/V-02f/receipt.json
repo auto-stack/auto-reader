@@ -3,10 +3,10 @@
   "profile": "vue",
   "status": "PASS",
   "error": "",
-  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "script_sha256": "4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed",
   "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
-  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
-  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "inputs_sha256": "a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b",
+  "binary_sha256": "a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d",
   "details": {
     "cleanup_errors": [],
     "bad_import_status_excerpt": "本地词典管理已装 1 部自制英汉词典甲stardict · 10 词条已启用卸载词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）格式识别：auto+ 导入词典导入被拒：missing_dir · 词典目录不存在或无权限读取（原词库未改动）",
@@ -16,22 +16,22 @@
     "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
     "assist_audio_player": {
       "src": "/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643",
-      "currentSrc": "http://127.0.0.1:1957/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
+      "currentSrc": "http://127.0.0.1:9577/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
     },
     "shot": {
-      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal2-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
       "sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396"
     },
     "timing_phases": {
-      "prep_s": 0.1451,
-      "body_s": 2.6599,
-      "cleanup_s": 0.1659
+      "prep_s": 0.1418,
+      "body_s": 4.8451,
+      "cleanup_s": 0.2362
     }
   },
-  "prep_s": 0.1451,
-  "child_body_s": 2.6599,
-  "cleanup_s": 0.1659,
-  "child_internal_wall_s": 3.2985,
-  "outer_wall_s": 3.8941,
+  "prep_s": 0.1418,
+  "child_body_s": 4.8451,
+  "cleanup_s": 0.2362,
+  "child_internal_wall_s": 5.5325,
+  "outer_wall_s": 6.1079,
   "child_exit_code": 0
 }
