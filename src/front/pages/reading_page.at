@@ -776,9 +776,35 @@ fn ann_pass(kind str, color str, fk str, fc str) bool {
     return true
 }
 
+fn nb_tab_add(tabs List, nid str, ttl str) List {
+    var out List = []
+    var exists bool = false
+    for t in tabs {
+        let tid str = "" + t.id
+        let ttl2 str = "" + t.title
+        if tid == nid { exists = true }
+        out.push({ id: tid, title: ttl2 })
+    }
+    if !exists {
+        out.push({ id: nid, title: ttl })
+    }
+    return out
+}
+
+fn nb_tab_remove(tabs List, nid str) List {
+    var out List = []
+    for t in tabs {
+        let tid str = "" + t.id
+        if tid != nid {
+            out.push({ id: tid, title: "" + t.title })
+        }
+    }
+    return out
+}
+
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str) }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str) }
 
     model {
         var book_id int = 0
@@ -1038,6 +1064,7 @@ widget reading_page {
         var nb_last_save_ms int = 0
         var nb_open_gen int = 0
         var nb_busy bool = false
+        var nb_tabs List = []
         // ── READER-010：排版偏好（版本化全局/单书；T-02/T-03）──
         var pref_scope str = "book"
         var pref_note str = ""
@@ -1179,6 +1206,24 @@ widget reading_page {
                         button {
                             onclick: .FpListLoad
                             text "刷新列表" { style: "text-xs" }
+                        }
+                    }
+                    if .nb_tabs.len() > 0 {
+                        row {
+                            style: "gap-2 flex-wrap w-auto"
+                            for t in .nb_tabs {
+                                row {
+                                    style: "items-center gap-1 px-2 py-1 rounded-md border border-border text-xs"
+                                    button {
+                                        onclick: .NbTabOpen(t.id)
+                                        text t.title { style: "text-xs text-foreground max-w-[10rem] truncate" }
+                                    }
+                                    button {
+                                        onclick: .NbTabClose(t.id)
+                                        text "×" { style: "text-xs text-muted-foreground" }
+                                    }
+                                }
+                            }
                         }
                     }
                     // T-03 笔记本：跨书检索（空 book_ids = 授权范围内全部书；
@@ -6232,6 +6277,13 @@ widget reading_page {
             }
         }
 
+        .NbTabOpen(nid str) -> {
+            if nid == "" || nid == .fp_note_id { return }
+            .FpEditStart(nid)
+        }
+        .NbTabClose(nid str) -> {
+            .nb_tabs = nb_tab_remove(.nb_tabs, nid)
+        }
         .FpEditStart(nid) -> {
             // T-02：generation 守卫递增 + 编辑检查点恢复（切笔记/重开后的
             // 未提交编辑稿；冲突态落盘在此重放为 conflict 投影）。
@@ -6249,6 +6301,10 @@ widget reading_page {
                 let e = json.parse(library_json_input(resp))
                 if e.ok == true {
                     .fp_note_id = nid
+                    var nb_ttl str = nid
+                    try { nb_ttl = "" + e.note.title } catch { nb_ttl = nid }
+                    if nb_ttl == "" { nb_ttl = nid }
+                    .nb_tabs = nb_tab_add(.nb_tabs, nid, nb_ttl)
                     .fp_edit_text = e.note.body
                     .fp_rev = e.note.revision
                     .fp_edit_state = "idle"
