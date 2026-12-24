@@ -921,3 +921,331 @@ pub fn page_view(cached_lines str, qx str, sb str, asc_s str, fst str, fft str, 
     }
     return page_error(initial_total)
 }
+
+// ═══════════════════════════════════════════════════════════
+// READER-018 T-01：扩展视图（书架层级 / 规则评估 / 主次排序）。
+// 旧 build_view_cache / page_view 保持原签名与语义（015/009 回归门不动）。
+// ═══════════════════════════════════════════════════════════
+
+/// 扩展行：在旧 11 字段之后追加（11..26）：
+/// 11 author key | 12 updated | 13 created | 14 series name | 15 series index
+/// 16 size | 17 format | 18 published | 19 progress | 20 pages | 21 words
+/// 22 has_series | 23 has_published | 24 has_pages | 25 has_words | 26 hidden
+/// 27 series sort (nat_pad(name)|padded index)
+pub fn build_view_cache18(books_resp str, catalog_resp str, extras_resp str) str {
+    let base_text str = build_view_cache(books_resp, catalog_resp)
+    let base = json.parse(base_text)
+    var error_text str = "" + base.error
+    if error_text != "" {
+        var eo str = "{\"version\":2,\"rows\":\"\",\"total\":" + ("" + base.total) + ",\"error\":" + json_str_text(error_text)
+        eo = eo + ",\"groups\":" + json_text_of(base.groups) + ",\"hierarchy\":[],\"rules\":[],\"prefs\":{\"primary\":\"title\",\"secondary\":\"none\",\"asc\":true,\"asc2\":true}}"
+        return eo
+    }
+    var hierarchy_json str = "[]"
+    var rules_json str = "[]"
+    var vprefs str = "{\"primary\":\"title\",\"secondary\":\"none\",\"asc\":true,\"asc2\":true}"
+    var meta_obj = null
+    try {
+        let ex = json.parse(unwrap_resp(extras_resp))
+        if ex.ok == true {
+            hierarchy_json = json_text_of(ex.shelves.hierarchy)
+            rules_json = json_text_of(ex.shelves.rules)
+            vprefs = json_text_of(ex.shelves.prefs)
+            meta_obj = ex.meta
+        }
+    } catch { }
+    var bmap Map<str, str> = json.parse("{}")
+    try {
+        let texts = unwrap_resp(books_resp)
+        let root = json.parse(texts)
+        for b in root.books {
+            let bid str = "" + b.book_id
+            bmap[bid] = json.encode(b)
+        }
+    } catch { error_text = "书库数据无效，请重试" }
+    var rows_out str = ""
+    var out_ok bool = true
+    if error_text == "" {
+        try {
+            let raw_rows = ("" + base.rows).split("\n")
+            for row in raw_rows {
+                let rr str = "" + row
+                if rr != "" {
+                    let f = rr.split("\t")
+                    if f.len() != 11 { out_ok = false }
+                    else {
+                        let bid str = "" + json.parse("" + f[3])
+                        let b = json.parse("" + bmap[bid])
+                        var sauthor str = "" + b.author
+                        let fmt str = "" + b.format
+                        let created int = b.created_at
+                        let size int = b.size
+                        var sseries str = ""
+                        var sidx str = ""
+                        var spub str = ""
+                        var pages int = 0
+                        var words int = 0
+                        var upd int = 0
+                        var hidden bool = false
+                        var prog int = 0
+                        var read_ua int = 0
+                        if meta_obj != null {
+                            try {
+                                let mm = meta_obj[bid]
+                                sseries = "" + mm[0]
+                                sidx = "" + mm[1]
+                                spub = "" + mm[2]
+                                pages = mm[3]
+                                words = mm[4]
+                                upd = mm[5]
+                                hidden = mm[6]
+                                prog = mm[7]
+                                read_ua = mm[8]
+                            } catch { }
+                        }
+                        if upd < created { upd = created }
+                        if read_ua > upd { upd = read_ua }
+                        let opened int = ("" + json.parse("" + f[1])).to_int()
+                        if opened > upd { upd = opened }
+                        let has_series str = "false"
+                        if sseries != "" { has_series = "true" }
+                        let has_pub str = "false"
+                        if spub != "" { has_pub = "true" }
+                        let has_pages str = "false"
+                        if pages > 0 { has_pages = "true" }
+                        let has_words str = "false"
+                        if words > 0 { has_words = "true" }
+                        let hidden_txt str = "false"
+                        if hidden { hidden_txt = "true" }
+                        var extra str = json_str_text(nat_pad(sauthor)) + "\t"
+                        extra = extra + num_pad(upd) + "\t" + num_pad(created) + "\t"
+                        extra = extra + json_str_text(lower_ascii(sseries)) + "\t" + json_str_text(sidx) + "\t"
+                        extra = extra + num_pad(size) + "\t" + json_str_text(lower_ascii(fmt)) + "\t"
+                        extra = extra + json_str_text(lower_ascii(spub)) + "\t"
+                        extra = extra + num_pad(prog) + "\t" + num_pad(pages) + "\t" + num_pad(words) + "\t"
+                        extra = extra + has_series + "\t" + has_pub + "\t" + has_pages + "\t" + has_words + "\t" + hidden_txt + "\t"
+                        extra = extra + json_str_text(nat_pad(sseries) + "|" + sidx_pad(sidx))
+                        if rows_out != "" { rows_out = rows_out + "\n" }
+                        rows_out = rows_out + rr + "\t" + extra
+                    }
+                }
+            }
+        } catch { error_text = "书库数据无效，请重试"; out_ok = false }
+    }
+    if error_text != "" { rows_out = "" }
+    var out str = "{\"version\":2,\"rows\":" + json_str_text(rows_out)
+    out = out + ",\"total\":" + ("" + base.total) + ",\"error\":" + json_str_text(error_text)
+    out = out + ",\"groups\":" + json_text_of(base.groups)
+    out = out + ",\"hierarchy\":" + hierarchy_json
+    out = out + ",\"rules\":" + rules_json
+    out = out + ",\"prefs\":" + vprefs + "}"
+    return out
+}
+
+/// 丛书序（"0"、"2"、"10"、"2.5"）→ 可比较小数串；缺序用高值排在同丛书末尾。
+fn sidx_pad(s string) str {
+    let t str = s.trim()
+    if t == "" {
+        return "999999999999.999999"
+    }
+    var int_part str = t
+    var frac str = ""
+    let dot int = t.find(".")
+    if dot >= 0 {
+        int_part = t.substr(0, dot)
+        frac = t.substr(dot + 1, t.len() - dot - 1)
+    }
+    var ipad str = ""
+    while int_part.len() < 12 {
+        ipad = ipad + "0"
+        int_part = "0" + int_part
+    }
+    ipad = ipad + int_part
+    var fpad str = frac
+    while fpad.len() < 6 {
+        fpad = fpad + "0"
+    }
+    return ipad + "." + fpad
+}
+
+/// 扩展行（fields 11..27）的排序值；"" 表示该字段缺失（排到末尾）。
+fn s18_val(row string, key string) str {
+    let f = row.split("\t")
+    if f.len() < 28 {
+        return ""
+    }
+    if key == "author" { return "" + json.parse("" + f[11]) }
+    if key == "updated" { return "" + f[12] }
+    if key == "created" { return "" + f[13] }
+    if key == "series" {
+        if ("" + f[22]) != "true" { return "" }
+        return "" + json.parse("" + f[27])
+    }
+    if key == "size" { return "" + f[16] }
+    if key == "format" { return "" + json.parse("" + f[17]) }
+    if key == "published" {
+        if ("" + f[23]) != "true" { return "" }
+        return "" + json.parse("" + f[18])
+    }
+    if key == "progress" { return "" + f[19] }
+    if key == "pages" {
+        if ("" + f[24]) != "true" { return "" }
+        return "" + f[20]
+    }
+    if key == "time_remaining" {
+        if ("" + f[25]) != "true" { return "" }
+        let words int = ("" + f[21]).to_int()
+        let prog int = ("" + f[19]).to_int()
+        var remain int = words
+        if prog > 0 {
+            remain = words * (100 - prog) / 100
+        }
+        return num_pad(remain)
+    }
+    if key == "recent" { return "" + f[1] }
+    if key == "imported" { return "" + f[2] }
+    return ""
+}
+
+/// READER-018 扩展视图计算：全库过滤（含书架 ID 过滤）、主次排序（同向；
+/// 次键受主方向支配）、缺失值（page/published/series/时长）无论升降序都排在末尾。
+pub fn page_view18(cached_lines string, qx string, sb string, asc_s string, fst string, fft string, fg string, sel string, requested_page int, per_page int, initial_total int, sb2 string, shelf_ids string) str {
+    if initial_total > 0 && cached_lines == "" { return page_error(initial_total) }
+    try {
+        let zero str = "" + json.parse("\"\\u0000\"")
+        let one str = "" + json.parse("\"\\u0001\"")
+        let separator str = zero + zero
+        let query_text str = lower_ascii(qx)
+        var matches List = []
+        var missing List = []
+        var seen int = 0
+        var shelf_fence str = ""
+        if shelf_ids != "" { shelf_fence = "\n" + shelf_ids + "\n" }
+        let raw_rows = cached_lines.split("\n")
+        for row in raw_rows {
+            let rr str = "" + row
+            if rr != "" {
+                seen = seen + 1
+                let fields = rr.split("\t")
+                if fields.len() != 28 { return page_error(initial_total) }
+                var keep bool = true
+                if fst != "all" {
+                    let st str = "" + json.parse("" + fields[7])
+                    if st != fst { keep = false }
+                }
+                if keep && fft != "all" {
+                    let fmt str = "" + json.parse("" + fields[8])
+                    if fmt != fft { keep = false }
+                }
+                if keep && fg != "" {
+                    var member bool = false
+                    let gids = json.parse("" + fields[9])
+                    for gid in gids { if "" + gid == fg { member = true } }
+                    if !member { keep = false }
+                }
+                let bid str = "" + json.parse("" + fields[3])
+                if keep && shelf_fence != "" {
+                    if shelf_fence.find("\n" + bid + "\n") < 0 { keep = false }
+                }
+                if keep && query_text != "" {
+                    let title str = "" + json.parse("" + fields[4])
+                    let author str = "" + json.parse("" + fields[5])
+                    var hit bool = title.find(query_text) >= 0 || author.find(query_text) >= 0
+                    if !hit {
+                        let tags = json.parse("" + fields[6])
+                        for value in tags {
+                            let item str = "" + value
+                            if item.find(query_text) >= 0 { hit = true }
+                        }
+                    }
+                    if !hit { keep = false }
+                }
+                if keep {
+                    var k1 str = ""
+                    if sb == "title" { k1 = "" + json.parse("" + fields[0]) }
+                    if sb != "title" && sb != "none" && sb != "" { k1 = s18_val(rr, sb) }
+                    var k2 str = ""
+                    if sb2 != "" && sb2 != "none" { k2 = s18_val(rr, sb2) }
+                    if k2 == "" { k2 = zero }
+                    var candidate str = ""
+                    var miss int = 0
+                    if k1 == "" { miss = 1; k1 = zero }
+                    candidate = sort_field(k1, zero, one) + separator
+                    candidate = candidate + sort_field(k2, zero, one) + separator
+                    candidate = candidate + sort_field(bid, zero, one) + separator
+                    candidate = candidate + rr
+                    if miss == 1 {
+                        missing.push(candidate)
+                    } else {
+                        matches.push(candidate)
+                    }
+                }
+            }
+        }
+        if seen != initial_total { return page_error(initial_total) }
+        matches.sort()
+        missing.sort()
+        var kept int = matches.len() + missing.len()
+        var size int = per_page
+        if size <= 0 { size = 48 }
+        var pages int = 1
+        var boundary int = size
+        while boundary < kept { pages = pages + 1; boundary = boundary + size }
+        var current int = requested_page
+        if current < 1 { current = 1 }
+        if current > pages { current = pages }
+        let begin int = (current - 1) * size
+        let end int = begin + size
+        var cards str = "["
+        var ids str = ""
+        var index int = 0
+        var shown int = 0
+        let selected_fence str = "," + sel + ","
+        while index < kept {
+            var candidate2 str = ""
+            let nm int = matches.len()
+            if asc_s == "false" {
+                if index < nm {
+                    candidate2 = "" + matches[nm - 1 - index]
+                } else {
+                    candidate2 = "" + missing[index - nm]
+                }
+            } else {
+                if index < nm {
+                    candidate2 = "" + matches[index]
+                } else {
+                    candidate2 = "" + missing[index - nm]
+                }
+            }
+            let parts = candidate2.split(separator)
+            if parts.len() != 4 { return page_error(initial_total) }
+            let bid2 str = ("" + parts[2]).replace(zero + one, zero)
+            if ids != "" { ids = ids + "," }
+            ids = ids + bid2
+            if index >= begin && index < end {
+                let rparts = ("" + parts[3]).split("\t")
+                var card str = "" + rparts[10]
+                if sel != "" {
+                    if selected_fence.find("," + bid2 + ",") >= 0 {
+                        card = card.replace("\"selected\":false", "\"selected\":true")
+                    }
+                }
+                if shown > 0 { cards = cards + "," }
+                cards = cards + card
+                shown = shown + 1
+            }
+            index = index + 1
+        }
+        cards = cards + "]"
+        var out str = "{\"books\":" + cards
+        out = out + ",\"n\":" + kept.to_string()
+        out = out + ",\"ids\":" + json_str_text(ids)
+        out = out + ",\"page\":" + current.to_string()
+        out = out + ",\"pages\":" + pages.to_string()
+        out = out + ",\"total\":" + initial_total.to_string() + ",\"error\":\"\"}"
+        return out
+    } catch {
+        return page_error(initial_total)
+    }
+    return page_error(initial_total)
+}

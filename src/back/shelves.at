@@ -1,0 +1,785 @@
+// shelves.at — READER-018 T-01 智能书架：层级（catalog 手动组父 ID）、规则树与
+// 独占规则、主次排序偏好、规则预览与逐书结果。
+//
+// 存储：<data>/library-shelves.json（version 1，独立于 catalog v1，原 catalog
+// 与标注边车一字节不改）。结构：
+//   {"version":1,
+//    "hierarchy":[{"group_id":"...","parent_id":""}],
+//    "rules":[{"shelf_id":"uuid","name":"...","kind":"rule|exclusive",
+//              "priority":0,"rule":{...},"created_at":N,"updated_at":N}],
+//    "prefs":{"primary":"title","secondary":"none","asc":true,"asc2":true}}
+//
+// 规则节点：组 {"op":"and|or","children":[...]}；叶
+//   {"field":"author|tag|status|format|series","cmp":"eq|contains|starts_with|ends_with","value":"..."}。
+// 深度 ≤ 6、每层子数 ≤ 16、值 ≤ 64 字节。exclusive 规则按 priority 降序
+// （同 priority 按 created_at 升序、shelf_id 稳定）逐书分配：命中第一个即止，
+// 故独占书架互斥；常规 rule 与人手动组可重复展示。
+//
+// 无状态 + JSON 字符串表面（沿 library/catalog 纪律）；损坏/未知版本拒绝并
+// 保留原文件。
+
+use pathx: json_escape
+use library: data_dir, write_with_backup, books_json, get_reading_json
+use catalog: catalog_get_json
+
+pub fn shelves_path() str {
+    return data_dir() + "/library-shelves.json"
+}
+
+fn dflt_prefs() str {
+    return "{\"primary\":\"title\",\"secondary\":\"none\",\"asc\":true,\"asc2\":true}"
+}
+
+fn default_doc() str {
+    var out str = "{\"version\":1,\"hierarchy\":[],\"rules\":[],\"prefs\":"
+    out = out + dflt_prefs()
+    out = out + "}"
+    return out
+}
+
+fn ok_extra(extra str) str {
+    var out str = "{\"ok\":true"
+    if extra != "" {
+        out = out + "," + extra
+    }
+    out = out + "}"
+    return out
+}
+
+fn err_json(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn bt(b bool) str {
+    if b {
+        return "true"
+    }
+    return "false"
+}
+
+fn sort_key_ok(k str) bool {
+    if k == "title" { return true }
+    if k == "author" { return true }
+    if k == "updated" { return true }
+    if k == "created" { return true }
+    if k == "series" { return true }
+    if k == "size" { return true }
+    if k == "format" { return true }
+    if k == "published" { return true }
+    if k == "progress" { return true }
+    if k == "pages" { return true }
+    if k == "time_remaining" { return true }
+    if k == "recent" { return true }
+    if k == "imported" { return true }
+    if k == "none" { return true }
+    return false
+}
+
+fn field_ok(f str) bool {
+    if f == "author" { return true }
+    if f == "tag" { return true }
+    if f == "status" { return true }
+    if f == "format" { return true }
+    if f == "series" { return true }
+    return false
+}
+
+fn cmp_ok(c str) bool {
+    if c == "eq" { return true }
+    if c == "contains" { return true }
+    if c == "starts_with" { return true }
+    if c == "ends_with" { return true }
+    return false
+}
+
+/// 按路径 "" / "0" / "0.1" 从已 parse 的规则根取节点。
+/// 返回节点 JSON 文本；无效路径返回 ""。
+fn rule_node_json(rule_json str, path str) str {
+    try {
+        let root = json.parse(rule_json)
+        if path == "" {
+            return json.encode(root)
+        }
+        var node = root
+        let segs = path.split(".")
+        for s in segs {
+            let idx int = ("" + s).to_int()
+            if idx < 0 {
+                return ""
+            }
+            node = node.children[idx]
+        }
+        return json.encode(node)
+    } catch {
+        return ""
+    }
+    return ""
+}
+
+/// 深度/字段/值/类型校验；"" = 通过。path 定位节点；depth 从 0 起。
+fn rule_valid_at(rule_json str, path str, depth int) str {
+    if depth > 6 {
+        return "rule depth exceeds 6"
+    }
+    let nj str = rule_node_json(rule_json, path)
+    if nj == "" {
+        return "rule node missing"
+    }
+    try {
+        let node = json.parse(nj)
+        var opstr str = ""
+        if json.has_key(node, "op") {
+            opstr = "" + node.op
+        }
+        if opstr == "and" || opstr == "or" {
+            let ch = node.children
+            let cn int = ch.len()
+            if cn < 1 {
+                return "rule group needs children"
+            }
+            if cn > 16 {
+                return "rule group too many children"
+            }
+            var i int = 0
+            while i < cn {
+                var cp str = path
+                if cp != "" { cp = cp + "." }
+                cp = cp + i.to_string()
+                let e str = rule_valid_at(rule_json, cp, depth + 1)
+                if e != "" { return e }
+                i = i + 1
+            }
+            return ""
+        }
+        let f str = "" + node.field
+        let c str = "" + node.cmp
+        let v str = "" + node.value
+        if !field_ok(f) { return "rule field invalid" }
+        if !cmp_ok(c) { return "rule cmp invalid" }
+        if v.len() < 1 { return "rule value empty" }
+        if v.len() > 64 { return "rule value too long (<=64)" }
+        return ""
+    } catch {
+        return "rule node invalid"
+    }
+    return ""
+}
+
+/// 公开规则校验（供 save_rule / preview 共用）。"" = 通过。
+pub fn rule_check(rule_json str) str {
+    let t str = rule_json.trim()
+    if t == "" { return "rule required" }
+    if t.substr(0, 1) != "{" { return "rule must be a JSON object" }
+    return rule_valid_at(t, "", 0)
+}
+
+/// 叶子条件匹配。
+fn leaf_match(author_l str, tags_json str, status str, fmt_l str, series_l str, field str, cmp str, value str) bool {
+    let v str = value.lower()
+    var hay str = ""
+    if field == "author" { hay = author_l }
+    if field == "status" { hay = status.lower() }
+    if field == "format" { hay = fmt_l }
+    if field == "series" { hay = series_l }
+    if field == "tag" {
+        try {
+            let tags = json.parse(tags_json)
+            for tv in tags {
+                let ts str = ("" + tv).lower()
+                if cmp == "eq" {
+                    if ts == v { return true }
+                }
+                if cmp == "contains" {
+                    if ts.find(v) >= 0 { return true }
+                }
+                if cmp == "starts_with" {
+                    if ts.starts_with(v) { return true }
+                }
+                if cmp == "ends_with" {
+                    if ts.ends_with(v) { return true }
+                }
+            }
+        } catch {
+            return false
+        }
+        return false
+    }
+    if cmp == "eq" { return hay == v }
+    if cmp == "contains" { return hay.find(v) >= 0 }
+    if cmp == "starts_with" { return hay.starts_with(v) }
+    if cmp == "ends_with" { return hay.ends_with(v) }
+    return false
+}
+
+/// 规则求值（递归仅传字符串与路径，避免 dynamic 跨函数边界）。
+fn rule_eval_at(author_l str, tags_json str, status str, fmt_l str, series_l str, rule_json str, path str) bool {
+    let nj str = rule_node_json(rule_json, path)
+    if nj == "" { return false }
+    try {
+        let node = json.parse(nj)
+        var opstr str = ""
+        if json.has_key(node, "op") {
+            opstr = "" + node.op
+        }
+        if opstr == "and" {
+            var all bool = true
+            var i int = 0
+            let cn int = node.children.len()
+            while i < cn {
+                var cp str = path
+                if cp != "" { cp = cp + "." }
+                cp = cp + i.to_string()
+                if !rule_eval_at(author_l, tags_json, status, fmt_l, series_l, rule_json, cp) {
+                    all = false
+                }
+                i = i + 1
+            }
+            return all
+        }
+        if opstr == "or" {
+            var any bool = false
+            var j int = 0
+            let cn2 int = node.children.len()
+            while j < cn2 {
+                var cp2 str = path
+                if cp2 != "" { cp2 = cp2 + "." }
+                cp2 = cp2 + j.to_string()
+                if rule_eval_at(author_l, tags_json, status, fmt_l, series_l, rule_json, cp2) {
+                    any = true
+                }
+                j = j + 1
+            }
+            return any
+        }
+        return leaf_match(author_l, tags_json, status, fmt_l, series_l, "" + node.field, "" + node.cmp, "" + node.value)
+    } catch {
+        return false
+    }
+    return false
+}
+
+/// 读 metadata 边车到行进表：book_id\tseries\tindex\tpublished\tpages\twords\tupdated_at\thidden
+/// 不存在 → 空串（不是错误）。逐行查找用 lookup_line（a2r 后端无 JS Map）。
+fn meta_lines() str {
+    var out str = ""
+    let mp str = data_dir() + "/library-metadata.json"
+    if !fs.exists(mp) { return out }
+    if fs.is_dir(mp) { return out }
+    let raw str = fs.read_text(mp)
+    if raw == "" { return out }
+    try {
+        let doc = json.parse(raw)
+        if doc.version != 1 { return "" }
+        for m in doc.books {
+            let bid str = "" + m.book_id
+            var series str = "" + m.series
+            var sidx str = "" + m.series_index
+            var pubdate str = "" + m.published
+            let pages int = m.pages
+            let words int = m.words
+            let ua int = m.updated_at
+            let hidden bool = m.cover_hidden
+            var line str = bid + "\t" + series + "\t" + sidx + "\t" + pubdate + "\t"
+            line = line + pages.to_string() + "\t" + words.to_string() + "\t" + ua.to_string() + "\t"
+            line = line + bt(hidden)
+            if out != "" { out = out + "\n" }
+            out = out + line
+        }
+    } catch { }
+    return out
+}
+
+fn lookup_line(lines str, bid str) str {
+    if lines == "" { return "" }
+    let rows = lines.split("\n")
+    for row in rows {
+        let r str = "" + row
+        if r != "" {
+            let bar int = r.find("\t")
+            if bar > 0 {
+                let key str = r.substr(0, bar)
+                if key == bid {
+                    return r.substr(bar + 1, r.len() - bar - 1)
+                }
+            }
+        }
+    }
+    return ""
+}
+
+/// 规则求值到 book_id 集。attrs 来自 library/catalog/metadata，一次评估全库。
+/// 返回 {"ids":"id\\nid...","count":N}
+fn eval_rule(rule_json str, kind str) str {
+    let errs str = rule_check(rule_json)
+    if errs != "" {
+        return "{\"ids\":\"\",\"count\":0,\"error\":\"" + json_escape(errs) + "\"}"
+    }
+    let cur str = books_json()
+    if cur == "" {
+        return "{\"ids\":\"\",\"count\":0,\"error\":\"library unavailable\"}"
+    }
+    let cat_raw str = catalog_get_json()
+    var cat = json.parse("{\"books\":[]}")
+    try {
+        let cg = json.parse(cat_raw)
+        if cg.ok == true { cat = cg.catalog }
+    } catch { }
+    var cat_lines str = ""
+    try {
+        for e in cat.books {
+            var line str = "" + e.book_id + "\t" + e.title_override + "\t" + e.author_override + "\t"
+            line = line + "" + e.status + "\t"
+            line = line + json.encode(e.tags)
+            if cat_lines != "" { cat_lines = cat_lines + "\n" }
+            cat_lines = cat_lines + line
+        }
+    } catch { }
+    let mmap = meta_lines()
+    var ids str = ""
+    var count int = 0
+    try {
+        let lib = json.parse(cur)
+        for b in lib.books {
+            let bid2 str = "" + b.book_id
+            var title str = "" + b.title
+            var author str = "" + b.author
+            var status str = "unread"
+            var tags_json str = "[]"
+            let cat_row str = lookup_line(cat_lines, bid2)
+            if cat_row != "" {
+                let cf = cat_row.split("\t")
+                if cf.len() >= 4 {
+                    if ("" + cf[0]) != "" { title = "" + cf[0] }
+                    if ("" + cf[1]) != "" { author = "" + cf[1] }
+                    status = "" + cf[2]
+                    tags_json = "" + cf[3]
+                }
+            }
+            var series str = ""
+            let mm_row str = lookup_line(mmap, bid2)
+            if mm_row != "" {
+                let mf = mm_row.split("\t")
+                if mf.len() >= 7 {
+                    series = "" + mf[0]
+                }
+            }
+            let hit bool = rule_eval_at(author.lower(), tags_json, status, ("" + b.format).lower(), series.lower(), rule_json, "")
+            if hit {
+                if count > 0 { ids = ids + "\n" }
+                ids = ids + bid2
+                count = count + 1
+            }
+        }
+    } catch {
+        return "{\"ids\":\"\",\"count\":0,\"error\":\"library data invalid\"}"
+    }
+    return "{\"ids\":\"" + json_escape(ids) + "\",\"count\":" + count.to_string() + ",\"error\":\"\"}"
+}
+
+/// 读原始文档（"" 缺失；"!..." 损坏具名原因）。
+fn doc_raw_or_err() str {
+    let p str = shelves_path()
+    if !fs.exists(p) {
+        return ""
+    }
+    if fs.is_dir(p) {
+        return "!shelves path is a directory"
+    }
+    let raw str = fs.read_text(p)
+    if raw == "" {
+        return "!shelves file empty"
+    }
+    try {
+        let doc = json.parse(raw)
+        if doc.version != 1 {
+            return "!shelves version unsupported"
+        }
+        let h = doc.hierarchy
+        let r = doc.rules
+        let pf = doc.prefs
+        let pk str = "" + pf.primary
+        let sk str = "" + pf.secondary
+        if !sort_key_ok(pk) { return "!shelves prefs primary invalid" }
+        if !sort_key_ok(sk) { return "!shelves prefs secondary invalid" }
+    } catch {
+        return "!shelves file corrupt"
+    }
+    return raw
+}
+
+fn canonical_of(raw str) str {
+    if raw == "" { return default_doc() }
+    try {
+        let d = json.parse(raw)
+        var out str = "{\"version\":1,\"hierarchy\":["
+        var n int = 0
+        for h in d.hierarchy {
+            if n > 0 { out = out + "," }
+            out = out + "{\"group_id\":\"" + json_escape("" + h.group_id) + "\",\"parent_id\":\"" + json_escape("" + h.parent_id) + "\"}"
+            n = n + 1
+        }
+        out = out + "],\"rules\":["
+        var rn int = 0
+        for r in d.rules {
+            if rn > 0 { out = out + "," }
+            out = out + "{\"shelf_id\":\"" + json_escape("" + r.shelf_id) + "\",\"name\":\"" + json_escape("" + r.name) + "\",\"kind\":\"" + json_escape("" + r.kind) + "\",\"priority\":" + ("" + r.priority) + ",\"rule\":"
+            out = out + json.encode(r.rule)
+            out = out + ",\"created_at\":" + ("" + r.created_at) + ",\"updated_at\":" + ("" + r.updated_at) + "}"
+            rn = rn + 1
+        }
+        out = out + "],\"prefs\":{\"primary\":\"" + json_escape("" + d.prefs.primary) + "\",\"secondary\":\"" + json_escape("" + d.prefs.secondary) + "\",\"asc\":"
+        out = out + bt(d.prefs.asc) + ",\"asc2\":" + bt(d.prefs.asc2) + "}}"
+        return out
+    } catch {
+        return default_doc()
+    }
+}
+
+/// GET /api/library/shelves —— 文档 + 逐规则评估计数与全量 ID（供 UI/测试）。
+pub fn shelves_get_json() str {
+    let raw str = doc_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    let doc_text str = canonical_of(raw)
+    try {
+        let doc = json.parse(doc_text)
+        var out str = "{\"ok\":true,\"version\":1,\"hierarchy\":"
+        out = out + json.encode(doc.hierarchy)
+        out = out + ",\"rules\":"
+        out = out + json.encode(doc.rules)
+        out = out + ",\"prefs\":"
+        out = out + json.encode(doc.prefs)
+        out = out + ",\"evaluations\":["
+        var n int = 0
+        for r in doc.rules {
+            if n > 0 { out = out + "," }
+            let rj str = json.encode(r.rule)
+            let ev str = eval_rule(rj, "" + r.kind)
+            var e = json.parse(ev)
+            out = out + "{\"shelf_id\":\"" + json_escape("" + r.shelf_id) + "\",\"count\":" + ("" + e.count) + ",\"ids\":\"" + json_escape("" + e.ids) + "\"}"
+            n = n + 1
+        }
+        out = out + "]}"
+        return out
+    } catch {
+        return err_json("shelves document invalid")
+    }
+    return err_json("shelves document invalid")
+}
+
+fn next_rule_json(rules_text str, new_item str, skip_id str) str {
+    // rules_text 已含前后中括号；逐条 canonical 透传并剔除 skip_id。
+    var out str = "["
+    var n int = 0
+    try {
+        let arr = json.parse(rules_text)
+        for r in arr {
+            if ("" + r.shelf_id) != skip_id {
+                if n > 0 { out = out + "," }
+                out = out + "{\"shelf_id\":\"" + json_escape("" + r.shelf_id) + "\",\"name\":\"" + json_escape("" + r.name) + "\",\"kind\":\"" + json_escape("" + r.kind) + "\",\"priority\":" + ("" + r.priority) + ",\"rule\":" + json.encode(r.rule) + ",\"created_at\":" + ("" + r.created_at) + ",\"updated_at\":" + ("" + r.updated_at) + "}"
+                n = n + 1
+            }
+        }
+    } catch { }
+    if new_item != "" {
+        if n > 0 { out = out + "," }
+        out = out + new_item
+    }
+    out = out + "]"
+    return out
+}
+
+fn cur_rule_json(rules_text str, shelf_id str) str {
+    try {
+        let arr = json.parse(rules_text)
+        for r in arr {
+            if ("" + r.shelf_id) == shelf_id {
+                return json.encode(r)
+            }
+        }
+    } catch { }
+    return ""
+}
+
+fn write_doc(raw str, newrules str) str {
+    let doc_text str = canonical_of(raw)
+    let d = json.parse(doc_text)
+    var out str = "{\"version\":1,\"hierarchy\":"
+    out = out + json.encode(d.hierarchy)
+    out = out + ",\"rules\":" + canonical_of_rules(newrules)
+    out = out + ",\"prefs\":" + json.encode(d.prefs) + "}"
+    let w int = write_with_backup(shelves_path(), out)
+    if w != 0 {
+        return "shelves 写入失败 rc=" + w.to_string()
+    }
+    return ""
+}
+
+fn canonical_of_rules(rules_text str) str {
+    var out str = "["
+    var n int = 0
+    try {
+        let arr = json.parse(rules_text)
+        for r in arr {
+            if n > 0 { out = out + "," }
+            out = out + "{\"shelf_id\":\"" + json_escape("" + r.shelf_id) + "\",\"name\":\"" + json_escape("" + r.name) + "\",\"kind\":\"" + json_escape("" + r.kind) + "\",\"priority\":" + ("" + r.priority) + ",\"rule\":" + json.encode(r.rule) + ",\"created_at\":" + ("" + r.created_at) + ",\"updated_at\":" + ("" + r.updated_at) + "}"
+            n = n + 1
+        }
+    } catch { }
+    out = out + "]"
+    return out
+}
+
+fn replace_hierarchy(hierarchy_text str, group_id str, parent_id str) str {
+    var out str = "["
+    var n int = 0
+    var replaced bool = false
+    try {
+        let arr = json.parse(hierarchy_text)
+        for h in arr {
+            let gid str = "" + h.group_id
+            if gid == group_id {
+                if parent_id != "" {
+                    if n > 0 { out = out + "," }
+                    out = out + "{\"group_id\":\"" + json_escape(gid) + "\",\"parent_id\":\"" + json_escape(parent_id) + "\"}"
+                    n = n + 1
+                }
+                replaced = true
+            } else {
+                if n > 0 { out = out + "," }
+                out = out + "{\"group_id\":\"" + json_escape(gid) + "\",\"parent_id\":\"" + json_escape("" + h.parent_id) + "\"}"
+                n = n + 1
+            }
+        }
+    } catch { }
+    if !replaced {
+        if parent_id != "" {
+            if n > 0 { out = out + "," }
+            out = out + "{\"group_id\":\"" + json_escape(group_id) + "\",\"parent_id\":\"" + json_escape(parent_id) + "\"}"
+        }
+    }
+    out = out + "]"
+    return out
+}
+
+fn group_ids_from_catalog() str {
+    // 返回可用 group_id 列表（\n 分隔）。
+    var out str = ""
+    try {
+        let cg = json.parse(catalog_get_json())
+        if cg.ok == true {
+            for g in cg.catalog.groups {
+                if out != "" { out = out + "\n" }
+                out = out + ("" + g.group_id)
+            }
+        }
+    } catch { }
+    return out
+}
+
+fn group_exists(gid str) bool {
+    let ids = group_ids_from_catalog().split("\n")
+    for x in ids {
+        if "" + x == gid { return true }
+    }
+    return false
+}
+
+fn hierarchy_parent(h_text str, gid str) str {
+    try {
+        let arr = json.parse(h_text)
+        for h in arr {
+            if ("" + h.group_id) == gid { return "" + h.parent_id }
+        }
+    } catch { }
+    return ""
+}
+
+fn hierarchy_has_cycle(h_text str) bool {
+    try {
+        let arr = json.parse(h_text)
+        for h in arr {
+            var cur str = "" + h.parent_id
+            var steps int = 0
+            while cur != "" && steps < 4096 {
+                if cur == "" + h.group_id { return true }
+                var nxt str = ""
+                for k in arr {
+                    if ("" + k.group_id) == cur { nxt = "" + k.parent_id }
+                }
+                if nxt == cur { return true }
+                cur = nxt
+                steps = steps + 1
+            }
+        }
+    } catch { }
+    return false
+}
+
+/// POST /api/library/shelves/op —— payload JSON：
+///  {op:"save_rule", shelf_id?, name, kind, priority, rule}
+///  {op:"delete_rule", shelf_id}
+///  {op:"preview", rule, kind?} → ids/count
+///  {op:"set_parent", group_id, parent_id}   (空 parent = 顶层)
+///  {op:"set_sort", primary, secondary, asc, asc2}
+pub fn shelves_op_json(payload str) str {
+    let raw0 str = doc_raw_or_err()
+    if raw0.substr(0, 1) == "!" {
+        return err_json(raw0.substr(1, raw0.len() - 1))
+    }
+    let doc_text str = canonical_of(raw0)
+    var doc = json.parse(doc_text)
+    var op str = ""
+    try {
+        let p = json.parse(payload)
+        op = "" + p.op
+        if op == "preview" {
+            let rj str = json.encode(p.rule)
+            let verr str = rule_check(rj)
+            if verr != "" { return err_json(verr) }
+            var ev_kind str = "rule"
+            if json.has_key(p, "kind") {
+                ev_kind = "" + p.kind
+            }
+            let ev str = eval_rule(rj, ev_kind)
+            var evp = json.parse(ev)
+            if ("" + evp.error) != "" { return err_json("" + evp.error) }
+            var out str = "{\"ok\":true,\"count\":" + ("" + evp.count) + ",\"ids\":\"" + json_escape("" + evp.ids) + "\"}"
+            return out
+        }
+        if op == "save_rule" {
+            var shelf_id str = ""
+            if json.has_key(p, "shelf_id") {
+                shelf_id = "" + p.shelf_id
+            }
+            let name str = ("" + p.name).trim()
+            let kind str = "" + p.kind
+            if name == "" { return err_json("书架名不能为空") }
+            if name.len() > 64 { return err_json("书架名过长（≤64）") }
+            if kind != "rule" && kind != "exclusive" { return err_json("kind 必须 rule|exclusive") }
+            let rj str = json.encode(p.rule)
+            let verr str = rule_check(rj)
+            if verr != "" { return err_json(verr) }
+            var prio int = 0
+            try { prio = p.priority } catch { }
+            let now int = time.now_sec()
+            let existing str = cur_rule_json(json.encode(doc.rules), shelf_id)
+            var created int = now
+            if existing != "" {
+                try { created = json.parse(existing).created_at } catch { }
+            }
+            var sid str = shelf_id
+            if sid == "" { sid = str.uuid() }
+            var item str = "{\"shelf_id\":\"" + json_escape(sid) + "\",\"name\":\"" + json_escape(name) + "\",\"kind\":\"" + json_escape(kind) + "\",\"priority\":" + prio.to_string() + ",\"rule\":" + rj + ",\"created_at\":" + created.to_string() + ",\"updated_at\":" + now.to_string() + "}"
+            let overlap bool = existing != "" || cur_rule_json(json.encode(doc.rules), sid) != ""
+            var nr str = ""
+            if existing != "" {
+                nr = next_rule_json(json.encode(doc.rules), item, shelf_id)
+            } else {
+                nr = next_rule_json(json.encode(doc.rules), item, "")
+            }
+            let werr str = write_doc(raw0, nr)
+            if werr != "" { return err_json(werr) }
+            var out2 str = "{\"ok\":true,\"shelf_id\":\"" + json_escape(sid) + "\",\"created\":" + bt(!overlap) + "}"
+            return out2
+        }
+        if op == "delete_rule" {
+            let did str = "" + p.shelf_id
+            if cur_rule_json(json.encode(doc.rules), did) == "" {
+                return err_json("shelf not found")
+            }
+            let nr2 str = next_rule_json(json.encode(doc.rules), "", did)
+            let werr2 str = write_doc(raw0, nr2)
+            if werr2 != "" { return err_json(werr2) }
+            return ok_extra("\"shelf_id\":\"" + json_escape(did) + "\"")
+        }
+        if op == "set_parent" {
+            let gid str = "" + p.group_id
+            let pid str = "" + p.parent_id
+            if !group_exists(gid) { return err_json("group not found") }
+            if pid != "" && !group_exists(pid) { return err_json("parent group not found") }
+            if pid == gid { return err_json("parent cycle rejected") }
+            let nh str = replace_hierarchy(json.encode(doc.hierarchy), gid, pid)
+            if hierarchy_has_cycle(nh) { return err_json("parent cycle rejected") }
+            var out3 str = "{\"version\":1,\"hierarchy\":" + nh + ",\"rules\":" + canonical_of_rules(json.encode(doc.rules)) + ",\"prefs\":" + json.encode(doc.prefs) + "}"
+            let w2 int = write_with_backup(shelves_path(), out3)
+            if w2 != 0 { return err_json("shelves 写入失败 rc=" + w2.to_string()) }
+            return ok_extra("\"hierarchy\":" + nh)
+        }
+        if op == "set_sort" {
+            let pk str = "" + p.primary
+            let sk str = "" + p.secondary
+            if !sort_key_ok(pk) || pk == "none" { return err_json("primary sort invalid") }
+            if !sort_key_ok(sk) { return err_json("secondary sort invalid") }
+            var asc bool = true
+            var asc2 bool = true
+            try { asc = p.asc } catch { }
+            try { asc2 = p.asc2 } catch { }
+            var out4 str = "{\"version\":1,\"hierarchy\":" + json.encode(doc.hierarchy) + ",\"rules\":" + canonical_of_rules(json.encode(doc.rules)) + ",\"prefs\":{\"primary\":\"" + json_escape(pk) + "\",\"secondary\":\"" + json_escape(sk) + "\",\"asc\":" + bt(asc) + ",\"asc2\":" + bt(asc2) + "}}"
+            let w3 int = write_with_backup(shelves_path(), out4)
+            if w3 != 0 { return err_json("shelves 写入失败 rc=" + w3.to_string()) }
+            var out5 str = "{\"ok\":true,\"prefs\":{\"primary\":\"" + json_escape(pk) + "\",\"secondary\":\"" + json_escape(sk) + "\",\"asc\":" + bt(asc) + ",\"asc2\":" + bt(asc2) + "}}"
+            return out5
+        }
+        return err_json("unknown op: " + op)
+    } catch {
+        return err_json("shelves payload invalid")
+    }
+    return err_json("shelves op unresolved")
+}
+
+/// 供 libview 管线读取的「扩展视图资料」文本（JSON）：
+/// {"shelves":<doc>,"meta":{book_id:[series,index,published,pages,words,updated_at,hidden]}}
+/// 由前端一次取回；不落盘。
+pub fn shelves_view_extras_json() str {
+    let raw str = doc_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        var eout str = "{\"ok\":false,\"error\":\"" + json_escape(raw.substr(1, raw.len() - 1)) + "\",\"shelves\":{\"version\":1,\"hierarchy\":[],\"rules\":[],\"prefs\":"
+        eout = eout + dflt_prefs() + "},\"meta\":{}}"
+        return eout
+    }
+    let doc_text str = canonical_of(raw)
+    var out str = "{\"ok\":true,\"shelves\":" + doc_text + ",\"meta\":{"
+    let mmap = meta_lines()
+    var n int = 0
+    try {
+        let doc = json.parse(doc_text)
+        let lib = json.parse(books_json())
+        for b in lib.books {
+            let bid str = "" + b.book_id
+            if n > 0 { out = out + "," }
+            var mstr str = lookup_line(mmap, bid)
+            if mstr == "" {
+                mstr = "\t\t\t0\t0\t0\tfalse"
+            }
+            // [series,index,published,pages,words,updated_at,hidden,progress,reading_updated]
+            let mf = mstr.split("\t")
+            var prog int = 0
+            var read_ua int = 0
+            let rjstr str = get_reading_json(bid)
+            if rjstr != "" {
+                try {
+                    let rr = json.parse(rjstr)
+                    let cnum int = rr.chapter_number
+                    let ctotal int = b.chapter_count
+                    if ctotal > 0 { prog = cnum * 100 / ctotal }
+                    if prog > 100 { prog = 100 }
+                    if prog < 0 { prog = 0 }
+                    read_ua = rr.updated_at
+                } catch { }
+            }
+            out = out + "\"" + json_escape(bid) + "\":["
+            out = out + "\"" + json_escape("" + mf[0]) + "\",\"" + json_escape("" + mf[1]) + "\",\"" + json_escape("" + mf[2]) + "\","
+            out = out + ("" + mf[3]) + "," + ("" + mf[4]) + "," + ("" + mf[5]) + "," + ("" + mf[6]) + ","
+            out = out + prog.to_string() + "," + read_ua.to_string() + "]"
+            n = n + 1
+        }
+    } catch { }
+    out = out + "}}"
+    return out
+}
+
