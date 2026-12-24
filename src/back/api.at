@@ -28,6 +28,7 @@ use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_js
 use notebook_source: ns_observe_json, ns_mark_json, ns_get_json
 use annotation_exchange: exchange_preview_json, exchange_import_json, exchange_preview_file_json, exchange_import_file_json
 use quote_ref: qr_create_json, qr_revoke_json, qr_resolve_json
+use quote_card: qc_preview_json, qc_save_json
 use library_search: search_all_json, search_index_manage_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
@@ -1691,4 +1692,14 @@ pub fn library_quote_ref_revoke(ref_id str) str {
 #[api(method = "GET", path = "/api/library/quote-ref/resolve")]
 pub fn library_quote_ref_resolve(ref_id str) str {
     return qr_resolve_json(ref_id)
+}
+
+#[api(method = "POST", path = "/api/library/quote-card/preview")]
+pub fn library_quote_card_preview(book_id str, annotation_id str) str {
+    return qc_preview_json(book_id, annotation_id)
+}
+
+#[api(method = "POST", path = "/api/library/quote-card/save")]
+pub fn library_quote_card_save(book_id str, annotation_id str, layout str) str {
+    return qc_save_json(book_id, annotation_id, layout)
 }

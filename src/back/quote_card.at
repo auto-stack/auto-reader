@@ -1,0 +1,146 @@
+// quote_card.at — READER-018 T-06 引文卡预览与本地另存（部分交付）。
+//
+// 当前生成自包含 HTML（不是位图/PNG）：从 annotation 的 quote/comment 与书的
+// title/author 取真实摘录，程序排版为四种布局 classic|centered|cover|page。
+// 预览只返回 HTML 字符串（不落盘、不改原书/原件）；保存仅写
+// <data>/exports/quote-cards/qc-<uuid8>-<layout>.html 并读回 sha256。
+// 未交付：PNG 像素渲染、模板变量白名单、二维码位图。
+
+use pathx: json_escape, mkdirs
+use library: data_dir, book_json, write_with_backup
+use annotations: get_annotations_json
+
+fn qc_err(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn qc_esc(s str) str {
+    var t str = s.replace("&", "&amp;")
+    t = t.replace("<", "&lt;")
+    t = t.replace(">", "&gt;")
+    t = t.replace("\"", "&quot;")
+    return t
+}
+
+fn qc_layout_ok(id str) bool {
+    if id == "classic" { return true }
+    if id == "centered" { return true }
+    if id == "cover" { return true }
+    if id == "page" { return true }
+    return false
+}
+
+fn qc_html(layout str, title str, author str, quote str, comment str, chapter int) str {
+    let et str = qc_esc(title)
+    let ea str = qc_esc(author)
+    let eq str = qc_esc(quote)
+    let ec str = qc_esc(comment)
+    let chs str = chapter.to_string()
+    var head str = "<!doctype html><html lang=\"zh\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>引文卡 · "
+    head = head + et + "</title><style>"
+    var body str = ""
+    if layout == "classic" {
+        head = head + "body{margin:0;background:#f4ead6;color:#3a2d1b;font-family:Georgia,'Noto Serif SC',serif}.card{box-sizing:border-box;width:900px;min-height:520px;margin:0;padding:72px 84px;border-left:12px solid #b58b54;display:flex;flex-direction:column;gap:28px}.q{font-size:44px;line-height:1.55}.c{font-size:26px;opacity:.75}.f{margin-top:auto;font-size:24px;opacity:.65}</style></head><body data-layout=\"classic\"><main class=\"card\">"
+        body = "<p class=\"q\">“" + eq + "”</p><p class=\"c\">" + ec + "</p><p class=\"f\">《" + et + "》 · " + ea + " · 第 " + chs + " 章</p></main></body></html>"
+    }
+    if layout == "centered" {
+        head = head + "body{margin:0;background:#172238;color:#f3e8cf;font-family:Georgia,'Noto Serif SC',serif}.card{box-sizing:border-box;width:900px;min-height:520px;padding:92px 100px;text-align:center;display:flex;flex-direction:column;justify-content:center;gap:28px}.q{font-size:46px;line-height:1.6}.c{font-size:26px;opacity:.75}.f{font-size:23px;opacity:.65}body::before{content:'“';display:block;font-size:120px;line-height:.4;color:#d9b265}</style></head><body data-layout=\"centered\"><main class=\"card\"><p class=\"q\">" + eq + "</p><p class=\"c\">" + ec + "</p><p class=\"f\">《" + et + "》 · " + ea + " · 第 " + chs + " 章</p></main></body></html>"
+    }
+    if layout == "cover" {
+        head = head + "body{margin:0;background:linear-gradient(135deg,#203b35,#0f1e1c 60%,#5b3b2e);color:#f7efe0;font-family:'Noto Serif SC',Georgia,serif}.card{box-sizing:border-box;width:900px;min-height:520px;padding:78px 88px;display:flex;flex-direction:column;gap:26px}.tag{font-size:16px;letter-spacing:4px;text-transform:uppercase;opacity:.65}.q{font-size:44px;line-height:1.55}.c{font-size:25px;opacity:.78}.f{margin-top:auto;font-size:24px;opacity:.8}</style></head><body data-layout=\"cover\"><main class=\"card\"><div class=\"tag\">AutoReader 引文</div><p class=\"q\">“" + eq + "”</p><p class=\"c\">" + ec + "</p><p class=\"f\">《" + et + "》 · " + ea + " · 第 " + chs + " 章</p></main></body></html>"
+    }
+    if layout == "page" {
+        head = head + "body{margin:0;background:#e8e5dd;color:#1d1b17;font-family:Georgia,'Noto Serif SC',serif}.sheet{box-sizing:border-box;width:900px;min-height:520px;margin:0;padding:70px 84px;background:#fffdf8;box-shadow:0 10px 40px #0002;display:flex;flex-direction:column;gap:24px}.q{font-size:40px;line-height:1.6}.c{font-size:24px;opacity:.72}.f{margin-top:auto;border-top:1px solid #d8cfb8;padding-top:18px;font-size:22px;opacity:.7;display:flex;justify-content:space-between}</style></head><body data-layout=\"page\"><main class=\"sheet\"><p class=\"q\">“" + eq + "”</p><p class=\"c\">" + ec + "</p><p class=\"f\"><span>《" + et + "》 · " + ea + "</span><span>第 " + chs + " 章 · AutoReader</span></p></main></body></html>"
+    }
+    return head + body
+}
+
+fn qc_find_annotation(book_id str, annotation_id str) str {
+    let gj str = get_annotations_json(book_id)
+    if gj.find("\"ok\":true") < 0 { return "!annotations unavailable" }
+    var g = null
+    try { g = json.parse(gj) } catch { return "!annotations unavailable" }
+    let arr = g.annotations
+    for a in arr {
+        if ("" + a.annotation_id) == annotation_id {
+            var q str = "" + a.quote
+            if q == "" { return "!annotation has no quote for a quote card" }
+            let qc_ch int = a.chapter_number
+            return "{\"quote\":" + json.encode(q) + ",\"comment\":" + json.encode("" + a.comment) + ",\"chapter_number\":" + qc_ch.to_string() + "}"
+        }
+    }
+    return "!annotation not found"
+}
+
+/// POST /api/library/quote-card/preview {book_id, annotation_id}
+pub fn qc_preview_json(book_id str, annotation_id str) str {
+    if book_id == "" { return qc_err("book_id required") }
+    if annotation_id == "" { return qc_err("annotation_id required") }
+    let bj str = book_json(book_id)
+    if bj == "" { return qc_err("book not found") }
+    let b = json.parse(bj)
+    let title str = "" + b.title
+    let author str = "" + b.author
+    let got str = qc_find_annotation(book_id, annotation_id)
+    if got.substr(0, 1) == "!" { return qc_err(got.substr(1, got.len() - 1)) }
+    let a = json.parse(got)
+    let quote str = "" + a.quote
+    let comment str = "" + a.comment
+    let chapter int = a.chapter_number
+    var arr str = "["
+    var i int = 0
+    while i < 4 {
+        var lid str = "classic"
+        var lab str = "经典"
+        if i == 1 { lid = "centered"; lab = "居中" }
+        if i == 2 { lid = "cover"; lab = "封面" }
+        if i == 3 { lid = "page"; lab = "册页" }
+        if i > 0 { arr = arr + "," }
+        arr = arr + "{\"id\":" + json.encode(lid) + ",\"label\":" + json.encode(lab) + ",\"html\":" + json.encode(qc_html(lid, title, author, quote, comment, chapter)) + "}"
+        i = i + 1
+    }
+    arr = arr + "]"
+    var out str = "{\"ok\":true,\"book_id\":" + json.encode(book_id) + ",\"annotation_id\":" + json.encode(annotation_id)
+    out = out + ",\"title\":" + json.encode(title) + ",\"author\":" + json.encode(author)
+    out = out + ",\"quote\":" + json.encode(quote) + ",\"comment\":" + json.encode(comment)
+    out = out + ",\"chapter_number\":" + chapter.to_string()
+    out = out + ",\"formats\":[\"html\"],\"layouts\":" + arr + "}"
+    return out
+}
+
+fn qc_mkdirs(path str) int {
+    let rc int = mkdirs(path)
+    return rc
+}
+
+/// POST /api/library/quote-card/save {book_id, annotation_id, layout}
+pub fn qc_save_json(book_id str, annotation_id str, layout str) str {
+    if book_id == "" { return qc_err("book_id required") }
+    if annotation_id == "" { return qc_err("annotation_id required") }
+    if !qc_layout_ok(layout) { return qc_err("layout must be classic|centered|cover|page") }
+    let pv str = qc_preview_json(book_id, annotation_id)
+    if pv.find("\"ok\":true") < 0 { return pv }
+    let p = json.parse(pv)
+    var html str = ""
+    let arr = p.layouts
+    for l in arr {
+        if ("" + l.id) == layout { html = "" + l.html }
+    }
+    if html == "" { return qc_err("layout unavailable") }
+    let out_dir str = data_dir() + "/exports/quote-cards"
+    let mrc int = qc_mkdirs(out_dir)
+    if mrc != 0 { return qc_err("quote card dir create failed rc=" + mrc.to_string()) }
+    let fname str = "qc-" + str.uuid() + "-" + layout + ".html"
+    let dst str = out_dir + "/" + fname
+    let wrc int = write_with_backup(dst, html)
+    if wrc != 0 { return qc_err("quote card write failed rc=" + wrc.to_string()) }
+    let got str = fs.read_text(dst)
+    if got != html { return qc_err("quote card read-back mismatch") }
+    let digest str = hash.file_sha256(dst)
+    var out str = "{\"ok\":true,\"path\":" + json.encode(dst) + ",\"filename\":" + json.encode(fname)
+    out = out + ",\"bytes\":" + html.len().to_string() + ",\"sha256\":" + json.encode(digest) + ",\"layout\":" + json.encode(layout) + ",\"format\":\"html\"}"
+    return out
+}

@@ -455,9 +455,20 @@ def case_v06(ctx):
         rf.write_text(json.dumps(doc, ensure_ascii=False), encoding='utf-8')
         bad = call(base, '/api/library/quote-ref/resolve?ref_id=' + cr2['ref_id'])
         assert bad.get('ok') is False and bad.get('code') == 'anchor_mismatch'
+        # quote card HTML preview (4 layouts) and file save/readback
+        card = call(base, '/api/library/quote-card/preview', {'book_id': bid, 'annotation_id': aid})
+        assert card.get('ok') and card['quote'] == 'original'
+        assert [x['id'] for x in card['layouts']] == ['classic', 'centered', 'cover', 'page']
+        for lay in card['layouts']:
+            assert 'original' in lay['html'] and ('data-layout="' + lay['id'] + '"') in lay['html']
+        csave = call(base, '/api/library/quote-card/save', {'book_id': bid, 'annotation_id': aid, 'layout': 'centered'})
+        assert csave.get('ok') and csave['format'] == 'html', csave
+        cpath = Path(csave['path'])
+        assert cpath.is_file() and hashlib.sha256(cpath.read_bytes()).hexdigest() == csave['sha256']
     return {"checked": ["readest-preview-import", "ambiguity-manual-zero-write", "moonplus-mrexpt",
                         "readera-bak-zip", "quote-ref-create-resolve-revoke",
-                        "tamper-anchor-mismatch"]}
+                        "tamper-anchor-mismatch", "quote-card-preview-4-layouts",
+                        "quote-card-save-readback-sha"]}
 
 
 # ──────────────────────────────────────────────────────────── V-07
