@@ -26,7 +26,7 @@ use assist_common: ac_engine, ac_sha256
 use shelves: shelves_get_json, shelves_op_json, shelves_view_extras_json
 use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_json, metadata_batch_refresh_json, export_original_json, metadata_set_cover_hidden_json
 use notebook_source: ns_observe_json, ns_mark_json, ns_get_json
-use annotation_exchange: exchange_preview_json, exchange_import_json
+use annotation_exchange: exchange_preview_json, exchange_import_json, exchange_preview_file_json, exchange_import_file_json
 use library_search: search_all_json, search_index_manage_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
@@ -1665,4 +1665,14 @@ pub fn library_exchange_preview(book_id str, payload str) str {
 #[api(method = "POST", path = "/api/library/annotation-exchange/import")]
 pub fn library_exchange_import(book_id str, payload str, on_conflict str) str {
     return exchange_import_json(book_id, payload, on_conflict)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/preview-file")]
+pub fn library_exchange_preview_file(book_id str, path str) str {
+    return exchange_preview_file_json(book_id, path)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/import-file")]
+pub fn library_exchange_import_file(book_id str, path str, on_conflict str) str {
+    return exchange_import_file_json(book_id, path, on_conflict)
 }
