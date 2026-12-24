@@ -27,6 +27,7 @@ use shelves: shelves_get_json, shelves_op_json, shelves_view_extras_json
 use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_json, metadata_batch_refresh_json, export_original_json, metadata_set_cover_hidden_json
 use notebook_source: ns_observe_json, ns_mark_json, ns_get_json
 use annotation_exchange: exchange_preview_json, exchange_import_json, exchange_preview_file_json, exchange_import_file_json
+use quote_ref: qr_create_json, qr_revoke_json, qr_resolve_json
 use library_search: search_all_json, search_index_manage_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
@@ -1675,4 +1676,19 @@ pub fn library_exchange_preview_file(book_id str, path str) str {
 #[api(method = "POST", path = "/api/library/annotation-exchange/import-file")]
 pub fn library_exchange_import_file(book_id str, path str, on_conflict str) str {
     return exchange_import_file_json(book_id, path, on_conflict)
+}
+
+#[api(method = "POST", path = "/api/library/quote-ref/create")]
+pub fn library_quote_ref_create(book_id str, annotation_id str) str {
+    return qr_create_json(book_id, annotation_id)
+}
+
+#[api(method = "POST", path = "/api/library/quote-ref/revoke")]
+pub fn library_quote_ref_revoke(ref_id str) str {
+    return qr_revoke_json(ref_id)
+}
+
+#[api(method = "GET", path = "/api/library/quote-ref/resolve")]
+pub fn library_quote_ref_resolve(ref_id str) str {
+    return qr_resolve_json(ref_id)
 }
