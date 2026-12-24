@@ -1,0 +1,17 @@
+{
+  "plan": "READER-018",
+  "task": "T-04 scratch Vue smoke: excerpt kind button, kind/color filter toggles, confirmed annotation clear",
+  "date": "2026-12-25",
+  "observed": {
+    "filter_labels_initial": ["类型：all", "颜色：all"],
+    "after_kind_toggle": "类型：highlight",
+    "after_color_toggle": "颜色：red",
+    "confirm_text": "清除本书 2 条本地批注？书签、摘录与共享笔记不受影响。",
+    "cancel_keeps_count": 4,
+    "confirm_note": "已清除 2 条批注（书签、摘录保留）",
+    "after_confirm_kinds": ["bookmark", "excerpt"],
+    "pageerrors": []
+  },
+  "screenshots": ["filtered.png", "confirm.png", "after-clear.png"],
+  "note": "Scratch smoke, not the permanent verify_library_notebook.py gate."
+}

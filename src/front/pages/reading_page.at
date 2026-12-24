@@ -766,9 +766,19 @@ fn as_book_hash_of(bid str) str {
     }
 }
 
+fn ann_pass(kind str, color str, fk str, fc str) bool {
+    if fk != "all" {
+        if kind != fk { return false }
+    }
+    if fc != "all" {
+        if color != fc { return false }
+    }
+    return true
+}
+
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int) }
 
     model {
         var book_id int = 0
@@ -862,6 +872,11 @@ widget reading_page {
         var anns List = []
         var ann_marks List = []   // [{ch, pi, n, bad}] 当前章标记/需重定位
         var ann_note str = ""     // 抽屉级提示（导出/错误）
+        var ann_filter_kind str = "all"
+        var ann_filter_color str = "all"
+        var ann_clear_confirm bool = false
+        var ann_clear_count int = 0
+        var ann_cursor int = -1
         // ── 注释对话框（创建/编辑）──
         var ann_dialog bool = false
         var ann_edit_id str = ""  // ""=新建；非空=编辑该 id
@@ -1392,6 +1407,55 @@ widget reading_page {
                         if .ann_note != "" {
                             text .ann_note { style: "text-xs text-muted-foreground px-2" }
                         }
+                        row {
+                            style: "gap-2 items-center flex-wrap"
+                            button {
+                                onclick: .AnnFilterKind
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text f"类型：${.ann_filter_kind}" {}
+                            }
+                            button {
+                                onclick: .AnnFilterStyle
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text f"颜色：${.ann_filter_color}" {}
+                            }
+                            button {
+                                onclick: .AnnPrevNext(-1)
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text "上一条" {}
+                            }
+                            button {
+                                onclick: .AnnPrevNext(1)
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text "下一条" {}
+                            }
+                            if .anns.len() > 0 {
+                                button {
+                                    onclick: .AnnClearAsk
+                                    style: "px-2 py-1 text-xs border border-destructive/40 text-destructive rounded-lg hover:bg-destructive/10"
+                                    text "清除批注" {}
+                                }
+                            }
+                        }
+                        if .ann_clear_confirm {
+                            col {
+                                style: "p-3 rounded-lg border border-destructive/40 bg-destructive/5 gap-2"
+                                text f"清除本书 ${.ann_clear_count} 条本地批注？书签、摘录与共享笔记不受影响。" { style: "text-xs text-foreground" }
+                                row {
+                                    style: "gap-2 justify-end"
+                                    button {
+                                        onclick: .AnnClearCancel
+                                        style: "px-3 py-1.5 text-xs border border-border rounded-lg hover:bg-accent"
+                                        text "取消" {}
+                                    }
+                                    button {
+                                        onclick: .AnnClearConfirm
+                                        style: "px-3 py-1.5 text-xs bg-destructive text-destructive-foreground rounded-lg"
+                                        text "确认清除" {}
+                                    }
+                                }
+                            }
+                        }
                         if .is_ad && .ad_related.len() > 0 {
                             text "其他修订的书签和批注" { style: "text-sm font-medium text-foreground pt-2" }
                             for saved in .ad_related {
@@ -1420,6 +1484,7 @@ widget reading_page {
                             text "（暂无注释——点击段落后再点「＋ 注释」创建）" { style: "text-sm text-muted-foreground px-2 py-2" }
                         } else {
                             for a in .anns {
+                                if ann_pass(a.kind, a.style_color, .ann_filter_kind, .ann_filter_color) {
                                 col {
                                     style: "items-start gap-1 px-2 py-2 rounded-lg border border-border/60"
                                     row {
@@ -1464,6 +1529,7 @@ widget reading_page {
                                             text "回访" {}
                                         }
                                     }
+                                }
                                 }
                             }
                         }
@@ -2535,6 +2601,15 @@ widget reading_page {
                                     "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
                                 }
                             text "注释" {}
+                        }
+                        button {
+                            onclick: .AnnKind("excerpt")
+                            style: if .ann_kind == "excerpt" {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                } else {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                }
+                            text "摘录" {}
                         }
                         button {
                             onclick: .AnnKind("bookmark")
@@ -5566,6 +5641,63 @@ widget reading_page {
                 i = i + 1
             }
             .ann_dlg_note = ""
+        }
+        .AnnFilterKind -> {
+            if .ann_filter_kind == "all" { .ann_filter_kind = "highlight"; return }
+            if .ann_filter_kind == "highlight" { .ann_filter_kind = "comment"; return }
+            if .ann_filter_kind == "comment" { .ann_filter_kind = "bookmark"; return }
+            if .ann_filter_kind == "bookmark" { .ann_filter_kind = "excerpt"; return }
+            .ann_filter_kind = "all"
+        }
+        .AnnFilterStyle -> {
+            if .ann_filter_color == "all" { .ann_filter_color = "red"; return }
+            if .ann_filter_color == "red" { .ann_filter_color = "yellow"; return }
+            if .ann_filter_color == "yellow" { .ann_filter_color = "green"; return }
+            if .ann_filter_color == "green" { .ann_filter_color = "blue"; return }
+            if .ann_filter_color == "blue" { .ann_filter_color = "violet"; return }
+            .ann_filter_color = "all"
+        }
+        .AnnPrevNext(d int) -> {
+            if .anns.len() == 0 { return }
+            var i int = .ann_cursor + d
+            if i < 0 { i = 0 }
+            if i >= .anns.len() { i = .anns.len() - 1 }
+            .ann_cursor = i
+            let a = .anns[i]
+            .JumpTo(a.chapter_number, a.para_idx)
+        }
+        .AnnClearAsk -> {
+            try {
+                let r = Http.post_json("/api/library/annotations-clear", json.from_value({ book_id: .route_id, confirm: 0 }))
+                let x = json.parse(unwrap_resp(r))
+                if x.ok == true {
+                    .ann_clear_count = x.would_clear
+                    .ann_clear_confirm = true
+                } else {
+                    .ann_note = "清除请求失败"
+                }
+            } catch {
+                .ann_note = "清除请求失败：后端不可达"
+            }
+        }
+        .AnnClearCancel -> { .ann_clear_confirm = false }
+        .AnnClearConfirm -> {
+            try {
+                let r = Http.post_json("/api/library/annotations-clear", json.from_value({ book_id: .route_id, confirm: 1 }))
+                let x = json.parse(unwrap_resp(r))
+                if x.ok == true {
+                    .ann_clear_confirm = false
+                    .ann_note = f"已清除 ${x.cleared} 条批注（书签、摘录保留）"
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                    .AnnRedraw()
+                } else {
+                    .ann_note = "清除失败"
+                }
+            } catch {
+                .ann_note = "清除失败：后端不可达"
+            }
         }
         .AnnKind(k str) -> {
             if k == "highlight" {
