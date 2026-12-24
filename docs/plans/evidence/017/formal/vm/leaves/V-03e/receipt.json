@@ -1,0 +1,31 @@
+{
+  "case": "V-03e",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "fail_card_excerpt": "原文：A mountain stream flows beside the village翻译未成功（原文已保留）：http_status仅重试该段关闭",
+    "ok_after_retry_excerpt": "原文：A mountain stream flows beside the village译文：译：A mountain stream flows beside the village仅重试该段关闭",
+    "selbar_translate_clicked": true,
+    "shot_fail": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-03e/screenshots/v03e-trans-failed-keep-original-vm.png",
+      "sha256": "04a53538fbe521929ee2e6020ff8c1bbf9215a59672c47fb686cfb30ebfd3539"
+    },
+    "timing_phases": {
+      "prep_s": 0.1202,
+      "body_s": 4.9489,
+      "cleanup_s": 0.156
+    }
+  },
+  "prep_s": 0.1202,
+  "child_body_s": 4.9489,
+  "cleanup_s": 0.156,
+  "child_internal_wall_s": 5.552,
+  "outer_wall_s": 6.167,
+  "child_exit_code": 0
+}

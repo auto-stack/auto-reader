@@ -1422,7 +1422,8 @@ fn assist_receipt_note_id(resp_raw str) str {
         return ""
     }
     try {
-        let r = json.parse(resp_raw)
+        let r0 = json.parse(resp_raw)
+        let r = json.parse("" + r0)
         let st str = "" + r.status
         if st != "committed" {
             return ""
@@ -1440,7 +1441,8 @@ fn assist_capture_note_id(resp_raw str) str {
         return ""
     }
     try {
-        let r = json.parse(resp_raw)
+        let r0 = json.parse(resp_raw)
+        let r = json.parse("" + r0)
         let rc = r.receipt
         let nid str = "" + rc.note_id
         return nid
@@ -1482,7 +1484,8 @@ pub fn reader_assist_vocab_note_save(intent_id str) str {
     let ppi int = p.para_pi
     let attempt_id str = str.uuid()
     let cap str = fp_note_capture(attempt_id, opid, bj, q, ch, lp, ptxt, pch, ppi)
-    let cj = json.parse(cap)
+    let cj0 = json.parse(cap)
+    let cj = json.parse("" + cj0)
     var ok_flag int = 0
     try {
         if cj.ok == true {

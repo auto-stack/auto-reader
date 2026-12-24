@@ -1,0 +1,52 @@
+{
+  "case": "V-07c",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "pre_clear": {
+      "panelOpen": true,
+      "transAttrs": 6,
+      "ttsState": "loading"
+    },
+    "post_clear": {
+      "panelOpen": false,
+      "transAttrs": 0,
+      "ttsState": "stopped",
+      "audioPaused": true,
+      "hlCount": 0
+    },
+    "cmd_poll_after_revoke": {
+      "active": false
+    },
+    "revoked": {
+      "disposed": true,
+      "ttsState": "stopped",
+      "poll": null
+    },
+    "poll_after_dispose": {
+      "ok": false,
+      "disposed": true
+    },
+    "shot_before": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vm.png",
+      "sha256": "abf5e5c9ce2407a3071e7042c92d32e74fede8ed1b920a3f7d70a2f44cadccaf"
+    },
+    "timing_phases": {
+      "prep_s": 0.146,
+      "body_s": 5.053,
+      "cleanup_s": 0.1564
+    }
+  },
+  "prep_s": 0.146,
+  "child_body_s": 5.053,
+  "cleanup_s": 0.1564,
+  "child_internal_wall_s": 5.6869,
+  "outer_wall_s": 6.3156,
+  "child_exit_code": 0
+}

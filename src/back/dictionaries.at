@@ -2,8 +2,9 @@
 
 use auto.json: JsonValue
 use pathx: join, json_escape
-use library: data_dir, write_with_backup
-use assist_common: ac_err, ac_sha256, ac_urlencode, ac_engine, ac_book_source_err, ac_verify_locator
+use library: data_dir, write_with_backup, locator_verify_core
+use assist_common: ac_err, ac_sha256, ac_urlencode, ac_engine, ac_book_source_err, ac_verify_locator, ac_data_subdir, ac_count_occ, ac_book_format
+use pdf: pdf_range
 use assist_settings: assist_setting_int, assist_setting_text, authorize_request
 
 fn dict_root_dir() str {
@@ -60,11 +61,11 @@ fn dict_item_reemit(o JsonValue) str {
     var lang str = "en"
     try { lang = "" + o.lang } catch { }
     var ec int = 0
-    try { ec = o.entry_count } catch { ec = 0 }
+    try { let __ivt1 str = "" + o.entry_count; ec = __ivt1.to_int() } catch { ec = 0 }
     let dpath str = ""
     dpath = dpath + o.dir
     var en int = 1
-    try { en = o.enabled } catch { en = 1 }
+    try { let __ivt2 str = "" + o.enabled; en = __ivt2.to_int() } catch { en = 1 }
     var fs_s str = "["
     var fi int = 0
     try {
@@ -168,10 +169,10 @@ pub fn dict_import_paths(input_json str) str {
         var ji int = 0
         for x in lo.paths {
             if ji > 0 { jarr = jarr + "," }
-            jarr = jarr + json_escape("" + x)
+            jarr = jarr + "\"" + json_escape("" + x) + "\""
             ji = ji + 1
         }
-        let paths_arr__c0 str = jarr
+        paths_arr = jarr
         paths_arr = paths_arr + "]"
     }
     let rj str = "{\"paths\":"
@@ -276,21 +277,20 @@ pub fn dict_import_paths(input_json str) str {
     let cur_items str = registry_items_json()
     var new_arr str = cur_items
     if new_arr.ends_with("]") {
-        new_arr = new_arr.substr(0, new_arr.len() - 1)
-        if new_arr == "[" {
-            let new_arr__c1 str = "["
-            let new_arr__c2 str = new_arr__c1 + item
-            new_arr = new_arr + "]"
+        let trimmed_arr str = new_arr.substr(0, new_arr.len() - 1)
+        if trimmed_arr == "[" {
+            new_arr = trimmed_arr
+            new_arr = new_arr + item
         } else {
-            let joined str = new_arr
-            joined = joined + ","
-            joined = joined + item
-            let new_arr__c3 str = joined
-            new_arr = new_arr + "]"
+            new_arr = trimmed_arr
+            new_arr = new_arr + ","
+            new_arr = new_arr + item
         }
+        new_arr = new_arr + "]"
     } else {
-        let new_arr__c4 str = "["
-        let new_arr__c5 str = new_arr__c4 + item
+        let open_arr str = "["
+        new_arr = open_arr
+        new_arr = new_arr + item
         new_arr = new_arr + "]"
     }
     let wrc int = save_registry_items(new_arr)
@@ -315,9 +315,9 @@ pub fn dict_set_state(input_json str) str {
     let did str = ""
     did = did + o.dict_id
     var en int = -1
-    try { en = o.enabled } catch { en = -1 }
+    try { let __ivt3 str = "" + o.enabled; en = __ivt3.to_int() } catch { en = -1 }
     var rm int = 0
-    try { rm = o.remove } catch { rm = 0 }
+    try { let __ivt4 str = "" + o.remove; rm = __ivt4.to_int() } catch { rm = 0 }
     let cur_items str = registry_items_json()
     let arr = json.parse(cur_items)
     var new_arr str = "["
@@ -384,7 +384,11 @@ fn cands_add(arr_json str, w str) str {
             return arr_json
         }
     }
-    let tail str = json_escape(cw)
+    let qo str = "\""
+    var qcw str = qo
+    qcw = qcw + json_escape(cw)
+    qcw = qcw + "\""
+    var tail str = qcw
     tail = tail + "]"
     if arr_json == "[]" {
         let __rets2 str = "["
@@ -408,12 +412,12 @@ pub fn dict_candidates_json(word str, lang str) str {
     let lower str = w.lower()
     cands = cands_add(cands, lower)
     if lower.len() > 1 {
-        let first str = lower.substr(0, 1).upper()
+        let first str = lower.substr(0, 1).to_uppercase()
         let rest str = lower.substr(1, lower.len() - 1)
         let cap str = first + rest
         cands = cands_add(cands, cap)
     }
-    cands = cands_add(cands, lower.upper())
+    cands = cands_add(cands, lower.to_uppercase())
     if lang.starts_with("en") || lang == "" {
         let n int = lower.len()
         if n >= 4 && lower.ends_with("ily") {
@@ -564,7 +568,7 @@ fn suggestions_for(query str, local_items str) str {
         ddir = ddir + it.dir
         let dfmt str = ""
         dfmt = dfmt + it.format
-        let sq str = "{\"query\":\""
+        var sq str = "{\"query\":\""
         sq = sq + json_escape(query)
         sq = sq + "\",\"format\":\""
         sq = sq + dfmt
@@ -576,18 +580,20 @@ fn suggestions_for(query str, local_items str) str {
                 for s in so.suggestions {
                     let w str = ""
                     w = w + s
-                    let already bool = best.contains(json_escape(w))
+                    let qo2 str = "\""
+                    var qw str = qo2
+                    qw = qw + json_escape(w)
+                    qw = qw + "\""
+                    let already bool = best.contains(qw)
                     if !already {
                         if best == "[]" {
-                            let best__c7 str = "["
-                            let best__c8 str = best__c7 + json_escape(w)
+                            best = "["
+                            best = best + qw
                             best = best + "]"
                         } else {
-                            let nb str = best.substr(0, best.len() - 1)
-                            let best__c9 str = nb
-                            let best__c10 str = best__c9
-                            best__c10 = best__c10 + ","
-                            let best__c11 str = best__c10 + json_escape(w)
+                            best = best.substr(0, best.len() - 1)
+                            best = best + ","
+                            best = best + qw
                             best = best + "]"
                         }
                     }
@@ -740,10 +746,12 @@ fn online_result_wrap(provider str, kind_lbl str, parsed_raw str, status int, el
         var gi int = 0
         for g in gl {
             if gi > 0 { gs = gs + "," }
+            gs = gs + "\""
             gs = gs + json_escape("" + g)
+            gs = gs + "\""
             gi = gi + 1
         }
-        let gloss_json__c12 str = gs
+        gloss_json = gs
         gloss_json = gloss_json + "]"
     } catch { gloss_json = "[]" }
     var audio_proxy str = ""
@@ -778,7 +786,7 @@ fn online_result_wrap(provider str, kind_lbl str, parsed_raw str, status int, el
     out = out + "\",\"audio_url\":\""
     out = out + json_escape(audio_url)
     out = out + "\",\"audio_proxy\":\""
-    out = out + audio_proxy
+    out = out + json_escape(audio_proxy)
     out = out + "\",\"definition\":\""
     out = out + json_escape(def)
     out = out + "\",\"glosses\":"
@@ -826,7 +834,7 @@ pub fn execute_online_dict_one(provider str, input_json str, grant_id str) str {
     var method str = "GET"
     try { method = "" + b.method } catch { method = "GET" }
     var tmo int = 8000
-    try { tmo = b.timeout_ms } catch { tmo = 8000 }
+    try { let __ivt5 str = "" + b.timeout_ms; tmo = __ivt5.to_int() } catch { tmo = 8000 }
     let o = json.parse(input_json)
     var tk str = "selection"
     try { let t0 str = "" + o.text_kind; if t0 == "selection_context" { tk = "selection_context" } } catch { }
@@ -853,15 +861,25 @@ pub fn execute_online_dict_one(provider str, input_json str, grant_id str) str {
     if hr.ok != true {
         var hcode str = "network_error"
         var hmsg str = "网络请求失败"
+        var hst int = 0
         try { hcode = "" + hr.code } catch { }
         try { hmsg = "" + hr.message } catch { }
-        return simple_online_fail(prov, kind_lbl, hcode, hmsg, true, 0)
+        try { let __hss str = "" + hr.status; hst = __hss.to_int() } catch { hst = 0 }
+        if hcode == "http_status" && hst == 404 {
+            let nf str = "{\"provider\":\""
+            nf = nf + prov
+            nf = nf + "\",\"kind\":\""
+            nf = nf + kind_lbl
+            nf = nf + "\",\"ok\":true,\"found\":false,\"code\":\"not_found\",\"external_sent\":true,\"status\":404,\"definition\":\"\",\"glosses\":[],\"phonetic\":\"\",\"audio_proxy\":\"\"}"
+            return nf
+        }
+        return simple_online_fail(prov, kind_lbl, hcode, hmsg, true, hst)
     }
     let st int = hr.status
     let body_text str = ""
     body_text = body_text + hr.body
     var el_ms int = 0
-    try { el_ms = hr.elapsed_ms } catch { el_ms = 0 }
+    try { let __ivt6 str = "" + hr.elapsed_ms; el_ms = __ivt6.to_int() } catch { el_ms = 0 }
     if st == 404 {
         let p404 str = ac_engine("online_parse", prov, "{\"body_text\":\"\"}")
         let _p4 str = p404
@@ -910,8 +928,14 @@ pub fn assist_lookup_run(input_json str) str {
     if qtrim == "" {
         return ac_err("no_text", "选区为空或纯图像页无可核验文字")
     }
-    if qtrim.len() > 8192 {
-        return ac_err("quote_too_long", "查询文本超过上限")
+    if qtrim.len() > 2048 {
+        let clj str = ac_engine("char_len", qtrim, "")
+        let clo = json.parse(clj)
+        var clen int = 0
+        try { let cs str = "" + clo.chars; clen = cs.to_int() } catch { clen = qtrim.len() }
+        if clen > 2048 {
+            return ac_err("quote_too_long", "查询文本超过 2048 字符上限")
+        }
     }
     var lang str = "en"
     try { let l0 str = "" + o.lang; if l0 != "" { lang = l0 } } catch { }
@@ -924,7 +948,7 @@ pub fn assist_lookup_run(input_json str) str {
     var lj str = ""
     try { lj = "" + o.locator_json } catch { lj = "" }
     var sel_seq int = 0
-    try { sel_seq = o.sel_seq } catch { sel_seq = 0 }
+    try { let __ivt7 str = "" + o.sel_seq; sel_seq = __ivt7.to_int() } catch { sel_seq = 0 }
     var req_id str = str.uuid()
     try { let r0 str = "" + o.request_id; if r0 != "" { req_id = r0 } } catch { }
     var only_p str = ""
@@ -953,11 +977,31 @@ pub fn assist_lookup_run(input_json str) str {
     var source_verified bool = false
     var verify_reason str = ""
     if lj != "" && bid != "" {
-        let vr str = ac_verify_locator(bid, bsh, lj, qtrim)
-        if vr == "" {
-            source_verified = true
+        if ac_book_format(bid) == "pdf" {
+            let pv str = pdf_range(sid, bid, bsh, "verify", lj)
+            let pvo = json.parse(pv)
+            var pv_ok bool = false
+            try { if pvo.ok == true { pv_ok = true } } catch { pv_ok = false }
+            if pv_ok {
+                var pvq str = ""
+                try { pvq = "" + pvo.quote } catch { pvq = "" }
+                if pvq == qtrim {
+                    source_verified = true
+                } else {
+                    verify_reason = "quote_mismatch"
+                }
+            } else {
+                var pec str = "pdf_verify_rejected"
+                try { pec = "" + pvo.error } catch { }
+                verify_reason = pec
+            }
         } else {
-            verify_reason = vr
+            let vr str = ac_verify_locator(bid, bsh, lj, qtrim)
+            if vr == "" {
+                source_verified = true
+            } else {
+                verify_reason = vr
+            }
         }
     }
 
@@ -996,9 +1040,10 @@ pub fn assist_lookup_run(input_json str) str {
     let order_raw str = assist_setting_text("online_order_json")
     var provs str = order_raw
     if only_p != "" {
-        let provs__c14 str = "["
-        let provs__c15 str = provs__c14 + json_escape(only_p)
-        provs = provs + "]"
+        let provs_open str = "[\""
+        provs = provs_open
+        provs = provs + json_escape(only_p)
+        provs = provs + "\"]"
     }
     let parr = json.parse(provs)
     for pv in parr {
@@ -1017,8 +1062,9 @@ pub fn assist_lookup_run(input_json str) str {
                     let wbo = json.parse(wb)
                     let wu str = ""
                     wu = wu + wbo.url
-                    let oone__c16 str = "{\"provider\":\"web_template\",\"kind\":\"web_template\",\"ok\":true,\"found\":false,\"mode\":\"open_url\",\"action\":\"open_external_on_click\",\"url\":\""
-                    let oone__c17 str = oone__c16 + json_escape(wu)
+                    var oone_buf str = "{\"provider\":\"web_template\",\"kind\":\"web_template\",\"ok\":true,\"found\":false,\"mode\":\"open_url\",\"action\":\"open_external_on_click\",\"url\":\""
+                    oone_buf = oone_buf + json_escape(wu)
+                    oone = oone_buf
                     oone = oone + "\",\"external_sent\":false}"
                 } else {
                     let gid_use str = ""
@@ -1064,7 +1110,9 @@ pub fn assist_lookup_run(input_json str) str {
     var save_s str = "false"
     if source_verified {
         src_v_s = "true"
-        save_s = "true"
+        if locator_verify_core(bid, lj) == "" {
+            save_s = "true"
+        }
     }
     var found_s str = "false"
     if any_found {
@@ -1156,7 +1204,10 @@ fn wl_arr_has(arr_str str, w str) bool {
 
 fn wl_arr_add(arr_str str, w str) str {
     if wl_arr_has(arr_str, w) { return arr_str }
-    let ew str = json_escape(w)
+    let qo3 str = "\""
+    var ew str = qo3
+    ew = ew + json_escape(w)
+    ew = ew + "\""
     if arr_str == "[]" {
         let one_s str = "["
         one_s = one_s + ew
@@ -1164,7 +1215,7 @@ fn wl_arr_add(arr_str str, w str) str {
         return one_s
     }
     let b str = arr_str.substr(0, arr_str.len() - 1)
-    let m str = b
+    var m str = b
     m = m + ","
     m = m + ew
     let __rets0 str = m
@@ -1178,7 +1229,7 @@ pub fn wordlens_plan(input_json str) str {
     text = text + o.text
     let lang str = "en"
     var max_h int = 8
-    try { max_h = o.max_hints } catch { max_h = 8 }
+    try { let __ivt8 str = "" + o.max_hints; max_h = __ivt8.to_int() } catch { max_h = 8 }
     if max_h < 1 { max_h = 1 }
     if max_h > 20 { max_h = 20 }
     let reg str = registry_items_json()

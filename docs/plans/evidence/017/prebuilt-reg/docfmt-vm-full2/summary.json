@@ -1,0 +1,382 @@
+{
+  "status": "FAIL",
+  "exit_code": 1,
+  "parents": {
+    "F-01": {
+      "status": "PASS",
+      "ac": "AC-01",
+      "desc": "三条入口导入、内容识别、去重、ZIP 成员勾选、失败回滚与精确预算边界",
+      "cases": [
+        "F-01a",
+        "F-01b",
+        "F-01c"
+      ]
+    },
+    "F-02": {
+      "status": "FAIL",
+      "ac": "AC-02",
+      "desc": "CBZ/CBR 实际可读、页序、单双页/RTL/条漫、缩放与书签、坏页恢复、重开与色彩",
+      "cases": [
+        "F-02a",
+        "F-02b",
+        "F-02c"
+      ]
+    },
+    "F-03": {
+      "status": "FAIL",
+      "ac": "AC-03",
+      "desc": "MOBI6/AZW/中文 AZW3/组合 KF8/大书正文、目录、脚注、二次命中检索、选区批注与导出回导",
+      "cases": [
+        "F-03a",
+        "F-03b",
+        "F-03c",
+        "F-03d",
+        "F-03e",
+        "F-03f",
+        "F-03g"
+      ]
+    },
+    "F-04": {
+      "status": "PASS",
+      "ac": "AC-03",
+      "desc": "FB2/FBZ/HTML/HTM/MHT/MHTML 目录、插图、脚注/内锚、净化与零外网请求、定位批注回访",
+      "cases": [
+        "F-04a",
+        "F-04b",
+        "F-04c",
+        "F-04d",
+        "F-04e"
+      ]
+    },
+    "F-05": {
+      "status": "PASS",
+      "ac": "AC-03/05",
+      "desc": "EPUB 嵌入字体/SVG 封面、TXT 复合章题、MD 元数据脚注与旧库冷升级、PDF/AutoDown 旧锚兼容",
+      "cases": [
+        "F-05a",
+        "F-05b"
+      ]
+    },
+    "F-06": {
+      "status": "PASS",
+      "ac": "AC-04",
+      "desc": "EPUB 配对 MP3/M4A/M4B 音章时轴、缺序/多余未配、试听确认、错换/取消保留、解除与缺轨可读、旁白",
+      "cases": [
+        "F-06a",
+        "F-06b",
+        "F-06c"
+      ]
+    },
+    "F-07": {
+      "status": "PASS",
+      "ac": "AC-05",
+      "desc": "双端快速切换、断流/旧回执/删书/错来源/缺资产、多视口明暗键盘与实机截图、关闭释放资源",
+      "cases": [
+        "F-07a",
+        "F-07b",
+        "F-07c",
+        "F-07d"
+      ]
+    }
+  },
+  "cases": {
+    "F-01a": {
+      "case": "F-01a",
+      "parent": "F-01",
+      "status": "PASS",
+      "outer_wall_s": 2.0588,
+      "child_body_s": 0.7794,
+      "prep_s": 0.1291,
+      "cleanup_s": 0.1737,
+      "detail": ""
+    },
+    "F-01b": {
+      "case": "F-01b",
+      "parent": "F-01",
+      "status": "PASS",
+      "outer_wall_s": 7.5135,
+      "child_body_s": 6.1367,
+      "prep_s": 0.1111,
+      "cleanup_s": 0.2463,
+      "detail": ""
+    },
+    "F-01c": {
+      "case": "F-01c",
+      "parent": "F-01",
+      "status": "PASS",
+      "outer_wall_s": 2.1211,
+      "child_body_s": 0.785,
+      "prep_s": 0.1107,
+      "cleanup_s": 0.1513,
+      "detail": ""
+    },
+    "F-02a": {
+      "case": "F-02a",
+      "parent": "F-02",
+      "status": "PASS",
+      "outer_wall_s": 8.4127,
+      "child_body_s": 7.1225,
+      "prep_s": 0.1276,
+      "cleanup_s": 0.1892,
+      "detail": ""
+    },
+    "F-02b": {
+      "case": "F-02b",
+      "parent": "F-02",
+      "status": "FAIL",
+      "outer_wall_s": 6.6555,
+      "child_body_s": null,
+      "prep_s": null,
+      "cleanup_s": null,
+      "detail": "status=FAIL; empty evidence or recorded error"
+    },
+    "F-02c": {
+      "case": "F-02c",
+      "parent": "F-02",
+      "status": "PASS",
+      "outer_wall_s": 7.7977,
+      "child_body_s": 6.4767,
+      "prep_s": 0.1214,
+      "cleanup_s": 0.2162,
+      "detail": ""
+    },
+    "F-03a": {
+      "case": "F-03a",
+      "parent": "F-03",
+      "status": "PASS",
+      "outer_wall_s": 1.5754,
+      "child_body_s": 0.4205,
+      "prep_s": 0.1332,
+      "cleanup_s": 0.1287,
+      "detail": ""
+    },
+    "F-03b": {
+      "case": "F-03b",
+      "parent": "F-03",
+      "status": "PASS",
+      "outer_wall_s": 8.6542,
+      "child_body_s": 7.3999,
+      "prep_s": 0.148,
+      "cleanup_s": 0.2185,
+      "detail": ""
+    },
+    "F-03c": {
+      "case": "F-03c",
+      "parent": "F-03",
+      "status": "PASS",
+      "outer_wall_s": 2.7511,
+      "child_body_s": 1.4594,
+      "prep_s": 0.14,
+      "cleanup_s": 0.1537,
+      "detail": ""
+    },
+    "F-03d": {
+      "case": "F-03d",
+      "parent": "F-03",
+      "status": "PASS",
+      "outer_wall_s": 5.9858,
+      "child_body_s": 4.6595,
+      "prep_s": 0.1347,
+      "cleanup_s": 0.2102,
+      "detail": ""
+    },
+    "F-03e": {
+      "case": "F-03e",
+      "parent": "F-03",
+      "status": "PASS",
+      "outer_wall_s": 3.8346,
+      "child_body_s": 2.1835,
+      "prep_s": 0.2278,
+      "cleanup_s": 0.2762,
+      "detail": ""
+    },
+    "F-03f": {
+      "case": "F-03f",
+      "parent": "F-03",
+      "status": "FAIL",
+      "outer_wall_s": 10.9406,
+      "child_body_s": 8.2204,
+      "prep_s": 0.6091,
+      "cleanup_s": 0.1777,
+      "detail": "outer_wall 10.9406 > 10.0s"
+    },
+    "F-03g": {
+      "case": "F-03g",
+      "parent": "F-03",
+      "status": "PASS",
+      "outer_wall_s": 8.3195,
+      "child_body_s": 6.8685,
+      "prep_s": 0.1145,
+      "cleanup_s": 0.2029,
+      "detail": ""
+    },
+    "F-04a": {
+      "case": "F-04a",
+      "parent": "F-04",
+      "status": "PASS",
+      "outer_wall_s": 6.9091,
+      "child_body_s": 5.4657,
+      "prep_s": 0.1247,
+      "cleanup_s": 0.2179,
+      "detail": ""
+    },
+    "F-04b": {
+      "case": "F-04b",
+      "parent": "F-04",
+      "status": "PASS",
+      "outer_wall_s": 9.0581,
+      "child_body_s": 7.6136,
+      "prep_s": 0.1213,
+      "cleanup_s": 0.1973,
+      "detail": ""
+    },
+    "F-04c": {
+      "case": "F-04c",
+      "parent": "F-04",
+      "status": "PASS",
+      "outer_wall_s": 6.8666,
+      "child_body_s": 5.4336,
+      "prep_s": 0.1238,
+      "cleanup_s": 0.2542,
+      "detail": ""
+    },
+    "F-04d": {
+      "case": "F-04d",
+      "parent": "F-04",
+      "status": "PASS",
+      "outer_wall_s": 7.0249,
+      "child_body_s": 5.2389,
+      "prep_s": 0.1193,
+      "cleanup_s": 0.1735,
+      "detail": ""
+    },
+    "F-04e": {
+      "case": "F-04e",
+      "parent": "F-04",
+      "status": "PASS",
+      "outer_wall_s": 8.066,
+      "child_body_s": 6.7316,
+      "prep_s": 0.1354,
+      "cleanup_s": 0.2011,
+      "detail": ""
+    },
+    "F-05a": {
+      "case": "F-05a",
+      "parent": "F-05",
+      "status": "PASS",
+      "outer_wall_s": 6.867,
+      "child_body_s": 5.4993,
+      "prep_s": 0.1332,
+      "cleanup_s": 0.1816,
+      "detail": ""
+    },
+    "F-05b": {
+      "case": "F-05b",
+      "parent": "F-05",
+      "status": "PASS",
+      "outer_wall_s": 2.1589,
+      "child_body_s": 0.8342,
+      "prep_s": 0.1248,
+      "cleanup_s": 0.1898,
+      "detail": ""
+    },
+    "F-06a": {
+      "case": "F-06a",
+      "parent": "F-06",
+      "status": "PASS",
+      "outer_wall_s": 1.5739,
+      "child_body_s": 0.2549,
+      "prep_s": 0.1316,
+      "cleanup_s": 0.1448,
+      "detail": ""
+    },
+    "F-06b": {
+      "case": "F-06b",
+      "parent": "F-06",
+      "status": "PASS",
+      "outer_wall_s": 1.4545,
+      "child_body_s": 0.1788,
+      "prep_s": 0.112,
+      "cleanup_s": 0.1547,
+      "detail": ""
+    },
+    "F-06c": {
+      "case": "F-06c",
+      "parent": "F-06",
+      "status": "PASS",
+      "outer_wall_s": 7.054,
+      "child_body_s": 5.7228,
+      "prep_s": 0.1362,
+      "cleanup_s": 0.2157,
+      "detail": ""
+    },
+    "F-07a": {
+      "case": "F-07a",
+      "parent": "F-07",
+      "status": "PASS",
+      "outer_wall_s": 6.8049,
+      "child_body_s": 5.4952,
+      "prep_s": 0.113,
+      "cleanup_s": 0.19,
+      "detail": ""
+    },
+    "F-07b": {
+      "case": "F-07b",
+      "parent": "F-07",
+      "status": "PASS",
+      "outer_wall_s": 3.6108,
+      "child_body_s": 2.3425,
+      "prep_s": 0.1153,
+      "cleanup_s": 0.1402,
+      "detail": ""
+    },
+    "F-07c": {
+      "case": "F-07c",
+      "parent": "F-07",
+      "status": "PASS",
+      "outer_wall_s": 7.7122,
+      "child_body_s": 6.4131,
+      "prep_s": 0.1219,
+      "cleanup_s": 0.2027,
+      "detail": ""
+    },
+    "F-07d": {
+      "case": "F-07d",
+      "parent": "F-07",
+      "status": "PASS",
+      "outer_wall_s": 7.7236,
+      "child_body_s": 6.3964,
+      "prep_s": 0.1283,
+      "cleanup_s": 0.1735,
+      "detail": ""
+    }
+  },
+  "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "counts": {
+    "expected": 27,
+    "receipts": 27,
+    "pass": 25,
+    "fail": 2,
+    "not_run": 0
+  },
+  "errors": [],
+  "profile": "vm",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+  "occupancy": {
+    "resource_wait_s": 0.017,
+    "occupancy_at_start": {
+      "unknown": false,
+      "count": 0,
+      "procs": []
+    },
+    "occupancy_at_end": {
+      "unknown": false,
+      "count": 0,
+      "procs": []
+    }
+  },
+  "total_outer_wall_s": 159.555
+}

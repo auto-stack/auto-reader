@@ -24,7 +24,7 @@ fn grant_token_ok(t str) bool {
     if !s.starts_with("g-") {
         return false
     }
-    var i int = 0
+    var i int = 2
     while i < s.len() {
         let ch str = s.substr(i, 1)
         if "0123456789abcdefABCDEF-".find(ch) < 0 {
@@ -42,20 +42,20 @@ pub fn assist_settings_default_json() str {
 fn int_field(o JsonValue, key str, def int) int {
     var v int = def
     try {
-        if key == "network_enabled" { v = o.network_enabled }
-        else if key == "allow_loopback_providers" { v = o.allow_loopback_providers }
-        else if key == "context_grant_enabled" { v = o.context_grant_enabled }
-        else if key == "free_dict_enabled" { v = o.free_dict_enabled }
-        else if key == "youdao_dict_enabled" { v = o.youdao_dict_enabled }
-        else if key == "baidu_baike_enabled" { v = o.baidu_baike_enabled }
-        else if key == "wikipedia_enabled" { v = o.wikipedia_enabled }
-        else if key == "wiktionary_enabled" { v = o.wiktionary_enabled }
-        else if key == "web_template_enabled" { v = o.web_template_enabled }
-        else if key == "custom_openai_enabled" { v = o.custom_openai_enabled }
-        else if key == "mymemory_enabled" { v = o.mymemory_enabled }
-        else if key == "tts_rate_x100" { v = o.tts_rate_x100 }
-        else if key == "tts_sleep_seconds" { v = o.tts_sleep_seconds }
-        else if key == "tts_skip_paren" { v = o.tts_skip_paren }
+        if key == "network_enabled" { let __ivs str = "" + o.network_enabled; v = __ivs.to_int() }
+        else if key == "allow_loopback_providers" { let __ivs str = "" + o.allow_loopback_providers; v = __ivs.to_int() }
+        else if key == "context_grant_enabled" { let __ivs str = "" + o.context_grant_enabled; v = __ivs.to_int() }
+        else if key == "free_dict_enabled" { let __ivs str = "" + o.free_dict_enabled; v = __ivs.to_int() }
+        else if key == "youdao_dict_enabled" { let __ivs str = "" + o.youdao_dict_enabled; v = __ivs.to_int() }
+        else if key == "baidu_baike_enabled" { let __ivs str = "" + o.baidu_baike_enabled; v = __ivs.to_int() }
+        else if key == "wikipedia_enabled" { let __ivs str = "" + o.wikipedia_enabled; v = __ivs.to_int() }
+        else if key == "wiktionary_enabled" { let __ivs str = "" + o.wiktionary_enabled; v = __ivs.to_int() }
+        else if key == "web_template_enabled" { let __ivs str = "" + o.web_template_enabled; v = __ivs.to_int() }
+        else if key == "custom_openai_enabled" { let __ivs str = "" + o.custom_openai_enabled; v = __ivs.to_int() }
+        else if key == "mymemory_enabled" { let __ivs str = "" + o.mymemory_enabled; v = __ivs.to_int() }
+        else if key == "tts_rate_x100" { let __ivs str = "" + o.tts_rate_x100; v = __ivs.to_int() }
+        else if key == "tts_sleep_seconds" { let __ivs str = "" + o.tts_sleep_seconds; v = __ivs.to_int() }
+        else if key == "tts_skip_paren" { let __ivs str = "" + o.tts_skip_paren; v = __ivs.to_int() }
     } catch {
         v = def
     }
@@ -413,7 +413,7 @@ pub fn consent_once_mint(input_json str) str {
         return ac_err("bad_consent", "provider and url required")
     }
     var en_net int = 1
-    try { en_net = o.enable_network } catch { en_net = 1 }
+    try { let __ivt1 str = "" + o.enable_network; en_net = __ivt1.to_int() } catch { en_net = 1 }
     if en_net != 0 {
         if is_loopback_url(url) {
             let _p1 str = assist_settings_set("{\"allow_loopback_providers\":1}")

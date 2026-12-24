@@ -1,4 +1,3 @@
-import { FootnoteHandler } from './foliate-footnotes.js'
 // assist-engine-017.js — READER-017 选区动作、查词/翻译/问答卡片、授权弹窗、
 // 双语显示层、朗读会话与跟随（EPUB engine-adapter 与 PDF pdf-host 共用）。
 // 原文结构保护：双语用 data-assist-trans 属性 + ::after CSS 内容显示（零 DOM 元素
@@ -1122,6 +1121,22 @@ export function createTtsEngine(env) {
         const boxes = drawRangeOverlayBoxes(host, range, 'data-assist-hl', 'rgba(250,204,21,.30)')
         T.highlights_count = boxes.length
         T.highlights_visible = boxes.length > 0
+        if (!boxes.length && typeof env.onEnsureVisible === 'function') {
+            try { env.onEnsureVisible(cur) } catch (e) {}
+            setTimeout(() => {
+                if (T.state !== 'playing' && T.state !== 'paused') return
+                const nowCur = T.current_sentence
+                if (!nowCur) return
+                const host2 = env.getHost()
+                clearHighlights()
+                let r2 = null
+                try { r2 = env.findRangeForSentence ? env.findRangeForSentence(nowCur, sentences) : null } catch (e) { r2 = null }
+                if (!r2) return
+                const b2 = drawRangeOverlayBoxes(host2, r2, 'data-assist-hl', 'rgba(250,204,21,.30)')
+                T.highlights_count = b2.length
+                T.highlights_visible = b2.length > 0
+            }, 400)
+        }
     }
 
     function ensureSleepTimer() {
@@ -1746,6 +1761,7 @@ export function installEpubAssist017(ctx) {
         sessionId: ctx.sessionId,
         collectSentences,
         findRangeForSentence,
+        onEnsureVisible: (sent) => { const cfi = sent && sent.cfi; if (cfi && ctx.view && ctx.view.goTo) { try { Promise.resolve(ctx.view.goTo(cfi)).catch(() => {}) } catch (e) {} } },
     })
 
     async function jumpToCitation(c) {
@@ -1830,11 +1846,11 @@ export function installEpubAssist017(ctx) {
                 batch_id: batchId, grant_id: opts.grantId || '',
             }),
         })
-        const hostP = openPanelShellForTrans(quote, res)
+        const hostP = openPanelShellForTrans(quote, res, tag)
         return { res, hostP }
     }
 
-    function openPanelShellForTrans(quote, res) {
+    function openPanelShellForTrans(quote, res, tag = 'p') {
         const domP = host.querySelector('[data-assist-panel]')
         const r0 = (res.results || [])[0] || {}
         // Build via domApi lookup-like container: simple dedicated card
@@ -2246,188 +2262,80 @@ export function installPdfAssist017(opts) {
 // ══════════════════════════════════════════════════════════════════════════
 
 export function setupFootnoteAssist017(opts) {
-    // opts: { view, book, host, apiRoot, locatorUrl, sessionId, bookId, sourceHash, domApi, canonicalSectionText }
-    const { view, book, host } = opts
-    const fnHandler = new FootnoteHandler()
-    let sectionIndexOfLink = 0
-    let popupEl = null
-    let lastSelKey = ''
-    const boundDocs = new WeakSet()
+    const { host, domApi } = opts || {}
+    const doc = (host && host.ownerDocument) || document
+    let disposed = false
+    let selTimer = null
+    let lastKey = ''
+    let activePop = null
 
-    const unwrapJson = async (r) => {
-        let v = await r.json()
-        for (let i = 0; i < 3 && typeof v === 'string'; i++) { try { v = JSON.parse(v) } catch (e) { break } }
-        return v
-    }
-
-    const onLink = e => {
-        const cs = view.renderer.getContents() || []
-        sectionIndexOfLink = cs.length ? Number(cs[0].index || 0) : 0
-        try { fnHandler.handle(book, e) } catch (err) {}
-    }
-    view.addEventListener('link', onLink)
-
-    fnHandler.addEventListener('render', e => {
-        const detail = e.detail || {}
-        const pv = detail.view
-        if (!pv) return
-        if (popupEl) popupEl.remove()
-        popupEl = document.createElement('div')
-        popupEl.setAttribute('data-footnote-popup', '1')
-        popupEl.style.cssText = 'position:absolute;left:8%;right:8%;bottom:16px;height:250px;z-index:90;border-radius:12px;background:#fbf9f2;color:#192d2c;border:1px solid rgba(19,104,93,.45);box-shadow:0 10px 30px rgba(0,0,0,.28);overflow:hidden;font:13px/1.4 system-ui;'
-        const bar = document.createElement('div')
-        bar.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:5px 10px;background:rgba(19,104,93,.1);font-size:12px;'
-        const t = document.createElement('span')
-        t.textContent = '脚注（弹层内选词可查词）'
-        const cb = document.createElement('button')
-        cb.type = 'button'
-        cb.textContent = '关闭脚注'
-        cb.setAttribute('data-footnote-close', '1')
-        cb.addEventListener('click', () => closePopup())
-        bar.appendChild(t)
-        bar.appendChild(cb)
-        pv.style.cssText = 'display:block;width:100%;height:216px;'
-        popupEl.appendChild(bar)
-        popupEl.appendChild(pv)
-        host.appendChild(popupEl)
-
-        const bindContents = () => {
-            for (const c of (pv.renderer && pv.renderer.getContents ? pv.renderer.getContents() : [])) {
-                if (c.doc) bindPopupDoc(c.doc)
-            }
+    const tagPopups = () => {
+        if (disposed) return
+        const list = doc.querySelectorAll('[data-ar-footnote-popup]')
+        activePop = null
+        for (const el of list) {
+            if (el.getAttribute('data-footnote-popup') !== '1') el.setAttribute('data-footnote-popup', '1')
+            if (el.style.display !== 'none' && !el.hidden) activePop = el
         }
-        pv.addEventListener('load', () => setTimeout(bindContents, 30))
-        let tries = 0
-        const iv = setInterval(() => {
-            tries++
-            bindContents()
-            if (tries > 30 || !popupEl || !popupEl.isConnected) clearInterval(iv)
-        }, 100)
-    })
-
-    function closePopup() {
-        if (popupEl) popupEl.remove()
-        popupEl = null
-        lastSelKey = ''
     }
 
-    function bindPopupDoc(doc) {
-        if (!doc || boundDocs.has(doc)) return
-        boundDocs.add(doc)
-        let timer = null
-        const check = () => {
-            if (timer) clearTimeout(timer)
-            timer = setTimeout(() => {
-                if (!popupEl || !popupEl.isConnected) return
-                const sel = doc.getSelection()
-                if (!sel || sel.isCollapsed || !sel.rangeCount) return
-                const r = sel.getRangeAt(0)
-                const q = (r.toString() || '').trim()
-                if (!q) return
-                const key = q + '|' + r.startOffset + '|' + r.endOffset
-                if (key === lastSelKey) return
-                lastSelKey = key
-                handleFootnoteSelect(r, q, doc).catch(() => {})
-            }, 150)
+    const onSelect = () => {
+        if (disposed) return
+        tagPopups()
+        const pop = activePop
+        if (!pop) return
+        const s = (doc.getSelection && doc.getSelection()) || (window.getSelection && window.getSelection())
+        if (!s || s.rangeCount === 0 || s.isCollapsed) return
+        let range
+        try { range = s.getRangeAt(0) } catch (e) { return }
+        if (!pop.contains(range.commonAncestorContainer)) return
+        const q = String(s.toString() || '').trim()
+        if (!q || q.length > 160) return
+        if (selTimer) clearTimeout(selTimer)
+        selTimer = setTimeout(() => {
+            selTimer = null
+            if (disposed || !pop.isConnected) return
+            const key = q + '|' + range.startOffset
+            if (key === lastKey) return
+            lastKey = key
+            try {
+                Promise.resolve(domApi.doLookup({ quote: q, locatorJson: '', context_before: '', context_after: '', chapter: 1 })).catch(() => {})
+            } catch (e) {}
+        }, 120)
+    }
+
+    let mo = null
+    try {
+        mo = new MutationObserver(() => tagPopups())
+        if (doc.body) mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'hidden'] })
+    } catch (e) { mo = null }
+    doc.addEventListener('selectionchange', onSelect)
+    doc.addEventListener('mouseup', onSelect)
+    tagPopups()
+
+    const closePopup = () => {
+        if (selTimer) { clearTimeout(selTimer); selTimer = null }
+        lastKey = ''
+        const p = activePop || doc.querySelector('[data-ar-footnote-popup]')
+        if (p) {
+            const cb = p.querySelector('[data-ar-fn-close]')
+            if (cb) cb.click()
+            else p.style.display = 'none'
         }
-        doc.addEventListener('mouseup', check)
-        doc.addEventListener('selectionchange', check)
+        activePop = null
     }
-
-    async function handleFootnoteSelect(popRange, q, popDoc) {
-        // Attempt map back to main book original footnote element.
-        let locatorJson = ''
-        let mappedCfi = ''
-        try {
-            const detail = fnHandlerLastDetail(view, book, popDoc)
-            const targetSpine = detail && detail.index != null ? Number(detail.index) : sectionIndexOfLink
-            const targetHref = detail && detail.href ? String(detail.href) : ''
-            // Find footnote element in the MAIN rendered document containing sectionIndexOfLink (or targetSpine).
-            const contents = view.renderer.getContents() || []
-            const mainEntry = contents.find(c => Number(c.index) === targetSpine) || contents.find(c => Number(c.index) === sectionIndexOfLink)
-            if (mainEntry && mainEntry.doc) {
-                const mainDoc = mainEntry.doc
-                // Find element in mainDoc whose text contains q and is an aside/li/note block.
-                let elMain = null
-                if (targetHref.includes('#')) {
-                    const id = targetHref.split('#')[1]
-                    if (id) elMain = mainDoc.getElementById(id)
-                }
-                if (!elMain) {
-                    const cands = mainDoc.querySelectorAll('aside, li, .note, section')
-                    for (const c of cands) {
-                        if ((c.textContent || '').includes(q) && (c.getAttribute('epub:type') === 'footnote' || c.classList.contains('note') || c.tagName.toLowerCase() === 'li')) {
-                            elMain = c
-                            break
-                        }
-                    }
-                }
-                if (elMain) {
-                    const { full, segs } = blockTextSegments(elMain)
-                    const at = full.indexOf(q)
-                    if (at >= 0) {
-                        const r = rangeFromCharOffsets(segs, at, at + q.length)
-                        if (r) {
-                            mappedCfi = view.getCFI(Number(mainEntry.index), r)
-                            const texts = []
-                            for (let i = 0; i <= Number(mainEntry.index); i++) texts.push(await opts.canonicalSectionText(book, i))
-                            let beforeCnt = 0
-                            for (let i = 0; i < Number(mainEntry.index); i++) beforeCnt += countOccSimple(texts[i] || '', q)
-                            const prefix = (texts[Number(mainEntry.index)] || '').split(q).slice(0, 1).join('')
-                            // Count non-overlapping occurrences before character pos in canonical text
-                            const canonTxt = texts[Number(mainEntry.index)] || ''
-                            let occ = beforeCnt + 1
-                            try {
-                                const posInCanon = canonTxt.indexOf(q)
-                                if (posInCanon >= 0) occ = beforeCnt + countOccSimple(canonTxt.slice(0, posInCanon), q) + 1
-                            } catch (e) {}
-                            const msg = {
-                                schema_version: 1, kind: 'locator_select',
-                                session_id: opts.sessionId, book_id: opts.bookId, source_hash: opts.sourceHash,
-                                engine: 'foliate-js@3d794195',
-                                resource_href: (book.sections[Number(mainEntry.index)] && book.sections[Number(mainEntry.index)].id) || 'section',
-                                resource_index: Number(mainEntry.index), cfi: mappedCfi, range_cfi: '', text_quote: q,
-                                occurrence: occ, context_before: '', context_after: '',
-                                img_index: 0, alt: '', natural_width: 0, natural_height: 0,
-                                seq: (window.__reader.seq = (window.__reader.seq || 0) + 1),
-                                ts: Math.floor(Date.now() / 1000),
-                            }
-                            const postR = await fetch(opts.locatorUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(msg) })
-                            await postR.text()
-                            const pr = await unwrapJson(await fetch(opts.locatorUrl + '?session_id=' + encodeURIComponent(opts.sessionId)))
-                            locatorJson = pr && pr.locator_json ? String(pr.locator_json) : ''
-                        }
-                    }
-                }
-            }
-        } catch (e) {
-            locatorJson = ''
-        }
-        window.__readerAssistFootnote = { lastQuote: q, mapped: !!locatorJson, cfi: mappedCfi, ts: Date.now() }
-        // domApi.doLookup runs server-side locator_verify_core; if mapping false backend returns source_verified=false.
-        await opts.domApi.doLookup({ quote: q, locatorJson, word: q.split(/\s+/)[0] })
-    }
-
-    function countOccSimple(text, needle) {
-        if (!needle) return 0
-        let n = 0, p = 0
-        while (true) { const at = text.indexOf(needle, p); if (at < 0) break; n++; p = at + needle.length }
-        return n
-    }
-
-    function fnHandlerLastDetail(v, b, popDoc) {
-        // Last rendered fragment info stored on handler closure via detail captured below
-        return lastDetail
-    }
-    let lastDetail = null
-    fnHandler.addEventListener('render', e => { lastDetail = e.detail || null })
 
     return {
         close: closePopup,
         dispose: () => {
-            view.removeEventListener('link', onLink)
+            if (disposed) return
+            if (mo) { try { mo.disconnect() } catch (e) {} }
+            doc.removeEventListener('selectionchange', onSelect)
+            doc.removeEventListener('mouseup', onSelect)
+            if (selTimer) { clearTimeout(selTimer); selTimer = null }
             closePopup()
+            disposed = true
         },
-        handler: fnHandler,
+        handler: null,
     }
 }

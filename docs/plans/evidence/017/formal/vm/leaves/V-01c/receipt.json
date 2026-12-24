@@ -1,0 +1,44 @@
+{
+  "case": "V-01c",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "footnote_popup_opened": true,
+    "popup_select": {
+      "ok": true,
+      "text": "brooklet",
+      "mode": "main-dom"
+    },
+    "footnote_card": {
+      "open": true,
+      "sv": "false",
+      "se": "false",
+      "lastLookup": {
+        "quote": "brooklet",
+        "source_verified": false
+      }
+    },
+    "unverified_note_preview": "source_unverified",
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-01c/screenshots/v01c-footnote-lookup-vm.png",
+      "sha256": "c5bbe2d398eae991eaedd5fe0ceb5123f35f8e5abe97b27876c2684d635290b9"
+    },
+    "timing_phases": {
+      "prep_s": 0.1255,
+      "body_s": 5.8865,
+      "cleanup_s": 0.141
+    }
+  },
+  "prep_s": 0.1255,
+  "child_body_s": 5.8865,
+  "cleanup_s": 0.141,
+  "child_internal_wall_s": 6.5232,
+  "outer_wall_s": 7.1594,
+  "child_exit_code": 0
+}

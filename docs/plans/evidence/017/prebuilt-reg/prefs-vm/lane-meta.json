@@ -1,0 +1,7 @@
+{
+  "tag": "prefs-vm",
+  "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_reading_preferences.py --profile vm --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\prefs-vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+  "rc": 0,
+  "wall_s": 57.064,
+  "finished_at": "2026-12-24 10:38:32"
+}

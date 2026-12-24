@@ -1,0 +1,48 @@
+{
+  "case": "V-05f",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "paired_segment_window_ms": [
+      0,
+      3239
+    ],
+    "paired_audio_src": "http://127.0.0.1:9438/api/reader/audio/stream?book_id=18f40f06-8b5b-430f-b30f-3798461e98bc&track_index=0",
+    "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":384.3,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
+    "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-05f/work/priv-aud/track-1.mp3",
+    "missing_flagged_segments": 1,
+    "after_missing": {
+      "state": "error",
+      "code": "audio_missing",
+      "idx": 0,
+      "current_sentence": {
+        "quote": "音轨段 1（书章 1）",
+        "spine_index": 1,
+        "cfi": "",
+        "sentence_index": 0
+      },
+      "playing": false
+    },
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vue.png",
+      "sha256": "207e5c6b4e206d9892ae050091ce21a0b1a3f748aca097cc0a6375488a590d83"
+    },
+    "timing_phases": {
+      "prep_s": 0.1454,
+      "body_s": 1.1747,
+      "cleanup_s": 0.1605
+    }
+  },
+  "prep_s": 0.1454,
+  "child_body_s": 1.1747,
+  "cleanup_s": 0.1605,
+  "child_internal_wall_s": 1.8776,
+  "outer_wall_s": 2.7882,
+  "child_exit_code": 0
+}

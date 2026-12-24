@@ -1,0 +1,32 @@
+{
+  "case": "V-06d",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "preview_excerpt": "写入 Notes 预览（原文与词义/译文分栏）【原文】\nThe brook winds past the old stone bridge.\n\n【词义/译文】\n小溪（闪卡释义）\n\n【参考译文】\na small stream\n\n词：brook\n（说明：方括号分栏中的词义/译文为辅助输出，Notes 来源仅为上方原文）确认写入 Notes重试写入取消",
+    "notes_before_confirm": 0,
+    "notes_after_confirm": 1,
+    "review_count_after_good": 1,
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-06d/screenshots/v06d-ui-note-preview-before-confirm-vm.png",
+      "sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025"
+    },
+    "timing_phases": {
+      "prep_s": 0.1733,
+      "body_s": 6.2711,
+      "cleanup_s": 0.1364
+    }
+  },
+  "prep_s": 0.1733,
+  "child_body_s": 6.2711,
+  "cleanup_s": 0.1364,
+  "child_internal_wall_s": 6.9539,
+  "outer_wall_s": 7.567,
+  "child_exit_code": 0
+}

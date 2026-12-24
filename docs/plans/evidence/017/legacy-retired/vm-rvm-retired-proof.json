@@ -1,0 +1,18 @@
+{
+  "cmd": [
+    "D:/autostack/auto-man/target/debug/auto.exe",
+    "run",
+    "-r",
+    "vm",
+    "--server",
+    "vm",
+    "-B",
+    "17881",
+    "-F",
+    "18231"
+  ],
+  "rc": 2,
+  "wall_s": 0.013,
+  "stdout": "",
+  "stderr": "error: invalid value 'vm' for '--render <RENDER>': ace.ui/vm-retired: use -r av on Windows\n\nFor more information, try '--help'.\n"
+}

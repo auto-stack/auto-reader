@@ -36,7 +36,7 @@ fn example_reemit(o JsonValue) str {
     var lj str = ""
     try { lj = "" + o.locator_json } catch { lj = "" }
     var pi int = -1
-    try { pi = o.para_pi } catch { pi = -1 }
+    try { let __ivt1 str = "" + o.para_pi; pi = __ivt1.to_int() } catch { pi = -1 }
     let q str = ""
     q = q + o.quote
     var snt str = q
@@ -46,7 +46,7 @@ fn example_reemit(o JsonValue) str {
     var ca str = ""
     try { ca = "" + o.context_after } catch { ca = "" }
     var sv int = 1
-    try { sv = o.source_verified } catch { sv = 1 }
+    try { let __ivt2 str = "" + o.source_verified; sv = __ivt2.to_int() } catch { sv = 1 }
     let out str = "{\"ex_id\":\""
     out = out + ex_id
     out = out + "\",\"book_id\":\""
@@ -212,11 +212,11 @@ pub fn vocab_add(input_json str) str {
     var bsh str = ""
     try { bsh = "" + o.source_hash } catch { bsh = "" }
     var ch int = 1
-    try { ch = o.chapter } catch { ch = 1 }
+    try { let __ivt3 str = "" + o.chapter; ch = __ivt3.to_int() } catch { ch = 1 }
     var lj str = ""
     try { lj = "" + o.locator_json } catch { lj = "" }
     var pi int = -1
-    try { pi = o.para_pi } catch { pi = -1 }
+    try { let __ivt4 str = "" + o.para_pi; pi = __ivt4.to_int() } catch { pi = -1 }
     var quote str = word.trim()
     try { let q0 str = "" + o.quote; if q0 != "" { quote = q0 } } catch { }
     var snt str = quote
@@ -226,7 +226,7 @@ pub fn vocab_add(input_json str) str {
     var ca str = ""
     try { ca = "" + o.context_after } catch { ca = "" }
     var sv int = 1
-    try { sv = o.source_verified } catch { sv = 1 }
+    try { let __ivt5 str = "" + o.source_verified; sv = __ivt5.to_int() } catch { sv = 1 }
 
     if sv == 1 && bid != "" {
         let cur_bj str = book_json(bid)
@@ -469,7 +469,7 @@ pub fn vocab_list(input_json str) str {
     var bid str = ""
     try { bid = "" + o.book_id } catch { bid = "" }
     var only_due int = 0
-    try { only_due = o.due_only } catch { only_due = 0 }
+    try { let __ivt6 str = "" + o.due_only; only_due = __ivt6.to_int() } catch { only_due = 0 }
     let now_s int = time.now_sec()
     let cards str = read_cards_raw()
     var out_arr str = "["
@@ -726,12 +726,11 @@ fn read_intents_json() str {
     var i int = 0
     for it in r.intents {
         if i > 0 { s = s + "," }
-        s = s + intent_reemit(it)
+        s = s + intent_full_keep(it)
         i = i + 1
     }
-    let __rets6 str = s
-    __rets6 = __rets6 + "]"
-    return __rets6
+    s = s + "]"
+    return s
 }
 
 fn save_intents_json(arr str) int {
@@ -835,48 +834,39 @@ pub fn vocab_note_preview(input_json str) str {
     let opid str = "op-vocab-"
     opid = opid + str.uuid()
     let now_s int = time.now_sec()
-    let iobj str = "{\"intent_id\":\""
-    iobj = iobj + iid
-    iobj = iobj + "\",\"operation_id\":\""
-    iobj = iobj + opid
-    iobj = iobj + "\",\"card_id\":\""
-    iobj = iobj + cid
-    iobj = iobj + "\",\"example_id\":\""
-    iobj = iobj + e.ex_id
-    iobj = iobj + "\",\"status\":\"previewed\",\"note_id\":\"\",\"last_error\":\"\""
-    iobj = iobj + ",\"created_sec\":"
-    iobj = iobj + now_s.to_string()
-    // Extra internal fields stored directly in file (kept on update via separate lookup? include in doc explicitly).
-    let extra str = ",\"book_id\":\""
-    extra = extra + bid
-    extra = extra + "\",\"source_hash\":\""
-    extra = extra + bsh
-    extra = extra + "\",\"quote\":\""
-    extra = extra + json_escape(q)
-    let extra2 str = "\",\"chapter\":"
-    extra2 = extra2 + ch.to_string()
-    extra2 = extra2 + ",\"loc_param\":\""
-    extra2 = extra2 + json_escape(loc_param)
-    let extra3 str = "\",\"para_ch\":"
-    extra3 = extra3 + para_ch.to_string()
-    extra3 = extra3 + ",\"para_pi\":"
-    extra3 = extra3 + para_pi.to_string()
-    let iobj_full str = iobj
-    iobj_full = iobj_full + extra
-    iobj_full = iobj_full + extra2
-    iobj_full = iobj_full + extra3
-    iobj_full = iobj_full + "}"
-    var new_arr str = intents_raw
-    new_arr = new_arr.substr(0, new_arr.len() - 1)
-    if new_arr == "[" {
-        new_arr = new_arr + iobj_full
-        new_arr = new_arr + "]"
-    } else {
-        let t str = new_arr
-        t = t + ","
-        t = t + iobj_full
-        new_arr = new_arr + "]"
-    }
+    var iobj_full str = "{\"intent_id\":\""
+    iobj_full = iobj_full + json_escape(iid)
+    iobj_full = iobj_full + "\",\"operation_id\":\""
+    iobj_full = iobj_full + json_escape(opid)
+    iobj_full = iobj_full + "\",\"card_id\":\""
+    iobj_full = iobj_full + json_escape(cid)
+    iobj_full = iobj_full + "\",\"example_id\":\""
+    iobj_full = iobj_full + json_escape("" + e.ex_id)
+    iobj_full = iobj_full + "\",\"status\":\"previewed\",\"note_id\":\"\",\"last_error\":\"\""
+    iobj_full = iobj_full + ",\"created_sec\":"
+    iobj_full = iobj_full + now_s.to_string()
+    iobj_full = iobj_full + ",\"book_id\":\""
+    iobj_full = iobj_full + json_escape(bid)
+    iobj_full = iobj_full + "\",\"source_hash\":\""
+    iobj_full = iobj_full + json_escape(bsh)
+    iobj_full = iobj_full + "\",\"quote\":\""
+    iobj_full = iobj_full + json_escape(q)
+    iobj_full = iobj_full + "\",\"chapter\":"
+    iobj_full = iobj_full + ch.to_string()
+    iobj_full = iobj_full + ",\"loc_param\":\""
+    iobj_full = iobj_full + json_escape(loc_param)
+    iobj_full = iobj_full + "\",\"para_ch\":"
+    iobj_full = iobj_full + para_ch.to_string()
+    iobj_full = iobj_full + ",\"para_pi\":"
+    iobj_full = iobj_full + para_pi.to_string()
+    iobj_full = iobj_full + ",\"preview_text\":\""
+    iobj_full = iobj_full + json_escape(ptxt)
+    iobj_full = iobj_full + "\"}"
+    let trimmed_ints str = intents_raw.substr(0, intents_raw.len() - 1)
+    var new_arr str = trimmed_ints
+    if new_arr != "[" { new_arr = new_arr + "," }
+    new_arr = new_arr + iobj_full
+    new_arr = new_arr + "]"
     if save_intents_json(new_arr) != 0 {
         return ac_err("intent_write_failed", "Notes 保存意图持久化失败")
     }
@@ -896,57 +886,13 @@ fn find_full_intent(intent_id str) str {
     let ip str = intents_path()
     if !fs.exists(ip) { return "" }
     let raw str = fs.read_text(ip)
+    if raw == "" { return "" }
     let r = json.parse(raw)
     for it in r.intents {
-        if ("" + it.intent_id) == intent_id {
-            // Re-emit full stored fields from parsed object.
-            let iid str = ""
-            iid = iid + it.intent_id
-            let opid str = ""
-            opid = opid + it.operation_id
-            let st str = ""
-            st = st + it.status
-            var nid str = ""
-            try { nid = "" + it.note_id } catch { nid = "" }
-            let bid str = ""
-            bid = bid + it.book_id
-            let q str = ""
-            q = q + it.quote
-            let ch int = it.chapter
-            let lp str = ""
-            lp = lp + it.loc_param
-            let pch int = it.para_ch
-            let ppi int = it.para_pi
-            let ptxt str = ""
-            ptxt = ptxt + it.preview_text
-            var le str = ""
-            try { le = "" + it.last_error } catch { le = "" }
-            let out str = "{\"intent_id\":\""
-            out = out + iid
-            out = out + "\",\"operation_id\":\""
-            out = out + opid
-            out = out + "\",\"status\":\""
-            out = out + st
-            out = out + "\",\"note_id\":\""
-            out = out + json_escape(nid)
-            out = out + "\",\"book_id\":\""
-            out = out + json_escape(bid)
-            out = out + "\",\"quote\":\""
-            out = out + json_escape(q)
-            out = out + "\",\"chapter\":"
-            out = out + ch.to_string()
-            out = out + ",\"loc_param\":\""
-            out = out + json_escape(lp)
-            out = out + "\",\"para_ch\":"
-            out = out + pch.to_string()
-            out = out + ",\"para_pi\":"
-            out = out + ppi.to_string()
-            out = out + ",\"preview_text\":\""
-            out = out + json_escape(ptxt)
-            out = out + "\",\"last_error\":\""
-            out = out + json_escape(le)
-            out = out + "\"}"
-            return out
+        let iid0 str = ""
+        try { iid0 = "" + it.intent_id } catch { iid0 = "" }
+        if iid0 == intent_id {
+            return intent_full_keep(it)
         }
     }
     return ""
@@ -954,51 +900,17 @@ fn find_full_intent(intent_id str) str {
 
 fn update_full_intent_status(intent_id str, new_status str, note_id str, last_error str) str {
     let ip str = intents_path()
+    if !fs.exists(ip) { return "" }
     let raw str = fs.read_text(ip)
     let r = json.parse(raw)
     var arr_s str = "["
     var idx int = 0
     for it in r.intents {
         let iid str = ""
-        iid = iid + it.intent_id
+        try { iid = "" + it.intent_id } catch { iid = "" }
         if iid == intent_id {
-            let out_it str = "{\"intent_id\":\""
-            out_it = out_it + iid
-            out_it = out_it + "\",\"operation_id\":\""
-            out_it = out_it + ("" + it.operation_id)
-            out_it = out_it + "\""
-            out_it = out_it + ",\"card_id\":\""
-            out_it = out_it + ("" + it.card_id)
-            out_it = out_it + "\""
-            out_it = out_it + ",\"example_id\":\""
-            out_it = out_it + ("" + it.example_id)
-            out_it = out_it + "\""
-            out_it = out_it + ",\"status\":\""
-            out_it = out_it + new_status
-            out_it = out_it + "\",\"note_id\":\""
-            out_it = out_it + json_escape(note_id)
-            out_it = out_it + "\",\"preview_text\":\""
-            out_it = out_it + json_escape("" + it.preview_text)
-            out_it = out_it + "\",\"last_error\":\""
-            out_it = out_it + json_escape(last_error)
-            out_it = out_it + "\",\"book_id\":\""
-            out_it = out_it + json_escape("" + it.book_id)
-            out_it = out_it + "\",\"quote\":\""
-            out_it = out_it + json_escape("" + it.quote)
-            out_it = out_it + "\",\"chapter\":"
-            let ch0 int = it.chapter
-            out_it = out_it + ch0.to_string()
-            out_it = out_it + ",\"loc_param\":\""
-            out_it = out_it + json_escape("" + it.loc_param)
-            out_it = out_it + "\",\"para_ch\":"
-            let pch0 int = it.para_ch
-            out_it = out_it + pch0.to_string()
-            out_it = out_it + ",\"para_pi\":"
-            let ppi0 int = it.para_pi
-            out_it = out_it + ppi0.to_string()
-            out_it = out_it + "}"
             if idx > 0 { arr_s = arr_s + "," }
-            arr_s = arr_s + out_it
+            arr_s = arr_s + intent_full_row(it, new_status, note_id, last_error, 1)
         } else {
             if idx > 0 { arr_s = arr_s + "," }
             arr_s = arr_s + intent_full_keep(it)
@@ -1010,47 +922,104 @@ fn update_full_intent_status(intent_id str, new_status str, note_id str, last_er
     return find_full_intent(intent_id)
 }
 
+fn intent_full_row(it JsonValue, st_ov str, nid_ov str, le_ov str, use_ov int) str {
+    var s_intent_id str = ""
+    try { s_intent_id = "" + it.intent_id } catch { s_intent_id = "" }
+    var s_operation_id str = ""
+    try { s_operation_id = "" + it.operation_id } catch { s_operation_id = "" }
+    var s_card_id str = ""
+    try { s_card_id = "" + it.card_id } catch { s_card_id = "" }
+    var s_example_id str = ""
+    try { s_example_id = "" + it.example_id } catch { s_example_id = "" }
+    var s_status str = ""
+    try { s_status = "" + it.status } catch { s_status = "" }
+    var s_note_id str = ""
+    try { s_note_id = "" + it.note_id } catch { s_note_id = "" }
+    var s_book_id str = ""
+    try { s_book_id = "" + it.book_id } catch { s_book_id = "" }
+    var s_source_hash str = ""
+    try { s_source_hash = "" + it.source_hash } catch { s_source_hash = "" }
+    var s_quote str = ""
+    try { s_quote = "" + it.quote } catch { s_quote = "" }
+    var s_loc_param str = ""
+    try { s_loc_param = "" + it.loc_param } catch { s_loc_param = "" }
+    var s_preview_text str = ""
+    try { s_preview_text = "" + it.preview_text } catch { s_preview_text = "" }
+    var s_last_error str = ""
+    try { s_last_error = "" + it.last_error } catch { s_last_error = "" }
+    var n_chapter int = 0
+    try { let ns_chapter str = "" + it.chapter; n_chapter = ns_chapter.to_int() } catch { n_chapter = 0 }
+    var n_para_ch int = 0
+    try { let ns_para_ch str = "" + it.para_ch; n_para_ch = ns_para_ch.to_int() } catch { n_para_ch = 0 }
+    var n_para_pi int = 0
+    try { let ns_para_pi str = "" + it.para_pi; n_para_pi = ns_para_pi.to_int() } catch { n_para_pi = 0 }
+    if use_ov == 1 { s_status = st_ov }
+    if use_ov == 1 { s_note_id = nid_ov }
+    if use_ov == 1 { s_last_error = le_ov }
+    var out str = "{"
+    if out != "{" { out = out + "," }
+    out = out + "\"intent_id\":\""
+    out = out + json_escape(s_intent_id)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"operation_id\":\""
+    out = out + json_escape(s_operation_id)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"card_id\":\""
+    out = out + json_escape(s_card_id)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"example_id\":\""
+    out = out + json_escape(s_example_id)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"status\":\""
+    out = out + json_escape(s_status)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"note_id\":\""
+    out = out + json_escape(s_note_id)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"book_id\":\""
+    out = out + json_escape(s_book_id)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"source_hash\":\""
+    out = out + json_escape(s_source_hash)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"quote\":\""
+    out = out + json_escape(s_quote)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"chapter\":"
+    out = out + n_chapter.to_string()
+    if out != "{" { out = out + "," }
+    out = out + "\"loc_param\":\""
+    out = out + json_escape(s_loc_param)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"para_ch\":"
+    out = out + n_para_ch.to_string()
+    if out != "{" { out = out + "," }
+    out = out + "\"para_pi\":"
+    out = out + n_para_pi.to_string()
+    if out != "{" { out = out + "," }
+    out = out + "\"preview_text\":\""
+    out = out + json_escape(s_preview_text)
+    out = out + "\""
+    if out != "{" { out = out + "," }
+    out = out + "\"last_error\":\""
+    out = out + json_escape(s_last_error)
+    out = out + "\""
+    out = out + "}"
+    return out
+}
+
 fn intent_full_keep(it JsonValue) str {
-    var out str = "{\"intent_id\":\""
-    out = out + json_escape("" + it.intent_id)
-    out = out + "\",\"operation_id\":\""
-    out = out + json_escape("" + it.operation_id)
-    out = out + "\",\"card_id\":\""
-    out = out + json_escape("" + it.card_id)
-    out = out + "\",\"example_id\":\""
-    out = out + json_escape("" + it.example_id)
-    out = out + "\",\"status\":\""
-    out = out + json_escape("" + it.status)
-    var nid str = ""
-    try { nid = "" + it.note_id } catch { nid = "" }
-    out = out + "\",\"note_id\":\""
-    out = out + json_escape(nid)
-    var ptxt str = ""
-    try { ptxt = "" + it.preview_text } catch { ptxt = "" }
-    out = out + "\",\"preview_text\":\""
-    out = out + json_escape(ptxt)
-    var le str = ""
-    try { le = "" + it.last_error } catch { le = "" }
-    out = out + "\",\"last_error\":\""
-    out = out + json_escape(le)
-    out = out + "\",\"book_id\":\""
-    out = out + json_escape("" + it.book_id)
-    out = out + "\",\"quote\":\""
-    out = out + json_escape("" + it.quote)
-    out = out + "\",\"chapter\":"
-    let ch0 int = it.chapter
-    out = out + ch0.to_string()
-    out = out + ",\"loc_param\":\""
-    out = out + json_escape("" + it.loc_param)
-    out = out + "\",\"para_ch\":"
-    let pch0 int = it.para_ch
-    out = out + pch0.to_string()
-    out = out + ",\"para_pi\":"
-    let ppi0 int = it.para_pi
-    out = out + ppi0.to_string()
-    let __rets7 str = out
-    __rets7 = __rets7 + "}"
-    return __rets7
+    return intent_full_row(it, "", "", "", 0)
 }
 
 

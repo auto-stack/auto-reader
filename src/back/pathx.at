@@ -1,4 +1,5 @@
 // pathx.at — READER-001 纯 Auto 路径/文本助手。
+use reader_assist: assist_engine
 // 背景（T-00 能力报告）：fs.join/parent/basename 等目录类 native 只有 VM 面
 // （a2r 生成裸调用 E0425），因此书库共享代码的路径拼装/解析必须用本模块的
 // 纯 .at 实现，保证 Vue(rust back) 与 VM 双轨同语义。分隔符统一以 '/' 存储与
@@ -139,23 +140,7 @@ pub fn normalize(p str) str {
 /// JSON 字符串转义（原生 replace 链，多字节安全——逐字节 substr 走查
 /// 会吞掉全部多字节字符，T-01 实测修正）。先替换反斜杠避免二次转义。
 pub fn json_escape(s str) str {
-    var out str = s
-    if out.find("\\") >= 0 {
-        out = out.replace("\\", "\\\\")
-    }
-    if out.find("\"") >= 0 {
-        out = out.replace("\"", "\\\"")
-    }
-    if out.find("\n") >= 0 {
-        out = out.replace("\n", "\\n")
-    }
-    if out.find("\r") >= 0 {
-        out = out.replace("\r", "\\r")
-    }
-    if out.find("\t") >= 0 {
-        out = out.replace("\t", "\\t")
-    }
-    return out
+    return assist_engine("json_escape", s, "")
 }
 
 // ---- 同模块单测 ----

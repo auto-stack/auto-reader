@@ -1,0 +1,30 @@
+{
+  "case": "V-01f",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "context_slow_code": "stale_request",
+    "context_fast_meaning": "语境新响应释义",
+    "lookup_old_seq_code": "stale_request",
+    "lookup_old_seq_el_s": 0.0018,
+    "latest_has_alpha_not_beta": true,
+    "loopback_requests": 2,
+    "timing_phases": {
+      "prep_s": 0.1162,
+      "body_s": 1.1977,
+      "cleanup_s": 0.1581
+    }
+  },
+  "prep_s": 0.1162,
+  "child_body_s": 1.1977,
+  "cleanup_s": 0.1581,
+  "child_internal_wall_s": 1.7891,
+  "outer_wall_s": 2.3771,
+  "child_exit_code": 0
+}

@@ -1,0 +1,39 @@
+{
+  "case": "V-01d",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "sel": {
+      "ok": true,
+      "text": "brook",
+      "spanText": "A brook runs under the wooden bridge near the village."
+    },
+    "pdf_card": {
+      "sv": "true",
+      "se": "false",
+      "text": "查词结果×brook临时查词 · 禁用存来源自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled "
+    },
+    "session_id": "pdf-18f40f41-1210-4185-af9f-9ca0430bab0d",
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vue.png",
+      "sha256": "4c4d1dae18287be1eaafe8522ae1eece92858afb2196827231b950b4ebfbce04"
+    },
+    "timing_phases": {
+      "prep_s": 0.12,
+      "body_s": 0.9644,
+      "cleanup_s": 0.1282
+    }
+  },
+  "prep_s": 0.12,
+  "child_body_s": 0.9644,
+  "cleanup_s": 0.1282,
+  "child_internal_wall_s": 1.5266,
+  "outer_wall_s": 2.1387,
+  "child_exit_code": 0
+}

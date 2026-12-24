@@ -1,0 +1,31 @@
+{
+  "case": "V-05c",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "wav_bytes": 57966,
+    "wav_duration_ms": 1810,
+    "cache_hit_second": true,
+    "cache_rebuilt_after_tamper": true,
+    "transform_key_equal": true,
+    "transform_changes_key_vs_untransformed": true,
+    "bad_voice_code": "voice_unavailable",
+    "timing_phases": {
+      "prep_s": 0.1387,
+      "body_s": 0.3271,
+      "cleanup_s": 0.1079
+    }
+  },
+  "prep_s": 0.1387,
+  "child_body_s": 0.3271,
+  "cleanup_s": 0.1079,
+  "child_internal_wall_s": 0.9101,
+  "outer_wall_s": 1.5,
+  "child_exit_code": 0
+}

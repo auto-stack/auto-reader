@@ -1,0 +1,55 @@
+{
+  "case": "V-02d",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "free_dict": {
+      "found": true,
+      "phonetic": "/bɹʊk/",
+      "audio_url": "https://api.dictionaryapi.dev/media/pronunciations/en/brook-us.mp3",
+      "grant_mode": "provider_flag",
+      "definition_head": "verb: To use; enjoy; have the full employment of.\nverb: To earn; deserve.\nverb: To bear; endure; sup"
+    },
+    "dict_audio_proxy": {
+      "allowlist_reject_status": 404,
+      "cache_hit_status": 200,
+      "cache_hit_bytes": 1028,
+      "live_upstream_status": 404,
+      "live_mp3": false,
+      "live_bytes": 37
+    },
+    "youdao": {
+      "found": true,
+      "phonetic": "brʊk",
+      "definition_head": "n. 小溪，小河\nv. <正式>容忍，允许（尤指不同意见或反对意见）\n【名】 （Brook）（加、美、爱、英）布鲁克（人名）"
+    },
+    "baidu_baike_success": {
+      "found": true,
+      "title_head": "溪流指自然山涧中的小股水流或溪水，是山间的水流形式。在园林和庭院设计中，溪流用于小河两岸砌石，栽植耐水湿植物，构成自然景观；可分为可涉入式和不可涉入式。溪流在艺术作品中常被表现，如画作中的山间蜿蜒水流",
+      "subtitle": "汉语词汇"
+    },
+    "failures": {
+      "free_dict_not_found": "not_found",
+      "baidu_missing_found": false,
+      "baidu_missing_code": null
+    },
+    "after_reset": "network_disabled",
+    "timing_phases": {
+      "prep_s": 0.1269,
+      "body_s": 3.7823,
+      "cleanup_s": 0.1153
+    }
+  },
+  "prep_s": 0.1269,
+  "child_body_s": 3.7823,
+  "cleanup_s": 0.1153,
+  "child_internal_wall_s": 4.3357,
+  "outer_wall_s": 4.9389,
+  "child_exit_code": 0
+}

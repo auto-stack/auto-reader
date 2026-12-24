@@ -124,3 +124,14 @@ notes.fpack/1）。
   Vue 证据，服务端 update 端点执行同一状态变更。
 - T-03 基线：23/23（t03_verify_host.log）；T-08 双端成绩见计划 §5/§9
   （t08_vue_*.log / t08_vm_*.log）。
+
+## READER-017 SD-03 辅助输出预览确认、正文分栏与幂等意图对账
+
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。沿用本规范宿主 `fp_host` / FeaturePack 正文与修订归属合同（Notes 持正文唯一真源），本节仅冻结 017 生词/辅助输出写入 Notes 的入口流程。
+
+- **预览先行、未确认零写**：把生词或助读输出写入 Notes 前，必须先调用 `/api/reader/assist/vocab/note-preview`（`card_id` + `example_id`）生成预览：含分栏 `preview_text`（`【原文】` 段在前、`【词义/译文】` 段在后，并标注辅助/译文归属）以及来源预览和持久 `intent_id`。预览接口本身只读意图与词库状态，响应 `notes_written:false`；未确认前对 Notes 的 `capture` 写调用必须为 0（`V-06b` API 层与 `V-06d` UI 预览态均实测上游 Notes 条数与 `capture` 次数为 0）。
+- **拒绝未核验来源与超限截断**：`source_verified=0`（临时查词、脚注临时查词、PDF/TXT 未获 canonical 定位来源）的例句预览直接返回 `{ok:false, code:"source_unverified"}`。`quote` 超 Notes 256 字符上限时不做截断降级，本地返回 `note_source_limit`；EPUB/PDF locator 序列化超过 Notes 1024 字节上限同样返回 `note_source_limit`。用户确认按钮仅在成功生成预览后可用。
+- **正文与七键 `source` 严格分离**：确认写入后，Notes 笔记的 `body` 存预览确认的辅助分栏文本（原文段与词义/译文段并列，包含「小溪释义甲」等释义内容）；但共享来源对象 `source.quote` **只含逐字原文**（等于定位器原句 `quote`），`source.book_id` 为 `"book:" + book_id`，译文、词义解释和 AI 辅助说明绝不混入 `source.quote`（`V-06b` 直接调用上游 Notes `/api/fp/v1/list` 核对 `body` 与 `source.quote`）。
+- **持久意图与固定 `operation_id`**：意图记录持久于 `<data>/vocab-note-intents.json`（`write_with_backup`，重启进程不变）。首次发送前落盘固定 `operation_id` 并将状态置 `pending`；同一 `intent_id` 的每次重试沿用同一 `operation_id`，每次新 capture 尝试只更换 `attempt_id`。已 `confirmed` 意图再次请求幂等返回既有 `note_id`。
+- **回执先行对账与至多一条**：`note-save` 在每次发送 capture **之前**先调 `fp_note_receipt(operation_id)`：若上游已存在该 `operation_id` 的回执（含上次请求在上游已提交但响应丢失/被网关替换为 5xx 的情形），直接取回执 `note_id` 记 `confirmed` 返回，**不再发送第二条 capture**。只有对账未命中才调用 `fp_note_capture`；失败保持 `pending` 并记录简短错误码/详情供重试。实测经真实上游 Notes 服务前加 `NotesRelay`：上游已 200 提交 `note_id` 后代理向 Reader 返回 503，首次 `note-save` 返回 `pending` 且上游恰 1 条；再次 `note-save` 经回执对账收敛 `confirmed`、Relay 记录的 `capture` POST 总数仍为 1、上游 Notes 列表仍恰 1 条且两次 `note_id`/`operation_id` 一致（`V-06b`）。
+- **UI 确认链与原文回访解耦**：阅读壳生词 tab 的「写笔记/加入笔记」先弹 `#as-note-preview-box` 展示分栏预览且不写 Notes，用户点击「确认写入」后才触发 `note-save`，写入后 Notes 侧恰新增 1 条（`V-06d`）。原书修订或摘录上下文篡改导致回访失败时，词库返回 `needs_relocate:true` 并保留 `kept_excerpt` 原句，不通过删除或改写共享 Notes 笔记来掩盖失配（`V-06c`）。

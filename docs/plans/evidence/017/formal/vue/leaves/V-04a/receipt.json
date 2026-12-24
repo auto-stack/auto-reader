@@ -1,0 +1,47 @@
+{
+  "case": "V-04a",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "progress_write": {
+      "ok": false,
+      "readback_present": false
+    },
+    "unread_query": {
+      "has_evidence": false,
+      "max_chapter": 1,
+      "chapters": [
+        1
+      ],
+      "citations": 0
+    },
+    "audit_chapters": [
+      1
+    ],
+    "audit_rtext_len": 305,
+    "name_citations_verified": 1,
+    "expand_no_confirm_code": "scope_confirm_required",
+    "expanded_chapter3_citations_verified": 2,
+    "notes_before_after": [
+      0,
+      0
+    ],
+    "timing_phases": {
+      "prep_s": 0.1569,
+      "body_s": 0.2248,
+      "cleanup_s": 0.1127
+    }
+  },
+  "prep_s": 0.1569,
+  "child_body_s": 0.2248,
+  "cleanup_s": 0.1127,
+  "child_internal_wall_s": 0.8219,
+  "outer_wall_s": 1.4344,
+  "child_exit_code": 0
+}

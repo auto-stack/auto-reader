@@ -1,0 +1,39 @@
+{
+  "case": "V-05b",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "spoken_before": "She paused to listen to the water.",
+    "spoken_after_advance": "The brook winds past the old stone bridge.",
+    "persisted_state_after_advance": {
+      "book_id": "18f40f06-8d48-4a9d-b38f-152af53bed69",
+      "spine_index": 1,
+      "sentence_index": 4,
+      "quote": "The brook winds past the old stone bridge.",
+      "cfi": "epubcfi(/6/2!/4/2/6[p2],/1:78,/1:120)"
+    },
+    "sleep_timer_result": {
+      "state": "stopped",
+      "reason": "sleep_timer",
+      "paused": true,
+      "hl": 0
+    },
+    "timing_phases": {
+      "prep_s": 0.1253,
+      "body_s": 6.2934,
+      "cleanup_s": 0.1276
+    }
+  },
+  "prep_s": 0.1253,
+  "child_body_s": 6.2934,
+  "cleanup_s": 0.1276,
+  "child_internal_wall_s": 6.8573,
+  "outer_wall_s": 7.4463,
+  "child_exit_code": 0
+}

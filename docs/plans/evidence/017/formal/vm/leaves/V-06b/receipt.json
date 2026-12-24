@@ -1,0 +1,35 @@
+{
+  "case": "V-06b",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "preview_columns_ok": true,
+    "pre_confirm_notes_count": 0,
+    "ambiguous_status": "pending",
+    "upstream_committed_during_ambiguous": 1,
+    "retry_status": "confirmed",
+    "capture_posts_total": 1,
+    "receipt_posts_total": 2,
+    "note_count_final": 1,
+    "source_quote_exact": true,
+    "note_id": "n-1",
+    "operation_id": "op-vocab-18f40f74-3cd5-4494-9b33-6dc6e929726a",
+    "timing_phases": {
+      "prep_s": 0.1378,
+      "body_s": 0.8602,
+      "cleanup_s": 0.1278
+    }
+  },
+  "prep_s": 0.1378,
+  "child_body_s": 0.8602,
+  "cleanup_s": 0.1278,
+  "child_internal_wall_s": 1.458,
+  "outer_wall_s": 2.0619,
+  "child_exit_code": 0
+}

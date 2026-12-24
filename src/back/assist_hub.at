@@ -41,9 +41,9 @@ pub fn hub_locator_build(input_json str) str {
     var ch int = 1
     var occ_hint int = 0
     var para_pi int = -1
-    try { ch = o.chapter } catch { ch = 1 }
-    try { occ_hint = o.occurrence } catch { occ_hint = 0 }
-    try { para_pi = o.para_pi } catch { para_pi = -1 }
+    try { let __ivt1 str = "" + o.chapter; ch = __ivt1.to_int() } catch { ch = 1 }
+    try { let __ivt2 str = "" + o.occurrence; occ_hint = __ivt2.to_int() } catch { occ_hint = 0 }
+    try { let __ivt3 str = "" + o.para_pi; para_pi = __ivt3.to_int() } catch { para_pi = -1 }
     if bid == "" || quote.trim() == "" {
         return ac_err("no_text", "缺少书籍或选区原文")
     }
@@ -201,14 +201,14 @@ pub fn tts_custom_config_set(input_json str) str {
     key = key + cur.api_key
     var ad int = 0
     var en int = 0
-    try { ad = cur.allow_download } catch { ad = 0 }
-    try { en = cur.enabled } catch { en = 0 }
+    try { let __ivt4 str = "" + cur.allow_download; ad = __ivt4.to_int() } catch { ad = 0 }
+    try { let __ivt5 str = "" + cur.enabled; en = __ivt5.to_int() } catch { en = 0 }
     try { let s0 str = "" + o.base_url; burl = s0 } catch { }
     try { let s1 str = "" + o.model; if s1 != "" { model = s1 } } catch { }
     try { let s2 str = "" + o.voice; if s2 != "" { voice = s2 } } catch { }
     try { let s3 str = "" + o.api_key; key = s3 } catch { }
-    try { ad = o.allow_download } catch { }
-    try { en = o.enabled } catch { }
+    try { let __ivt6 str = "" + o.allow_download; ad = __ivt6.to_int() } catch { }
+    try { let __ivt7 str = "" + o.enabled; en = __ivt7.to_int() } catch { }
     let raw str = "{\"version\":1,\"base_url\":\""
     raw = raw + json_escape(burl)
     raw = raw + "\",\"model\":\""
@@ -238,8 +238,8 @@ pub fn tts_custom_public() str {
     try { key = "" + c.api_key } catch { key = "" }
     var ad int = 0
     var en int = 0
-    try { ad = c.allow_download } catch { ad = 0 }
-    try { en = c.enabled } catch { en = 0 }
+    try { let __ivt8 str = "" + c.allow_download; ad = __ivt8.to_int() } catch { ad = 0 }
+    try { let __ivt9 str = "" + c.enabled; en = __ivt9.to_int() } catch { en = 0 }
     var hask str = "0"
     if key != "" { hask = "1" }
     let out str = "{\"base_url\":\""
@@ -310,12 +310,18 @@ fn pron_replace_text(s str, map_json str) str {
 }
 
 pub fn tts_audio_text_for(raw_text str) str {
-    var t str = raw_text.trim()
-    if assist_setting_int("tts_skip_paren") == 1 {
-        t = skip_paren_text(t)
-    }
-    t = pron_replace_text(t, assist_setting_text("pron_map_json"))
-    return t
+    let sk int = assist_setting_int("tts_skip_paren")
+    let pm str = assist_setting_text("pron_map_json")
+    var bj str = "{\"skip_paren\":"
+    bj = bj + sk.to_string()
+    bj = bj + ",\"map\":"
+    bj = bj + pm
+    bj = bj + "}"
+    let r str = ac_engine("audio_text", raw_text, bj)
+    let ro = json.parse(r)
+    var out_t str = ""
+    try { out_t = "" + ro.audio_text } catch { out_t = "" }
+    return out_t
 }
 
 fn write_tts_sha_file(wav_path str, sha str) str {
@@ -472,7 +478,7 @@ pub fn tts_custom_consent_preview(text str, voice str) str {
 fn custom_tts_cached_synth(audio_text str, voice_id str, grant_id str) str {
     let c = json.parse(tts_custom_raw())
     var enabled_v int = 0
-    try { enabled_v = c.enabled } catch { enabled_v = 0 }
+    try { let __ivt10 str = "" + c.enabled; enabled_v = __ivt10.to_int() } catch { enabled_v = 0 }
     if enabled_v != 1 {
         return ac_err("custom_tts_disabled", "自定义语音服务未启用")
     }
@@ -613,7 +619,7 @@ pub fn tts_synth_entry(input_json str) str {
     var voice_id str = assist_setting_text("tts_voice_id")
     try { let v0 str = "" + o.voice_id; if v0 != "" { voice_id = v0 } } catch { }
     var rate_x100 int = assist_setting_int("tts_rate_x100")
-    try { rate_x100 = o.rate_x100 } catch { }
+    try { let __ivt11 str = "" + o.rate_x100; rate_x100 = __ivt11.to_int() } catch { }
     if rate_x100 < 50 || rate_x100 > 300 { rate_x100 = 120 }
     var bid str = "preview"
     var bsh str = ""
@@ -770,7 +776,7 @@ pub fn tts_download_chapter(input_json str) str {
     var voice_id str = assist_setting_text("tts_voice_id")
     try { let v0 str = "" + o.voice_id; if v0 != "" { voice_id = v0 } } catch { }
     var rate_x100 int = assist_setting_int("tts_rate_x100")
-    try { rate_x100 = o.rate_x100 } catch { }
+    try { let __ivt12 str = "" + o.rate_x100; rate_x100 = __ivt12.to_int() } catch { }
     var bsh str = ""
     try { bsh = "" + o.source_hash } catch { bsh = "" }
     let items_raw str = ""
@@ -779,7 +785,7 @@ pub fn tts_download_chapter(input_json str) str {
         // Capability check for chapter download on configured speech provider.
         let c = json.parse(tts_custom_raw())
         var ad int = 0
-        try { ad = c.allow_download } catch { ad = 0 }
+        try { let __ivt13 str = "" + c.allow_download; ad = __ivt13.to_int() } catch { ad = 0 }
         if ad != 1 {
             return ac_err("download_capability_disabled", "该语音服务未开放按章下载能力")
         }
@@ -792,9 +798,9 @@ pub fn tts_download_chapter(input_json str) str {
     for it in items {
         let sid str = ""
         sid = sid + it.sentence_id
-        let atext str = ""
-        atext = atext + it.text
-        try { let raw0 str = "" + it.raw_text; atext = tts_audio_text_for(raw0) } catch { }
+        var atext str = ""
+        try { atext = "" + it.text } catch { atext = "" }
+        try { let raw0 str = "" + it.raw_text; if raw0 != "" { atext = tts_audio_text_for(raw0) } } catch { }
         var sres str = ""
         if source == "local" {
             sres = local_tts_cached_synth(atext, voice_id, rate_x100, bid, bsh)
@@ -821,7 +827,7 @@ pub fn tts_download_chapter(input_json str) str {
         sha = sha + so.sha256
         let dur int = 0
         var dur_v int = 0
-        try { dur_v = so.duration_ms } catch { dur_v = 0 }
+        try { let __ivt14 str = "" + so.duration_ms; dur_v = __ivt14.to_int() } catch { dur_v = 0 }
         let _dv int = dur
         let is_wav_s str = "true"
         if source != "local" {
@@ -894,7 +900,7 @@ pub fn read_aloud_state_report(input_json str) str {
     bid = bid + o.book_id
     if bid == "" { return ac_err("book_not_found", "book_id 必填") }
     var agen int = 0
-    try { agen = o.assist_gen } catch { agen = 0 }
+    try { let __ivt15 str = "" + o.assist_gen; agen = __ivt15.to_int() } catch { agen = 0 }
     let sp str = read_aloud_state_path(bid)
     if fs.exists(sp) {
         try {
@@ -912,10 +918,10 @@ pub fn read_aloud_state_report(input_json str) str {
     var rate_x100 int = 120
     var mode str = "local"
     try { st = "" + o.state } catch { }
-    try { sinx = o.sentence_index } catch { }
+    try { let __ivt16 str = "" + o.sentence_index; sinx = __ivt16.to_int() } catch { }
     try { src_hash = "" + o.source_hash } catch { }
     try { voice_id = "" + o.voice_id } catch { }
-    try { rate_x100 = o.rate_x100 } catch { }
+    try { let __ivt17 str = "" + o.rate_x100; rate_x100 = __ivt17.to_int() } catch { }
     try { mode = "" + o.mode } catch { }
     // Extract last_spoken anchor JSON (object) re-emitted verbatim via parsed fields or string field.
     var ls_json str = "{}"
@@ -927,13 +933,13 @@ pub fn read_aloud_state_report(input_json str) str {
         var scfi str = ""
         try { scfi = "" + ls.cfi } catch { scfi = "" }
         var ssp int = 0
-        try { ssp = ls.spine_index } catch { ssp = 0 }
+        try { let __ivt18 str = "" + ls.spine_index; ssp = __ivt18.to_int() } catch { ssp = 0 }
         var sidx int = 0
-        try { sidx = ls.sentence_index } catch { sidx = 0 }
+        try { let __ivt19 str = "" + ls.sentence_index; sidx = __ivt19.to_int() } catch { sidx = 0 }
         var sbid str = bid
         try { let sb str = "" + ls.book_id; if sb != "" { sbid = sb } } catch { }
         if sq != "" {
-            ls_json = ls_json + json_escape(sbid)
+            ls_json = "{\"book_id\":\"" + json_escape(sbid)
             ls_json = ls_json + "\",\"spine_index\":"
             ls_json = ls_json + ssp.to_string()
             ls_json = ls_json + ",\"sentence_index\":"
@@ -947,7 +953,7 @@ pub fn read_aloud_state_report(input_json str) str {
     } catch { ls_json = "{}" }
     let marks_n int = 0
     var mcnt int = 0
-    try { mcnt = o.marks_count } catch { mcnt = 0 }
+    try { let __ivt20 str = "" + o.marks_count; mcnt = __ivt20.to_int() } catch { mcnt = 0 }
     let _mn int = marks_n
     let now_s int = time.now_sec()
     let doc str = "{\"version\":1,\"book_id\":\""

@@ -1,0 +1,1495 @@
+{
+  "V-01a": {
+    "case": "V-01a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "l1_ne_l2": true,
+      "occ2_match": true,
+      "quote_mismatch_reason": "quote_mismatch",
+      "tampered_verify": {
+        "ok": true,
+        "match": false,
+        "reason": "needs_relocate: quote not in resource (verbatim)"
+      },
+      "txt_verified": true,
+      "txt_loc_len": 254,
+      "cn_locator_verify": true,
+      "timing_phases": {
+        "prep_s": 0.1361,
+        "body_s": 0.195,
+        "cleanup_s": 0.1067
+      }
+    },
+    "prep_s": 0.1361,
+    "child_body_s": 0.195,
+    "cleanup_s": 0.1067,
+    "child_internal_wall_s": 0.7516,
+    "outer_wall_s": 1.3464,
+    "child_exit_code": 0
+  },
+  "V-01b": {
+    "case": "V-01b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "card": {
+        "text": "查词结果×brook出处已按原件复核 · 可存来源/写笔记自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何",
+        "sv": "true",
+        "se": "true",
+        "selSeq": 1
+      },
+      "vocab_total": 1,
+      "example_source_verified": 1,
+      "after_escape": {
+        "open": false,
+        "focusReturned": true,
+        "display": "none"
+      },
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-01b/screenshots/v01b-epub-repeat2-lookup-vue.png",
+        "sha256": "4a47875c8a0a0802753810708532fcb9373994139eae8dcc718f813518b5eb2c"
+      },
+      "timing_phases": {
+        "prep_s": 0.164,
+        "body_s": 1.4212,
+        "cleanup_s": 0.1232
+      }
+    },
+    "prep_s": 0.164,
+    "child_body_s": 1.4212,
+    "cleanup_s": 0.1232,
+    "child_internal_wall_s": 2.0207,
+    "outer_wall_s": 2.6221,
+    "child_exit_code": 0
+  },
+  "V-01c": {
+    "case": "V-01c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "footnote_popup_opened": true,
+      "popup_select": {
+        "ok": true,
+        "text": "brooklet",
+        "mode": "main-dom"
+      },
+      "footnote_card": {
+        "open": true,
+        "sv": "false",
+        "se": "false",
+        "lastLookup": {
+          "quote": "brooklet",
+          "source_verified": false
+        }
+      },
+      "unverified_note_preview": "source_unverified",
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-01c/screenshots/v01c-footnote-lookup-vue.png",
+        "sha256": "1e620c6769ee0acd169620802bb099f121cde177df904df9b2f0e0c91d24cf6d"
+      },
+      "timing_phases": {
+        "prep_s": 0.142,
+        "body_s": 1.8882,
+        "cleanup_s": 0.1233
+      }
+    },
+    "prep_s": 0.142,
+    "child_body_s": 1.8882,
+    "cleanup_s": 0.1233,
+    "child_internal_wall_s": 2.4705,
+    "outer_wall_s": 3.0847,
+    "child_exit_code": 0
+  },
+  "V-01d": {
+    "case": "V-01d",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "sel": {
+        "ok": true,
+        "text": "brook",
+        "spanText": "A brook runs under the wooden bridge near the village."
+      },
+      "pdf_card": {
+        "sv": "true",
+        "se": "false",
+        "text": "查词结果×brook临时查词 · 禁用存来源自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled "
+      },
+      "session_id": "pdf-18f40f41-1210-4185-af9f-9ca0430bab0d",
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-01d/screenshots/v01d-pdf-verified-lookup-vue.png",
+        "sha256": "4c4d1dae18287be1eaafe8522ae1eece92858afb2196827231b950b4ebfbce04"
+      },
+      "timing_phases": {
+        "prep_s": 0.12,
+        "body_s": 0.9644,
+        "cleanup_s": 0.1282
+      }
+    },
+    "prep_s": 0.12,
+    "child_body_s": 0.9644,
+    "cleanup_s": 0.1282,
+    "child_internal_wall_s": 1.5266,
+    "outer_wall_s": 2.1387,
+    "child_exit_code": 0
+  },
+  "V-01e": {
+    "case": "V-01e",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "buttons_disabled": {
+        "dict": true,
+        "tr": true,
+        "tts": true,
+        "bodyTextLen": 598,
+        "sheetsText": 0,
+        "panel": false
+      },
+      "empty_lookup_code": "no_text",
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-01e/screenshots/v01e-scan-disabled-vue.png",
+        "sha256": "3eedba75cc817d7c53db594d4d2fd5dd35104afe5a308ac06b619cdb70b7b8c1"
+      },
+      "timing_phases": {
+        "prep_s": 0.157,
+        "body_s": 1.1125,
+        "cleanup_s": 0.1251
+      }
+    },
+    "prep_s": 0.157,
+    "child_body_s": 1.1125,
+    "cleanup_s": 0.1251,
+    "child_internal_wall_s": 1.7182,
+    "outer_wall_s": 2.3252,
+    "child_exit_code": 0
+  },
+  "V-01f": {
+    "case": "V-01f",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "context_slow_code": "stale_request",
+      "context_fast_meaning": "语境新响应释义",
+      "lookup_old_seq_code": "stale_request",
+      "lookup_old_seq_el_s": 0.0018,
+      "latest_has_alpha_not_beta": true,
+      "loopback_requests": 2,
+      "timing_phases": {
+        "prep_s": 0.1162,
+        "body_s": 1.1977,
+        "cleanup_s": 0.1581
+      }
+    },
+    "prep_s": 0.1162,
+    "child_body_s": 1.1977,
+    "cleanup_s": 0.1581,
+    "child_internal_wall_s": 1.7891,
+    "outer_wall_s": 2.3771,
+    "child_exit_code": 0
+  },
+  "V-01g": {
+    "case": "V-01g",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "applied": {
+        "ok": true,
+        "on": true,
+        "count": 1
+      },
+      "side_excerpt": "PDF 双语译文旁栏译：A brook runs under the wooden bridge near the village.The morning light falls on the quiet water.",
+      "sheets_unchanged": true,
+      "loopback_count": 1,
+      "off": {
+        "ok": true,
+        "on": false
+      },
+      "timing_phases": {
+        "prep_s": 0.1275,
+        "body_s": 0.7744,
+        "cleanup_s": 0.1364
+      }
+    },
+    "prep_s": 0.1275,
+    "child_body_s": 0.7744,
+    "cleanup_s": 0.1364,
+    "child_internal_wall_s": 1.3524,
+    "outer_wall_s": 1.9473,
+    "child_exit_code": 0
+  },
+  "V-02a": {
+    "case": "V-02a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "import_entry_counts": [
+        10,
+        38,
+        9
+      ],
+      "three_sources_found": [
+        "d-18f40f43-1c0a-425a-a3d7-a0aee4b520eb",
+        "d-18f40f43-1db2-4271-b253-f889c4e3c900",
+        "d-18f40f43-1e0d-48cd-9c7b-8309519aef33"
+      ],
+      "inflections": {
+        "running": [
+          "run"
+        ],
+        "happily": [
+          "happy"
+        ]
+      },
+      "syn_creek_ok": true,
+      "mdx_link_ok": true,
+      "long_sha_field": "plain_text",
+      "longest_chars": 36050,
+      "suggestions_for_medo": [
+        "meadow"
+      ],
+      "timing_phases": {
+        "prep_s": 0.1412,
+        "body_s": 0.2357,
+        "cleanup_s": 0.114
+      }
+    },
+    "prep_s": 0.1412,
+    "child_body_s": 0.2357,
+    "cleanup_s": 0.114,
+    "child_internal_wall_s": 0.8181,
+    "outer_wall_s": 1.4379,
+    "child_exit_code": 0
+  },
+  "V-02b": {
+    "case": "V-02b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "bad_codes": {
+        "sd_bad_missing": "dict_missing_group",
+        "sd_bad_idx": "stardict_idx_mismatch",
+        "sd_bad_ifo": "stardict_ifo_invalid",
+        "mdx_pass": "mdx_encrypted_password",
+        "mdx_corrupt": "mdx_block_corrupt",
+        "mdx_bad_hdr": "mdx_header_invalid"
+      },
+      "container_codes": {
+        "slob": {
+          "code": "dict_container_unsupported",
+          "container": "slob"
+        },
+        "bgl": {
+          "code": "dict_container_unsupported",
+          "container": "bgl"
+        },
+        "yomitan": {
+          "code": "dict_container_unsupported",
+          "container": "yomitan"
+        },
+        "dictd": {
+          "code": "dict_container_unsupported",
+          "container": "dictd"
+        },
+        "rdict": {
+          "code": "dict_container_unsupported",
+          "container": "rdict"
+        }
+      },
+      "link_loop_codes": [
+        "mdx_link_loop"
+      ],
+      "cache_before_after_disable": [
+        3,
+        2
+      ],
+      "source_files_kept": true,
+      "system_dict_code": "system_dict_unsupported",
+      "bad_registry_unchanged_verified": true,
+      "timing_phases": {
+        "prep_s": 0.1334,
+        "body_s": 0.2707,
+        "cleanup_s": 0.1115
+      }
+    },
+    "prep_s": 0.1334,
+    "child_body_s": 0.2707,
+    "cleanup_s": 0.1115,
+    "child_internal_wall_s": 0.8509,
+    "outer_wall_s": 1.442,
+    "child_exit_code": 0
+  },
+  "V-02c": {
+    "case": "V-02c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "offline_master_code": "network_disabled",
+      "once_url_host": "api.dictionaryapi.dev",
+      "once_found": true,
+      "once_definition_excerpt": "verb: To use; enjoy; have the full employment of.\nverb: To earn; deserve.\nverb: To bear; endure; support; put up with; t",
+      "once_grant_mode": "once",
+      "replay_code": "grant_already_used",
+      "web_template_url": "http://127.0.0.1:1909/search?q=brook",
+      "loopback_requests": 0,
+      "timing_phases": {
+        "prep_s": 0.1399,
+        "body_s": 0.8207,
+        "cleanup_s": 0.1414
+      }
+    },
+    "prep_s": 0.1399,
+    "child_body_s": 0.8207,
+    "cleanup_s": 0.1414,
+    "child_internal_wall_s": 1.4247,
+    "outer_wall_s": 2.0392,
+    "child_exit_code": 0
+  },
+  "V-02d": {
+    "case": "V-02d",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "free_dict": {
+        "found": true,
+        "phonetic": "/bɹʊk/",
+        "audio_url": "https://api.dictionaryapi.dev/media/pronunciations/en/brook-us.mp3",
+        "grant_mode": "provider_flag",
+        "definition_head": "verb: To use; enjoy; have the full employment of.\nverb: To earn; deserve.\nverb: To bear; endure; sup"
+      },
+      "dict_audio_proxy": {
+        "allowlist_reject_status": 404,
+        "cache_hit_status": 200,
+        "cache_hit_bytes": 1028,
+        "live_upstream_status": 404,
+        "live_mp3": false,
+        "live_bytes": 37
+      },
+      "youdao": {
+        "found": true,
+        "phonetic": "brʊk",
+        "definition_head": "n. 小溪，小河\nv. <正式>容忍，允许（尤指不同意见或反对意见）\n【名】 （Brook）（加、美、爱、英）布鲁克（人名）"
+      },
+      "baidu_baike_success": {
+        "found": true,
+        "title_head": "溪流指自然山涧中的小股水流或溪水，是山间的水流形式。在园林和庭院设计中，溪流用于小河两岸砌石，栽植耐水湿植物，构成自然景观；可分为可涉入式和不可涉入式。溪流在艺术作品中常被表现，如画作中的山间蜿蜒水流",
+        "subtitle": "汉语词汇"
+      },
+      "failures": {
+        "free_dict_not_found": "not_found",
+        "baidu_missing_found": false,
+        "baidu_missing_code": null
+      },
+      "after_reset": "network_disabled",
+      "timing_phases": {
+        "prep_s": 0.1269,
+        "body_s": 3.7823,
+        "cleanup_s": 0.1153
+      }
+    },
+    "prep_s": 0.1269,
+    "child_body_s": 3.7823,
+    "cleanup_s": 0.1153,
+    "child_internal_wall_s": 4.3357,
+    "outer_wall_s": 4.9389,
+    "child_exit_code": 0
+  },
+  "V-02e": {
+    "case": "V-02e",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "eng_nld_entry_count": 7714,
+      "eng_nld_book_head": "<div>/<font color=\"gray\">buk</font>/<br>\n</div>",
+      "mdx_enc2_entry_count": 5587,
+      "mdx_enc2_lookups": {
+        "account for": {
+          "headword": "account for",
+          "def_len": 3409
+        },
+        "put down": {
+          "headword": "put down",
+          "def_len": 10086
+        }
+      },
+      "sample_sha256_verified": true,
+      "timing_phases": {
+        "prep_s": 0.1372,
+        "body_s": 0.1194,
+        "cleanup_s": 0.1102
+      }
+    },
+    "prep_s": 0.1372,
+    "child_body_s": 0.1194,
+    "cleanup_s": 0.1102,
+    "child_internal_wall_s": 0.6784,
+    "outer_wall_s": 1.2672,
+    "child_exit_code": 0
+  },
+  "V-02f": {
+    "case": "V-02f",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "bad_import_status_excerpt": "本地词典管理已装 1 部自制英汉词典甲stardict · 10 词条已启用卸载词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）格式识别：auto+ 导入词典导入被拒：missing_dir · 词典目录不存在或无权限读取（原词库未改动）",
+      "cancel_text_excerpt": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览接收方：api.dictionaryapi.dev · 提供方：free_dict_api · 用途：在线查词仅发送选区（已勾选）允许一次取消用此授权查询一次已取消授权，未发送任何外部字节；仍可本地查词联网总开关：关在线词典：关本地自定义端点：关",
+      "grant_first_use": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览接收方：api.dictionaryapi.dev · 提供方：free_dict_api · 用途：在线查词brook仅发送选区（已勾选）允许一次取消用此授权查询一次已允许一次并开启联网总开关（令牌绑定请求哈希）授权消费成功：已返回在线词条结果（该令牌再次使用将被拒绝）联网总开关：开在线词典：关本地自定义端点：关",
+      "grant_second_use": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览接收方：api.dictionaryapi.dev · 提供方：free_dict_api · 用途：在线查词brook仅发送选区（已勾选）允许一次取消用此授权查询一次已允许一次并开启联网总开关（令牌绑定请求哈希）令牌结果：grant_already_used（令牌未再次外发）联网总开关：开在线词典：关本地自定义端点：关",
+      "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
+      "assist_audio_player": {
+        "src": "/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643",
+        "currentSrc": "http://127.0.0.1:1957/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
+      },
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
+        "sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396"
+      },
+      "timing_phases": {
+        "prep_s": 0.1451,
+        "body_s": 2.6599,
+        "cleanup_s": 0.1659
+      }
+    },
+    "prep_s": 0.1451,
+    "child_body_s": 2.6599,
+    "cleanup_s": 0.1659,
+    "child_internal_wall_s": 3.2985,
+    "outer_wall_s": 3.8941,
+    "child_exit_code": 0
+  },
+  "V-03a": {
+    "case": "V-03a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "skipped_codes": [
+        true,
+        true
+      ],
+      "toc_translated": "译：CUSTOM[en->zh-CN] 村民旧事",
+      "custom_tpl_marker": "CUSTOM[en->zh-CN]",
+      "loopback_requests": 3,
+      "book_pref": {
+        "ok": true,
+        "found": true,
+        "book_id": "18f40f06-8d48-4a9d-b38f-152af53bed69",
+        "src_lang": "en",
+        "tgt_lang": "zh-TW",
+        "shortcut_translate": "Alt+T",
+        "shortcut_bilingual": "Alt+B",
+        "provider": "custom_openai"
+      },
+      "mymemory_real": {
+        "translated": "小溪流经村庄旁。",
+        "cost_cny": 0
+      },
+      "custom_loopback_sim_cost_cny": 0,
+      "timing_phases": {
+        "prep_s": 0.1279,
+        "body_s": 1.326,
+        "cleanup_s": 0.1372
+      }
+    },
+    "prep_s": 0.1279,
+    "child_body_s": 1.326,
+    "cleanup_s": 0.1372,
+    "child_internal_wall_s": 1.9031,
+    "outer_wall_s": 2.4883,
+    "child_exit_code": 0
+  },
+  "V-03b": {
+    "case": "V-03b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "applied": 6,
+      "tr_count": 6,
+      "after_sample": "\"译：第二章 断桥\"",
+      "after_attr": "data-assist-trans",
+      "after_sample_text": "第二章 断桥",
+      "cfi_text_unchanged": true,
+      "code_math_untagged": true,
+      "cleared_after_close": 0,
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-03b/screenshots/v03b-epub-bilingual-ch2-vue.png",
+        "sha256": "e0bad208e566d63b270734bb2c1a524d585d2aace2a2fa16e05c6f17c283ddf7"
+      },
+      "cost_cny": 0,
+      "timing_phases": {
+        "prep_s": 0.1395,
+        "body_s": 1.7465,
+        "cleanup_s": 0.1486
+      }
+    },
+    "prep_s": 0.1395,
+    "child_body_s": 1.7465,
+    "cleanup_s": 0.1486,
+    "child_internal_wall_s": 2.3617,
+    "outer_wall_s": 2.9587,
+    "child_exit_code": 0
+  },
+  "V-03c": {
+    "case": "V-03c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "quota_stopped": "quota_exhausted",
+      "quota_loopback_total_at_end": 5,
+      "quota_sent_exact": "1 verified above",
+      "quota_codes": [
+        true,
+        "quota_exhausted",
+        "not_sent_after_stop"
+      ],
+      "partial_codes": {
+        "f1": null,
+        "f2": "http_status",
+        "f3": null
+      },
+      "retry_new_requests": 1,
+      "retry_f2_ok": true,
+      "timing_phases": {
+        "prep_s": 0.1347,
+        "body_s": 0.1272,
+        "cleanup_s": 0.1334
+      }
+    },
+    "prep_s": 0.1347,
+    "child_body_s": 0.1272,
+    "cleanup_s": 0.1334,
+    "child_internal_wall_s": 0.7102,
+    "outer_wall_s": 1.3021,
+    "child_exit_code": 0
+  },
+  "V-03d": {
+    "case": "V-03d",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "cancel_reason": "cancelled",
+      "requests_sent_before_cancel": 1,
+      "cancel_resp": {
+        "ok": true,
+        "code": "cancelled"
+      },
+      "cache_file": "c831f51121094a6c4e06afcbf324edd32c857b5379e2ba312b4d97aaf847bbd6.json",
+      "cache_rebuilt": true,
+      "cache_value_restored": "译：Unique cache rebuild sentence 017.",
+      "timing_phases": {
+        "prep_s": 0.1429,
+        "body_s": 0.5744,
+        "cleanup_s": 0.1457
+      }
+    },
+    "prep_s": 0.1429,
+    "child_body_s": 0.5744,
+    "cleanup_s": 0.1457,
+    "child_internal_wall_s": 1.1913,
+    "outer_wall_s": 1.7879,
+    "child_exit_code": 0
+  },
+  "V-03e": {
+    "case": "V-03e",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "fail_card_excerpt": "原文：A mountain stream flows beside the village翻译未成功（原文已保留）：http_status仅重试该段关闭",
+      "ok_after_retry_excerpt": "原文：A mountain stream flows beside the village译文：译：A mountain stream flows beside the village仅重试该段关闭",
+      "selbar_translate_clicked": true,
+      "shot_fail": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-03e/screenshots/v03e-trans-failed-keep-original-vue.png",
+        "sha256": "3ea0024eab2177f1d013e8e3fe1ecf5df2cb3573a18c39b4c8664fe451c7b7fc"
+      },
+      "timing_phases": {
+        "prep_s": 0.1266,
+        "body_s": 1.0129,
+        "cleanup_s": 0.1428
+      }
+    },
+    "prep_s": 0.1266,
+    "child_body_s": 1.0129,
+    "cleanup_s": 0.1428,
+    "child_internal_wall_s": 1.6161,
+    "outer_wall_s": 2.2278,
+    "child_exit_code": 0
+  },
+  "V-04a": {
+    "case": "V-04a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "progress_write": {
+        "ok": false,
+        "readback_present": false
+      },
+      "unread_query": {
+        "has_evidence": false,
+        "max_chapter": 1,
+        "chapters": [
+          1
+        ],
+        "citations": 0
+      },
+      "audit_chapters": [
+        1
+      ],
+      "audit_rtext_len": 305,
+      "name_citations_verified": 1,
+      "expand_no_confirm_code": "scope_confirm_required",
+      "expanded_chapter3_citations_verified": 2,
+      "notes_before_after": [
+        0,
+        0
+      ],
+      "timing_phases": {
+        "prep_s": 0.1569,
+        "body_s": 0.2248,
+        "cleanup_s": 0.1127
+      }
+    },
+    "prep_s": 0.1569,
+    "child_body_s": 0.2248,
+    "cleanup_s": 0.1127,
+    "child_internal_wall_s": 0.8219,
+    "outer_wall_s": 1.4344,
+    "child_exit_code": 0
+  },
+  "V-04b": {
+    "case": "V-04b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "qa_answer_head": "林岚在清晨离开山口，带着一只旧布包，沿溪岸向小村走去",
+      "ui_citation_jump": {
+        "quote": "林岚在清晨离开山口，带着一只旧布包，沿溪岸向小村走去",
+        "range_text": "林岚在清晨离开山口，带着一只旧布包，沿溪岸向小村走去",
+        "exact": true,
+        "cfi": "epubcfi(/6/2!/4/2/4[p1],/1:0,/1:26)",
+        "spine_index": 1,
+        "occ_in_block": 1,
+        "ts": 1798078961716
+      },
+      "occ1_cfi": "epubcfi(/6/2!/4/2/6[p2],/1:0,/1:42)",
+      "occ2_cfi": "epubcfi(/6/2!/4/2/6[p2],/1:78,/1:120)",
+      "distinct_cfi_for_occ2": true,
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-04b/screenshots/v04b-shell-qa-citations-vue.png",
+        "sha256": "5d7e3491d883362f362e5cd08637d864a1cbb202a42b6b85d9be91201d21b2d4"
+      },
+      "timing_phases": {
+        "prep_s": 0.1369,
+        "body_s": 2.3545,
+        "cleanup_s": 0.1438
+      }
+    },
+    "prep_s": 0.1369,
+    "child_body_s": 2.3545,
+    "cleanup_s": 0.1438,
+    "child_internal_wall_s": 2.9527,
+    "outer_wall_s": 3.5911,
+    "child_exit_code": 0
+  },
+  "V-04c": {
+    "case": "V-04c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "selection_only_code": "context_not_granted",
+      "selection_only_loopback_count": 0,
+      "context_grant_mode_ok": true,
+      "context_mode": "llm",
+      "loopback_total_requests": 1,
+      "context_meaning_head": "译：Explain the word 'brook' in this context. Before: A quiet  / After:  near the ",
+      "local_offline_mode": "local_offline",
+      "local_offline_meaning_head": "<div class=\"gloss\"><b>小溪</b>；山涧 <i>n.</i> a small stream</div>",
+      "timing_phases": {
+        "prep_s": 0.1277,
+        "body_s": 0.1172,
+        "cleanup_s": 0.1652
+      }
+    },
+    "prep_s": 0.1277,
+    "child_body_s": 0.1172,
+    "cleanup_s": 0.1652,
+    "child_internal_wall_s": 0.7225,
+    "outer_wall_s": 1.3506,
+    "child_exit_code": 0
+  },
+  "V-04d": {
+    "case": "V-04d",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "before_expand": {
+        "answer": "在当前已读范围（第 1 至第 1 章）内未找到可核验原文依据；未引用未读章节。",
+        "cites": 0,
+        "expandVisible": true
+      },
+      "after_confirm_cites": 2,
+      "after_confirm_answer_head": "第三章 青玉简\n——\n青玉简藏在断桥之下，上面刻着失落的符文",
+      "timing_phases": {
+        "prep_s": 0.1353,
+        "body_s": 2.0582,
+        "cleanup_s": 0.162
+      }
+    },
+    "prep_s": 0.1353,
+    "child_body_s": 2.0582,
+    "cleanup_s": 0.162,
+    "child_internal_wall_s": 2.6748,
+    "outer_wall_s": 3.3413,
+    "child_exit_code": 0
+  },
+  "V-05a": {
+    "case": "V-05a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "playing": {
+        "state": "playing",
+        "rate": 2,
+        "t_rate": 200,
+        "marks_n": 1,
+        "hl_n": 2
+      },
+      "mark0_keys": [
+        "seq",
+        "type",
+        "sentence_index",
+        "monotonic_ms",
+        "audio_time_s",
+        "quote"
+      ],
+      "paused_highlights": 2,
+      "rate_before_after": [
+        200,
+        {
+          "t": 100,
+          "a": 1
+        }
+      ],
+      "idx_next": [
+        3,
+        4
+      ],
+      "stopped": {
+        "state": "stopped",
+        "paused": true,
+        "src": null,
+        "hl": 0,
+        "sleep_end": 0
+      },
+      "annotations_before_after": [
+        0,
+        0
+      ],
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-05a/screenshots/v05a-tts-playing-highlight-vue.png",
+        "sha256": "b85bf2a31b3da63526f02ec14b586239184a964d7d68a1d297b4c313ade3de9e"
+      },
+      "timing_phases": {
+        "prep_s": 0.1584,
+        "body_s": 1.2816,
+        "cleanup_s": 0.1401
+      }
+    },
+    "prep_s": 0.1584,
+    "child_body_s": 1.2816,
+    "cleanup_s": 0.1401,
+    "child_internal_wall_s": 1.9158,
+    "outer_wall_s": 2.4933,
+    "child_exit_code": 0
+  },
+  "V-05b": {
+    "case": "V-05b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "spoken_before": "She paused to listen to the water.",
+      "spoken_after_advance": "The brook winds past the old stone bridge.",
+      "persisted_state_after_advance": {
+        "book_id": "18f40f06-8d48-4a9d-b38f-152af53bed69",
+        "spine_index": 1,
+        "sentence_index": 4,
+        "quote": "The brook winds past the old stone bridge.",
+        "cfi": "epubcfi(/6/2!/4/2/6[p2],/1:78,/1:120)"
+      },
+      "sleep_timer_result": {
+        "state": "stopped",
+        "reason": "sleep_timer",
+        "paused": true,
+        "hl": 0
+      },
+      "timing_phases": {
+        "prep_s": 0.1278,
+        "body_s": 2.665,
+        "cleanup_s": 0.1398
+      }
+    },
+    "prep_s": 0.1278,
+    "child_body_s": 2.665,
+    "cleanup_s": 0.1398,
+    "child_internal_wall_s": 3.2463,
+    "outer_wall_s": 3.852,
+    "child_exit_code": 0
+  },
+  "V-05c": {
+    "case": "V-05c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "wav_bytes": 57966,
+      "wav_duration_ms": 1810,
+      "cache_hit_second": true,
+      "cache_rebuilt_after_tamper": true,
+      "transform_key_equal": true,
+      "transform_changes_key_vs_untransformed": true,
+      "bad_voice_code": "voice_unavailable",
+      "timing_phases": {
+        "prep_s": 0.1387,
+        "body_s": 0.3271,
+        "cleanup_s": 0.1079
+      }
+    },
+    "prep_s": 0.1387,
+    "child_body_s": 0.3271,
+    "cleanup_s": 0.1079,
+    "child_internal_wall_s": 0.9101,
+    "outer_wall_s": 1.5,
+    "child_exit_code": 0
+  },
+  "V-05d": {
+    "case": "V-05d",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "spoken_anchor": "She paused to listen to the water.",
+      "disk_anchor_before_restart": "She paused to listen to the water.",
+      "restored_anchor": "She paused to listen to the water.",
+      "voice_switch": {
+        "voice_id": "HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Speech_OneCore\\Voices\\Tokens\\MSTTS_V110_enUS_ZiraM",
+        "state": "playing"
+      },
+      "backend_pid_after_restart": 5896,
+      "timing_phases": {
+        "prep_s": 0.1287,
+        "body_s": 1.7315,
+        "cleanup_s": 0.1251
+      }
+    },
+    "prep_s": 0.1287,
+    "child_body_s": 1.7315,
+    "cleanup_s": 0.1251,
+    "child_internal_wall_s": 2.2979,
+    "outer_wall_s": 2.9225,
+    "child_exit_code": 0
+  },
+  "V-05e": {
+    "case": "V-05e",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "autoplay_policy": "document-user-activation-required",
+      "permission_denial": {
+        "state": "error",
+        "code": "audio_permission_denied",
+        "playing": false,
+        "audio_paused": true
+      },
+      "bad_voice": {
+        "state": "error",
+        "code": "voice_unavailable",
+        "playing": false,
+        "audio_paused": true,
+        "hl": 0
+      },
+      "timing_phases": {
+        "prep_s": 0.1286,
+        "body_s": 1.0496,
+        "cleanup_s": 0.126
+      }
+    },
+    "prep_s": 0.1286,
+    "child_body_s": 1.0496,
+    "cleanup_s": 0.126,
+    "child_internal_wall_s": 1.6366,
+    "outer_wall_s": 2.2311,
+    "child_exit_code": 0
+  },
+  "V-05f": {
+    "case": "V-05f",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "paired_segment_window_ms": [
+        0,
+        3239
+      ],
+      "paired_audio_src": "http://127.0.0.1:9438/api/reader/audio/stream?book_id=18f40f06-8b5b-430f-b30f-3798461e98bc&track_index=0",
+      "paired_marks_excerpt": "[{\"seq\":1,\"type\":\"start\",\"sentence_index\":0,\"monotonic_ms\":384.3,\"audio_time_s\":0,\"quote\":\"音轨段 1（书章 1）\",\"track_sha256\":\"bb62d351cf1b54711f7578dde4c3668a263bd104d370c6072b8d2998aab6f0cd\",\"segment_start",
+      "missing_private_file": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-05f/work/priv-aud/track-1.mp3",
+      "missing_flagged_segments": 1,
+      "after_missing": {
+        "state": "error",
+        "code": "audio_missing",
+        "idx": 0,
+        "current_sentence": {
+          "quote": "音轨段 1（书章 1）",
+          "spine_index": 1,
+          "cfi": "",
+          "sentence_index": 0
+        },
+        "playing": false
+      },
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-05f/screenshots/v05f-paired-audio-handoff-vue.png",
+        "sha256": "207e5c6b4e206d9892ae050091ce21a0b1a3f748aca097cc0a6375488a590d83"
+      },
+      "timing_phases": {
+        "prep_s": 0.1454,
+        "body_s": 1.1747,
+        "cleanup_s": 0.1605
+      }
+    },
+    "prep_s": 0.1454,
+    "child_body_s": 1.1747,
+    "cleanup_s": 0.1605,
+    "child_internal_wall_s": 1.8776,
+    "outer_wall_s": 2.7882,
+    "child_exit_code": 0
+  },
+  "V-05g": {
+    "case": "V-05g",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "good_manifest_count": 3,
+      "bad_batch": {
+        "ok": false,
+        "code": "empty_text",
+        "offline_available": false,
+        "complete": false,
+        "verified_count": 1,
+        "total_count": 2
+      },
+      "good_manifest_after_bad_count": 3,
+      "custom_download_capability_code": "download_capability_disabled",
+      "timing_phases": {
+        "prep_s": 0.1269,
+        "body_s": 0.343,
+        "cleanup_s": 0.1312
+      }
+    },
+    "prep_s": 0.1269,
+    "child_body_s": 0.343,
+    "cleanup_s": 0.1312,
+    "child_internal_wall_s": 0.943,
+    "outer_wall_s": 1.6042,
+    "child_exit_code": 0
+  },
+  "V-06a": {
+    "case": "V-06a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "card1_id": "18f40f4f-797e-4ed4-b157-cc98fda87adf",
+      "card2_id": "18f40f4f-7d31-47de-b1bf-6caeafbc7eaf",
+      "distinct_cards": true,
+      "examples_on_card1": 2,
+      "dup_example_rejected": true,
+      "review_after_restart": {
+        "level": 0,
+        "due_sec": 1798079045,
+        "reviews": 2,
+        "last_grade": "again"
+      },
+      "notes_before_after": [
+        0,
+        0
+      ],
+      "timing_phases": {
+        "prep_s": 0.1532,
+        "body_s": 0.8299,
+        "cleanup_s": 0.1327
+      }
+    },
+    "prep_s": 0.1532,
+    "child_body_s": 0.8299,
+    "cleanup_s": 0.1327,
+    "child_internal_wall_s": 1.4571,
+    "outer_wall_s": 2.1526,
+    "child_exit_code": 0
+  },
+  "V-06b": {
+    "case": "V-06b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "preview_columns_ok": true,
+      "pre_confirm_notes_count": 0,
+      "ambiguous_status": "pending",
+      "upstream_committed_during_ambiguous": 1,
+      "retry_status": "confirmed",
+      "capture_posts_total": 1,
+      "receipt_posts_total": 2,
+      "note_count_final": 1,
+      "source_quote_exact": true,
+      "note_id": "n-1",
+      "operation_id": "op-vocab-18f40f4f-f57d-4741-be0f-ae56ee825969",
+      "timing_phases": {
+        "prep_s": 0.1569,
+        "body_s": 0.8589,
+        "cleanup_s": 0.158
+      }
+    },
+    "prep_s": 0.1569,
+    "child_body_s": 0.8589,
+    "cleanup_s": 0.158,
+    "child_internal_wall_s": 1.5304,
+    "outer_wall_s": 2.1692,
+    "child_exit_code": 0
+  },
+  "V-06c": {
+    "case": "V-06c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "note_updated_in_notes": true,
+      "revisit_after_notes_edit_ok": true,
+      "negative_control_code_or_reason": "needs_relocate: quote not in resource (verbatim)",
+      "negative_needs_relocate": true,
+      "kept_excerpt_matches": true,
+      "restored_revisit_ok": true,
+      "timing_phases": {
+        "prep_s": 0.1438,
+        "body_s": 0.2245,
+        "cleanup_s": 0.1267
+      }
+    },
+    "prep_s": 0.1438,
+    "child_body_s": 0.2245,
+    "cleanup_s": 0.1267,
+    "child_internal_wall_s": 0.8164,
+    "outer_wall_s": 1.4457,
+    "child_exit_code": 0
+  },
+  "V-06d": {
+    "case": "V-06d",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "preview_excerpt": "写入 Notes 预览（原文与词义/译文分栏）【原文】\nThe brook winds past the old stone bridge.\n\n【词义/译文】\n小溪（闪卡释义）\n\n【参考译文】\na small stream\n\n词：brook\n（说明：方括号分栏中的词义/译文为辅助输出，Notes 来源仅为上方原文）确认写入 Notes重试写入取消",
+      "notes_before_confirm": 0,
+      "notes_after_confirm": 1,
+      "review_count_after_good": 1,
+      "shot": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-06d/screenshots/v06d-ui-note-preview-before-confirm-vue.png",
+        "sha256": "279d97958770a538ccd1748fca44b26d00c5e7158b6c6824d38ea55ddbb4ab53"
+      },
+      "timing_phases": {
+        "prep_s": 0.1291,
+        "body_s": 2.4635,
+        "cleanup_s": 0.1835
+      }
+    },
+    "prep_s": 0.1291,
+    "child_body_s": 2.4635,
+    "cleanup_s": 0.1835,
+    "child_internal_wall_s": 3.0967,
+    "outer_wall_s": 3.7017,
+    "child_exit_code": 0
+  },
+  "V-07a": {
+    "case": "V-07a",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "geo1200": {
+        "closeRect": {
+          "x": 1136,
+          "y": 72,
+          "r": 1184,
+          "b": 100
+        },
+        "closeSelfHit": true,
+        "pair": {
+          "rect": {
+            "x": 238,
+            "y": 653,
+            "w": 80,
+            "h": 25
+          },
+          "hitOk": true
+        }
+      },
+      "narrow375": {
+        "x": 311,
+        "y": 128,
+        "r": 359,
+        "b": 156,
+        "vw": 375,
+        "vh": 812,
+        "inViewport": true,
+        "selfHit": true
+      },
+      "draft_roundtrip": "未提交草稿：溪边暗号",
+      "url_unchanged_arrows": true,
+      "dark_class_added": true,
+      "engine_theme_dark": "dark",
+      "closed_via_click": true,
+      "shots": [
+        {
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07a/screenshots/v07a-1200-light-drawer-vue.png",
+          "sha256": "546f20f02e0067358726a4afb4c2bc5f9045926a4a1ccb94024a508bb463dfbb"
+        },
+        {
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07a/screenshots/v07a-1200-dark-drawer-vue.png",
+          "sha256": "633029022025ddc3fe9ce631ace0a177e9ebe9978c91f7ed18edf388c46f3ba4"
+        },
+        {
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07a/screenshots/v07a-375x812-drawer-vue.png",
+          "sha256": "70124032a0ba4a86d8b64e1ff6bd18c67f64784535b652f18c4efcc55f45d269"
+        }
+      ],
+      "timing_phases": {
+        "prep_s": 0.1332,
+        "body_s": 3.7501,
+        "cleanup_s": 0.1438
+      }
+    },
+    "prep_s": 0.1332,
+    "child_body_s": 3.7501,
+    "cleanup_s": 0.1438,
+    "child_internal_wall_s": 4.344,
+    "outer_wall_s": 4.9593,
+    "child_exit_code": 0
+  },
+  "V-07b": {
+    "case": "V-07b",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "cards_375": [
+        {
+          "id": "assist-set-dict-card",
+          "left": 20,
+          "right": 355,
+          "width": 335,
+          "okW": true,
+          "text": "本地词典管理已装 1 部自制英汉词典甲stardict · 10 词条已启用卸载词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）格式识别：auto+ 导入词典"
+        },
+        {
+          "id": "assist-set-consent-card",
+          "left": 20,
+          "right": 355,
+          "width": 335,
+          "okW": true,
+          "text": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览尚未生成预览brook仅发送选区（已勾选）允许一次取消用此授权查询一次首次外发前须确认"
+        },
+        {
+          "id": "assist-set-quota-card",
+          "left": 20,
+          "right": 355,
+          "width": 335,
+          "okW": true,
+          "text": "双语翻译与额度语言对：en → zh-CNMyMemory 公共翻译自定义兼容端点当前翻译源：MyMemory 公共翻译保存端点MyMemory 翻译：关本月已用字符：0（未设本地"
+        },
+        {
+          "id": "assist-set-voice-card",
+          "left": 20,
+          "right": 355,
+          "width": 335,
+          "okW": true,
+          "text": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft"
+        }
+      ],
+      "scroll_width_375": 375,
+      "viewport_width": 375,
+      "returned_to_shelf_hash": true,
+      "shots": [
+        {
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07b/screenshots/v07b-settings-375-dark-vue.png",
+          "sha256": "47955c0b22cdc8577e51b56f9c8afb73f691fc50f03df197064ad6844b8f63c6"
+        },
+        {
+          "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07b/screenshots/v07b-settings-1200-light-vue.png",
+          "sha256": "4c78c7ed528f96a8520c166038f5fc94e13f0ba75c46784bb722e874d63b6aad"
+        }
+      ],
+      "timing_phases": {
+        "prep_s": 0.1294,
+        "body_s": 1.3693,
+        "cleanup_s": 0.179
+      }
+    },
+    "prep_s": 0.1294,
+    "child_body_s": 1.3693,
+    "cleanup_s": 0.179,
+    "child_internal_wall_s": 1.9959,
+    "outer_wall_s": 2.6482,
+    "child_exit_code": 0
+  },
+  "V-07c": {
+    "case": "V-07c",
+    "profile": "vue",
+    "status": "PASS",
+    "error": "",
+    "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+    "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+    "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+    "details": {
+      "cleanup_errors": [],
+      "pre_clear": {
+        "panelOpen": true,
+        "transAttrs": 6,
+        "ttsState": "loading"
+      },
+      "post_clear": {
+        "panelOpen": false,
+        "transAttrs": 0,
+        "ttsState": "stopped",
+        "audioPaused": true,
+        "hlCount": 0
+      },
+      "cmd_poll_after_revoke": {
+        "active": false
+      },
+      "revoked": {
+        "disposed": true,
+        "ttsState": "stopped",
+        "poll": null
+      },
+      "poll_after_dispose": {
+        "ok": false,
+        "disposed": true
+      },
+      "shot_before": {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07c/screenshots/v07c-before-clear-all-active-vue.png",
+        "sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d"
+      },
+      "timing_phases": {
+        "prep_s": 0.1336,
+        "body_s": 1.1663,
+        "cleanup_s": 0.1462
+      }
+    },
+    "prep_s": 0.1336,
+    "child_body_s": 1.1663,
+    "cleanup_s": 0.1462,
+    "child_internal_wall_s": 1.7827,
+    "outer_wall_s": 2.3852,
+    "child_exit_code": 0
+  }
+}

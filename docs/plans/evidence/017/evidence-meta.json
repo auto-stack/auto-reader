@@ -1,0 +1,467 @@
+{
+  "prebuild_total_wall_s": 468.468,
+  "generated_at": "2026-12-24 10:53:06",
+  "profiles": {
+    "vue": {
+      "status": "PASS",
+      "counts": {
+        "expected": 36,
+        "receipts": 36,
+        "pass": 36,
+        "fail": 0,
+        "not_run": 0
+      },
+      "exit_code": 0,
+      "total_outer_wall_s": 88.241,
+      "occupancy": {
+        "resource_wait_s": 0.038,
+        "aborted": false,
+        "occupancy_at_start": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        },
+        "occupancy_at_end": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        }
+      },
+      "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+      "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+      "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+      "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+      "collect_exit": 0,
+      "collect_s": 0.6638,
+      "max_outer_wall_s": 4.9593,
+      "summary_sha256": "4f30954dec777319388ade64f621c5ee2ceb612cb8517bad09fdf4be689b7bd3"
+    },
+    "vm": {
+      "status": "PASS",
+      "counts": {
+        "expected": 36,
+        "receipts": 36,
+        "pass": 36,
+        "fail": 0,
+        "not_run": 0
+      },
+      "exit_code": 0,
+      "total_outer_wall_s": 164.636,
+      "occupancy": {
+        "resource_wait_s": 0.04,
+        "aborted": false,
+        "occupancy_at_start": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        },
+        "occupancy_at_end": {
+          "unknown": false,
+          "count": 0,
+          "procs": []
+        }
+      },
+      "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+      "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+      "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+      "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+      "collect_exit": 0,
+      "collect_s": 0.654,
+      "max_outer_wall_s": 7.9684,
+      "summary_sha256": "8242e07c449643bb800d566af850282dd2f952f5010f95612f7639b5db47aaf6"
+    }
+  },
+  "curated_screenshots": [
+    {
+      "profile": "vue",
+      "case": "V-01b",
+      "file": "screenshots/vue-V-01b-v01b-epub-repeat2-lookup-vue.png",
+      "sha256": "4a47875c8a0a0802753810708532fcb9373994139eae8dcc718f813518b5eb2c",
+      "bytes": 104886,
+      "source_leaf_shot_sha256": "4a47875c8a0a0802753810708532fcb9373994139eae8dcc718f813518b5eb2c",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-01c",
+      "file": "screenshots/vue-V-01c-v01c-footnote-lookup-vue.png",
+      "sha256": "1e620c6769ee0acd169620802bb099f121cde177df904df9b2f0e0c91d24cf6d",
+      "bytes": 94129,
+      "source_leaf_shot_sha256": "1e620c6769ee0acd169620802bb099f121cde177df904df9b2f0e0c91d24cf6d",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-01d",
+      "file": "screenshots/vue-V-01d-v01d-pdf-verified-lookup-vue.png",
+      "sha256": "4c4d1dae18287be1eaafe8522ae1eece92858afb2196827231b950b4ebfbce04",
+      "bytes": 61811,
+      "source_leaf_shot_sha256": "4c4d1dae18287be1eaafe8522ae1eece92858afb2196827231b950b4ebfbce04",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-02f",
+      "file": "screenshots/vue-V-02f-v02f-settings-dict-consent-vue.png",
+      "sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396",
+      "bytes": 58536,
+      "source_leaf_shot_sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-03b",
+      "file": "screenshots/vue-V-03b-v03b-epub-bilingual-ch2-vue.png",
+      "sha256": "e0bad208e566d63b270734bb2c1a524d585d2aace2a2fa16e05c6f17c283ddf7",
+      "bytes": 88584,
+      "source_leaf_shot_sha256": "e0bad208e566d63b270734bb2c1a524d585d2aace2a2fa16e05c6f17c283ddf7",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-05a",
+      "file": "screenshots/vue-V-05a-v05a-tts-playing-highlight-vue.png",
+      "sha256": "b85bf2a31b3da63526f02ec14b586239184a964d7d68a1d297b4c313ade3de9e",
+      "bytes": 65153,
+      "source_leaf_shot_sha256": "b85bf2a31b3da63526f02ec14b586239184a964d7d68a1d297b4c313ade3de9e",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-06d",
+      "file": "screenshots/vue-V-06d-v06d-ui-note-preview-before-confirm-vue.png",
+      "sha256": "279d97958770a538ccd1748fca44b26d00c5e7158b6c6824d38ea55ddbb4ab53",
+      "bytes": 97846,
+      "source_leaf_shot_sha256": "279d97958770a538ccd1748fca44b26d00c5e7158b6c6824d38ea55ddbb4ab53",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vue",
+      "case": "V-07a",
+      "file": "screenshots/vue-V-07a-v07a-1200-dark-drawer-vue.png",
+      "sha256": "633029022025ddc3fe9ce631ace0a177e9ebe9978c91f7ed18edf388c46f3ba4",
+      "bytes": 54566,
+      "source_leaf_shot_sha256": null,
+      "sha_matches_leaf_record": null
+    },
+    {
+      "profile": "vue",
+      "case": "V-07b",
+      "file": "screenshots/vue-V-07b-v07b-settings-1200-light-vue.png",
+      "sha256": "4c78c7ed528f96a8520c166038f5fc94e13f0ba75c46784bb722e874d63b6aad",
+      "bytes": 50018,
+      "source_leaf_shot_sha256": null,
+      "sha_matches_leaf_record": null
+    },
+    {
+      "profile": "vue",
+      "case": "V-07c",
+      "file": "screenshots/vue-V-07c-v07c-before-clear-all-active-vue.png",
+      "sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d",
+      "bytes": 103667,
+      "source_leaf_shot_sha256": "e9aca393507b28c9f5e74a699016063d686693f1e26954ce68c29dd1120f4e8d",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-01b",
+      "file": "screenshots/vm-V-01b-v01b-epub-repeat2-lookup-vm.png",
+      "sha256": "fa3a29d4d3a6440251d2b22911d305b04eede439104d778c894edd40120177ac",
+      "bytes": 129676,
+      "source_leaf_shot_sha256": "fa3a29d4d3a6440251d2b22911d305b04eede439104d778c894edd40120177ac",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-01c",
+      "file": "screenshots/vm-V-01c-v01c-footnote-lookup-vm.png",
+      "sha256": "c5bbe2d398eae991eaedd5fe0ceb5123f35f8e5abe97b27876c2684d635290b9",
+      "bytes": 116928,
+      "source_leaf_shot_sha256": "c5bbe2d398eae991eaedd5fe0ceb5123f35f8e5abe97b27876c2684d635290b9",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-01d",
+      "file": "screenshots/vm-V-01d-v01d-pdf-verified-lookup-vm.png",
+      "sha256": "2a27c4dc2a75f8c140e308d90d2ba729897486f7623612b4af94ea78d83b599a",
+      "bytes": 64275,
+      "source_leaf_shot_sha256": "2a27c4dc2a75f8c140e308d90d2ba729897486f7623612b4af94ea78d83b599a",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-02f",
+      "file": "screenshots/vm-V-02f-v02f-settings-dict-consent-vm.png",
+      "sha256": "4636f5830f513adf53b46af2321ed0c807a6ee4ee3bbc9ec018511841b3bd1b3",
+      "bytes": 59246,
+      "source_leaf_shot_sha256": "4636f5830f513adf53b46af2321ed0c807a6ee4ee3bbc9ec018511841b3bd1b3",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-03b",
+      "file": "screenshots/vm-V-03b-v03b-epub-bilingual-ch2-vm.png",
+      "sha256": "19d7afad5acd77290432736d8d5d7a1ff666fc76860b3607aa8cd2ca6bb888bb",
+      "bytes": 136087,
+      "source_leaf_shot_sha256": "19d7afad5acd77290432736d8d5d7a1ff666fc76860b3607aa8cd2ca6bb888bb",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-05a",
+      "file": "screenshots/vm-V-05a-v05a-tts-playing-highlight-vm.png",
+      "sha256": "66531085f96b01f87eb9bf5ff07f97c4246e3be4dd7baa439bd518b343cbc9ff",
+      "bytes": 100722,
+      "source_leaf_shot_sha256": "66531085f96b01f87eb9bf5ff07f97c4246e3be4dd7baa439bd518b343cbc9ff",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-06d",
+      "file": "screenshots/vm-V-06d-v06d-ui-note-preview-before-confirm-vm.png",
+      "sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025",
+      "bytes": 120294,
+      "source_leaf_shot_sha256": "c580d9fcf8d22e342f8b6249718a4673284c83ac9d78966564eb61c1cfe59025",
+      "sha_matches_leaf_record": true
+    },
+    {
+      "profile": "vm",
+      "case": "V-07a",
+      "file": "screenshots/vm-V-07a-v07a-1200-dark-drawer-vm.png",
+      "sha256": "01317beb8bf934cbbcd146454ab674c2a0cf447cb13a33b7d3d76402ef50c56c",
+      "bytes": 61932,
+      "source_leaf_shot_sha256": null,
+      "sha_matches_leaf_record": null
+    },
+    {
+      "profile": "vm",
+      "case": "V-07b",
+      "file": "screenshots/vm-V-07b-v07b-settings-1200-light-vm.png",
+      "sha256": "9ff3c816ef2ae7afa7a8a54179d316434b26a8a7b6a8aa0190b7a7e04f1ff66e",
+      "bytes": 51934,
+      "source_leaf_shot_sha256": null,
+      "sha_matches_leaf_record": null
+    },
+    {
+      "profile": "vm",
+      "case": "V-07c",
+      "file": "screenshots/vm-V-07c-v07c-before-clear-all-active-vm.png",
+      "sha256": "abf5e5c9ce2407a3071e7042c92d32e74fede8ed1b920a3f7d70a2f44cadccaf",
+      "bytes": 155644,
+      "source_leaf_shot_sha256": "abf5e5c9ce2407a3071e7042c92d32e74fede8ed1b920a3f7d70a2f44cadccaf",
+      "sha_matches_leaf_record": true
+    }
+  ],
+  "prebuilt_reg": {
+    "prefs-vue": {
+      "exit": 0,
+      "status": null,
+      "counts": {
+        "PASS": 28
+      },
+      "records_total": 28,
+      "skips": [],
+      "summary_sha256": "4a706bc7bf101aad3b2d91cd4c182b0a3eb5db03077bb0fa9b56c39fa67b2937",
+      "lane_meta": {
+        "tag": "prefs-vue",
+        "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_reading_preferences.py --profile vue --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\prefs-vue --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+        "rc": 0,
+        "wall_s": 50.735,
+        "finished_at": "2026-12-24 10:37:35"
+      },
+      "script_sha256": "26e0e903f24f03ac88aeb4baee418aa70ad15d71b4689d77ca2a4b3f6b61ea4c"
+    },
+    "prefs-vm": {
+      "exit": 0,
+      "status": null,
+      "counts": {
+        "PASS": 28
+      },
+      "records_total": 28,
+      "skips": [],
+      "summary_sha256": "38774a57afbf51ce9c9ef32066267d6ec6a66f5e4a2982303c39c7998f3876e8",
+      "lane_meta": {
+        "tag": "prefs-vm",
+        "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_reading_preferences.py --profile vm --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\prefs-vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+        "rc": 0,
+        "wall_s": 57.064,
+        "finished_at": "2026-12-24 10:38:32"
+      },
+      "script_sha256": "26e0e903f24f03ac88aeb4baee418aa70ad15d71b4689d77ca2a4b3f6b61ea4c"
+    },
+    "docfmt-vue": {
+      "exit": 0,
+      "status": "PASS",
+      "counts": {
+        "expected": 27,
+        "receipts": 27,
+        "pass": 27,
+        "fail": 0,
+        "not_run": 0
+      },
+      "summary_sha256": "d8c68ab50a4628e0557627e58393562156e31e60429afb29fa53a515e99fc5ad",
+      "max_outer_wall_s": 5.2133,
+      "non_pass_cases": {},
+      "lane_meta": {
+        "tag": "docfmt-vue",
+        "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vue --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vue --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+        "rc": 0,
+        "wall_s": 138.276,
+        "finished_at": "2026-12-24 10:40:51"
+      },
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7"
+    },
+    "docfmt-vm": {
+      "exit": 1,
+      "status": "FAIL",
+      "counts": {
+        "expected": 27,
+        "receipts": 27,
+        "pass": 25,
+        "fail": 2,
+        "not_run": 0
+      },
+      "summary_sha256": "1fb61dac38bbe2e9dc8a336d315d2b7ed7f60fd8edb68772cf06a9c5eb0fdd59",
+      "max_outer_wall_s": 17.6299,
+      "non_pass_cases": {
+        "F-05a": {
+          "collector_status": "FAIL",
+          "receipt_status": "PASS",
+          "outer_wall_s": 11.5697,
+          "child_body_s": 9.8162,
+          "detail": "outer_wall 11.5697 > 10.0s",
+          "receipt_error": ""
+        },
+        "F-06c": {
+          "collector_status": "FAIL",
+          "receipt_status": "PASS",
+          "outer_wall_s": 17.6299,
+          "child_body_s": 15.7999,
+          "detail": "outer_wall 17.6299 > 10.0s",
+          "receipt_error": ""
+        }
+      },
+      "lane_meta": {
+        "tag": "docfmt-vm",
+        "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vm --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+        "rc": 1,
+        "wall_s": 206.523,
+        "finished_at": "2026-12-24 10:44:17"
+      },
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7"
+    },
+    "docfmt-vm-full2": {
+      "exit": 1,
+      "status": "FAIL",
+      "counts": {
+        "expected": 27,
+        "receipts": 27,
+        "pass": 25,
+        "fail": 2,
+        "not_run": 0
+      },
+      "summary_sha256": "08435a6558de15f84afb547bf277d656a547ee89d7debb4410705cbdee29fff7",
+      "max_outer_wall_s": 10.9406,
+      "non_pass_cases": {
+        "F-02b": {
+          "collector_status": "FAIL",
+          "receipt_status": "FAIL",
+          "outer_wall_s": 6.6555,
+          "child_body_s": null,
+          "detail": "status=FAIL; empty evidence or recorded error",
+          "receipt_error": "AssertionError: close cancels page requests and disposes surface :: {'page_requests_inflight': 1, 'page_requests_peak': 1, 'tracked_requests_inflight': 0, 'tracked_controllers': 0, 'disposed': True, 'mounted_frames': 0}"
+        },
+        "F-03f": {
+          "collector_status": "FAIL",
+          "receipt_status": "PASS",
+          "outer_wall_s": 10.9406,
+          "child_body_s": 8.2204,
+          "detail": "outer_wall 10.9406 > 10.0s",
+          "receipt_error": ""
+        }
+      },
+      "lane_meta": {
+        "tag": "docfmt-vm-full2",
+        "cmd": "C:\\Python314\\python.exe -B D:\\autostack\\.wt\\reader-017\\auto-reader\\tests\\product\\verify_document_formats.py --profile vm --inputs D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json --out-dir D:\\autostack\\plan-artifacts\\reader-017\\runs\\prebuilt-reg\\docfmt-vm-full2",
+        "rc": 1,
+        "wall_s": 160.267,
+        "rerun_of": "docfmt-vm",
+        "finished_at": "2026-12-24 10:51:57"
+      },
+      "script_sha256": "bfcbefc1527573e7f9e10f427086d328d7f3094e5ab347efaa7f5746ad1ec8a7"
+    }
+  },
+  "legacy_interop_retirement": {
+    "vm_cmd_proof": {
+      "cmd": [
+        "D:/autostack/auto-man/target/debug/auto.exe",
+        "run",
+        "-r",
+        "vm",
+        "--server",
+        "vm",
+        "-B",
+        "17881",
+        "-F",
+        "18231"
+      ],
+      "rc": 2,
+      "wall_s": 0.013,
+      "stdout": "",
+      "stderr": "error: invalid value 'vm' for '--render <RENDER>': ace.ui/vm-retired: use -r av on Windows\n\nFor more information, try '--help'.\n"
+    },
+    "offline_lane_log_files": [
+      "legacy-retired/pnpmfail1-lane.log",
+      "legacy-retired/pnpmfail1-boot-vue-main-0.log",
+      "legacy-retired/pnpmfail1-boot-vue-main-1.log"
+    ],
+    "vue_vm_retired_log_hits": {
+      "lane.log": [
+        "[boot main#0] exited rc=1 after 128s"
+      ],
+      "boot-vue-main-0.log": [
+        "Warning: Failed to compile D:\\autostack\\.wt\\reader-017\\auto-reader\\src\\front\\fmt.at: No widget or store declarations found in input file",
+        "Warning: Failed to compile D:\\autostack\\.wt\\reader-017\\auto-reader\\src\\front\\libview.at: No widget or store declarations found in input file",
+        "Warning: Failed to compile D:\\autostack\\.wt\\reader-017\\auto-reader\\src/front\\fmt.at: No widget or store declarations found in input file",
+        "Warning: Failed to compile D:\\autostack\\.wt\\reader-017\\auto-reader\\src/front\\libview.at: No widget or store declarations found in input file",
+        "✗ Failed: pnpm exited with code Some(1)",
+        "[tool] run vue -> Failed"
+      ]
+    },
+    "early_prep_notes": [
+      "首次直接运行时 cwd=NOTES_ROOT 指向工作树组目录下不存在的 auto-notes 子路径，抛 WinError 267（约 4.19s 每 profile，N-01 harness FAIL 非用例结果）；补工作树组目录下指向 D:/autostack/auto-notes 与 auto-down 的目录联接后解决。",
+      "离线 store 验证：在临时副本以 pnpm install --offline（store D:/.pnpm-store/v11）310 包复用、downloaded=0、rc=0 约 10s 成功；车道 env 加 npm_config_offline=true 与 CARGO_NET_OFFLINE=true 后 pnpm 离线安装通过，随后 auto run 在 Step 5/6 后拒绝 AUTO_BACKEND_IMPL=vm（ace.backend/vm-retired）。"
+    ],
+    "historical_vm_skip_rules_source_excerpt": "            # doc-surface（wry/WebView2）模块由 `doc-surface` 特性门控，默认构建不\n            # 编译（全仓无启用方），因此不存在 CDP 通道；EPUB 引擎（foliate）只能在\n            # 浏览器里运行，引擎面界面腿在原生窗口内无对应能力。这是平台边界，\n            # 非调试口问题——界面腿具名 SKIP，后端断言两 profile 同跑，界面由 vue\n            # 轨覆盖同一 adapter/命令链。\n            reason = (\"平台边界：-r vm 为 iced 原生窗口、无浏览器引擎（doc-surface 默认不编译，\"\n                      \"无 CDP 通道）——同 adapter/命令链由 vue profile 覆盖\")\n            for leg in (\"create\", \"intersect\", \"crosspara\", \"reflow\", \"cold\", \"delete\", \"noresurrect\", \"negcontrol\", \"selbar\",\n                        \"style-edit-overlay\"):\n                record(f\"N-01.vm-{leg}\", \"SKIP\", reason)\n            # 第 4 轮 R3-01 的 cfi-rich 界面腿逐条具名 SKIP（14 例真实拖选 + 每本书的回访/本地回导/\n            # 共享回导 + 全书汇总；后端断言 N-01.api-cfirich-* 在 vm 轨同跑）\n            import gen_product_corpus as _gv\n            import notebook_cfi_rich as _cv\n            for _leg in _cv.vue_leg_names(_gv):\n                record(f\"N-01.vm-cfirich-{_leg}\", \"SKIP\", reason + \"；cfi-rich 界面腿\")\n            for leg in (\"save\", \"autosave\", \"conflict\", \"preview\", \"draft-on-close\", \"source-deleted\", \"cold\",\n                        \"rebase-submit\", \"inflight-typing\", \"inflight-reopen\", \"inflight-reload\", \"inflight-switch-back\", \"late-ack-switch\", \"late-conflict-receipt\", \"late-conflict-recovery\", \"transport-fail\", \"conflict-reopen\", \"tags\", \"delete-restore\", \"ckpt-matrix\"):\n                record(f\"N-02.vm-{leg}\", \"SKIP\", reason)\n            # R3-02 状态矩阵的具名边界：36 格 = 槽位{saving,saving_more,dirty} × 离开{close,switch,reload}\n            # × 迟到{success,conflict,transport} × 外部修改{yes,no} 的全部可达组合（vue 轨逐格成账）。\n            import notebook_checkpoint_matrix as _mx\n            for _slot, _leave, _late, _ext in _mx.all_cells():\n                record(f\"N-02.vm-ckpt-{_slot}-{_leave}-{_late}\" + (\"-ext\" if _ext else \"\"), \"SKIP\", reason + \"；矩阵格\")\n            for leg in (\"contains\", \"wholeword\", \"matchcase\", \"chapter-range\", \"jump\", \"paging-api\", \"crossbook-search\"):\n                record(f\"N-03.vm-{leg}\", \"SKIP\", reason)\n            for leg in (\"export-txt\", \"export-json\", \"export-md\", \"import-restore\", \"import-conflict\", \"import-reject\",\n                        \"import-shared-summary\"):\n                record(f\"N-04.vm-{leg}\", \"SKIP\", reason)\n            # N-05 是 API 腿（两 profile 同跑）：导入语料取 book_id，前件由代理捕获。\n            vm_corpus = os.path.join(out_dir, \"corpus\")\n            subprocess.run([sys.executable, os.path.join(HERE, \"gen_product_corpus.py\"),",
+    "script_sha256": "aa971f74d925d2093f1bdddbb18ddbc00b744c3e67f6d765e8919fda91bd5039"
+  },
+  "self_test_exit": 0,
+  "self_test_stdout": "{\"self_test\": \"PASS\", \"checks\": {\"baseline_pass\": true, \"over_10s_rejected\": true, \"missing_leaf_not_run\": true, \"empty_evidence_rejected\": true, \"unexpected_receipt_rejected\": true, \"empty_collect_rejected\": true, \"mixed_script_rejected\": true, \"wrong_case_rejected\": true, \"child_not_run_exit3\": true}}",
+  "delivery": {
+    "sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+    "binary": {
+      "path": "C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/a01-09787d8d-back.exe",
+      "sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c"
+    },
+    "ui": {
+      "path": "D:/autostack/plan-artifacts/reader-017/build/ui-a01.json",
+      "sha256": "161857128352206feb722d63b946ae4e882691d89311077832d883a138e9eb3c"
+    },
+    "engine_manifest": {
+      "path": "D:/autostack/plan-artifacts/reader-017/build/ws/a01/src/assets/engine-assets/manifest.json",
+      "sha256": "6d63893e84fabac3666e134a529a21bf8ad87897a347141ee268334f940813d1"
+    },
+    "source_fingerprint": "e5c60f8a897f454ebc78bd509e6d1f364d3ca57ffe96a52dcafca609651cfc65",
+    "timings_seconds": {
+      "copy_s": 0.184,
+      "gen_vue": 202.779085,
+      "cargo_metadata_offline": 2.104,
+      "cargo_dev": 13.3056,
+      "vite_dev": 16.23444,
+      "fixtures17_gen": 0.414
+    },
+    "av_routes_sha256": "d9fbb25ceb1bee006fca849ca1bef665dfb295b892db9c3c244676d890fe6ac3",
+    "assist_engine_sha": "5883a8c786aad3c6041f353356a74edce32181e6cd6e8a626a4dd00c3d9d596c"
+  }
+}

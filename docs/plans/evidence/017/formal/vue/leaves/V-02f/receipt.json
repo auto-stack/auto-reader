@@ -1,0 +1,37 @@
+{
+  "case": "V-02f",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "bad_import_status_excerpt": "本地词典管理已装 1 部自制英汉词典甲stardict · 10 词条已启用卸载词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）格式识别：auto+ 导入词典导入被拒：missing_dir · 词典目录不存在或无权限读取（原词库未改动）",
+    "cancel_text_excerpt": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览接收方：api.dictionaryapi.dev · 提供方：free_dict_api · 用途：在线查词仅发送选区（已勾选）允许一次取消用此授权查询一次已取消授权，未发送任何外部字节；仍可本地查词联网总开关：关在线词典：关本地自定义端点：关",
+    "grant_first_use": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览接收方：api.dictionaryapi.dev · 提供方：free_dict_api · 用途：在线查词brook仅发送选区（已勾选）允许一次取消用此授权查询一次已允许一次并开启联网总开关（令牌绑定请求哈希）授权消费成功：已返回在线词条结果（该令牌再次使用将被拒绝）联网总开关：开在线词典：关本地自定义端点：关",
+    "grant_second_use": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览接收方：api.dictionaryapi.dev · 提供方：free_dict_api · 用途：在线查词brook仅发送选区（已勾选）允许一次取消用此授权查询一次已允许一次并开启联网总开关（令牌绑定请求哈希）令牌结果：grant_already_used（令牌未再次外发）联网总开关：开在线词典：关本地自定义端点：关",
+    "voice_test_status": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft Yaoyao（zh-CN）Microsoft Kangkang（zh-CN）Microsoft Mark（en-US）试听倍速 1.2×睡眠定时：无离线试听已发起（真实 WAV，时长 3183 ms）",
+    "assist_audio_player": {
+      "src": "/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643",
+      "currentSrc": "http://127.0.0.1:1957/api/reader/assist/tts-audio?key=a6e6dfa0109409ed40057fe16af26353c6cc4743609ff6b1ac37d87590502643"
+    },
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-02f/screenshots/v02f-settings-dict-consent-vue.png",
+      "sha256": "15cbee0168baba9074edd703db79ccae5841b96e2363ada2b38005aead754396"
+    },
+    "timing_phases": {
+      "prep_s": 0.1451,
+      "body_s": 2.6599,
+      "cleanup_s": 0.1659
+    }
+  },
+  "prep_s": 0.1451,
+  "child_body_s": 2.6599,
+  "cleanup_s": 0.1659,
+  "child_internal_wall_s": 3.2985,
+  "outer_wall_s": 3.8941,
+  "child_exit_code": 0
+}

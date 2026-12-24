@@ -1,0 +1,71 @@
+{
+  "case": "V-07b",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "cards_375": [
+      {
+        "id": "assist-set-dict-card",
+        "left": 20,
+        "right": 340,
+        "width": 320,
+        "okW": true,
+        "text": "本地词典管理已装 1 部自制英汉词典甲stardict · 10 词条已启用卸载词典目录或 .ifo/.mdx 文件路径（多文件可用逗号分隔）格式识别：auto+ 导入词典"
+      },
+      {
+        "id": "assist-set-consent-card",
+        "left": 20,
+        "right": 340,
+        "width": 320,
+        "okW": true,
+        "text": "在线查询授权在线词典百科维基词典目标服务：在线词典 Free Dictionary生成发送预览尚未生成预览brook仅发送选区（已勾选）允许一次取消用此授权查询一次首次外发前须确认"
+      },
+      {
+        "id": "assist-set-quota-card",
+        "left": 20,
+        "right": 340,
+        "width": 320,
+        "okW": true,
+        "text": "双语翻译与额度语言对：en → zh-CNMyMemory 公共翻译自定义兼容端点当前翻译源：MyMemory 公共翻译保存端点MyMemory 翻译：关本月已用字符：0（未设本地"
+      },
+      {
+        "id": "assist-set-voice-card",
+        "left": 20,
+        "right": 340,
+        "width": 320,
+        "okW": true,
+        "text": "离线朗读当前声音：默认系统声音Microsoft David（en-US）Microsoft Zira（en-US）Microsoft Huihui（zh-CN）Microsoft"
+      }
+    ],
+    "scroll_width_375": 375,
+    "viewport_width": 375,
+    "returned_to_shelf_hash": true,
+    "shots": [
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-07b/screenshots/v07b-settings-375-dark-vm.png",
+        "sha256": "ce3d7f71a980450d4e3f025216ea7920d343eae43930f145f8572d34a54b1775"
+      },
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-07b/screenshots/v07b-settings-1200-light-vm.png",
+        "sha256": "9ff3c816ef2ae7afa7a8a54179d316434b26a8a7b6a8aa0190b7a7e04f1ff66e"
+      }
+    ],
+    "timing_phases": {
+      "prep_s": 0.1678,
+      "body_s": 5.5312,
+      "cleanup_s": 0.1956
+    }
+  },
+  "prep_s": 0.1678,
+  "child_body_s": 5.5312,
+  "cleanup_s": 0.1956,
+  "child_internal_wall_s": 6.225,
+  "outer_wall_s": 6.842,
+  "child_exit_code": 0
+}

@@ -271,7 +271,19 @@ fn http_agent() -> &'static ureq::Agent {
     AGENT.get_or_init(|| ureq::AgentBuilder::new().redirects(3).build())
 }
 
+fn run_http_blocking<F: FnOnce() -> String>(f: F) -> String {
+    if tokio::runtime::Handle::try_current().is_ok() {
+        tokio::task::block_in_place(f)
+    } else {
+        f()
+    }
+}
+
 fn http_req(url: &str, input: &serde_json::Value) -> String {
+    run_http_blocking(|| http_req_direct(url, input))
+}
+
+fn http_req_direct(url: &str, input: &serde_json::Value) -> String {
     let method = input.get("method").and_then(|v| v.as_str()).unwrap_or("GET").to_uppercase();
     let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(8000).clamp(500, 30_000);
     let max_bytes = input.get("max_bytes").and_then(|v| v.as_u64()).unwrap_or(2_097_152).clamp(1024, 33_554_432);
@@ -2541,6 +2553,10 @@ fn online_parse(provider: &str, input: &serde_json::Value) -> String {
 }
 
 fn http_save_file(url: &str, input: &serde_json::Value, out_path: &str) -> String {
+    run_http_blocking(|| http_save_file_direct(url, input, out_path))
+}
+
+fn http_save_file_direct(url: &str, input: &serde_json::Value, out_path: &str) -> String {
     let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(20000).clamp(1000, 60_000);
     let max_bytes = input.get("max_bytes").and_then(|v| v.as_u64()).unwrap_or(33_554_432).min(67_108_864);
     let mut req = http_agent().get(url).timeout(Duration::from_millis(timeout_ms)).set("User-Agent", "AutoReader-017/1.0");
@@ -2647,6 +2663,266 @@ fn req_latest(slot_key: &str) -> String {
 
 // ── Dispatch entry point ────────────────────────────────────────────────────
 
+fn assist_query_terms_str(q: &str) -> String {
+    let mut terms: Vec<String> = Vec::new();
+    let mut push_term = |t: String| {
+        if t.is_empty() || terms.contains(&t) || terms.len() >= 24 {
+            return;
+        }
+        terms.push(t);
+    };
+    for part in q.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if part.chars().count() >= 2 {
+            push_term(part.to_lowercase());
+        }
+    }
+    let mut cjk_run: Vec<char> = Vec::new();
+    let mut flush = |run: &mut Vec<char>| {
+        if run.len() >= 2 {
+            for w in run.windows(2) {
+                let s: String = w.iter().collect();
+                if terms.len() >= 24 {
+                    break;
+                }
+                if !terms.contains(&s) {
+                    terms.push(s);
+                }
+            }
+            if run.len() <= 8 && terms.len() < 24 {
+                let full: String = run.iter().collect();
+                if !terms.contains(&full) {
+                    terms.push(full);
+                }
+            }
+        } else if run.len() == 1 && terms.len() < 24 {
+            let one: String = run.iter().collect();
+            if !terms.contains(&one) {
+                terms.push(one);
+            }
+        }
+        run.clear();
+    };
+    for ch in q.chars() {
+        let is_cjk = ('\u{3400}'..='\u{4dbf}').contains(&ch)
+            || ('\u{4e00}'..='\u{9fff}').contains(&ch)
+            || ('\u{f900}'..='\u{faff}').contains(&ch);
+        if is_cjk {
+            cjk_run.push(ch);
+        } else {
+            flush(&mut cjk_run);
+        }
+    }
+    flush(&mut cjk_run);
+    serde_json::to_string(&terms).unwrap_or_else(|_| "[]".to_string())
+}
+
+fn assist_audio_text_str(raw: &str, input: &serde_json::Value) -> String {
+    let skip_paren = input.get("skip_paren").and_then(|v| v.as_i64()).unwrap_or(0) == 1;
+    let mut s = raw.trim().to_string();
+    if skip_paren {
+        let mut out = String::new();
+        let mut depth: i32 = 0;
+        for ch in s.chars() {
+            if ch == '(' || ch == '\u{ff08}' {
+                depth += 1;
+            } else if ch == ')' || ch == '\u{ff09}' {
+                if depth > 0 {
+                    depth -= 1;
+                } else {
+                    out.push(ch);
+                }
+            } else if depth == 0 {
+                out.push(ch);
+            }
+        }
+        s = out.trim().to_string();
+    }
+    if let Some(arr) = input.get("map").and_then(|v| v.as_array()) {
+        for row in arr {
+            let from = row.get("word").and_then(|v| v.as_str()).unwrap_or("");
+            let to = row.get("say").and_then(|v| v.as_str()).unwrap_or("");
+            if !from.is_empty() {
+                s = s.replace(from, to);
+            }
+        }
+    }
+    format!("{{\"ok\":true,\"audio_text\":{}}}", jstr(&s))
+}
+
+
+fn epub_cfi_steps_str(steps: &[usize]) -> String {
+    let mut s = String::new();
+    for v in steps {
+        s.push_str(&format!("/{}", v));
+    }
+    s
+}
+
+fn epub_cfi_collect_groups(
+    el: roxmltree::Node<'_, '_>,
+    path_to_self: Vec<usize>,
+    root_step_offset: usize,
+    out: &mut Vec<(Vec<usize>, usize, String)>,
+) {
+    // Build logical groups over children (merge consecutive text nodes; ignore comments/PI for grouping).
+    let mut groups: Vec<(bool, Vec<roxmltree::Node<'_, '_>>)> = Vec::new(); // true = text group, false = element group
+    for ch in el.children() {
+        if ch.is_element() {
+            groups.push((false, vec![ch]));
+        } else if ch.is_text() {
+            if let Some(last) = groups.last_mut() {
+                if last.0 {
+                    last.1.push(ch);
+                    continue;
+                }
+            }
+            groups.push((true, vec![ch]));
+        }
+    }
+    let mut elem_idx = root_step_offset;
+    for (gi, (is_text, nodes)) in groups.into_iter().enumerate() {
+        let i = gi + 1;
+        if is_text {
+            let slot = 2 * i - 1;
+            let mut t = String::new();
+            for n in &nodes {
+                if let Some(s) = n.text() {
+                    t.push_str(s);
+                }
+            }
+            out.push((path_to_self.clone(), slot, t));
+        } else {
+            elem_idx += 1;
+            let ch_node = nodes[0];
+            let mut sub_path = path_to_self.clone();
+            sub_path.push(2 * elem_idx);
+            let child_root_offset = if path_to_self.is_empty() { 0 } else { 0 };
+            epub_cfi_collect_groups(ch_node, sub_path, child_root_offset, out);
+        }
+    }
+}
+
+fn epub_cfi_str(managed: &str, input: &serde_json::Value) -> String {
+    let href = input.get("href").and_then(|v| v.as_str()).unwrap_or("");
+    let quote = input.get("quote").and_then(|v| v.as_str()).unwrap_or("");
+    let ch = input.get("ch").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
+    let k = input.get("k").and_then(|v| v.as_u64()).unwrap_or(1) as usize;
+    if href.is_empty() || quote.is_empty() || ch == 0 || k == 0 || managed.is_empty() {
+        return err_json("cfi_bad_input", "managed/href/quote/ch/k required");
+    }
+    let f = match fs::File::open(managed) {
+        Ok(f) => f,
+        Err(e) => return err_detail("managed_open_failed", &e.to_string(), ""),
+    };
+    let mut z = match zip::ZipArchive::new(f) {
+        Ok(z) => z,
+        Err(e) => return err_detail("epub_zip_invalid", &e.to_string(), ""),
+    };
+    let suffix = format!("/{}", href);
+    let mut chosen: Option<usize> = None;
+    for i in 0..z.len() {
+        if let Ok(zf) = z.by_index(i) {
+            let nm = zf.name().to_string();
+            if nm == href || nm.ends_with(&suffix) {
+                chosen = Some(i);
+                break;
+            }
+        }
+    }
+    let idx = match chosen {
+        Some(i) => i,
+        None => return err_detail("chapter_zip_entry_missing", href, ""),
+    };
+    let mut xml = String::new();
+    {
+        use std::io::Read as _;
+        let mut zf = match z.by_index(idx) {
+            Ok(zf) => zf,
+            Err(e) => return err_detail("chapter_zip_open_failed", &e.to_string(), ""),
+        };
+        if zf.read_to_string(&mut xml).is_err() {
+            return err_json("chapter_read_failed", "chapter XHTML not valid UTF-8");
+        }
+    }
+    let doc = match roxmltree::Document::parse(&xml) {
+        Ok(d) => d,
+        Err(e) => return err_detail("cfi_xml_parse_failed", &e.to_string(), ""),
+    };
+    let root = doc.root_element();
+    let mut root_offset = 0usize;
+    // If root has no <head> first element child, HTML parser inserts <head> shifting body to 2nd child.
+    let mut first_is_head = false;
+    for ch in root.children() {
+        if ch.is_element() {
+            first_is_head = ch.tag_name().name() == "head";
+            break;
+        }
+    }
+    if !first_is_head {
+        root_offset = 1;
+    }
+    // Collect starting from root children: root itself has path []; apply root_offset on direct element children of root.
+    let mut groups: Vec<(Vec<usize>, usize, String)> = Vec::new();
+    epub_cfi_collect_groups(root, Vec::new(), root_offset, &mut groups);
+
+    let mut flat = String::new();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for (_, _, t) in &groups {
+        let s0 = flat.len();
+        flat.push_str(t);
+        spans.push((s0, flat.len()));
+    }
+    let mut occ: Option<(usize, usize)> = None;
+    let mut cnt = 0usize;
+    for (m_start, m_s) in flat.match_indices(quote) {
+        cnt += 1;
+        if cnt == k {
+            occ = Some((m_start, m_start + m_s.len()));
+            break;
+        }
+    }
+    let (ms, me) = match occ {
+        Some(v) => v,
+        None => return err_json("cfi_quote_occ_not_found", "kth quote occurrence not found in chapter DOM text"),
+    };
+    let mut gs_opt: Option<usize> = None;
+    let mut ge_opt: Option<usize> = None;
+    for i in 0..groups.len() {
+        let (a0, a1) = spans[i];
+        if gs_opt.is_none() && a0 <= ms && ms < a1 {
+            gs_opt = Some(i);
+        }
+        if me > a0 && me <= a1 {
+            ge_opt = Some(i);
+            break;
+        }
+    }
+    let (gs_i, ge_i) = match (gs_opt, ge_opt) {
+        (Some(a), Some(b)) => (a, b),
+        _ => return err_json("cfi_group_span_missing", "quote span outside DOM text groups"),
+    };
+    let ts = &groups[gs_i].2;
+    let te = &groups[ge_i].2;
+    let ls_b = ms - spans[gs_i].0;
+    let le_b = me - spans[ge_i].0;
+    if !ts.is_char_boundary(ls_b) || !te.is_char_boundary(le_b) || ls_b > ts.len() || le_b > te.len() {
+        return err_json("cfi_char_boundary_err", "offset not on char boundary");
+    }
+    let off_s16 = ts[..ls_b].encode_utf16().count();
+    let off_e16 = te[..le_b].encode_utf16().count();
+    let ps = &groups[gs_i].0;
+    let pe = &groups[ge_i].0;
+    let mut cp = 0usize;
+    while cp < ps.len() && cp < pe.len() && ps[cp] == pe[cp] {
+        cp += 1;
+    }
+    let common_part = epub_cfi_steps_str(&ps[..cp]);
+    let st_str = format!("{}/{}:{}", epub_cfi_steps_str(&ps[cp..]), groups[gs_i].1, off_s16);
+    let en_str = format!("{}/{}:{}", epub_cfi_steps_str(&pe[cp..]), groups[ge_i].1, off_e16);
+    let cfi = format!("epubcfi(/6/{}!{},{},{})", 2 * ch, common_part, st_str, en_str);
+    format!("{{\"ok\":true,\"cfi\":{}}}", jstr(&cfi))
+}
+
 pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>) -> String {
     let op = op.as_ref();
     let a = a.as_ref();
@@ -2663,8 +2939,22 @@ pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>
             }
         }
         "version" => format!("{{\"ok\":true,\"version\":{}}}", jstr(ASSIST_PARSER_VERSION)),
+
         "sha256" => format!("{{\"ok\":true,\"sha256\":{}}}", jstr(&sha256_str(a))),
         "urlencode" => format!("{{\"ok\":true,\"value\":{}}}", jstr(&urlencode(a))),
+        "query_terms" => assist_query_terms_str(a),
+        "json_escape" => {
+            let ser = serde_json::to_string(a).unwrap_or_else(|_| "\"\"".to_string());
+            ser[1..ser.len().saturating_sub(1)].to_string()
+        }
+        "epub_cfi" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            epub_cfi_str(a, &input)
+        }
+        "audio_text" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            assist_audio_text_str(a, &input)
+        },
         "urldecode" => {
             let bytes = urldecode(a);
             format!("{{\"ok\":true,\"value\":{}}}", jstr(&String::from_utf8_lossy(&bytes)))
@@ -2744,6 +3034,7 @@ pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>
             dict_unload(&input)
         }
         "dict_cache_stats" => dict_cache_stats(),
+        "char_len" => format!("{{\"ok\":true,\"chars\":{}}}", a.chars().count()),
         "fs_copy_staging" => {
             let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
             fs_copy_to_staging(a, &input)

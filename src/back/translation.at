@@ -20,14 +20,14 @@ fn tr_cfg_default() str {
 fn tr_int(o JsonValue, k str, def int) int {
     var v int = def
     try {
-        if k == "mm_timeout_ms" { v = o.mm_timeout_ms }
-        else if k == "mm_monthly_char_limit" { v = o.mm_monthly_char_limit }
-        else if k == "mm_usage_chars" { v = o.mm_usage_chars }
-        else if k == "mm_quota_exhausted" { v = o.mm_quota_exhausted }
-        else if k == "co_monthly_char_limit" { v = o.co_monthly_char_limit }
-        else if k == "co_timeout_ms" { v = o.co_timeout_ms }
-        else if k == "co_usage_chars" { v = o.co_usage_chars }
-        else if k == "co_usage_tokens" { v = o.co_usage_tokens }
+        if k == "mm_timeout_ms" { let __ivs str = "" + o.mm_timeout_ms; v = __ivs.to_int() }
+        else if k == "mm_monthly_char_limit" { let __ivs str = "" + o.mm_monthly_char_limit; v = __ivs.to_int() }
+        else if k == "mm_usage_chars" { let __ivs str = "" + o.mm_usage_chars; v = __ivs.to_int() }
+        else if k == "mm_quota_exhausted" { let __ivs str = "" + o.mm_quota_exhausted; v = __ivs.to_int() }
+        else if k == "co_monthly_char_limit" { let __ivs str = "" + o.co_monthly_char_limit; v = __ivs.to_int() }
+        else if k == "co_timeout_ms" { let __ivs str = "" + o.co_timeout_ms; v = __ivs.to_int() }
+        else if k == "co_usage_chars" { let __ivs str = "" + o.co_usage_chars; v = __ivs.to_int() }
+        else if k == "co_usage_tokens" { let __ivs str = "" + o.co_usage_tokens; v = __ivs.to_int() }
     } catch { v = def }
     return v
 }
@@ -45,6 +45,11 @@ fn tr_str(o JsonValue, k str, def str) str {
         else if k == "co_usage_month" { v = "" + o.co_usage_month }
         else if k == "default_src" { v = "" + o.default_src }
         else if k == "default_tgt" { v = "" + o.default_tgt }
+        else if k == "provider" { v = "" + o.provider }
+        else if k == "src_lang" { v = "" + o.src_lang }
+        else if k == "tgt_lang" { v = "" + o.tgt_lang }
+        else if k == "shortcut_translate" { v = "" + o.shortcut_translate }
+        else if k == "shortcut_bilingual" { v = "" + o.shortcut_bilingual }
     } catch { v = def }
     return v
 }
@@ -436,9 +441,9 @@ fn tr_usage_chars(provider str, cfg_raw str) int {
 fn tr_mark_usage(provider str, add_chars int, add_tokens int, set_quota_exhausted int) str {
     let cfg_raw str = tr_cfg_internal()
     if provider == "custom_openai" {
-        let u0 str = tr_usage_chars("custom_openai", cfg_raw)
+        let u0 int = tr_usage_chars("custom_openai", cfg_raw)
         u0 = u0 + add_chars
-        let t0 str = tr_int(json.parse(cfg_raw), "co_usage_tokens", 0)
+        let t0 int = tr_int(json.parse(cfg_raw), "co_usage_tokens", 0)
         t0 = t0 + add_tokens
         let mon str = current_month_tag()
         let patch str = "{\"co_usage_chars\":"
@@ -450,7 +455,7 @@ fn tr_mark_usage(provider str, add_chars int, add_tokens int, set_quota_exhauste
         patch = patch + "}"
         return translation_config_set(patch)
     }
-    let u1 str = tr_usage_chars("mymemory", cfg_raw)
+    let u1 int = tr_usage_chars("mymemory", cfg_raw)
     u1 = u1 + add_chars
     let qe int = set_quota_exhausted
     let mon1 str = current_month_tag()
@@ -560,10 +565,9 @@ fn tr_one_call(provider str, text str, src str, tgt str, grant_id str) str {
     }
     let pkind str = "openai_chat"
     if prov == "mymemory" { pkind = "mymemory" }
-    let pin str = "{\"body_text\":\""
+    var pin str = "{\"body_text\":\""
     pin = pin + json_escape("" + hr.body)
-    pin = pin + "\"}"
-    pin = pin + ",\"status\":"
+    pin = pin + "\",\"status\":"
     pin = pin + st.to_string()
     pin = pin + "}"
     let praw str = ac_engine("online_parse", pkind, pin)
@@ -582,7 +586,7 @@ fn tr_one_call(provider str, text str, src str, tgt str, grant_id str) str {
     let translated str = ""
     translated = translated + po.translated_text
     var tok int = 0
-    try { tok = po.usage_tokens } catch { tok = 0 }
+    try { let __ivt1 str = "" + po.usage_tokens; tok = __ivt1.to_int() } catch { tok = 0 }
     let _uok str = tr_mark_usage(prov, t.len(), tok, 0)
     let out str = "{\"ok\":true,\"translated\":\""
     out = out + json_escape(translated)
@@ -614,7 +618,7 @@ fn tr_cache_key(provider str, model str, src str, tgt str, text str) str {
     raw = raw + "|"
     raw = raw + tgt
     raw = raw + "|"
-    raw = raw + text
+    raw = raw + ac_sha256(text)
     return ac_sha256(raw)
 }
 
@@ -709,7 +713,10 @@ fn string_list_add(arr_json str, val str) str {
     if string_list_has(arr_json, val) {
         return arr_json
     }
-    let escv str = json_escape(val)
+    let qot str = "\""
+    var escv str = qot
+    escv = escv + json_escape(val)
+    escv = escv + "\""
     if arr_json == "[]" {
         let __rets2 str = "["
         __rets2 = __rets2 + escv
@@ -1062,7 +1069,7 @@ pub fn context_lookup_run(input_json str) str {
     try { let m0 str = "" + o.mode; if m0 != "" { mode = m0 } } catch { mode = "auto" }
     try { grant_id = "" + o.grant_id } catch { grant_id = "" }
     try { let s0 str = "" + o.session_id; if s0 != "" { sid = s0 } } catch { }
-    try { sel_seq = o.sel_seq } catch { sel_seq = 0 }
+    try { let __ivt2 str = "" + o.sel_seq; sel_seq = __ivt2.to_int() } catch { sel_seq = 0 }
     try { let r0 str = "" + o.request_id; if r0 != "" { req_id = r0 } } catch { }
     if before.len() > 600 {
         before = before.substr(before.len() - 600, 600)
@@ -1128,7 +1135,6 @@ pub fn context_lookup_run(input_json str) str {
                     let pin str = "{\"body_text\":\""
                     pin = pin + json_escape("" + hr.body)
                     pin = pin + "\"}"
-                    pin = pin + "}"
                     let praw str = ac_engine("online_parse", "openai_chat", pin)
                     let po = json.parse(praw)
                     if po.ok == true {

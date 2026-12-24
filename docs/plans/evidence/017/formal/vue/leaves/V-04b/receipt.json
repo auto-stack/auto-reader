@@ -1,0 +1,41 @@
+{
+  "case": "V-04b",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "qa_answer_head": "林岚在清晨离开山口，带着一只旧布包，沿溪岸向小村走去",
+    "ui_citation_jump": {
+      "quote": "林岚在清晨离开山口，带着一只旧布包，沿溪岸向小村走去",
+      "range_text": "林岚在清晨离开山口，带着一只旧布包，沿溪岸向小村走去",
+      "exact": true,
+      "cfi": "epubcfi(/6/2!/4/2/4[p1],/1:0,/1:26)",
+      "spine_index": 1,
+      "occ_in_block": 1,
+      "ts": 1798078961716
+    },
+    "occ1_cfi": "epubcfi(/6/2!/4/2/6[p2],/1:0,/1:42)",
+    "occ2_cfi": "epubcfi(/6/2!/4/2/6[p2],/1:78,/1:120)",
+    "distinct_cfi_for_occ2": true,
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-04b/screenshots/v04b-shell-qa-citations-vue.png",
+      "sha256": "5d7e3491d883362f362e5cd08637d864a1cbb202a42b6b85d9be91201d21b2d4"
+    },
+    "timing_phases": {
+      "prep_s": 0.1369,
+      "body_s": 2.3545,
+      "cleanup_s": 0.1438
+    }
+  },
+  "prep_s": 0.1369,
+  "child_body_s": 2.3545,
+  "cleanup_s": 0.1438,
+  "child_internal_wall_s": 2.9527,
+  "outer_wall_s": 3.5911,
+  "child_exit_code": 0
+}

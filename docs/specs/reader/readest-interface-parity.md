@@ -136,3 +136,22 @@ Vue 等待文档挂载的请求保留 1200 毫秒，PDF 宿主页首次装载超
 - 阅读工作区：非 EPUB 的新格式进入 015 阅读壳文档表面；`engine-adapter` 在表面内呈现按能力清单裁剪的操作——漫画（CBZ/CBR）工具条含单页、双页、条漫、装订方向（RTL/LTR）、缩放/适屏、页书签、缩略图、重试本页、跳过/下一页、上一页及当前原始页/总页/模式/书签数文本徽标，纯图像页不出现文字选区浮条与文字批注入口；文本新格式保留原有选区高亮浮条与阅读页操作；HTML/MHTML 表面左下角显示净化说明横幅（内容来自 `/api/reader/web-sanitize` 真实统计与类别解释）。
 - 有声书配对：EPUB 表面左下工具区（格式徽标上方，`left:12px; bottom:64px`）提供“有声书配对”入口与对话框；入口仅 EPUB 挂载且 `z-index:20` 低于 015 样式抽屉 `z-30`，不遮挡抽屉作用域按钮，抽屉打开时抽屉控件优先命中。支持本地路径列表与浏览器文件选择上传（流式音频票据）、音轨探测（时长与音章数）、书章与音章锚下拉选择、映射预览（含未配对书章与多余音章提示）、换轨前 `<audio controls>` 原生试听、确认生效、取消保留原映射、解除本章/全部以及缺失音轨红色状态提示；面板文案明确“取消保留原映射”“解除不动用户原件”“音轨缺失仍可继续阅读”。
 - 视口/主题/键盘与实机证据：漫画与文本/配对表面覆盖 1200×800、480×900 与 375 宽度，明暗设置经 015 会话设置命令应用且不改变当前位置；输入框/文本域聚焦时 ArrowRight 不翻页。两端实机截图、任务读回与独立复审证据见 `docs/reports/reader-016.md`（含工作阶段与复审后修复实测数据）。能力未覆盖项明确不在 UI 冒称：网络播客/OPDS 在线流（019/020）、TTS 合成语音与播放进度跟随/睡眠定时（017）、Notes 未授权新类型共享正文（本地草稿保留）。
+
+## READER-017 SD-04 助读动作、窄屏、禁止态与恢复实证
+
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。参考基准为 Readest v0.12.16（固定提交 `3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3`）的 `Annotator` 浮条、`DictionaryResultsView`、`FootnotePopup`、`TranslatorPopup` 与词典/服务设置分组；以下为 Reader 自有视觉 token 下的真实交付子集与实机证据，不借对齐之名标全量完成。
+
+| 范畴 | 当前界面与行为 | 实证 |
+|---|---|---|
+| 选区浮条与查词卡 | EPUB 选区浮条在复制/高亮等既有按钮旁提供 `[data-sb-assist="lookup"]`、`[data-sb-assist="translate"]`、`[data-sb-assist="read"]`。查词卡 `[data-assist-panel]` 展示查询词、本地多源词条（音标/释义/词形来源）、在线源逐源状态、候选词按钮（`[data-suggest-word]`）、发音代理与底部来源状态徽标（`[data-source-verified]` / `data-save-source-enabled`）及「加入生词本」「写笔记」。面板关闭用 `display:none` 保留容器而非销毁节点，Escape 或「×」关闭并归还焦点（`__readerAssistPanelOpen:false`） | V-01b、V-02f、V-07c |
+| PDF 查词与双语旁栏 | PDF 宿主页工具条含 `#assist-dict`/`#assist-tr`/`#assist-tts`（无核验文字选区时 `disabled`）与 `#assist-bi`；查词卡在 `#assist-pdf-panel-wrap [data-assist-panel]` 渲染，PDF range 原件复核通过显示 `source_verified:true` 与禁用存来源说明；双语写入右侧旁栏 `#assist-pdf-side`（`hidden` 切换、`aria-pressed` 同步），不改 PDF 文字层 span | V-01d |
+| 阅读壳助读抽屉 | 阅读页顶栏 `#as-top-toggle` 开关助读面板；四 tab `#as-tab-lookup`/`#as-tab-qa`/`#as-tab-tts`/`#as-tab-vocab` 切换对应 `#as-pane-*`。查词 tab 支持手动词输入、显式来源提案读入与候选点击；生词 tab 含闪卡（`#as-flash-word-box`、`#as-flash-meaning-box`）、揭示、复习评分与「写笔记→预览（`#as-note-preview-box`）→确认」流程；问答 tab 含范围徽标、引文按钮与扩范围二次确认按钮组 | V-04b、V-04d、V-06d |
+| 助读设置四卡 | `/#/settings` 内 `#assist-set-dict-card`（路径输入、格式循环、导入/坏包拒绝状态、启停/卸载）、`#assist-set-consent-card`（目标源选择、仅发选区勾选、发送预览含接收方 host、取消、允许一次签发 `g-` 令牌、用此授权查询一次与重放拒绝）、`#assist-set-quota-card`（月度额度与用量读回/重置）与 `#assist-set-voice-card`（系统声音选择、语速/睡眠、试听 WAV 状态与 `<audio>` src）。已装部数文本在导入后读回正确（修复前端 move 后再读 `drows.len()` 得到 0 的问题） | V-02f、V-07b |
+| 网络与来源禁止态 | 网络默认关闭时本地词典仍出词条，在线源显示 `network_disabled`/`provider_not_authorized`（未外发）及「重试此源」「外发授权确认」。未核验来源显示「临时查词 · 禁用存来源（原因）」并禁用加生词/写笔记按钮。坏词典包 UI 显示「导入被拒：<code>」与「原词库未改动」，词典数不变。一次性令牌首次使用与重放二次使用 UI 状态明确不同（重放被拒） | V-01c、V-01d、V-02f、V-02c |
+| 翻译失败/重试/防剧透扩范围禁止态 | 单句翻译失败卡保留原文与 `翻译未成功（原文已保留）` 和「仅重试该段」，清除上游故障后点重试成功显示译文。无证据问答只显示「未找到」类无依据提示与「扩范围」入口；点「扩范围」仅弹出确认按钮而不立即查询未读章，点确认后才检索扩大范围并出现可点引文按钮 | V-03e、V-04d |
+| 朗读三态失败与恢复 | `audio_permission_denied`、`voice_unavailable`、`audio_device_unavailable`、`audio_missing` 均进入 `error` 态，`playing=false`、音频 `paused`、高亮清零，不出现假播放；语速经 `playbackRate` 即时变化；睡眠计时停止后声道清空且无残留高亮。停止按钮清空 `src` 与 Overlayer/临时高亮且批注数不变 | V-05a、V-05b、V-05e、V-05f |
+| 一键清理、切书与会话撤销恢复 | 后端 `/api/reader/assist/command` 下发 `assist_clear` 后前端 `pollOnce` 消费：停播（`stopped`）、关闭查词面板（`__readerAssistPanelOpen:false`）、清双语 `data-assist-trans`/`data-assist-trans-error`、清临时高亮。会话从服务端 `sessions.json` 移除后 `GET /api/reader/command` 返回 `active:false`，适配器置 `window.__reader.disposed === true` 并 `assist017.dispose()` 释放面板/高亮/定时器，之后 `pollOnce()` 返回 `disposed:true` | V-07c |
+| 窄屏 375×812、明暗与草稿保护 | 1200×800 下抽屉「×」关闭按钮矩形在视口内且 `elementFromPoint` 中心自命中，`dark` 主题经真实 015 会话命令（`theme:"dark"`）与根 `dark` 类同步生效；QA 未提交草稿跨「生词本→问答」tab 往返保留，输入框内四个方向键不翻页不改草稿。375×812 下抽屉关闭按钮仍在视口内且自命中可点，点击后抽屉收起；375×812 设置页助读四卡单列排布不横向溢出，词典/授权/额度/语音控件可见可用 | V-07a、V-07b |
+
+- **实机截图**：V-01b/c/d/e/g、V-02f、V-03b/e、V-04b/d、V-05a/b/d/e/f、V-06d、V-07a/b/c 在各叶目录 `screenshots/` 保存当前表面 PNG（含 `-vue`/`-vm` 后缀）并计算 SHA-256；代表性固化截图及哈希列于 `docs/reports/reader-017.md` 与 `docs/plans/evidence/017/`。
+- **未闭合对齐边界**：Readest 桌面参考端全量 S01～S12 视觉采集/锁屏环境参考态对照仍为 008 起在案遗留项，017 不以本机 Chromium/AV WebView2 实机截图冒充 Readest 参考端像素对齐；词镜（ruby 注释/CEFR）与移动锁屏/车载播放条不在本期界面内。

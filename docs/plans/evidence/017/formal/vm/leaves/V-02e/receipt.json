@@ -1,0 +1,38 @@
+{
+  "case": "V-02e",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "eng_nld_entry_count": 7714,
+    "eng_nld_book_head": "<div>/<font color=\"gray\">buk</font>/<br>\n</div>",
+    "mdx_enc2_entry_count": 5587,
+    "mdx_enc2_lookups": {
+      "account for": {
+        "headword": "account for",
+        "def_len": 3409
+      },
+      "put down": {
+        "headword": "put down",
+        "def_len": 10086
+      }
+    },
+    "sample_sha256_verified": true,
+    "timing_phases": {
+      "prep_s": 0.1365,
+      "body_s": 0.1729,
+      "cleanup_s": 0.1255
+    }
+  },
+  "prep_s": 0.1365,
+  "child_body_s": 0.1729,
+  "cleanup_s": 0.1255,
+  "child_internal_wall_s": 0.7637,
+  "outer_wall_s": 1.3588,
+  "child_exit_code": 0
+}

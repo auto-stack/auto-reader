@@ -1,0 +1,482 @@
+{
+  "status": "PASS",
+  "exit_code": 0,
+  "parents": {
+    "V-01": {
+      "status": "PASS",
+      "ac": "AC-01",
+      "desc": "选区/重复句/脚注/PDF/TXT 来源复核、临时查词禁存来源、纯图禁态、迟到请求拒绝",
+      "cases": [
+        "V-01a",
+        "V-01b",
+        "V-01c",
+        "V-01d",
+        "V-01e",
+        "V-01f",
+        "V-01g"
+      ]
+    },
+    "V-02": {
+      "status": "PASS",
+      "ac": "AC-01",
+      "desc": "本地词典导入/词形/候选词/真实容器、坏包与非首批容器拒绝、零外发与一次性/持久在线授权、设置 UI",
+      "cases": [
+        "V-02a",
+        "V-02b",
+        "V-02c",
+        "V-02d",
+        "V-02e",
+        "V-02f"
+      ]
+    },
+    "V-03": {
+      "status": "PASS",
+      "ac": "AC-02",
+      "desc": "选区与章节双语显示层隔离、代码/公式跳过、逐书偏好、双服务切换、额度/失败/取消/缓存重建与原文保留",
+      "cases": [
+        "V-03a",
+        "V-03b",
+        "V-03c",
+        "V-03d",
+        "V-03e"
+      ]
+    },
+    "V-04": {
+      "status": "PASS",
+      "ac": "AC-02",
+      "desc": "按进度防剧透检索、引文逐条原件复核与跳回、扩范围二次确认、语境词典授权粒度、问答零写 Notes",
+      "cases": [
+        "V-04a",
+        "V-04b",
+        "V-04c",
+        "V-04d"
+      ]
+    },
+    "V-05": {
+      "status": "PASS",
+      "ac": "AC-03",
+      "desc": "真实离线 TTS 发声/标记/瞬时高亮/播放控制/睡眠/恢复/权限与坏源不假播放、016 配对接管与缺轨、离线预合成清单",
+      "cases": [
+        "V-05a",
+        "V-05b",
+        "V-05c",
+        "V-05d",
+        "V-05e",
+        "V-05f",
+        "V-05g"
+      ]
+    },
+    "V-06": {
+      "status": "PASS",
+      "ac": "AC-04",
+      "desc": "生词按义分卡与多出处例句去重、复习持久化、Notes 预览确认前零写入、歧义提交重试对账收敛、改文后回访",
+      "cases": [
+        "V-06a",
+        "V-06b",
+        "V-06c",
+        "V-06d"
+      ]
+    },
+    "V-07": {
+      "status": "PASS",
+      "ac": "AC-05",
+      "desc": "1200×800/375×812 明暗与键盘焦点草稿恢复、设置窄屏可读退出、批量清空与撤销会话释放（支撑独立终审复演）",
+      "cases": [
+        "V-07a",
+        "V-07b",
+        "V-07c"
+      ]
+    }
+  },
+  "cases": {
+    "V-01a": {
+      "case": "V-01a",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 1.3728,
+      "child_body_s": 0.2235,
+      "prep_s": 0.1345,
+      "cleanup_s": 0.1063,
+      "detail": "ok"
+    },
+    "V-01b": {
+      "case": "V-01b",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 6.6079,
+      "child_body_s": 5.4288,
+      "prep_s": 0.1337,
+      "cleanup_s": 0.134,
+      "detail": "ok"
+    },
+    "V-01c": {
+      "case": "V-01c",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 7.1594,
+      "child_body_s": 5.8865,
+      "prep_s": 0.1255,
+      "cleanup_s": 0.141,
+      "detail": "ok"
+    },
+    "V-01d": {
+      "case": "V-01d",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 6.4106,
+      "child_body_s": 5.1147,
+      "prep_s": 0.1305,
+      "cleanup_s": 0.19,
+      "detail": "ok"
+    },
+    "V-01e": {
+      "case": "V-01e",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 6.4127,
+      "child_body_s": 5.1294,
+      "prep_s": 0.1353,
+      "cleanup_s": 0.1469,
+      "detail": "ok"
+    },
+    "V-01f": {
+      "case": "V-01f",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 2.5064,
+      "child_body_s": 1.1891,
+      "prep_s": 0.1541,
+      "cleanup_s": 0.1402,
+      "detail": "ok"
+    },
+    "V-01g": {
+      "case": "V-01g",
+      "parent": "V-01",
+      "status": "PASS",
+      "outer_wall_s": 7.9443,
+      "child_body_s": 6.7363,
+      "prep_s": 0.1217,
+      "cleanup_s": 0.1353,
+      "detail": "ok"
+    },
+    "V-02a": {
+      "case": "V-02a",
+      "parent": "V-02",
+      "status": "PASS",
+      "outer_wall_s": 1.4639,
+      "child_body_s": 0.2312,
+      "prep_s": 0.1338,
+      "cleanup_s": 0.1318,
+      "detail": "ok"
+    },
+    "V-02b": {
+      "case": "V-02b",
+      "parent": "V-02",
+      "status": "PASS",
+      "outer_wall_s": 1.5546,
+      "child_body_s": 0.297,
+      "prep_s": 0.1354,
+      "cleanup_s": 0.1216,
+      "detail": "ok"
+    },
+    "V-02c": {
+      "case": "V-02c",
+      "parent": "V-02",
+      "status": "PASS",
+      "outer_wall_s": 4.167,
+      "child_body_s": 2.9141,
+      "prep_s": 0.1341,
+      "cleanup_s": 0.1556,
+      "detail": "ok"
+    },
+    "V-02d": {
+      "case": "V-02d",
+      "parent": "V-02",
+      "status": "PASS",
+      "outer_wall_s": 3.3857,
+      "child_body_s": 2.2075,
+      "prep_s": 0.13,
+      "cleanup_s": 0.1182,
+      "detail": "ok"
+    },
+    "V-02e": {
+      "case": "V-02e",
+      "parent": "V-02",
+      "status": "PASS",
+      "outer_wall_s": 1.3588,
+      "child_body_s": 0.1729,
+      "prep_s": 0.1365,
+      "cleanup_s": 0.1255,
+      "detail": "ok"
+    },
+    "V-02f": {
+      "case": "V-02f",
+      "parent": "V-02",
+      "status": "PASS",
+      "outer_wall_s": 7.9684,
+      "child_body_s": 6.707,
+      "prep_s": 0.1417,
+      "cleanup_s": 0.1781,
+      "detail": "ok"
+    },
+    "V-03a": {
+      "case": "V-03a",
+      "parent": "V-03",
+      "status": "PASS",
+      "outer_wall_s": 2.4337,
+      "child_body_s": 1.2478,
+      "prep_s": 0.1238,
+      "cleanup_s": 0.1252,
+      "detail": "ok"
+    },
+    "V-03b": {
+      "case": "V-03b",
+      "parent": "V-03",
+      "status": "PASS",
+      "outer_wall_s": 6.9485,
+      "child_body_s": 5.7092,
+      "prep_s": 0.136,
+      "cleanup_s": 0.1305,
+      "detail": "ok"
+    },
+    "V-03c": {
+      "case": "V-03c",
+      "parent": "V-03",
+      "status": "PASS",
+      "outer_wall_s": 1.2791,
+      "child_body_s": 0.115,
+      "prep_s": 0.1267,
+      "cleanup_s": 0.1244,
+      "detail": "ok"
+    },
+    "V-03d": {
+      "case": "V-03d",
+      "parent": "V-03",
+      "status": "PASS",
+      "outer_wall_s": 1.7486,
+      "child_body_s": 0.5587,
+      "prep_s": 0.1237,
+      "cleanup_s": 0.1261,
+      "detail": "ok"
+    },
+    "V-03e": {
+      "case": "V-03e",
+      "parent": "V-03",
+      "status": "PASS",
+      "outer_wall_s": 6.167,
+      "child_body_s": 4.9489,
+      "prep_s": 0.1202,
+      "cleanup_s": 0.156,
+      "detail": "ok"
+    },
+    "V-04a": {
+      "case": "V-04a",
+      "parent": "V-04",
+      "status": "PASS",
+      "outer_wall_s": 1.4993,
+      "child_body_s": 0.2642,
+      "prep_s": 0.1599,
+      "cleanup_s": 0.1177,
+      "detail": "ok"
+    },
+    "V-04b": {
+      "case": "V-04b",
+      "parent": "V-04",
+      "status": "PASS",
+      "outer_wall_s": 7.3594,
+      "child_body_s": 6.1739,
+      "prep_s": 0.1223,
+      "cleanup_s": 0.1394,
+      "detail": "ok"
+    },
+    "V-04c": {
+      "case": "V-04c",
+      "parent": "V-04",
+      "status": "PASS",
+      "outer_wall_s": 1.3793,
+      "child_body_s": 0.1765,
+      "prep_s": 0.1424,
+      "cleanup_s": 0.1339,
+      "detail": "ok"
+    },
+    "V-04d": {
+      "case": "V-04d",
+      "parent": "V-04",
+      "status": "PASS",
+      "outer_wall_s": 7.3194,
+      "child_body_s": 6.0141,
+      "prep_s": 0.1369,
+      "cleanup_s": 0.1982,
+      "detail": "ok"
+    },
+    "V-05a": {
+      "case": "V-05a",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 6.5034,
+      "child_body_s": 5.2918,
+      "prep_s": 0.129,
+      "cleanup_s": 0.1355,
+      "detail": "ok"
+    },
+    "V-05b": {
+      "case": "V-05b",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 7.4463,
+      "child_body_s": 6.2934,
+      "prep_s": 0.1253,
+      "cleanup_s": 0.1276,
+      "detail": "ok"
+    },
+    "V-05c": {
+      "case": "V-05c",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 1.6319,
+      "child_body_s": 0.4515,
+      "prep_s": 0.1281,
+      "cleanup_s": 0.1079,
+      "detail": "ok"
+    },
+    "V-05d": {
+      "case": "V-05d",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 6.8041,
+      "child_body_s": 5.6109,
+      "prep_s": 0.1454,
+      "cleanup_s": 0.1252,
+      "detail": "ok"
+    },
+    "V-05e": {
+      "case": "V-05e",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 5.8497,
+      "child_body_s": 4.6243,
+      "prep_s": 0.1434,
+      "cleanup_s": 0.1639,
+      "detail": "ok"
+    },
+    "V-05f": {
+      "case": "V-05f",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 6.3299,
+      "child_body_s": 5.1325,
+      "prep_s": 0.1318,
+      "cleanup_s": 0.1326,
+      "detail": "ok"
+    },
+    "V-05g": {
+      "case": "V-05g",
+      "parent": "V-05",
+      "status": "PASS",
+      "outer_wall_s": 1.5542,
+      "child_body_s": 0.3808,
+      "prep_s": 0.1577,
+      "cleanup_s": 0.0997,
+      "detail": "ok"
+    },
+    "V-06a": {
+      "case": "V-06a",
+      "parent": "V-06",
+      "status": "PASS",
+      "outer_wall_s": 2.0083,
+      "child_body_s": 0.8083,
+      "prep_s": 0.1632,
+      "cleanup_s": 0.1098,
+      "detail": "ok"
+    },
+    "V-06b": {
+      "case": "V-06b",
+      "parent": "V-06",
+      "status": "PASS",
+      "outer_wall_s": 2.0619,
+      "child_body_s": 0.8602,
+      "prep_s": 0.1378,
+      "cleanup_s": 0.1278,
+      "detail": "ok"
+    },
+    "V-06c": {
+      "case": "V-06c",
+      "parent": "V-06",
+      "status": "PASS",
+      "outer_wall_s": 1.4429,
+      "child_body_s": 0.2075,
+      "prep_s": 0.1602,
+      "cleanup_s": 0.1062,
+      "detail": "ok"
+    },
+    "V-06d": {
+      "case": "V-06d",
+      "parent": "V-06",
+      "status": "PASS",
+      "outer_wall_s": 7.567,
+      "child_body_s": 6.2711,
+      "prep_s": 0.1733,
+      "cleanup_s": 0.1364,
+      "detail": "ok"
+    },
+    "V-07a": {
+      "case": "V-07a",
+      "parent": "V-07",
+      "status": "PASS",
+      "outer_wall_s": 7.7758,
+      "child_body_s": 6.5406,
+      "prep_s": 0.1336,
+      "cleanup_s": 0.1437,
+      "detail": "ok"
+    },
+    "V-07b": {
+      "case": "V-07b",
+      "parent": "V-07",
+      "status": "PASS",
+      "outer_wall_s": 6.842,
+      "child_body_s": 5.5312,
+      "prep_s": 0.1678,
+      "cleanup_s": 0.1956,
+      "detail": "ok"
+    },
+    "V-07c": {
+      "case": "V-07c",
+      "parent": "V-07",
+      "status": "PASS",
+      "outer_wall_s": 6.3156,
+      "child_body_s": 5.053,
+      "prep_s": 0.146,
+      "cleanup_s": 0.1564,
+      "detail": "ok"
+    }
+  },
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "counts": {
+    "expected": 36,
+    "receipts": 36,
+    "pass": 36,
+    "fail": 0,
+    "not_run": 0
+  },
+  "errors": [],
+  "profile": "vm",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-017\\build\\a01-delivery.json",
+  "occupancy": {
+    "resource_wait_s": 0.04,
+    "aborted": false,
+    "occupancy_at_start": {
+      "unknown": false,
+      "count": 0,
+      "procs": []
+    },
+    "occupancy_at_end": {
+      "unknown": false,
+      "count": 0,
+      "procs": []
+    }
+  },
+  "total_outer_wall_s": 164.636
+}

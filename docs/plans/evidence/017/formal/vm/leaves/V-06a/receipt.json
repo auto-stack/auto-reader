@@ -1,0 +1,39 @@
+{
+  "case": "V-06a",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "card1_id": "18f40f73-c732-43d3-80e7-293407a6b10b",
+    "card2_id": "18f40f73-caff-40d0-8197-aa4641a07e7b",
+    "distinct_cards": true,
+    "examples_on_card1": 2,
+    "dup_example_rejected": true,
+    "review_after_restart": {
+      "level": 0,
+      "due_sec": 1798079201,
+      "reviews": 2,
+      "last_grade": "again"
+    },
+    "notes_before_after": [
+      0,
+      0
+    ],
+    "timing_phases": {
+      "prep_s": 0.1632,
+      "body_s": 0.8083,
+      "cleanup_s": 0.1098
+    }
+  },
+  "prep_s": 0.1632,
+  "child_body_s": 0.8083,
+  "cleanup_s": 0.1098,
+  "child_internal_wall_s": 1.3924,
+  "outer_wall_s": 2.0083,
+  "child_exit_code": 0
+}

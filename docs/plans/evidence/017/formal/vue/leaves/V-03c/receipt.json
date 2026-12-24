@@ -1,0 +1,39 @@
+{
+  "case": "V-03c",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "quota_stopped": "quota_exhausted",
+    "quota_loopback_total_at_end": 5,
+    "quota_sent_exact": "1 verified above",
+    "quota_codes": [
+      true,
+      "quota_exhausted",
+      "not_sent_after_stop"
+    ],
+    "partial_codes": {
+      "f1": null,
+      "f2": "http_status",
+      "f3": null
+    },
+    "retry_new_requests": 1,
+    "retry_f2_ok": true,
+    "timing_phases": {
+      "prep_s": 0.1347,
+      "body_s": 0.1272,
+      "cleanup_s": 0.1334
+    }
+  },
+  "prep_s": 0.1347,
+  "child_body_s": 0.1272,
+  "cleanup_s": 0.1334,
+  "child_internal_wall_s": 0.7102,
+  "outer_wall_s": 1.3021,
+  "child_exit_code": 0
+}

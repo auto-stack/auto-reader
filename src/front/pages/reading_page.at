@@ -606,7 +606,7 @@ fn as_build_lookup_rows(raw str) List {
                 let line str = as_first_line_txt(pt)
                 var row_s str = line
                 row_s = row_s + "（"
-                let __c0 str = row_s
+                var __c0 str = row_s
                 __c0 = __c0 + pname
                 __c0 = __c0 + "）"
                 row_s = __c0
@@ -622,7 +622,7 @@ fn as_build_lookup_rows(raw str) List {
                 var ph str = ""
                 try { ph = "" + pr.phonetic } catch { ph = "" }
                 let head_t str = prov + " 在线"
-                let __c1 str = ph
+                var __c1 str = ph
                 __c1 = __c1 + " "
                 __c1 = __c1 + as_first_line_txt(def_txt)
                 let body_t str = __c1
@@ -692,30 +692,30 @@ fn as_cite_rows_of(raw str) List {
             var bm int = 1
             try { bm = c.block_match_index } catch { bm = 1 }
             var cj str = "{\"chapter\":"
-            let __c2 str = cj
+            var __c2 str = cj
             __c2 = __c2 + sp.to_string()
             __c2 = __c2 + ",\"spine_index\":"
             cj = __c2
-            let __c3 str = cj
+            var __c3 str = cj
             __c3 = __c3 + sp.to_string()
             __c3 = __c3 + ",\"quote\":\""
             __c3 = __c3 + esc_json(q)
             cj = __c3
-            let __c4 str = cj
+            var __c4 str = cj
             __c4 = __c4 + "\",\"line_text\":\""
             __c4 = __c4 + esc_json(lt)
             cj = __c4
             cj = cj + "\",\"occ_in_block\":"
-            let __c5 str = cj
+            var __c5 str = cj
             __c5 = __c5 + ob.to_string()
             __c5 = __c5 + ",\"block_match_index\":"
             cj = __c5
-            let __c6 str = cj
+            var __c6 str = cj
             __c6 = __c6 + bm.to_string()
             __c6 = __c6 + "}"
             cj = __c6
             var lbl str = "第 "
-            let __c7 str = lbl
+            var __c7 str = lbl
             __c7 = __c7 + sp.to_string()
             __c7 = __c7 + " 章 · "
             __c7 = __c7 + q
@@ -3542,7 +3542,7 @@ widget reading_page {
                             prj = ""
                         }
                         if prj != "" {
-                            let pr = json.parse(library_json_input(prj))
+                            var pr = json.parse(library_json_input(prj))
                             if pr != null {
                                 if json.has_key(pr, "locator") && pr.locator != null {
                                     try {
@@ -3688,6 +3688,7 @@ widget reading_page {
             .as_last_ch = .chapter_num
 
 
+        }
         .AssistToggle -> {
             if .as_open {
                 .as_open = false
@@ -3753,18 +3754,18 @@ widget reading_page {
             } else {
                 let sid str = .epub_sid
                 var ij str = "{\"query\":\"" + esc_json(q)
-                let __c0 str = ij
+                var __c0 str = ij
                 __c0 = __c0 + "\",\"lang\":\"en\",\"session_id\":\""
                 __c0 = __c0 + esc_json(sid)
                 __c0 = __c0 + "\""
                 ij = __c0
-                let __c1 str = ij
+                var __c1 str = ij
                 __c1 = __c1 + ",\"book_id\":\""
                 __c1 = __c1 + .route_id
                 __c1 = __c1 + "\",\"sel_seq\":0}"
                 ij = __c1
                 if .as_last_loc_json != "" && .as_last_quote == q {
-                    let __c2 str = ij.substr(0, ij.len() - 1)
+                    var __c2 str = ij.substr(0, ij.len() - 1)
                     __c2 = __c2 + ",\"locator_json\":\""
                     __c2 = __c2 + esc_json(.as_last_loc_json)
                     __c2 = __c2 + "\"}"
@@ -3791,18 +3792,18 @@ widget reading_page {
                         }
                         let ec int = ro.external_sent_count
                         if ro.found == true {
-                            let __c3 str = "已找到释义（外部请求数："
+                            var __c3 str = "已找到释义（外部请求数："
                             __c3 = __c3 + ec.to_string()
                             __c3 = __c3 + "）"
                             .as_lookup_summary = __c3
                         } else {
-                            let __c4 str = "未找到完全匹配（外部请求数："
+                            var __c4 str = "未找到完全匹配（外部请求数："
                             __c4 = __c4 + ec.to_string()
                             __c4 = __c4 + "）"
                             .as_lookup_summary = __c4
                         }
                     } else {
-                        let __c5 str = "查询未成功："
+                        var __c5 str = "查询未成功："
                         __c5 = __c5 + ("" + ro.code)
                         __c5 = __c5 + "（原文与阅读进度保留）"
                         .as_lookup_summary = __c5
@@ -3821,11 +3822,11 @@ widget reading_page {
         .AssistContextIn -> {
             let w str = .as_word_input.trim()
             if w != "" {
-                let __c6 str = "{\"word\":\""
+                var __c6 str = "{\"word\":\""
                 __c6 = __c6 + esc_json(w)
                 __c6 = __c6 + "\",\"mode\":\"auto\""
                 var ij str = __c6
-                let __c7 str = ij
+                var __c7 str = ij
                 __c7 = __c7 + ",\"session_id\":\""
                 __c7 = __c7 + esc_json(.epub_sid)
                 __c7 = __c7 + "\",\"sel_seq\":0}"
@@ -3847,16 +3848,16 @@ widget reading_page {
             var q str = .as_last_quote.trim()
             if q == "" { q = .as_word_input.trim() }
             if q != "" {
-                let __c8 str = "[{\"id\":\"s1\",\"text\":\""
+                var __c8 str = "[{\"id\":\"s1\",\"text\":\""
                 __c8 = __c8 + esc_json(q)
                 __c8 = __c8 + "\",\"tag\":\"p\"}]"
                 let items_s str = __c8
-                let __c9 str = "{\"book_id\":\""
+                var __c9 str = "{\"book_id\":\""
                 __c9 = __c9 + .route_id
                 __c9 = __c9 + "\",\"items_json\":\""
                 __c9 = __c9 + esc_json(items_s)
                 var ij str = __c9
-                let __c10 str = ij
+                var __c10 str = ij
                 __c10 = __c10 + "\",\"src_lang\":\""
                 __c10 = __c10 + .as_src_lang
                 __c10 = __c10 + "\",\"tgt_lang\":\""
@@ -3864,7 +3865,7 @@ widget reading_page {
                 __c10 = __c10 + "\"}"
                 ij = __c10
                 if .as_bi_provider != "" {
-                    let __c11 str = ij.substr(0, ij.len() - 1)
+                    var __c11 str = ij.substr(0, ij.len() - 1)
                     __c11 = __c11 + ",\"provider\":\""
                     __c11 = __c11 + .as_bi_provider
                     __c11 = __c11 + "\"}"
@@ -3899,28 +3900,28 @@ widget reading_page {
                 var word str = .as_word_input.trim()
                 if word == "" { word = .as_last_quote }
                 let mean str = .as_first_gloss
-                let __c12 str = "{\"word\":\""
+                var __c12 str = "{\"word\":\""
                 __c12 = __c12 + esc_json(word)
                 __c12 = __c12 + "\",\"meaning\":\""
                 __c12 = __c12 + esc_json(mean)
                 var ij str = __c12
-                let __c13 str = ij
+                var __c13 str = ij
                 __c13 = __c13 + "\",\"book_id\":\""
                 __c13 = __c13 + .route_id
                 __c13 = __c13 + "\",\"chapter\":"
                 ij = __c13
-                let __c14 str = ij
+                var __c14 str = ij
                 __c14 = __c14 + .as_last_ch.to_string()
                 __c14 = __c14 + ",\"locator_json\":\""
                 __c14 = __c14 + esc_json(.as_last_loc_for_notes)
                 ij = __c14
                 ij = ij + "\",\"para_pi\":"
-                let __c15 str = ij
+                var __c15 str = ij
                 __c15 = __c15 + .as_last_para_pi.to_string()
                 __c15 = __c15 + ",\"quote\":\""
                 __c15 = __c15 + esc_json(.as_last_quote)
                 ij = __c15
-                let __c16 str = ij
+                var __c16 str = ij
                 __c16 = __c16 + "\",\"sentence\":\""
                 __c16 = __c16 + esc_json(.as_last_quote)
                 __c16 = __c16 + "\",\"source_verified\":1}"
@@ -3933,23 +3934,23 @@ widget reading_page {
                         var last_ex str = ""
                         for ex in ro.card.examples { last_ex = "" + ex.ex_id }
                         .as_example_id = last_ex
-                        let __c17 str = "生词本操作完成（card_id："
+                        var __c17 str = "生词本操作完成（card_id："
                         __c17 = __c17 + .as_card_id
                         __c17 = __c17 + "）"
                         .as_vocab_action_msg = __c17
                         if ro.duplicate == true {
-                            let __c18 str = "同词同源已去重，未重复建卡（"
+                            var __c18 str = "同词同源已去重，未重复建卡（"
                             __c18 = __c18 + .as_card_id
                             __c18 = __c18 + "）"
                             .as_vocab_action_msg = __c18
                         } else {
                             if ro.added_example == true {
-                                let __c19 str = "已追加新出处例句到已有卡（"
+                                var __c19 str = "已追加新出处例句到已有卡（"
                                 __c19 = __c19 + .as_card_id
                                 __c19 = __c19 + "）"
                                 .as_vocab_action_msg = __c19
                             } else {
-                                let __c20 str = "已加入生词本（新卡 "
+                                var __c20 str = "已加入生词本（新卡 "
                                 __c20 = __c20 + .as_card_id
                                 __c20 = __c20 + "）"
                                 .as_vocab_action_msg = __c20
@@ -3967,7 +3968,7 @@ widget reading_page {
             if .as_save_source {
                 .AssistAddVocab()
                 if .as_card_id != "" {
-                    let __c21 str = "{\"card_id\":\""
+                    var __c21 str = "{\"card_id\":\""
                     __c21 = __c21 + .as_card_id
                     __c21 = __c21 + "\",\"example_id\":\""
                     __c21 = __c21 + .as_example_id
@@ -4000,7 +4001,7 @@ widget reading_page {
                     let st str = "" + it.status
                     if st == "confirmed" {
                         let nid str = "" + it.note_id
-                        let __c22 str = "已写入 Notes（ID："
+                        var __c22 str = "已写入 Notes（ID："
                         __c22 = __c22 + nid
                         __c22 = __c22 + "）"
                         .as_note_status = __c22
@@ -4035,11 +4036,11 @@ widget reading_page {
             var payload str = pld
             payload = payload + ",\"index\":"
             payload = payload + (.chapter_num - 1).to_string()
-            let __c23 str = payload
+            var __c23 str = payload
             __c23 = __c23 + ",\"provider\":\""
             __c23 = __c23 + esc_json(.as_bi_provider)
             payload = __c23
-            let __c24 str = payload
+            var __c24 str = payload
             __c24 = __c24 + "\",\"src_lang\":\""
             __c24 = __c24 + .as_src_lang
             __c24 = __c24 + "\",\"tgt_lang\":\""
@@ -4067,19 +4068,19 @@ widget reading_page {
                 .as_qa_answer = "请输入问题"
             } else {
                 let bsh str = as_book_hash_of(.route_id)
-                let __c25 str = "{\"book_id\":\""
+                var __c25 str = "{\"book_id\":\""
                 __c25 = __c25 + .route_id
                 __c25 = __c25 + "\",\"source_hash\":\""
                 __c25 = __c25 + bsh
                 var ij str = __c25
-                let __c26 str = ij
+                var __c26 str = ij
                 __c26 = __c26 + "\",\"query\":\""
                 __c26 = __c26 + esc_json(q)
                 __c26 = __c26 + "\",\"current_chapter\":"
                 ij = __c26
                 ij = ij + .chapter_num.to_string()
                 if .as_qa_tok != "" {
-                    let __c27 str = ij
+                    var __c27 str = ij
                     __c27 = __c27 + ",\"scope_token\":\""
                     __c27 = __c27 + esc_json(.as_qa_tok)
                     __c27 = __c27 + "\""
@@ -4103,7 +4104,7 @@ widget reading_page {
                         }
                         .as_qa_can_expand = ro.can_expand_scope == true
                         let mx int = ro.max_chapter
-                        let __c28 str = "取证范围：第 1 至第 "
+                        var __c28 str = "取证范围：第 1 至第 "
                         __c28 = __c28 + mx.to_string()
                         __c28 = __c28 + " 章"
                         .as_qa_scope = __c28
@@ -4118,11 +4119,11 @@ widget reading_page {
         }
         .AssistQaExpandConfirm -> {
             var ij str = "{\"book_id\":\"" + .route_id
-            let __c29 str = ij
+            var __c29 str = ij
             __c29 = __c29 + "\",\"current_chapter\":"
             __c29 = __c29 + .chapter_num.to_string()
             ij = __c29
-            let __c30 str = ij
+            var __c30 str = ij
             __c30 = __c30 + ",\"requested_chapter\":"
             __c30 = __c30 + .as_qa_total_ch.to_string()
             __c30 = __c30 + ",\"confirm\":1}"
@@ -4141,7 +4142,7 @@ widget reading_page {
         }
         .AssistQaCiteJump(cj_v str) -> {
             var pl str = "{\"citation\":"
-            let __c31 str = pl
+            var __c31 str = pl
             __c31 = __c31 + cj_v
             __c31 = __c31 + "}"
             pl = __c31
@@ -4151,50 +4152,50 @@ widget reading_page {
         .AssistTtsStartSel -> {
             var q str = .as_last_quote.trim()
             if q == "" { q = .as_word_input.trim() }
-            let __c32 str = "{\"source_kind\":\""
+            var __c32 str = "{\"source_kind\":\""
             __c32 = __c32 + .as_tts_source
             __c32 = __c32 + "\""
             var pl str = __c32
             if q != "" {
-                let __c33 str = pl
+                var __c33 str = pl
                 __c33 = __c33 + ",\"quote\":\""
                 __c33 = __c33 + esc_json(q)
                 __c33 = __c33 + "\""
                 pl = __c33
             }
             pl = pl + "}"
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", pl)
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts", pl)
             .as_tts_state = "loading"
             .as_tts_info = "已从选区下发朗读指令（合成与播放状态稍后读回）"
         }
         .AssistTtsStartFirst -> {
-            let __c34 str = "{\"source_kind\":\""
+            var __c34 str = "{\"source_kind\":\""
             __c34 = __c34 + .as_tts_source
             __c34 = __c34 + "\",\"sentence_index\":0}"
             let pl str = __c34
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", pl)
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts", pl)
             .as_tts_state = "loading"
             .as_tts_info = "已从本章首句下发朗读指令"
         }
         .AssistTtsToggle -> {
             if .as_tts_state == "playing" || .as_tts_state == "loading" {
-                let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"pause\"}")
+                let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", "{\"cmd\":\"pause\"}")
                 .as_tts_state = "paused"
             } else {
-                let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"resume\"}")
+                let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", "{\"cmd\":\"resume\"}")
                 .as_tts_state = "loading"
             }
         }
         .AssistTtsPrev -> {
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"prev\"}")
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", "{\"cmd\":\"prev\"}")
             .as_tts_state = "loading"
         }
         .AssistTtsNext -> {
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"next\"}")
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", "{\"cmd\":\"next\"}")
             .as_tts_state = "loading"
         }
         .AssistTtsStop -> {
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"stop\"}")
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", "{\"cmd\":\"stop\"}")
             .as_tts_state = "stopped"
             .as_tts_info = "已停止播放（句位已保存）"
         }
@@ -4203,12 +4204,12 @@ widget reading_page {
             if .as_tts_rate_x100 == 80 { rx = 100 } else if .as_tts_rate_x100 == 100 { rx = 120 } else if .as_tts_rate_x100 == 120 { rx = 150 } else { rx = 80 }
             .as_tts_rate_x100 = rx
             .as_tts_rate_label = as_rate_label_of(rx)
-            let __c35 str = "{\"cmd\":\"rate\",\"rate_x100\":"
+            var __c35 str = "{\"cmd\":\"rate\",\"rate_x100\":"
             __c35 = __c35 + rx.to_string()
             __c35 = __c35 + "}"
             let pl str = __c35
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", pl)
-            let __a36_1 str = "{\"tts_rate_x100\":"
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", pl)
+            var __a36_1 str = "{\"tts_rate_x100\":"
             __a36_1 = __a36_1 + rx.to_string()
             __a36_1 = __a36_1 + "}"
             let _s str = assistApiPost("/api/reader/assist/settings", __a36_1)
@@ -4218,22 +4219,22 @@ widget reading_page {
             var sec int = 0
             if sv > 0 { sec = sv }
             .as_sleep_sec_cur = sec
-            let __c37 str = "{\"cmd\":\"sleep\",\"sleep_seconds\":"
+            var __c37 str = "{\"cmd\":\"sleep\",\"sleep_seconds\":"
             __c37 = __c37 + sec.to_string()
             __c37 = __c37 + "}"
             let pl str = __c37
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", pl)
-            let __c38 str = "睡眠定时："
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", pl)
+            var __c38 str = "睡眠定时："
             __c38 = __c38 + sec.to_string()
             __c38 = __c38 + " 秒"
             .as_tts_sleep_label = __c38
         }
         .AssistTtsSleepSent -> {
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", "{\"cmd\":\"sleep\",\"after_sentence\":true}")
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", "{\"cmd\":\"sleep\",\"after_sentence\":true}")
             .as_tts_sleep_label = "睡眠定时：本句结束后停"
         }
         .AssistTtsRestore -> {
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", "{\"restore\":true}")
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts", "{\"restore\":true}")
             .as_tts_info = "已请求从上次实际发声句锚恢复"
         }
         .AssistTtsSrcCycle -> {
@@ -4242,23 +4243,23 @@ widget reading_page {
         }
         .AssistTtsVoicePick(vid str) -> {
             .as_tts_voice = vid
-            let __c39 str = "{\"cmd\":\"voice\",\"voice_id\":\""
+            var __c39 str = "{\"cmd\":\"voice\",\"voice_id\":\""
             __c39 = __c39 + esc_json(vid)
             __c39 = __c39 + "\"}"
             let pl str = __c39
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts_ctrl", pl)
-            let __a40_1 str = "{\"tts_voice_id\":\""
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts_ctrl", pl)
+            var __a40_1 str = "{\"tts_voice_id\":\""
             __a40_1 = __a40_1 + esc_json(vid)
             __a40_1 = __a40_1 + "\"}"
             let _s str = assistApiPost("/api/reader/assist/settings", __a40_1)
             .as_tts_info = "已切换朗读声音"
         }
         .AssistTtsDownloadCh -> {
-            let __c41 str = "{\"download_chapter\":true,\"source\":\""
+            var __c41 str = "{\"download_chapter\":true,\"source\":\""
             __c41 = __c41 + .as_tts_source
             __c41 = __c41 + "\"}"
             let pl str = __c41
-            let _c str = assistCmdEnqueue(as_tts_sid(), "assist_tts", pl)
+            let _c str = assistCmdEnqueue(.epub_sid, "assist_tts", pl)
             .as_tts_info = "已下发章离线预合成请求（全部句校验通过后才发布离线清单）"
         }
         .AssistTtsRefreshState -> {
@@ -4270,7 +4271,7 @@ widget reading_page {
                     let st_s str = "" + st.state
                     .as_tts_state = st_s
                     let si int = st.sentence_index
-                    let __c42 str = "引擎回报状态："
+                    var __c42 str = "引擎回报状态："
                     __c42 = __c42 + st_s
                     __c42 = __c42 + "，句序 "
                     __c42 = __c42 + si.to_string()
@@ -4320,7 +4321,7 @@ widget reading_page {
                             let rv int = c.review.reviews
                             var lg str = ""
                             try { lg = "" + c.review.last_grade } catch { lg = "" }
-                            let __c43 str = "等级 "
+                            var __c43 str = "等级 "
                             __c43 = __c43 + lv.to_string()
                             __c43 = __c43 + " · 复习 "
                             __c43 = __c43 + rv.to_string()
@@ -4338,7 +4339,7 @@ widget reading_page {
                         }
                         cur_i = cur_i + 1
                     }
-                    let __c44 str = (idx + 1).to_string()
+                    var __c44 str = (idx + 1).to_string()
                     __c44 = __c44 + " / "
                     __c44 = __c44 + total.to_string()
                     .as_flash_counter = __c44
@@ -4357,7 +4358,7 @@ widget reading_page {
         }
         .AssistVocabGrade(g_v str) -> {
             if .as_flash_cid != "" {
-                let __c45 str = "{\"card_id\":\""
+                var __c45 str = "{\"card_id\":\""
                 __c45 = __c45 + .as_flash_cid
                 __c45 = __c45 + "\",\"grade\":\""
                 __c45 = __c45 + g_v
@@ -4370,7 +4371,7 @@ widget reading_page {
         }
         .AssistVocabRevisit -> {
             if .as_flash_cid != "" {
-                let __c46 str = "/api/reader/assist/vocab/revisit?card_id="
+                var __c46 str = "/api/reader/assist/vocab/revisit?card_id="
                 __c46 = __c46 + .as_flash_cid
                 __c46 = __c46 + "&example_id="
                 __c46 = __c46 + .as_flash_exid
@@ -4386,18 +4387,18 @@ widget reading_page {
                         let q str = "" + lo.quote
                         let sp0 str = "" + lo.resource.spine_index
                         var cj str = "{\"spine_index\":"
-                        let __c47 str = cj
+                        var __c47 str = cj
                         __c47 = __c47 + sp0
                         __c47 = __c47 + ",\"chapter\":"
                         cj = __c47
-                        let __c48 str = cj
+                        var __c48 str = cj
                         __c48 = __c48 + sp0
                         __c48 = __c48 + ",\"quote\":\""
                         __c48 = __c48 + esc_json(q)
                         __c48 = __c48 + "\",\"occ_in_block\":1}"
                         cj = __c48
                         var pl str = "{\"citation\":"
-                        let __c49 str = pl
+                        var __c49 str = pl
                         __c49 = __c49 + cj
                         __c49 = __c49 + "}"
                         pl = __c49
@@ -4405,7 +4406,7 @@ widget reading_page {
                     } else {
                         if ro.needs_relocate == true { .as_needs_reloc = true }
                         let kep str = "" + ro.kept_excerpt
-                        let __c50 str = "需重新定位（保留摘录："
+                        var __c50 str = "需重新定位（保留摘录："
                         __c50 = __c50 + kep
                         __c50 = __c50 + "）"
                         .as_flash_status = __c50
@@ -4415,7 +4416,7 @@ widget reading_page {
         }
         .AssistVocabNotePrev -> {
             if .as_flash_cid != "" {
-                let __c51 str = "{\"card_id\":\""
+                var __c51 str = "{\"card_id\":\""
                 __c51 = __c51 + .as_flash_cid
                 __c51 = __c51 + "\",\"example_id\":\""
                 __c51 = __c51 + .as_flash_exid
@@ -4437,7 +4438,7 @@ widget reading_page {
         }
         .AssistTtsSpeakWord -> {
             if .as_flash_word != "" {
-                let __c52 str = "{\"text\":\""
+                var __c52 str = "{\"text\":\""
                 __c52 = __c52 + esc_json(.as_flash_word)
                 __c52 = __c52 + "\",\"voice_id\":\""
                 __c52 = __c52 + esc_json(.as_tts_voice)
@@ -4454,7 +4455,7 @@ widget reading_page {
                     }
                 } catch { .as_flash_status = "发音请求失败" }
             }
-        }}
+        }
         // A card is an alternate projection of the same source. Never rewrite
         // the chapter or derive a paragraph by splitting on card headings.
         .AdLoad(raw str, target str, card str) -> {

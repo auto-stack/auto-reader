@@ -45,7 +45,8 @@ def run_timed(cmd, cwd, env, log_path, label):
 def sync_manifest_hashes(assets_root: Path):
     mp = assets_root / "manifest.json"
     m = json.loads(mp.read_text("utf-8"))
-    for fn in ("engine-adapter.js", "pdf-host.js", "pdf-host.html", "assist-engine-017.js", "format-adapter-016.js"):
+    names = set(m["files"].keys()) | {"engine-adapter.js", "pdf-host.js", "pdf-host.html", "assist-engine-017.js", "format-adapter-016.js"}
+    for fn in sorted(names):
         p = assets_root / fn
         if p.is_file():
             m["files"][fn] = sha_file(p)
@@ -273,7 +274,7 @@ def main():
             conf = call("/api/reader/audiobook/confirm", book_id=pbid, draft_id=prep["draft_id"])
             assert conf.get("ok") or conf.get("found"), conf
 
-        routes = ["/", "/settings"]
+        routes = ["/"]
         for key in ("epub_a",):
             routes.append("/book/" + books[key]["book_id"] + "/chapter/1")
         for key in ("assist.epub", "pair.epub", "assist-txt.txt"):

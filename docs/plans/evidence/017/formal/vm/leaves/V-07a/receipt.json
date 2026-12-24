@@ -1,0 +1,63 @@
+{
+  "case": "V-07a",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "geo1200": {
+      "closeRect": {
+        "x": 1136,
+        "y": 72,
+        "r": 1184,
+        "b": 100
+      },
+      "closeSelfHit": true,
+      "pair": null
+    },
+    "narrow375": {
+      "x": 311,
+      "y": 128,
+      "r": 359,
+      "b": 156,
+      "vw": 375,
+      "vh": 812,
+      "inViewport": true,
+      "selfHit": true
+    },
+    "draft_roundtrip": "未提交草稿：溪边暗号",
+    "url_unchanged_arrows": true,
+    "dark_class_added": true,
+    "engine_theme_dark": "dark",
+    "closed_via_click": true,
+    "shots": [
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-07a/screenshots/v07a-1200-light-drawer-vm.png",
+        "sha256": "5a13d82cd099fe2a68bd204efcab563cda2e650c2985f6be9d0da827a00fb46c"
+      },
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-07a/screenshots/v07a-1200-dark-drawer-vm.png",
+        "sha256": "01317beb8bf934cbbcd146454ab674c2a0cf447cb13a33b7d3d76402ef50c56c"
+      },
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vm-final/leaves/V-07a/screenshots/v07a-375x812-drawer-vm.png",
+        "sha256": "0a137cd0526510fef2fd36ad1f41a427b2b6bc6a01368bd9c75929945b00df19"
+      }
+    ],
+    "timing_phases": {
+      "prep_s": 0.1336,
+      "body_s": 6.5406,
+      "cleanup_s": 0.1437
+    }
+  },
+  "prep_s": 0.1336,
+  "child_body_s": 6.5406,
+  "cleanup_s": 0.1437,
+  "child_internal_wall_s": 7.1556,
+  "outer_wall_s": 7.7758,
+  "child_exit_code": 0
+}

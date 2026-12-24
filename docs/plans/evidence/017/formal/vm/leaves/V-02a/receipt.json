@@ -1,0 +1,49 @@
+{
+  "case": "V-02a",
+  "profile": "vm",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "import_entry_counts": [
+      10,
+      38,
+      9
+    ],
+    "three_sources_found": [
+      "d-18f40f5e-4ea5-4f60-b28f-2248bec0faea",
+      "d-18f40f5e-4f0b-4a05-9bcf-bca4940bd9c7",
+      "d-18f40f5e-4f62-41ca-baef-9e6fc394c5cd"
+    ],
+    "inflections": {
+      "running": [
+        "run"
+      ],
+      "happily": [
+        "happy"
+      ]
+    },
+    "syn_creek_ok": true,
+    "mdx_link_ok": true,
+    "long_sha_field": "plain_text",
+    "longest_chars": 36050,
+    "suggestions_for_medo": [
+      "meadow"
+    ],
+    "timing_phases": {
+      "prep_s": 0.1338,
+      "body_s": 0.2312,
+      "cleanup_s": 0.1318
+    }
+  },
+  "prep_s": 0.1338,
+  "child_body_s": 0.2312,
+  "cleanup_s": 0.1318,
+  "child_internal_wall_s": 0.8266,
+  "outer_wall_s": 1.4639,
+  "child_exit_code": 0
+}

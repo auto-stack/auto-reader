@@ -1,0 +1,37 @@
+{
+  "case": "V-03b",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "applied": 6,
+    "tr_count": 6,
+    "after_sample": "\"译：第二章 断桥\"",
+    "after_attr": "data-assist-trans",
+    "after_sample_text": "第二章 断桥",
+    "cfi_text_unchanged": true,
+    "code_math_untagged": true,
+    "cleared_after_close": 0,
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-03b/screenshots/v03b-epub-bilingual-ch2-vue.png",
+      "sha256": "e0bad208e566d63b270734bb2c1a524d585d2aace2a2fa16e05c6f17c283ddf7"
+    },
+    "cost_cny": 0,
+    "timing_phases": {
+      "prep_s": 0.1395,
+      "body_s": 1.7465,
+      "cleanup_s": 0.1486
+    }
+  },
+  "prep_s": 0.1395,
+  "child_body_s": 1.7465,
+  "cleanup_s": 0.1486,
+  "child_internal_wall_s": 2.3617,
+  "outer_wall_s": 2.9587,
+  "child_exit_code": 0
+}

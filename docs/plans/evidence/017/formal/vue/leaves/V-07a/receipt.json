@@ -1,0 +1,71 @@
+{
+  "case": "V-07a",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "geo1200": {
+      "closeRect": {
+        "x": 1136,
+        "y": 72,
+        "r": 1184,
+        "b": 100
+      },
+      "closeSelfHit": true,
+      "pair": {
+        "rect": {
+          "x": 238,
+          "y": 653,
+          "w": 80,
+          "h": 25
+        },
+        "hitOk": true
+      }
+    },
+    "narrow375": {
+      "x": 311,
+      "y": 128,
+      "r": 359,
+      "b": 156,
+      "vw": 375,
+      "vh": 812,
+      "inViewport": true,
+      "selfHit": true
+    },
+    "draft_roundtrip": "未提交草稿：溪边暗号",
+    "url_unchanged_arrows": true,
+    "dark_class_added": true,
+    "engine_theme_dark": "dark",
+    "closed_via_click": true,
+    "shots": [
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07a/screenshots/v07a-1200-light-drawer-vue.png",
+        "sha256": "546f20f02e0067358726a4afb4c2bc5f9045926a4a1ccb94024a508bb463dfbb"
+      },
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07a/screenshots/v07a-1200-dark-drawer-vue.png",
+        "sha256": "633029022025ddc3fe9ce631ace0a177e9ebe9978c91f7ed18edf388c46f3ba4"
+      },
+      {
+        "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-07a/screenshots/v07a-375x812-drawer-vue.png",
+        "sha256": "70124032a0ba4a86d8b64e1ff6bd18c67f64784535b652f18c4efcc55f45d269"
+      }
+    ],
+    "timing_phases": {
+      "prep_s": 0.1332,
+      "body_s": 3.7501,
+      "cleanup_s": 0.1438
+    }
+  },
+  "prep_s": 0.1332,
+  "child_body_s": 3.7501,
+  "cleanup_s": 0.1438,
+  "child_internal_wall_s": 4.344,
+  "outer_wall_s": 4.9593,
+  "child_exit_code": 0
+}

@@ -185,3 +185,13 @@ docs/design/02-epub-engine-reading.md。
 ## READER-016 SD-02 多格式表面分派与 EPUB 兼容保留
 
 EPUB 入口、CFI/Locator 兼容、内嵌脚本拒绝与 015 显示变换保持不变；EPUB 仍传 `product.epub` 语义名（adapter 按格式给正确文件名/MIME 且 `reader_document_response` 对 EPUB 给 `application/epub+zip`），内嵌字体与 SVG 封面走 Foliate 原装载链并在 F-05 实测。非 EPUB 的新格式（MOBI/AZW/AZW3、FB2/FBZ、HTML/HTM/MHTML/MHT、CBZ/CBR）经 `format-adapter-016.js` 按服务端书目 `format` 与能力清单装载，详见 [document-formats](document-formats.md) 与 [audiobook-pairing](audiobook-pairing.md)。EPUB 内嵌 Media Overlays（SMIL `<par>` 文本锚与 `clipBegin/clipEnd`）由 sidecar 解析为 017 可消费的轨道/片段索引，不在本计划改写 EPUB 正文原件。
+
+## READER-017 SD-02 助读选区、译文隔离、脚注与瞬时跟随
+
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。本节为 017 对 EPUB 表面的增量；007/015/016 的 CFI/Locator v2、显示变换与格式分派合同不变。
+
+- **选区与来源动作**：EPUB 正文选区仍由 `engine-adapter.js` 经 `reader_locator_select` 产生会话提案并落盘；助读浮条（`[data-sb-assist="lookup|translate|read"]`）与引擎内助读面板（`[data-assist-panel]`）消费同一提案与 `locator_verify_core` 复核。查词 `quote` 必须等于该定位器的原文逐字 `quote` 且 `source_hash` 相符才给 `save_source_enabled:true`；重复句第 1/2 处按章内出现序与 CFI 区分，错 occurrence 定位与 query 不一致返回 `quote_mismatch`。旧 `sel_seq` 请求迟到返回 `stale_request`，不覆盖新选区结果（`V-01a`、`V-01b`、`V-01f`）。
+- **译文隔离（不污染正文 DOM/选区/CFI）**：EPUB 正文双语译段不写新元素节点，只写在原块元素 `data-assist-trans` 属性上，由注入 CSS `[data-assist-trans]::after { content: attr(data-assist-trans); display: block; ... }` 显示；失败段写 `data-assist-trans-error` 属性，不清除原文也不隐藏原文。译段因此不进 DOM `textContent` 搜索、不进入 DOM Selection 文本、不改变 foliate 文本节点偏移与 CFI。跳过 `pre/code/math`（含 `.katex`）与 `script/style` 等代码/公式节点。切换目标语言、关闭双语、`assist_clear` 或切章移除全部 `data-assist-trans`/`data-assist-trans-error` 属性并清理临时样式；重开原文或显隐切换后原句文本与 CFI 前后一致（`V-03b`）。目录项翻译与正文译段分离；PDF 固定版式不走 `data-assist-trans`，由 `#assist-pdf-side` 旁栏呈现。
+- **脚注弹窗内查词**：保留 `reader-rich.js` 原生脚注弹窗（`[data-ar-footnote-popup]`）的正文片段抽取、关闭按钮与焦点归还；017 不再另开 detached `<foliate-view>`，只给可见原生脚注弹窗标记 `data-footnote-popup="1"` 并监听弹窗内非折叠选区做临时查词（`locator_json=""`，`source_verified:false, save_source_enabled:false`）。UI 禁用「加入生词本/写笔记」，后端对未核验例句 `note-preview` 拒 `source_unverified`（`V-01c`）。
+- **TXT 段落查词边界**：TXT 正文段落用助读 `txt_para` 锚在受管章正文重算出现序和前后文窗口核验后给 `source_verified:true`；因核心 `locator_verify_core` 不支持 TXT canonical 文本定位器，`save_source_enabled:false`（详见 [assisted-reading](assisted-reading.md) §2）。
+- **瞬时朗读高亮与问答跳转不写批注/不改 CFI**：朗读句级高亮以独立绘制层 `[data-assist-hl]` 叠加在显示表面，暂停保留高亮、停播/切书/`assist_clear` 清除；播放前后书内批注计数不变（`V-05a`/`V-05b`）。问答引文回跳用引文自带 CFI 定位原文并用临时跳转高亮 `[data-assist-jump-hl]` 标出（定时自动清除），不写批注、不改持久阅读 locator；原句 CFI 复核在跳回前后保持一致（`V-04a`、`V-04b`）。

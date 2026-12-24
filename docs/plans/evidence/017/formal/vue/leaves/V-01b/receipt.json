@@ -1,0 +1,41 @@
+{
+  "case": "V-01b",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "card": {
+      "text": "查词结果×brook出处已按原件复核 · 可存来源/写笔记自制英汉词典甲brook  小溪；山涧 n. a small streamfree_dict_api（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源youdao_dict（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何外部字节重试此源baidu_baike（未外发）查询未成功：network_disabled 网络总开关关闭，未发送任何",
+      "sv": "true",
+      "se": "true",
+      "selSeq": 1
+    },
+    "vocab_total": 1,
+    "example_source_verified": 1,
+    "after_escape": {
+      "open": false,
+      "focusReturned": true,
+      "display": "none"
+    },
+    "shot": {
+      "path": "D:/autostack/plan-artifacts/reader-017/runs/formal-vue-final/leaves/V-01b/screenshots/v01b-epub-repeat2-lookup-vue.png",
+      "sha256": "4a47875c8a0a0802753810708532fcb9373994139eae8dcc718f813518b5eb2c"
+    },
+    "timing_phases": {
+      "prep_s": 0.164,
+      "body_s": 1.4212,
+      "cleanup_s": 0.1232
+    }
+  },
+  "prep_s": 0.164,
+  "child_body_s": 1.4212,
+  "cleanup_s": 0.1232,
+  "child_internal_wall_s": 2.0207,
+  "outer_wall_s": 2.6221,
+  "child_exit_code": 0
+}

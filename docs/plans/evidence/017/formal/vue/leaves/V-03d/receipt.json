@@ -1,0 +1,33 @@
+{
+  "case": "V-03d",
+  "profile": "vue",
+  "status": "PASS",
+  "error": "",
+  "script_sha256": "ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da",
+  "harness_sha256": "0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262",
+  "inputs_sha256": "f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e",
+  "binary_sha256": "a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c",
+  "details": {
+    "cleanup_errors": [],
+    "cancel_reason": "cancelled",
+    "requests_sent_before_cancel": 1,
+    "cancel_resp": {
+      "ok": true,
+      "code": "cancelled"
+    },
+    "cache_file": "c831f51121094a6c4e06afcbf324edd32c857b5379e2ba312b4d97aaf847bbd6.json",
+    "cache_rebuilt": true,
+    "cache_value_restored": "译：Unique cache rebuild sentence 017.",
+    "timing_phases": {
+      "prep_s": 0.1429,
+      "body_s": 0.5744,
+      "cleanup_s": 0.1457
+    }
+  },
+  "prep_s": 0.1429,
+  "child_body_s": 0.5744,
+  "cleanup_s": 0.1457,
+  "child_internal_wall_s": 1.1913,
+  "outer_wall_s": 1.7879,
+  "child_exit_code": 0
+}
