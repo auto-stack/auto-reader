@@ -1,11 +1,10 @@
 // annotation_exchange.at — READER-018 T-06 第三方标注交换（预览 + 有据转换）。
 //
-// 当前支持两类 JSON 载荷：
-//   * AutoReader 自家导出：schema=reader-annotations-export（走既有 import 核验）
-//   * Readest 导出：$format=readest-annotations（type=annotation|bookmark|excerpt；
-//     text=原句，note=批注，style/color 为 readest 高亮样式/颜色）
+// 当前仅解析 Readest 的 JSON 导出：$format=readest-annotations
+//   （type=annotation|bookmark|excerpt；text=原句，note=批注，style/color 为
+//     readest 高亮样式/颜色）。AutoReader 自家导出仍走既有 import-annotations。
 // 其它格式（ReadEra .bak、Moon+ .mrexpt）没有可验证的统一原文锚点：
-// 预览明确 unsupported，不做猜测性转换（T-06 后续工作）。
+// 后续以各自专用解析器实现，不在当前入口猜测性转换。
 //
 // 转换原则：只有 Readest 条目能在本书正文中唯一匹配到 (chapter, para,
 // occurrence) 时才生成候选并交由既有 import_annotations_json 校验；多候选/
