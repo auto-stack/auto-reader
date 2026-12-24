@@ -328,6 +328,9 @@ pub fn kind_ok(kind str) bool {
     if kind == "comment" {
         return true
     }
+    if kind == "excerpt" {
+        return true
+    }
     return false
 }
 
@@ -1237,4 +1240,55 @@ pub fn export_annotations_json(book_id str) str {
     out = out + count.to_string()
     out = out + ",\"message\":\"\"}"
     return out
+}
+
+/// POST /api/library/annotations-clear {book_id, confirm:0|1}。
+/// confirm=0 只返回 would_clear 计数、零写入；confirm=1 只删除 highlight/comment，
+/// 书签（bookmark）与摘录（excerpt）保留；共享 Notes 从不在此文件，不触碰。
+pub fn clear_annotations_json(book_id str, confirm int) str {
+    if book_id == "" { return ann_err("book_id required") }
+    let ap str = ann_path(book_id)
+    if !fs.exists(ap) {
+        return "{\"ok\":true,\"confirm_required\":true,\"would_clear\":0,\"cleared\":0,\"kept\":0,\"count\":0}"
+    }
+    let raw str = fs.read_text(ap)
+    if raw == "" { return ann_err("annotations file unreadable or empty") }
+    let verr str = valid_annotations(raw)
+    if verr != "" { return ann_err(verr) }
+    var parsed = null
+    try { parsed = json.parse(raw) } catch { return ann_err("annotations parse failed") }
+    let arr = parsed.annotations
+    let src str = "" + parsed.source_hash
+    var kept_records str = ""
+    var kept int = 0
+    var eligible int = 0
+    for it in arr {
+        let ak str = "" + it.kind
+        if ak == "bookmark" || ak == "excerpt" {
+            let rj6 str = record_emit(it)
+            if rj6 == "" { return ann_err("record locator unreadable — refusing rebuild") }
+            if kept > 0 { kept_records = kept_records + "," }
+            kept_records = kept_records + rj6
+            kept = kept + 1
+        } else {
+            eligible = eligible + 1
+        }
+    }
+    if confirm != 1 {
+        var out str = "{\"ok\":true,\"confirm_required\":true,\"would_clear\":" + eligible.to_string()
+        out = out + ",\"cleared\":0,\"kept\":" + kept.to_string() + ",\"count\":" + arr.len().to_string() + "}"
+        return out
+    }
+    if eligible == 0 {
+        var out0 str = "{\"ok\":true,\"confirm_required\":false,\"would_clear\":0,\"cleared\":0,\"kept\":" + kept.to_string()
+        out0 = out0 + ",\"count\":" + kept.to_string() + "}"
+        return out0
+    }
+    let fver int = parsed.version
+    let ua int = time.now_sec()
+    let wr str = rebuild_and_write(book_id, src, kept_records, kept, ua, fver)
+    if wr.find("\"ok\":true") < 0 { return wr }
+    var out2 str = "{\"ok\":true,\"confirm_required\":false,\"would_clear\":" + eligible.to_string()
+    out2 = out2 + ",\"cleared\":" + eligible.to_string() + ",\"kept\":" + kept.to_string() + ",\"count\":" + kept.to_string() + "}"
+    return out2
 }

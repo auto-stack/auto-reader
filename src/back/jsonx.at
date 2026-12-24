@@ -1757,7 +1757,9 @@ fn valid_ann_record(t str, start int, end int) str {
             if ks != "bookmark" {
                 if ks != "highlight" {
                     if ks != "comment" {
-                        return "annotations record kind invalid"
+                        if ks != "excerpt" {
+                            return "annotations record kind invalid"
+                        }
                     }
                 }
             }

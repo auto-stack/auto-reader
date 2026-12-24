@@ -1634,3 +1634,8 @@ pub fn library_export_original(id str) str {
 pub fn library_metadata_cover_hidden(book_id str, hidden bool) str {
     return metadata_set_cover_hidden_json(book_id, hidden)
 }
+
+#[api(method = "POST", path = "/api/library/annotations-clear")]
+pub fn library_clear_annotations(book_id str, confirm int) str {
+    return db.library_clear_annotations(book_id, confirm)
+}
