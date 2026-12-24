@@ -1,12 +1,12 @@
 ---
 plan_id: READER-017
-status: execution_done
+status: executing
 feature_name: 智能辅助阅读
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-24
 plan_revision: 1
-current_step: 7
+current_step: 0
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -156,13 +156,13 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 
 拟在 `D:/autostack/.wt/reader-017/auto-reader` 使用 `codex/reader-017-dev`。启动时记录真实基线、任务归属和交付依赖。与 015、016、018 对 `reading_page.at`、适配器、路由及公共规范的更改按单一写入者顺序接入，专属模块可并行。
 
-- [x] T-00 · work · 无前置。核对 `api.at`、声音与服务能力，冻结样本、UI 图位、权限和预期，建立上述驱动与 V-01～07 清单。AC-01～05。
+- [ ] T-00 · work · 无前置。核对 `api.at`、声音与服务能力，冻结样本、UI 图位、权限和预期，建立上述驱动与 V-01～07 清单。AC-01～05。
 - [x] T-01 · work · 依 T-00。接入 `showSelBar`、脚注、PDF 选区与来源复核，验证改选和撤销。V-01，AC-01。
-- [x] T-02 · work · 依 T-01。实现 `dictionaries.at` 及查词、词库管理，读回索引与离线结果。V-02，AC-01。
-- [x] T-03 · work · 依 T-01。实现 `translation.at` 和 `reading_query.at`，核验双语及带出处的问答。V-03～04，AC-02。
+- [ ] T-02 · work · 依 T-01。实现 `dictionaries.at` 及查词、词库管理，读回索引与离线结果。V-02，AC-01。
+- [ ] T-03 · work · 依 T-01。实现 `translation.at` 和 `reading_query.at`，核验双语及带出处的问答。V-03～04，AC-02。
 - [x] T-04 · work · 依 T-01，录音联测依 016 配对接口。完成 `read_aloud.at`、跟随、计时和释放。V-05，AC-03。
-- [x] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
-- [x] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
+- [ ] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
+- [ ] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
 - [ ] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
 - [ ] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
 - [ ] T-09 · merge · 依 T-08。核主干、留存具名证据并按 `wt-guard` 保护检查清理工作树与 scratch。AC-06。
@@ -186,3 +186,5 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 - 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 1 | task: T-04 | outcome: pass | next: T-05。范围 V-05（AC-03）。WinRT 系统离线 WAV + `<audio>` 真实播放/倍速/句锚持久化冷重启恢复/睡眠定时/`pron_map`/跳括号/坏缓存重建/三态具名失败零假播放与 016 配对音轨 Range 流式交接、离线章原子清单与 `download_capability_disabled` 完成。
 - 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 1 | task: T-05 | outcome: pass | next: T-06。范围 V-06（AC-04）。`vocabulary.at` 去重/异义分卡/多出处/复习冷重启/修订 `needs_relocate` 保留摘录与预览确认分栏（`【原文】`+`【词义/译文】`）、先 `fp_note_receipt` 后 `fp_note_capture` 的持久 `operation_id` 幂等对账完成；真实 Notes 上游 + Relay 503 歧义注入重试对账 Notes 恰 1 条且 `source.quote` 仅原文。
 - 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 1 | task: T-06 | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | next: T-07 final independent review。worktree=`D:/autostack/.wt/reader-017/auto-reader`，branch=`codex/reader-017-dev`，实际基线 `e2dd062`（原 `base_commit=ed89488` 溯源保留），work 交接 HEAD=`c0f3391b820e27dbd32f75705c1dc487ef927ede`（含实现、测试、SD-01～04、ownership、报告与固化双端证据，工作树 `git status` 干净）。 正式完整预构建：`prepare_assisted_build.py --sync`（无 `--skip-seed` 全量含新 `gen-vue`、dev cargo、Vite、seed 与 AV 路由预编译，预构建进程总墙钟 468.468s；`timings_seconds` gen_vue 202.779s / cargo_dev 13.306s / vite_dev 16.234s；AV `ace.prepared` 源码戳一致）。正式统一双端 `verify_assisted_reading.py`（官方 `a01-delivery.json` 完整 36 叶无筛选，`script_sha256=ecdf95aa43d91bf8c7770befcfc7da2f33d6d0d5cfc7cf38da2a6f51c07709da`、`harness_sha256=0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262`、`inputs_sha256=f839d4c61078e0d191c709e1383b0f0234e7db67977f70d4535f8f254c4d5d6e`、`binary_sha256=a783998d6883c2268618994a5e17c52e0ad133f71436003a82531a8bbfb5d61c` 两端完全一致）：`vue` 36/36 PASS（7 父组全 PASS、not_run=0、最大外层叶 4.9593s、统一总墙钟 88.241s、批前 `resource_wait_s=0.038s`），`vm` 36/36 PASS（7 父组全 PASS、not_run=0、最大外层叶 7.9684s、统一总墙钟 164.636s、批前 `resource_wait_s=0.04s`），两端全部单叶 `outer_wall_s <= 10.000s`，两轨独立目录回放 `--collect` 均 exit=0，`--self-test` 9 项反例全 PASS。日测体内零 cargo/rustc/gen-vue/vite。 旧回归按计划 §6 原样尝试 `verify_notebook_interop.py`（脚本零改动）：当前工具链 Windows 已退役其硬编码的 `auto run -r vm`（实测 exit code 2、0.013s，`ace.ui/vm-retired: use -r av on Windows`）与 `--server=vm`（离线 pnpm store 验证通过后仍报 `ace.backend/vm-retired: AUTO_BACKEND_IMPL=vm is retired on Windows`），按 `auto-man/docs/specs/cli/windows-run-renderers.md` 禁止回退/隐式替换，原矩阵 N-01～N-05 未执行（记为未执行/阻断而非 PASS 或实测 SKIP；脚本预置历史 SKIP 规则原文摘录附于证据 `evidence-meta.json` 供范围核对）。按 016 已归档先例（`verify_epub_product.py` 等退役 `auto run -r vm` 车道登记后以预构建组覆盖并经 r2 pass），受影响面以预构建 `--inputs` 零构建车道覆盖：`verify_reading_preferences.py` 与 `verify_document_formats.py` 双端——prefs-vue exit 0 status=None 分布 `{"PASS": 28}` 车道墙钟 50.735s；prefs-vm exit 0 status=None 分布 `{"PASS": 28}` 车道墙钟 57.064s；docfmt-vue exit 0 status=PASS 分布 `{"expected": 27, "receipts": 27, "pass": 27, "fail": 0, "not_run": 0}` 车道墙钟 138.276s；docfmt-vm exit 1 status=FAIL 分布 `{"expected": 27, "receipts": 27, "pass": 25, "fail": 2, "not_run": 0}` 车道墙钟 206.523s；docfmt-vm-full2（完整重跑） exit 1 status=FAIL 分布 `{"expected": 27, "receipts": 27, "pass": 25, "fail": 2, "not_run": 0}` 车道墙钟 160.267s。详见工作树 `docs/reports/reader-017.md`（§5 逐叶、§9 退役登记与替代回归明细）与 `docs/plans/evidence/017/`。待 review 门：AC-05 独立终审（含裁定上述退役登记与替代覆盖）；待 merge 门：AC-06 合并复验、`roadmap-v0.6.md`（保留用户 WIP）与归档/导航/ownership 链接发布、`wt-guard` 保护清理。
+
+- 2026-12-24 · stage: review | review_scope: final | plan_id: READER-017 | plan_revision: 1 | outcome: needs_fix | reviewed_commit: c0f3391b820e27dbd32f75705c1dc487ef927ede | review_doc: `docs/reviews/reader-017-r1.md` @ `88cbe1af2841580e220ab0886bb90111c98ce42c` | affected: AC-01～AC-05（重点 AC-02 网络总开关与 QA、AC-04 Notes 来源/回访；T-00/T-02/T-03/T-05/T-06 reopen，T-01/T-04 暂保留 `[x]`，work_tasks 重算 2/7、current_step 0；T-08/T-09 与 AC-06 仍留 merge） | reviewer: Kimi Code 独立 reviewer 子代理（独立上下文，非实现会话） | next: status 回 executing，bounded repair 修复 F-01 is_loopback_url userinfo 误判绕过 network_enabled=0、F-02 use_llm=1 未授权 llm_info 坏 JSON、F-03 vocab_add source_verified 默认 1/para_pi 不核验致假段锚写 Notes 且即时 needs_relocate、F-04 V-04a 进度写入非法枚举静默失败与 pch=0 回退直搜未读章，保留 reviewer V-06d 首跑 outer 10.3499s 超线记录（重测 7.9884s）后重跑干净完整双轨 ≤10s；T-00 txt_range/txt_para、LZO、MediaWiki 夹具等冻结字面差异由主代理走正式 Plan 修订（bump plan_revision 并重新绑定受影响证据）或按原字面补齐。reviewer 亲跑全量 vue 36/36 PASS（max 4.2164s、wall 88.794s、resource_wait 130.436s）、全量 vm 35/36 collector PASS（V-06d 10.3499s、wall 178.24s、resource_wait 26.512s）；旧 verify_notebook_interop.py 退役车道处理裁定非阻断；docfmt-vm 非 PASS 叶经 reviewer 4 叶 5 次定向复跑全 PASS 且 ≤8.408s（016 超时/瞬时计数裁定非阻断）。
