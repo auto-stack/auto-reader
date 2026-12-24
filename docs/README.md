@@ -11,7 +11,7 @@
 - 现实现：[书库](specs/reader/real-library.md) · [正式EPUB](specs/reader/epub-engine-reading.md) · [注释](specs/reader/reading-annotations.md) · [独立阅读](specs/reader/standalone-reading.md) · [主题](specs/theme-adoption.md) · [阅读会话与统计](specs/reader/reading-sessions-and-statistics.md)
 - 006研究：[报告](research/readest/report.md) · [矩阵](research/readest/capability-matrix.md) · [代码地图](research/readest/code-map.md) · [UI研究](research/readest/ui-study.md) · [决策](research/readest/decisions.md)
 
-## 015～021（015、016、017 已交付归档，018～021 草案）
+## 015～022（015、016、017、022 已交付归档，018～021 草案）
 
 [第二阶段设计与交接](design/10-readest-delivery.md) · [对标条目归属](research/readest/ownership.md) · [新界面图册](design/reader-ui/index.html#08-reading)
 
@@ -24,6 +24,7 @@
 | [019 书源、传输与数据管理](plans/019-sources-and-backup.md) | [导入目录、在线书库、传输队列、恢复预览](design/reader-ui/index.html#12-sources) | drafting · 0/10 |
 | [020 跨设备同步与开放生态](plans/020-sync-and-integrations.md) | [服务选择、同步队列、冲突决策、第三方连接](design/reader-ui/index.html#13-sync) | drafting · 0/10 |
 | [021 全平台适配与产品终验](plans/021-platforms-and-parity.md) | [窄屏书架、夜读、电子墨水、辅助设置](design/reader-ui/index.html#14-platforms)、[手机竖屏](design/reader-ui/index.html#15-portrait) | drafting · 0/9 |
+| [022 选区快查消费桥](plans/archived/022-quick-lookup-selection-featurepack.md) | [选区浮条「快查」、单字气泡与 `Ctrl+Shift+L` 共享系统快查](plans/archived/022-quick-lookup-selection-featurepack.md) | 已交付归档（随 AutoOS PLAN-087 终审 pass · [报告](reports/reader-022.md)） |
 
 ## 001～014 归档
 

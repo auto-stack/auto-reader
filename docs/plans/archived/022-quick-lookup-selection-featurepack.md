@@ -1,12 +1,14 @@
 ---
 plan_id: READER-022
-status: executing
+status: archived
+delivered: true
+delivery_commit: 81d737188905710d6445bc21952708c63518090e
 feature_name: Reader 选区系统级快查接入（消费 FeaturePack）
 author: [Kimi]
 created_at: 2026-12-24
 updated_at: 2026-12-24
 plan_revision: 1
-current_step: 3
+current_step: 4
 total_steps: 4
 base_branch: main
 base_commit: 242e97b
@@ -18,7 +20,7 @@ touched_goals: []
 
 # READER-022 · Reader 选区系统级快查接入（消费 FeaturePack）
 
-跨仓消费计划。主导计划与验收合同在 AutoOS：[`auto-os/docs/plans/087-system-quick-lookup-featurepack.md`](../../../auto-os/docs/plans/087-system-quick-lookup-featurepack.md)（兄弟检出相对路径，主仓位于 `D:/autostack/auto-os/docs/plans/087-system-quick-lookup-featurepack.md`）。上游服务接口契约为 `quick-lookup.fpack/1`（`auto-lookup` 仓 PLAN-001 已交付，`dd30e84`）。
+跨仓消费计划。主导计划与验收合同在 AutoOS：[`auto-os/docs/plans/archived/087-system-quick-lookup-featurepack.md`](../../../../auto-os/docs/plans/archived/087-system-quick-lookup-featurepack.md)（兄弟检出相对路径，主仓位于 `D:/autostack/auto-os/docs/plans/archived/087-system-quick-lookup-featurepack.md`）。上游服务接口契约为 `quick-lookup.fpack/1`（`auto-lookup` 仓 PLAN-001 已交付，`dd30e84`）。
 
 ## 1. 目标与范围
 
@@ -41,6 +43,14 @@ touched_goals: []
 - [x] T-01 Reader 后端 `/api/ql/open` 与 sidecar `ql_bridge` 落地
 - [x] T-02 前端浮条、单字气泡与 `Ctrl+Shift+L` 接线并同步 `manifest.json`
 - [x] T-03 预测试构建 `ql02` 与自动化验证全绿（含 Notes 选区回归）
-- [ ] T-04 独立复审并随 AutoOS PLAN-087 落回 `main`、更新 AutoOS `apps/auto-reader` gitlink
+- [x] T-04 独立复审并随 AutoOS PLAN-087 落回 `main`、更新 AutoOS `apps/auto-reader` gitlink
 
 stage: work · plan_id: READER-022 · plan_revision: r1 · status: executing · outcome: T-01/T-02/T-03 pass (5/5 cases, all <=10s) · branch: codex/plan-087-reader · commit: (本提交) · evidence: AutoOS docs/plans/evidence/087/t05-reader-verification.json (两次独立运行单例秒数分别 [0.417/0.382/2.095/1.224/0.562] 与 [0.354/0.473/2.184/1.254/0.572]（`MIX_LINE` 含 `𠮷` 生僻字终版样本与含 accept 非阻塞修复的 broker）；预测试构建 prepare_reading_build.py ql02 显式完成 gen-vue 202.212s / cargo-dev 22.099s / vite-dev 17.640s / av-all-routes 136.166s，manifest 同步修复 f1f3baa 历史漂移的 format-adapter-016.js 与 reader-focus.js 哈希) · next: 真实宿主联合复验后落回 main 并更新 AutoOS gitlink
+
+## 归档交付记录（READER-022）
+
+- **状态**：`status: archived`、`delivered: true`；代码在 `main` 的合入提交为 `81d737188905710d6445bc21952708c63518090e`（分支 rebase 到当时 `main` `8c6a351` 后 `--ff-only` 合入）。
+- **独立复审**：随主导计划 AutoOS `PLAN-087` 完成独立只读终审 **`final pass`（0 阻断）**，覆盖本分支 Reader 后端、前端与测试代码、SD-01 一致性与测试纪律（复审与复跑明细见 AutoOS `docs/reviews/plan-087-review.md`）。
+- **落地复验（rebase 后合并代码重新构建）**：rebase 到 `main`（含 `READER-017` 助读改动）后与 `assist` 模块/sidecar/浮条按钮/`api.at` 并集合并并用官方 `sync_manifest_hashes` 同步清单；显式预测试构建 `prepare_assisted_build.py --name ql03`（dev 增量）后运行 `tests/product/verify_quick_lookup.py` 5/5 全绿且均 ≤10s（单例 `0.3718s / 0.4158s / 2.3477s / 1.1103s / 0.5226s`）。证据存档 AutoOS `docs/plans/evidence/087/t05-reader-rebased-verification.json`；`inputs_sha_verified` 与 `manifest.json` 资产哈希检查均通过。
+- **Notes 与范围边界**：`daemon: "015-notes"` 与 Notes 选区批注/捕获链保持不变；快查后端 `caller` 固定 `auto-reader`、凭据不进后端/页面、空白与非法 `req_id` 零写盘零 spawn。
+- **关联报告与复审**：Reader 侧交付说明见 `docs/reports/reader-022.md`；AutoOS 主导计划归档与报告位于 `docs/plans/archived/087-system-quick-lookup-featurepack.md`、`docs/reports/plan-087.md`。
