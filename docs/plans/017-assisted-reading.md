@@ -1,12 +1,12 @@
 ---
 plan_id: READER-017
-status: executing
+status: execution_done
 feature_name: 智能辅助阅读
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 0
+current_step: 7
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -160,13 +160,13 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 
 拟在 `D:/autostack/.wt/reader-017/auto-reader` 使用 `codex/reader-017-dev`。启动时记录真实基线、任务归属和交付依赖。与 015、016、018 对 `reading_page.at`、适配器、路由及公共规范的更改按单一写入者顺序接入，专属模块可并行。
 
-- [ ] T-00 · work · 无前置。核对 `api.at`、声音与服务能力，冻结样本、UI 图位、权限和预期，建立上述驱动与 V-01～07 清单。AC-01～05。
+- [x] T-00 · work · 无前置。核对 `api.at`、声音与服务能力，冻结样本、UI 图位、权限和预期，建立上述驱动与 V-01～07 清单。AC-01～05。
 - [x] T-01 · work · 依 T-00。接入 `showSelBar`、脚注、PDF 选区与来源复核，验证改选和撤销。V-01，AC-01。
-- [ ] T-02 · work · 依 T-01。实现 `dictionaries.at` 及查词、词库管理，读回索引与离线结果。V-02，AC-01。
-- [ ] T-03 · work · 依 T-01。实现 `translation.at` 和 `reading_query.at`，核验双语及带出处的问答。V-03～04，AC-02。
+- [x] T-02 · work · 依 T-01。实现 `dictionaries.at` 及查词、词库管理，读回索引与离线结果。V-02，AC-01。
+- [x] T-03 · work · 依 T-01。实现 `translation.at` 和 `reading_query.at`，核验双语及带出处的问答。V-03～04，AC-02。
 - [x] T-04 · work · 依 T-01，录音联测依 016 配对接口。完成 `read_aloud.at`、跟随、计时和释放。V-05，AC-03。
-- [ ] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
-- [ ] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
+- [x] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
+- [x] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
 - [ ] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
 - [ ] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
 - [ ] T-09 · merge · 依 T-08。核主干、留存具名证据并按 `wt-guard` 保护检查清理工作树与 scratch。AC-06。
@@ -194,3 +194,5 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 - 2026-12-24 · stage: review | review_scope: final | plan_id: READER-017 | plan_revision: 1 | outcome: needs_fix | reviewed_commit: c0f3391b820e27dbd32f75705c1dc487ef927ede | review_doc: `docs/reviews/reader-017-r1.md` @ `88cbe1af2841580e220ab0886bb90111c98ce42c` | affected: AC-01～AC-05（重点 AC-02 网络总开关与 QA、AC-04 Notes 来源/回访；T-00/T-02/T-03/T-05/T-06 reopen，T-01/T-04 暂保留 `[x]`，work_tasks 重算 2/7、current_step 0；T-08/T-09 与 AC-06 仍留 merge） | reviewer: Kimi Code 独立 reviewer 子代理（独立上下文，非实现会话） | next: status 回 executing，bounded repair 修复 F-01 is_loopback_url userinfo 误判绕过 network_enabled=0、F-02 use_llm=1 未授权 llm_info 坏 JSON、F-03 vocab_add source_verified 默认 1/para_pi 不核验致假段锚写 Notes 且即时 needs_relocate、F-04 V-04a 进度写入非法枚举静默失败与 pch=0 回退直搜未读章，保留 reviewer V-06d 首跑 outer 10.3499s 超线记录（重测 7.9884s）后重跑干净完整双轨 ≤10s；T-00 txt_range/txt_para、LZO、MediaWiki 夹具等冻结字面差异由主代理走正式 Plan 修订（bump plan_revision 并重新绑定受影响证据）或按原字面补齐。reviewer 亲跑全量 vue 36/36 PASS（max 4.2164s、wall 88.794s、resource_wait 130.436s）、全量 vm 35/36 collector PASS（V-06d 10.3499s、wall 178.24s、resource_wait 26.512s）；旧 verify_notebook_interop.py 退役车道处理裁定非阻断；docfmt-vm 非 PASS 叶经 reviewer 4 叶 5 次定向复跑全 PASS 且 ≤8.408s（016 超时/瞬时计数裁定非阻断）。
 
 - 2026-12-24 · stage: revision | plan_id: READER-017 | plan_revision: 2 (from 1) | outcome: contract_revision_for_review | next: bounded repair verification + full official prebuild + fresh dual-profile formal runs, then r2 review with new `reviewed_commit` | reason: r1 `needs_fix`（`c0f3391b…`，Review `docs/reviews/reader-017-r1.md` @ `88cbe1af…`）要求 F-01～F-06 代码修复与 `txt_range`/`txt_para`、LZO、MediaWiki 夹具、HTTP 重定向、QA 引文/段锚字面差异走正式 Plan 修订重绑证据；本次仅修订上述列明条款并同步执行代码根修，AC-01～AC-06 编号与分母、`total_steps: 10` 不变，`status` 暂保持 `executing` 待修复正式证据完成后回 `execution_done`。
+
+- 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 2 | task: T-06（r1 needs_fix bounded repair 后重交接） | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | next: T-07 r2 independent final review (bind plan_revision: 2 and new reviewed_commit)。修复对象：r1 Review `docs/reviews/reader-017-r1.md`（`reviewed_commit` 原 `c0f3391b…`，r1 review doc commit `88cbe1af…`）。 代码与测试修复（全部落在工作树并随新 `reviewed_commit` 冻结）：① F-01 `is_loopback_url` 改为 sidecar `url_info` 严格 authority 解析（仅 http/https、拒 userinfo、host 精确 `127.0.0.1`/`localhost`/`::1`），预览 `host` 复用同解析器；`ureq` `redirects(0)` 不自动跟随跨主机 302；`V-02c` 新增非回环 LAN socket 监听反例（`http://127.0.0.1@<LAN_IP>` 下 `network_disabled` 且 LAN 0 命中、loopback 302 指向 LAN 不跟随 0 命中）全 PASS。② F-02 `finish_with_llm` 每次赋完整合法 JSON 值，`burl`/`content` 字段取值入 `try`，QA `use_llm` 授权粒度改 `selection_context`；`V-04a` 未授权 `use_llm=1` 实测 JSON 可解析回 extractive 原文且零 loopback 外发。③ F-03 `vocab_add` `source_verified` 默认 0，显式 `1` 强核验（EPUB `ac_verify_locator` 含 quote 一致、PDF `pdf_source_ok`、TXT `para_pi` 行级含 `quote`），`vocab_revisit`/`note-preview` 按同段行复核，修 `bfmt` `"manualtxt"` 拼接；`V-06a` 新增假 `para_pi=999`/`quote` 不符拒绝、缺省落 0 预览拒 `source_unverified`、合法 TXT 段锚 revisit 与真实 Notes `para_index`/`quote` 一致正负测试全 PASS。④ F-04 `set_progress_chapter` 改合法 `font_size:medium`/`line_height:comfy` 并断言写入与 readback 成功，后端 `pch<=0` 默认 `max_chapter` 夹紧为 1；`V-04a` 实测无进度 `current_chapter:3` 与存进度 `current_chapter:3` 均 `max_chapter:1`。⑤ F-06 grant 先核 `.sha` 存在再 `try` 解析字段（`grant_corrupt`/`grant_payload_mismatch`），scope 文件字段入 `try`；`V-02c`/`V-04a` 损坏 grant/scope 文件实测优雅 JSON 拒绝不 `RemoteDisconnected`。⑥ `V-06d` 轮询间隔收紧留余量，r1 首跑 `V-06d` 10.3499s 历史保留在报告与 r1 Review。⑦ 正式 Plan 修订 `plan_revision: 2`（主检出提交 `0c37a36`）就地更新 §5/§6 TXT `txt_para`+段锚、LZO 具名拒绝、MediaWiki 未跑夹具、HTTP `redirects(0)`、QA 引文 `epub_range` 等字面并附修订说明与回执；SD-01/02/03 同步一致。 新正式预构建：完整 `prepare_assisted_build.py --sync`（含新 `gen-vue`、dev cargo、Vite、seed 与全新 AV 预编译，进程总墙钟 848.885s，`timings_seconds` gen_vue 367.861s/cargo 13.491s/vite 29.396s）。新正式统一双端（官方 `a01-delivery.json` 完整 36 叶无筛选，`script_sha256=4c8b2ff54b413b666d540dbf391f0c823332f89375c3a20b318b25a56a3464ed`、`harness_sha256=0682d4ec403d61a0351e9e279f79acbc5a348c377b56409e664a43c0d3c2e262`、`inputs_sha256=a76c06764c7b950d1cefd1b10e50e533c006d60880e4e5c37fc001699faccc0b`、`binary_sha256=a962ebba02f33e6449372a05013f3c93192042e64eae88cb294f2d2487707d7d` 两端一致）：`vue` 36/36 PASS（7 父组全 PASS、max outer 6.1079s、total_wall 91.634s、resource_wait 0.046s），`vm` 36/36 PASS（7 父组全 PASS、max outer 9.0182s、total_wall 167.545s、resource_wait 0.047s），72/72 单叶 `outer_wall_s <= 10.000s`，两端独立目录 `--collect` exit 0，`--self-test` 9 项 PASS。预构建受影响旧回归已复跑：`prefs-vue exit 0 status=None `{"PASS": 28}` wall 47.832s；prefs-vm exit 0 status=None `{"PASS": 28}` wall 51.894s；docfmt-vue exit 0 status=PASS `{"expected": 27, "receipts": 27, "pass": 27, "fail": 0, "not_run": 0}` wall 75.165s；docfmt-vm exit 1 status=FAIL `{"expected": 27, "receipts": 27, "pass": 26, "fail": 1, "not_run": 0}` wall 150.396s；docfmt-vm-full2（完整重跑） exit 0 status=PASS `{"expected": 27, "receipts": 27, "pass": 27, "fail": 0, "not_run": 0}` wall 146.687s`（其中 016 `docfmt-vm` 旧套件非 PASS 项与重跑并列如实记录于报告 §9.1 与 `evidence/017/prebuilt-reg/`，016 脚本未改 oracle）。旧 `verify_notebook_interop.py` 退役车道处理（N-01～N-05 未执行非 PASS/SKIP，016 先例）保持 r1 已认可口径。所有新证据与截图已重新固化在 `docs/plans/evidence/017/` 与 `docs/reports/reader-017.md`（随本交接提交 `work 交接 HEAD=0290aa5a2287b5de68d42139a14c8167981d534b`），工作树提交后 `git status` clean。AC-01～AC-04 work 主张完成；AC-05 r2 独立终审与 AC-06 merge 待执行。
