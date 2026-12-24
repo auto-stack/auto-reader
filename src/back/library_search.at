@@ -15,7 +15,7 @@
 // 同段多次出现逐命中返回（occurrence 1-based）；query ≤200 字节。
 
 use pathx: json_escape, join, mkdirs
-use library: data_dir, books_json, book_json, chapter_json
+use library: data_dir, books_json, book_json, chapter_json, chapter_json_with_record
 use hashx: ph1
 
 fn ls_index_version() str {
@@ -72,7 +72,7 @@ fn ls_bt(b bool) str {
 }
 
 fn ls_state_default() str {
-    return "{\"version\":1,\"building\":false,\"cursor\":0,\"total\":0,\"built\":0,\"skipped\":0,\"failed\":0,\"updated_at\":0}"
+    return "{\"version\":1,\"force\":false,\"building\":false,\"cursor\":0,\"total\":0,\"built\":0,\"skipped\":0,\"failed\":0,\"updated_at\":0}"
 }
 
 fn ls_state_read() str {
@@ -87,6 +87,7 @@ fn ls_state_read() str {
         let tot int = s.total
         var out str = "{\"version\":1,\"building\":" + ls_bt(s.building) + ",\"cursor\":" + cur.to_string()
         out = out + ",\"total\":" + tot.to_string() + ",\"built\":" + ("" + s.built) + ",\"skipped\":" + ("" + s.skipped) + ",\"failed\":" + ("" + s.failed)
+        out = out + ",\"force\":" + ls_bt(s.force)
         out = out + ",\"updated_at\":" + ("" + s.updated_at) + "}"
         return out
     } catch {
@@ -149,7 +150,7 @@ fn ls_write_manifest(bid str, source_hash str, fmt str, chn int, text_bytes int,
 }
 
 /// 逐章建一本书的段索引；返回 {"state":"ready|skipped|failed","reason":...} JSON。
-fn ls_build_book(bid str, src_hash str, fmt str, chn int) str {
+fn ls_build_book(bid str, src_hash str, fmt str, chn int, record_json str) str {
     let dir str = ls_dir(bid)
     let mk int = mkdirs(dir)
     if mk != 0 {
@@ -163,7 +164,7 @@ fn ls_build_book(bid str, src_hash str, fmt str, chn int) str {
     var ch int = 1
     while ch <= chn {
         if failed != "" { break }
-        let cj str = chapter_json(bid, ch)
+        let cj str = chapter_json_with_record(bid, record_json, ch)
         var ctitle str = ""
         var body str = ""
         var missing bool = true
@@ -237,9 +238,9 @@ fn ls_state_set_int(text str, fieldname str, value int) str {
     return text
 }
 
-fn ls_state_put(building bool, cursor int, total int, built int, skipped int, failed int) int {
+fn ls_state_put(building bool, cursor int, total int, built int, skipped int, failed int, force bool) int {
     let now int = time.now_sec()
-    var s str = "{\"version\":1,\"building\":" + ls_bt(building) + ",\"cursor\":" + cursor.to_string()
+    var s str = "{\"version\":1,\"force\":" + ls_bt(force) + ",\"building\":" + ls_bt(building) + ",\"cursor\":" + cursor.to_string()
     s = s + ",\"total\":" + total.to_string() + ",\"built\":" + built.to_string() + ",\"skipped\":" + skipped.to_string()
     s = s + ",\"failed\":" + failed.to_string() + ",\"updated_at\":" + now.to_string() + "}"
     return ls_state_write(s)
@@ -305,7 +306,8 @@ pub fn search_index_manage_json(payload str) str {
         let built int = st.built
         let skipped int = st.skipped
         let failed int = st.failed
-        let rc int = ls_state_put(false, cursor, total, built, skipped, failed)
+        let force bool = st.force
+        let rc int = ls_state_put(false, cursor, total, built, skipped, failed, force)
         if rc != 0 { return ls_err("state write failed") }
         var out2 str = "{\"ok\":true,\"state\":" + ls_state_read() + "}"
         return out2
@@ -322,11 +324,14 @@ pub fn search_index_manage_json(payload str) str {
         }
         let old = json.parse(ls_state_read())
         var cursor int = 0
+        var force bool = false
         if opstr == "start" {
             try { cursor = old.cursor } catch { }
+            try { force = old.force } catch { }
             if cursor < 0 || cursor > total { cursor = 0 }
         }
-        let rc2 int = ls_state_put(true, cursor, total, 0, 0, 0)
+        if opstr == "rebuild" { force = true }
+        let rc2 int = ls_state_put(true, cursor, total, 0, 0, 0, force)
         if rc2 != 0 { return ls_err("state write failed") }
         var out3 str = "{\"ok\":true,\"state\":" + ls_state_read() + "}"
         return out3
@@ -356,10 +361,12 @@ pub fn search_index_manage_json(payload str) str {
             let fmt str = "" + book.format
             let chn int = book.chapter_count
             let st0 str = ls_manifest_state(bid, src, fmt)
-            if st0 == "ready" {
+            var force_now bool = false
+            try { force_now = st.force } catch { }
+            if st0 == "ready" && force_now != true {
                 built = built + 1
             } else {
-                let rstr str = ls_build_book(bid, src, fmt, chn)
+                let rstr str = ls_build_book(bid, src, fmt, chn, json.encode(book))
                 var stt str = ""
                 try {
                     let robj = json.parse(rstr)
@@ -376,7 +383,10 @@ pub fn search_index_manage_json(payload str) str {
         }
         var building bool = true
         if cursor >= total { building = false }
-        let rc3 int = ls_state_put(building, cursor, total, built, skipped, failed)
+        var force_out bool = false
+        try { force_out = st.force } catch { }
+        if !building { force_out = false }
+        let rc3 int = ls_state_put(building, cursor, total, built, skipped, failed, force_out)
         if rc3 != 0 { return ls_err("state write failed") }
         var out4 str = "{\"ok\":true,\"state\":" + ls_state_read() + "}"
         return out4
