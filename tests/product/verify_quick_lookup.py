@@ -39,7 +39,7 @@ from reading015_harness import (  # noqa: E402
 
 BANK_SENT = "The bank by the river is steep."
 ZH_TEXT = "学而时习之，不亦说乎？"
-MIX_LINE = "A a is here. 龘字在册。"
+MIX_LINE = "A a is here. 龘字在册。 𠮷野見学。"
 CASE_GATE_S = 10.0
 
 
