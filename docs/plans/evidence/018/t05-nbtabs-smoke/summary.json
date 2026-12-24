@@ -41,6 +41,12 @@
       "note_get_after_switch_back": "revision 2, body DRAFT TAB ONE unsaved text (autosave persisted the restored draft)",
       "external_update": "expected_revision 2 -> ok revision 3 body external edit: server truth",
       "after_fill_local_conflict_draft": "textarea CONFLICT DRAFT keep me; body text contains Conflict; server truth shown in UI; pageerrors []"
+    },
+    "conflict_resolution": {
+      "Rebase+Submit": "server body CONFLICT DRAFT keep me, revision 4",
+      "main_window_edit": "note/update at revision 4 -> ok; switch to note2 tab and back to n1 tab",
+      "textarea_after_revisit": "MAIN WINDOW edited body",
+      "pageerrors": []
     }
   },
   "screenshots": [
@@ -48,7 +54,9 @@
     "tab1-open.png",
     "tab2-open.png",
     "tab1-switchback.png",
-    "conflict.png"
+    "conflict.png",
+    "conflict-resolved.png",
+    "main-window-revisit.png"
   ],
   "note": "Scratch smoke using live prebuilt Notes service + backend; not yet part of the permanent verify_library_notebook.py gate."
 }
