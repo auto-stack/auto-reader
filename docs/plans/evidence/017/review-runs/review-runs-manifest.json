@@ -1,0 +1,32 @@
+{
+  "reviewer-r5-vm-clean-summary.json": {
+    "origin_scratch_path": "D:\\autostack\\plan-artifacts\\reader-017\\review-occ\\r5-vm-1\\summary.json",
+    "sha256": "d780f7e068e3d3f2d06d7eef875b9cc649e02e3c091b24e8fc5ee46524f8c2ca",
+    "bytes": 11884
+  },
+  "reviewer-r5-vm-clean-outer-occupancy.json": {
+    "origin_scratch_path": "D:\\autostack\\plan-artifacts\\reader-017\\review-occ\\r5-vm-1\\outer-occupancy.json",
+    "sha256": "50e725d64fd075721a248cad7c69bb98f933b6468911c2e3b4e197e8dbff021b",
+    "bytes": 503
+  },
+  "reviewer-r4-vue-pass-summary.json": {
+    "origin_scratch_path": "D:\\autostack\\plan-artifacts\\reader-017\\review-r4\\runs\\vue\\summary.json",
+    "sha256": "faef22ed0f7e227d877e1d52766f24cc590cbc122e0e4ab8b0efacab225925fb",
+    "bytes": 11884
+  },
+  "reviewer-r4-vue-pass-outer-occupancy.json": {
+    "origin_scratch_path": "D:\\autostack\\plan-artifacts\\reader-017\\review-r4\\runs\\vue\\outer-occupancy.json",
+    "sha256": "b67b0c1d8e76200fdd7fd7858969ff746f8a104c062b91458180e2d15fe5d84f",
+    "bytes": 283
+  },
+  "work-occ-clean-vm-summary.json": {
+    "origin_scratch_path": "D:\\autostack\\plan-artifacts\\reader-017\\runs\\occ-clean-work-vm-1\\summary.json",
+    "sha256": "07626e78d91f9c3fb8934da85712fd8b581315c6f51654d243701197228d8ab1",
+    "bytes": 11880
+  },
+  "work-occ-clean-vm-outer-occupancy.json": {
+    "origin_scratch_path": "D:\\autostack\\plan-artifacts\\reader-017\\runs\\occ-clean-work-vm-1\\outer-occupancy.json",
+    "sha256": "8b24aa5755391e61722f4ff18b1b995b9e95f22192cb623cb05f17ff00154dd5",
+    "bytes": 511
+  }
+}

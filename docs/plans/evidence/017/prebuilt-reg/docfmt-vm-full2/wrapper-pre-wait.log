@@ -1,0 +1,9 @@
+PREBUILT REG prefs-vue rc= 0 wall_s= 47.731
+PREBUILT REG prefs-vm rc= 0 wall_s= 52.916
+PREBUILT REG docfmt-vue rc= 0 wall_s= 90.327
+PREBUILT REG docfmt-vm rc= 0 wall_s= 153.662
+run_prebuilt_regressions rc= 0
+cleaned stray partial rerun procs: []
+starting clean docfmt-vm rerun after wait_s= 300.59 occ_end= 3
+RERUN DONE rc= 0 wall= 218.406 PASS {'expected': 27, 'receipts': 27, 'pass': 27, 'fail': 0, 'not_run': 0} max_outer= 8.7515
+rerun_docfmt_vm rc= 0

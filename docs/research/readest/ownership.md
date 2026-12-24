@@ -10,7 +10,7 @@
 |---|---:|---:|---:|---:|---:|---:|---:|
 | [015 专业阅读体验与排版](../../plans/archived/015-reading-and-typography.md) | 55 | 18 | 29 | 6 | 2 | 0 | 4 |
 | [016 全格式阅读引擎](../../plans/archived/016-document-formats.md) | 13 | 0 | 13 | 0 | 0 | 0 | 0 |
-| [017 智能辅助阅读](../../plans/017-assisted-reading.md) | 26 | 3 | 18 | 2 | 2 | 1 | 0 |
+| [017 智能辅助阅读](../../plans/archived/017-assisted-reading.md) | 26 | 3 | 18 | 2 | 2 | 1 | 0 |
 | [018 高级书库与知识笔记](../../plans/018-library-and-notebook.md) | 59 | 8 | 28 | 23 | 0 | 0 | 0 |
 | [019 书源、传输与数据管理](../../plans/019-sources-and-backup.md) | 37 | 1 | 0 | 36 | 0 | 0 | 7 |
 | [020 跨设备同步与开放生态](../../plans/020-sync-and-integrations.md) | 43 | 0 | 0 | 37 | 2 | 4 | 3 |
@@ -107,7 +107,7 @@
 
 <a id="reader-017"></a>
 
-## [017 智能辅助阅读](../../plans/017-assisted-reading.md)
+## [017 智能辅助阅读](../../plans/archived/017-assisted-reading.md)
 
 2026-12-24 017 工作阶段按已实测的 V-01～V-07 与双表面证据刷新静态分类；「部分实现」保留未覆盖边界，「需复验」「范围待定」「未见入口」不因代码骨架或具名拒绝升级为完整。
 

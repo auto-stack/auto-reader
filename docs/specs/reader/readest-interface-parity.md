@@ -139,7 +139,7 @@ Vue 等待文档挂载的请求保留 1200 毫秒，PDF 宿主页首次装载超
 
 ## READER-017 SD-04 助读动作、窄屏、禁止态与恢复实证
 
-状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。参考基准为 Readest v0.12.16（固定提交 `3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3`）的 `Annotator` 浮条、`DictionaryResultsView`、`FootnotePopup`、`TranslatorPopup` 与词典/服务设置分组；以下为 Reader 自有视觉 token 下的真实交付子集与实机证据，不借对齐之名标全量完成。
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/archived/017-assisted-reading.md)。参考基准为 Readest v0.12.16（固定提交 `3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3`）的 `Annotator` 浮条、`DictionaryResultsView`、`FootnotePopup`、`TranslatorPopup` 与词典/服务设置分组；以下为 Reader 自有视觉 token 下的真实交付子集与实机证据，不借对齐之名标全量完成。
 
 | 范畴 | 当前界面与行为 | 实证 |
 |---|---|---|

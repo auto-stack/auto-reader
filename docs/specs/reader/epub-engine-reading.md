@@ -188,7 +188,7 @@ EPUB 入口、CFI/Locator 兼容、内嵌脚本拒绝与 015 显示变换保持�
 
 ## READER-017 SD-02 助读选区、译文隔离、脚注与瞬时跟随
 
-状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。本节为 017 对 EPUB 表面的增量；007/015/016 的 CFI/Locator v2、显示变换与格式分派合同不变。
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/archived/017-assisted-reading.md)。本节为 017 对 EPUB 表面的增量；007/015/016 的 CFI/Locator v2、显示变换与格式分派合同不变。
 
 - **选区与来源动作**：EPUB 正文选区仍由 `engine-adapter.js` 经 `reader_locator_select` 产生会话提案并落盘；助读浮条（`[data-sb-assist="lookup|translate|read"]`）与引擎内助读面板（`[data-assist-panel]`）消费同一提案与 `locator_verify_core` 复核。查词 `quote` 必须等于该定位器的原文逐字 `quote` 且 `source_hash` 相符才给 `save_source_enabled:true`；重复句第 1/2 处按章内出现序与 CFI 区分，错 occurrence 定位与 query 不一致返回 `quote_mismatch`。旧 `sel_seq` 请求迟到返回 `stale_request`，不覆盖新选区结果（`V-01a`、`V-01b`、`V-01f`）。
 - **译文隔离（不污染正文 DOM/选区/CFI）**：EPUB 正文双语译段不写新元素节点，只写在原块元素 `data-assist-trans` 属性上，由注入 CSS `[data-assist-trans]::after { content: attr(data-assist-trans); display: block; ... }` 显示；失败段写 `data-assist-trans-error` 属性，不清除原文也不隐藏原文。译段因此不进 DOM `textContent` 搜索、不进入 DOM Selection 文本、不改变 foliate 文本节点偏移与 CFI。跳过 `pre/code/math`（含 `.katex`）与 `script/style` 等代码/公式节点。切换目标语言、关闭双语、`assist_clear` 或切章移除全部 `data-assist-trans`/`data-assist-trans-error` 属性并清理临时样式；重开原文或显隐切换后原句文本与 CFI 前后一致（`V-03b`）。目录项翻译与正文译段分离；PDF 固定版式不走 `data-assist-trans`，由 `#assist-pdf-side` 旁栏呈现。

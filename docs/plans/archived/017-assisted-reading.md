@@ -1,12 +1,14 @@
 ---
 plan_id: READER-017
-status: reviewed
+status: archived
+delivered: true
+delivery_commit: 40e0da62b93c5b06070a53c7db5f2677583b1293
 feature_name: 智能辅助阅读
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-24
 plan_revision: 2
-current_step: 8
+current_step: 10
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -38,19 +40,19 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 
 ## 4. 需求分析与背景调查
 
-[共同设计](../design/10-readest-delivery.md) · [路线](../roadmap-v0.6.md#reader-017) · [逐行归属](../research/readest/ownership.md) · [研究 §5.6、5.8](../research/readest/code-map.md) · [选区界面](../specs/reader/readest-interface-parity.md) · [共享来源](../specs/reader/notes-featurepack-host.md) · [PDF 边界](../specs/reader/pdf-reading.md)
+[共同设计](../../design/10-readest-delivery.md) · [路线](../../roadmap-v0.6.md#reader-017) · [逐行归属](../../research/readest/ownership.md) · [研究 §5.6、5.8](../../research/readest/code-map.md) · [选区界面](../../specs/reader/readest-interface-parity.md) · [共享来源](../../specs/reader/notes-featurepack-host.md) · [PDF 边界](../../specs/reader/pdf-reading.md)
 
-- 当前 [EPUB 浮条](../../src/assets/engine-assets/engine-adapter.js#L349)提供复制、标注和选色。[Reader](../../src/back/library.at#L2734)处理选区提案，[PDF](../../src/assets/engine-assets/pdf-host.js#L145)仅允许可校验单页原文。仓内存在 Foliate 的 TTS 文件，还缺从工具栏到播放和停止的整条流程。
+- 当前 [EPUB 浮条](../../../src/assets/engine-assets/engine-adapter.js#L349)提供复制、标注和选色。[Reader](../../../src/back/library.at#L2734)处理选区提案，[PDF](../../../src/assets/engine-assets/pdf-host.js#L145)仅允许可校验单页原文。仓内存在 Foliate 的 TTS 文件，还缺从工具栏到播放和停止的整条流程。
 - 对应 RDT-C05-001～021、032、036～038 及 C03-028。C05-007 语境词典在参考发布范围内。C05-035 问答仅有代码，[生产环境禁用 AI 面板 · SettingsDialog.tsx L127](https://github.com/readest/readest/blob/3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3/apps/readest-app/src/components/settings/SettingsDialog.tsx#L127)。人物分析、术语索引与生词复习均作扩展验收，不能补入 v0.12.16 的 257 行。
 - 草案仅登记本仓方案。按既有授权可协调必要跨仓修改，实施时逐项确认依赖的实际提供者。任何收费服务、外部账号、真实藏书或笔记上传都不由此草案自动授权。测试采用自制语料和隔离配置。
 
 ## 5. 详细设计
 
-[图 18 助读设置](../design/reader-ui/18-services.png) · [按操作放大](../design/reader-ui/index.html#18-services)。左上、右上、左下、右下依次为导入本地词典、发送选区确认、翻译额度、离线语音设置。导入词典后核对语种、条目和本机可用性。首次外发前展示真正要发送的选区、接收方与用途。拒绝后仍可本地查词。配额不足保留原文，切换离线声音要先确认本机可用。
+[图 18 助读设置](../../design/reader-ui/18-services.png) · [按操作放大](../../design/reader-ui/index.html#18-services)。左上、右上、左下、右下依次为导入本地词典、发送选区确认、翻译额度、离线语音设置。导入词典后核对语种、条目和本机可用性。首次外发前展示真正要发送的选区、接收方与用途。拒绝后仍可本地查词。配额不足保留原文，切换离线声音要先确认本机可用。
 
 ### 界面与交互
 
-[辅助阅读设计图](../design/reader-ui/10-assist.png) · [正文](../design/reader-ui/03-reading.png) · [工具](../design/reader-ui/04-tools.png) · [夜读](../design/reader-ui/07-night.png) · [图册定位](../design/reader-ui/index.html#10-assist) · [生成提示词](../design/reader-ui/plan-prompts.json)
+[辅助阅读设计图](../../design/reader-ui/10-assist.png) · [正文](../../design/reader-ui/03-reading.png) · [工具](../../design/reader-ui/04-tools.png) · [夜读](../../design/reader-ui/07-night.png) · [图册定位](../../design/reader-ui/index.html#10-assist) · [生成提示词](../../design/reader-ui/plan-prompts.json)
 
 图 10 以第三章的 brook 为例。选中该词查“小溪”，切到双语显示后提问，再朗读第二句，最后在生词本按“再想想”或“记住了”。V-01～06 以同一本自制小书复现此流程，另设同文干扰句。发音按钮、语速、计时和学习进度必须反映实际运行状态。
 
@@ -61,7 +63,7 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 | 左下 · 朗读 | 当前句、上句、下一句、暂停、声音、倍速和睡眠计时。缩起保留播放条 | 无声音、权限缺失或音频丢失分别提示，允许切源或退出 |
 | 右下 · 复习 | 正面词与原句，揭示后显示释义。记住、再练、回书中、加入笔记分别执行 | 同词同源避免重复，原书修订后保留摘录并报告需重新定位 |
 
-所有受影响界面先查图册。词典导入、服务授权、配额、设置、异常等新增或改版状态若缺图，实施前统一用生图补齐，原图和提示词放到 [reader-ui](../design/reader-ui/README.md)，更新图册并将实际路径与状态写入本计划后再开发。对照信息顺序、操作与反馈，真实文字和可用状态由程序决定。
+所有受影响界面先查图册。词典导入、服务授权、配额、设置、异常等新增或改版状态若缺图，实施前统一用生图补齐，原图和提示词放到 [reader-ui](../../design/reader-ui/README.md)，更新图册并将实际路径与状态写入本计划后再开发。对照信息顺序、操作与反馈，真实文字和可用状态由程序决定。
 
 ### Readest 代码参照与 Reader 实施
 
@@ -83,7 +85,7 @@ r1 草案，尚未实施。将查词、翻译、辅助问答、朗读和生词�
 
 1. 查询请求持有书目、原件指纹、格式定位、选区序号、语言和动作。只接受当前窗口、当前书、当前请求的结果。关闭或改选时撤销旧任务。查词不改阅读进度或批注，网络默认关闭，启用前显示服务、文本范围和用途。外部内容作为数据处理，不执行指令或内嵌脚本。
 2. 播放以独占会话编号和章节序号隔离回调。记录上一次实际发声的句锚，声音不可用时保留位置。换书先停播并清理旧定时器、声道、临时高亮和句柄。下载仅在服务许可时开放，逐章校验后发布。不把未完成音频列为离线可用。
-3. 生词卡保留原句和出处，词义、学习状态与修订独立。相同词在不同出处可追踪多个例句。加入笔记前由读者预览。通过 [fp_note_capture](../../src/back/api.at#L681) 以既有来源和意图提交，原文与译文分栏。重试沿用同一意图，不改变七键来源合同或 Notes 权限。扫描图页无可核验文字时禁用文本动作。
+3. 生词卡保留原句和出处，词义、学习状态与修订独立。相同词在不同出处可追踪多个例句。加入笔记前由读者预览。通过 [fp_note_capture](../../../src/back/api.at#L681) 以既有来源和意图提交，原文与译文分栏。重试沿用同一意图，不改变七键来源合同或 Notes 权限。扫描图页无可核验文字时禁用文本动作。
 4. 外部商用音色与服务、设备后台、第三方字典容器均记录平台和供应商。无权限、无设备、格式拒绝、只跑模拟服务分别登记。主链不能用菜单截图或模拟返回值代替。
 
 ### 规范增量
@@ -135,7 +137,7 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 
 ## 6. 测试设计
 
-全部待执行。拟建 `tests/product/verify_assisted_reading.py`，在隔离书库依次运行 `python -B tests/product/verify_assisted_reading.py --profile vue --out-dir <新目录>` 与 `--profile vm` 同参命令。T-00 确认并记下两端启动命令、工具版本、服务授权和设备声音。用真实 Vue 与桌面 AV 窗口操作，桌面引擎脚本参照 [PDF 双端驱动](../../tests/pdf_workspace.py)。旧笔记回归执行 `python -B tests/product/verify_notebook_interop.py --profile vue --auto-bin <auto> --out-dir <新目录>`，另跑 vm，历史 SKIP 单列。
+全部待执行。拟建 `tests/product/verify_assisted_reading.py`，在隔离书库依次运行 `python -B tests/product/verify_assisted_reading.py --profile vue --out-dir <新目录>` 与 `--profile vm` 同参命令。T-00 确认并记下两端启动命令、工具版本、服务授权和设备声音。用真实 Vue 与桌面 AV 窗口操作，桌面引擎脚本参照 [PDF 双端驱动](../../../tests/pdf_workspace.py)。旧笔记回归执行 `python -B tests/product/verify_notebook_interop.py --profile vue --auto-bin <auto> --out-dir <新目录>`，另跑 vm，历史 SKIP 单列。（归档交叉引用注：本句早期字面已由 §6 上文 plan_revision 2 退役条款取代——Windows 拒绝 `auto run -r vm` / `--server=vm` 时保持脚本零改动，N-01～N-05 记未执行而非 SKIP，按 015/016 先例以预构建回归覆盖并经 r1/r2 独立终审认可。）
 
 | 用例 | 夹具与操作 | 可复查结果及反例 |
 |---|---|---|
@@ -168,7 +170,7 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 - [x] T-05 · work · 依 T-02、T-03。贯通 `vocabulary.at`、复习和 `fp_note_capture`。V-06，AC-04。
 - [x] T-06 · work · 依 T-04、T-05。双端冻结版本复跑，记录图文和未覆盖行，准备 SD-01～04。V-01～07，AC-01～04。
 - [x] T-07 · review · 依 T-06。停止实施写入，在同一工作树独立复演并形成 `docs/reviews/reader-017-r1.md`。AC-05。
-- [ ] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
+- [x] T-08 · merge · 依 T-07 通过。核验合入组合、更新交付文档，记录提交并归档。AC-06。
 - [ ] T-09 · merge · 依 T-08。核主干、留存具名证据并按 `wt-guard` 保护检查清理工作树与 scratch。AC-06。
 
 ## 9. 复审记录
@@ -210,4 +212,9 @@ r1 终审（`reviewed_commit=c0f3391b…`，`verdict: needs_fix`）指出 §5 �
 - 2026-12-24 · orchestrator 授权（occupancy-only 纯占用确认，零代码/脚本/二进制改动）：按 r4 Review 建议，主代理编排器显式批准**在不改任何代码/测试/脚本/二进制的前提下**做干净窗纯重跑与 occupancy-only 窄确认：`reviewed_commit` 固定 `034f982c9a70c8c252ae5a05a3a43a8a90d349ec`、`script_sha256` 固定 `6491e812…`、二进制 `a5f3dab7…` 与 manifest 不变，零构建。外部占用门（git 外 scratch 脚本）改为严格阻断一切外部 `rustc.exe` 且总 CPU 水位阈值（结合已证可过的低 CPU 窗，批内监控 `rustc` 活跃秒与非 rustc 高 CPU 秒供透明核验）；跑出完整 `vm` 36/36 PASS、exit 0、每叶 outer ≤10.000s 的干净批后，由 reviewer 做 occupancy-only 窄确认（只核回执/四重 sha/≤10s/断言未变与占用事实，按纪律保留并披露失败尝试，不做代码修复审查）。非阻断小项（`wrapper-pre-wait.log` 的 `.gitignore` 忽略需 merge 时 `git add -f`、报告 §12 补 r4/r5 Review 链接与 4 位小数显示）留 merge 文案提交处理，不为此移动 `reviewed_commit`。
 
 - 2026-12-24 · stage: work | plan_id: READER-017 | plan_revision: 2 | task: T-06（occupancy-only 冻结树交接确认） | outcome: execution_done | work_tasks: 7/7 (T-00..T-06 complete) | current_step: 7 / total_steps: 10 | reviewed_commit 固定 `034f982c9a70c8c252ae5a05a3a43a8a90d349ec`、script_sha256 `6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92`、binary `a5f3dab7…` 与 manifest `5b79dc0a…` 零漂移（零代码/测试/二进制改动、零构建）。编排器干净占用窗旁证批 `runs/occ-clean-work-vm-1` 36/36 PASS exit 0 max outer 9.7371s 交付独立 occupancy-only reviewer 确认。
-- 2026-12-24 · stage: review | review_scope: final | plan_id: READER-017 | plan_revision: 2 | outcome: pass | reviewed_commit: 034f982c9a70c8c252ae5a05a3a43a8a90d349ec | review_doc: [docs/reviews/reader-017-r5.md](../reviews/reader-017-r5.md) @ `3fb67719aae5568cebc942ebcef1dfb582b7999c`（r4 独立 Review `docs/reviews/reader-017-r4.md` @ `eb9c7d10e188916e3b5d4ac22ce685895d7e38d9` 为其纯文档父提交；二者对 `034f982` 的 `src`/`tests`/`docs/specs`/`pac.at` 0 diff，`reviewed_commit` 固定不变） | affected: AC-05 独立终审 pass 闭合（F-07 与 F-08 均 CLOSED，AC-01～AC-04 成立，AC-06 与 T-08/T-09 留 merge）；T-00～T-07 全 [x]（8/8），T-08/T-09 [ ]，status: reviewed，current_step: 8，plan_revision: 2 保持 | reviewer: Kimi Code 独立 reviewer 子代理（自 r1 resume 同一独立非实现会话） | reviewer occupancy-only 亲跑完整 `vm`（`occ_clean_run.py` `--cpu-max-pct 47.0 --streak-s 20`，目录 `review-occ/r5-vm-1`）第 1 次尝试即 36/36 PASS、7 父组全 PASS、exit 0、单叶 outer 全 ≤10.000s（max `V-02f` 9.7443s，`V-06b/c/d` 8.2391/7.7305/8.1865s），外层预批等待 22.83s、脚本内 `resource_wait_s` 0.082s、批内 `rustc` 侵入 0.0s、批均 CPU 32.2%，runner `total_outer_wall_s` 188.519s；scratch 副本 `--collect` exit 0，`--self-test` 9/9 PASS。复用其 r4 亲跑全绿 `vue` 批（同 script/binary sha，36/36 PASS max 4.2056s）并核验 work 固化 C_r4 72 回执 sha 未变全 ≤10s、scratch `--collect` 双轨 exit 0。历史 r1/r3/r4 超线原值已在各自 Review 自包含永久保留。下一步交 merge T-08/T-09（`prepared`/`landed`/`canonical_verified`/`archived`/`cleaned` 五 checkpoint）。
+- 2026-12-24 · stage: review | review_scope: final | plan_id: READER-017 | plan_revision: 2 | outcome: pass | reviewed_commit: 034f982c9a70c8c252ae5a05a3a43a8a90d349ec | review_doc: [docs/reviews/reader-017-r5.md](../../reviews/reader-017-r5.md) @ `3fb67719aae5568cebc942ebcef1dfb582b7999c`（r4 独立 Review `docs/reviews/reader-017-r4.md` @ `eb9c7d10e188916e3b5d4ac22ce685895d7e38d9` 为其纯文档父提交；二者对 `034f982` 的 `src`/`tests`/`docs/specs`/`pac.at` 0 diff，`reviewed_commit` 固定不变） | affected: AC-05 独立终审 pass 闭合（F-07 与 F-08 均 CLOSED，AC-01～AC-04 成立，AC-06 与 T-08/T-09 留 merge）；T-00～T-07 全 [x]（8/8），T-08/T-09 [ ]，status: reviewed，current_step: 8，plan_revision: 2 保持 | reviewer: Kimi Code 独立 reviewer 子代理（自 r1 resume 同一独立非实现会话） | reviewer occupancy-only 亲跑完整 `vm`（`occ_clean_run.py` `--cpu-max-pct 47.0 --streak-s 20`，目录 `review-occ/r5-vm-1`）第 1 次尝试即 36/36 PASS、7 父组全 PASS、exit 0、单叶 outer 全 ≤10.000s（max `V-02f` 9.7443s，`V-06b/c/d` 8.2391/7.7305/8.1865s），外层预批等待 22.83s、脚本内 `resource_wait_s` 0.082s、批内 `rustc` 侵入 0.0s、批均 CPU 32.2%，runner `total_outer_wall_s` 188.519s；scratch 副本 `--collect` exit 0，`--self-test` 9/9 PASS。复用其 r4 亲跑全绿 `vue` 批（同 script/binary sha，36/36 PASS max 4.2056s）并核验 work 固化 C_r4 72 回执 sha 未变全 ≤10s、scratch `--collect` 双轨 exit 0。历史 r1/r3/r4 超线原值已在各自 Review 自包含永久保留。下一步交 merge T-08/T-09（`prepared`/`landed`/`canonical_verified`/`archived`/`cleaned` 五 checkpoint）。
+
+- 2026-12-24 · stage: merge | checkpoint: prepared | plan_id: READER-017 | plan_revision: 2 | outcome: pass | reviewed_commit: 034f982c9a70c8c252ae5a05a3a43a8a90d349ec | next: rebase + ff-only land。主 Plan 为 `status: reviewed`、r5 终审 `review_scope: final` `outcome: pass`（`docs/reviews/reader-017-r5.md` @ `3fb67719aae5568cebc942ebcef1dfb582b7999c`），`plan_revision: 2` 不变；工作树 HEAD `3fb67719aae5568cebc942ebcef1dfb582b7999c` 为 `reviewed_commit` 纯 Review 文档后代（`git diff` 仅含 r4/r5 Review 两个文件，`src`/`tests`/`docs/specs`/`pac.at` 0 行 diff），工作树 `git status` 空、fresh `wt-guard.ps1` clean（`wt-guard: clean — D:\autostack\.wt\reader-017\auto-reader 下无任何 reparse point`），4 份受管 SD（3 superseded + 1 new）均含 `状态：current-state` 与 017 计划链接，`specs.json` 不存在未触碰、`touched_goals: []`、合同 `supersedes_spec_components`/`new_spec_components` 与实测一致。
+- 2026-12-24 · stage: merge | checkpoint: landed | plan_id: READER-017 | plan_revision: 2 | outcome: pass | delivery_commit: 40e0da62b93c5b06070a53c7db5f2677583b1293 | next: canonical_verified。rebase 前工作树 clean、`wt-guard` clean；工作树分支 rebase 到当前 `main`（`52a3e91571e077ec8c729bc4f4a99000876e99e3`）后 `git range-diff e2dd062e317367130577d3c481daff19e2b762ac..3fb67719aae5568cebc942ebcef1dfb582b7999c main..40e0da62b93c5b06070a53c7db5f2677583b1293` 10/10 提交全部 `=` 等价且 `git patch-id --stable` 逐一相等（rebase 后 `reviewed_commit` 对应 `660aeaabe52dd841994e85595dd1d083983f73ef`，落地后 r5 Review doc 对应 `40e0da62b93c5b06070a53c7db5f2677583b1293`，rebase 前后工作树 `wt-guard` clean、`git status` 空）。回主检出 `git merge --ff-only codex/reader-017-dev` 成功，`main` 落地提交 `delivery_commit=40e0da62b93c5b06070a53c7db5f2677583b1293`；落地后 main `--self-test` 9/9 PASS（实测 0.2629s、exit 0、零构建），用户未提交 WIP（`00-intro.md`、`roadmap-v0.6.md` 及全部未跟踪文件）before/after 零变化。
+- 2026-12-24 · stage: merge | checkpoint: canonical_verified | plan_id: READER-017 | plan_revision: 2 | outcome: pass | delivery_commit: 40e0da62b93c5b06070a53c7db5f2677583b1293 | next: archived。main 落地树 `src`/`tests`/`docs/specs`/`pac.at` 与原 `reviewed_commit` `034f982` **逐字一致（`git diff` 0 行）**（`main` 自 `e2dd062` 以来至落地前仅含 017 Plan 文档提交，rebase 未引入任何他方代码差异），故按 `auto-plan-merge`「代码/测试/配置/输入未变复用证据」与 016 先例复用 work 固化 C_r4 72 回执与 reviewer r5 亲跑干净 `vm` / r4 亲跑 `vue` 证据，不重跑 72 叶构建；实测 `verify_assisted_reading.py` sha256 `6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92`（与 72 回执 `script_sha256` 一致），4 份 SD 均含 017 `状态：current-state` 段，无冲突草稿状态，`specs.json` 未触碰，`touched_goals: []`，`delivery_commit` 已在 main 祖先链上。
+- 2026-12-24 · stage: merge | checkpoint: archived | plan_id: READER-017 | plan_revision: 2 | outcome: pass | delivery_commit: 40e0da62b93c5b06070a53c7db5f2677583b1293 | next: cleaned（T-09 保护清理与留存完成后单独提交 cleaned 回执并勾 T-09 [x]）。`git mv` 归档至 `docs/plans/archived/017-assisted-reading.md`；frontmatter `status: archived`、`delivered: true`、`delivery_commit: 40e0da62b93c5b06070a53c7db5f2677583b1293`、`current_step: 10` / `total_steps: 10`（`plan_revision: 2`、`base_commit` 溯源保留）；T-00～T-08 `[x]`（9/10），T-09 显式留 `[ ]` 待清理。同步发布报告 `docs/reports/reader-017.md`（补 r4/r5 Review 链接、精度与 §13 合并记录）、`roadmap-v0.6.md` 017 行/段（仅暂存 017 hunk，用户第 12 行附近 AutoDown WIP 完整保留在工作区未提交）、`docs/README.md`、`10-readest-delivery.md`、`reader-ui/README.md` 与 `index.html`（`10-assist`/`18-services`/`25-assist-states` 三项 `done: true`，node `--check` PASS），`ownership.md` 仅改 017 两处链接（分类数字 `26|3|18|2|2|1|0` 与合计不变），4 份 SD 的 017 计划链接改指 `plans/archived/`；归档 Plan 内相对链接统一加深一层并逐条核验磁盘可解析，`§6` 第 138 行旧退役句加交叉引用注对齐修订 2 条款（非合同变更）。另将 `wrapper-pre-wait.log` 经 `git add -f` 入库、reviewer r5 `vm` 与 r4 `vue` 及 work 干净 `vm` 批的 `summary.json`/`outer-occupancy.json` 原件固化于 `docs/plans/evidence/017/review-runs/`。历史 review 正文记录当时路径的文字保持原貌不改。

@@ -1,0 +1,16 @@
+{
+  "profile": "vm",
+  "reviewed_commit": "034f982c9a70c8c252ae5a05a3a43a8a90d349ec",
+  "script_sha256": "6491e812363456ee49a3742c4c60e32b9d405b9d92c6839117d6c92f0bb33d92",
+  "outer_prebatch_wait_s": 22.538,
+  "quiet_streak_s": 20.0,
+  "cpu_gate_threshold": 47.0,
+  "batch_rustc_active_s": 61.559,
+  "batch_max_rustc": 2,
+  "batch_cpu_mean_pct": 48.13,
+  "batch_cpu_max_pct": 78.3,
+  "batch_cpu_ge65_s": 13.056,
+  "monitor_samples": 186,
+  "outer_runner_wall_s": 200.809,
+  "child_exit_code": 0
+}

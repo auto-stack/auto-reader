@@ -20,7 +20,7 @@
 |---|---|---|
 | [015 专业阅读体验与排版](../plans/archived/015-reading-and-typography.md) | [图 08](reader-ui/08-reading.png) · [图 16](reader-ui/16-layout.png) · [图 23](reader-ui/23-reading-states.png) · [图册定位](reader-ui/index.html#08-reading) | 直排与版心、双书对照、阅读统计、专注控制；图 16 宽表/跨页/颜色编辑/窄窗恢复，图 23 字体回退/专注互斥/统计清除/跨页草稿四态 |
 | [016 全格式阅读引擎](../plans/archived/016-document-formats.md) | [图 09](reader-ui/09-formats.png) · [图 24](reader-ui/24-format-states.png) · [图册定位](reader-ui/index.html#09-formats) | 双页漫画、纵向条漫、格式导入、音轨配对（已交付归档，r2 pass） |
-| [017 智能辅助阅读](../plans/017-assisted-reading.md) | [图 10](reader-ui/10-assist.png) · [图册定位](reader-ui/index.html#10-assist) | 选词查词、双语与问答、朗读控制、生词复习 |
+| [017 智能辅助阅读](../plans/archived/017-assisted-reading.md) | [图 10](reader-ui/10-assist.png) · [图册定位](reader-ui/index.html#10-assist) | 选词查词、双语与问答、朗读控制、生词复习（已交付归档；范围与边界以 017 归档计划、报告及归属表为准） |
 | [018 高级书库与知识笔记](../plans/018-library-and-notebook.md) | [图 11](reader-ui/11-notebook.png) · [图册定位](reader-ui/index.html#11-notebook) | 智能书架、跨书搜索、笔记编辑、引文导出 |
 | [019 书源、传输与数据管理](../plans/019-sources-and-backup.md) | [图 12](reader-ui/12-sources.png) · [图册定位](reader-ui/index.html#12-sources) | 导入目录、在线书库、传输队列、恢复预览 |
 | [020 跨设备同步与开放生态](../plans/020-sync-and-integrations.md) | [图 13](reader-ui/13-sync.png) · [图册定位](reader-ui/index.html#13-sync) | 服务选择、同步队列、冲突决策、第三方连接 |

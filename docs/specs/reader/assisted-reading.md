@@ -1,6 +1,6 @@
 # Spec：智能辅助阅读（READER-017 SD-01）
 
-状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。保留 [epub-engine-reading](epub-engine-reading.md)、[notes-featurepack-host](notes-featurepack-host.md)、[readest-interface-parity](readest-interface-parity.md)、[pdf-reading](pdf-reading.md) 与 [audiobook-pairing](audiobook-pairing.md) 的既有边界；本文给出助读子系统当前实现的状态、预算、授权、失败与来源契约。
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/archived/017-assisted-reading.md)。保留 [epub-engine-reading](epub-engine-reading.md)、[notes-featurepack-host](notes-featurepack-host.md)、[readest-interface-parity](readest-interface-parity.md)、[pdf-reading](pdf-reading.md) 与 [audiobook-pairing](audiobook-pairing.md) 的既有边界；本文给出助读子系统当前实现的状态、预算、授权、失败与来源契约。
 
 ## 1. 范围与模块归属
 

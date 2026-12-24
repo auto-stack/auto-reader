@@ -12,7 +12,7 @@
 |---|---|---|
 | [08 排版与对读](08-reading.png) · [图册](index.html#08-reading) | 直排与版心、双书对照、阅读统计、专注控制 | [READER-015](../../plans/archived/015-reading-and-typography.md) |
 | [09 格式与漫画](09-formats.png) · [图册](index.html#09-formats) | 双页漫画、纵向条漫、格式导入、音轨配对 | [READER-016](../../plans/archived/016-document-formats.md) |
-| [10 智能助读](10-assist.png) · [图册](index.html#10-assist) | 选词查词、双语与问答、朗读控制、生词复习 | [READER-017](../../plans/017-assisted-reading.md) |
+| [10 智能助读](10-assist.png) · [图册](index.html#10-assist) | 选词查词、双语与问答、朗读控制、生词复习 | [READER-017](../../plans/archived/017-assisted-reading.md) |
 | [11 书库与笔记](11-notebook.png) · [图册](index.html#11-notebook) | 智能书架、跨书搜索、笔记编辑、引文导出 | [READER-018](../../plans/018-library-and-notebook.md) |
 | [12 书源与备份](12-sources.png) · [图册](index.html#12-sources) | 导入目录、在线书库、传输队列、恢复预览 | [READER-019](../../plans/019-sources-and-backup.md) |
 | [13 同步与冲突](13-sync.png) · [图册](index.html#13-sync) | 服务选择、同步队列、冲突决策、第三方连接 | [READER-020](../../plans/020-sync-and-integrations.md) |
@@ -21,8 +21,8 @@
 | [16 排版细节](16-layout.png) · [图册](index.html#16-layout) | 宽表与公式、跨页标注、纸色编辑、窄窗切书 | [READER-015](../../plans/archived/015-reading-and-typography.md) |
 | [17 格式例外](17-import.png) · [图册](index.html#17-import) | 压缩包选书、坏页恢复、网页净化提示、替换音轨 | [READER-016](../../plans/archived/016-document-formats.md) |
 | [24 格式补充状态](24-format-states.png) · [图册](index.html#24-format-states) | 纯图像页与能力清单、缺音轨与未配对、版本失配重定位、混合导入逐书回执 | [READER-016](../../plans/archived/016-document-formats.md) |
-| [18 助读设置](18-services.png) · [图册](index.html#18-services) | 导入本地词典、发送选区确认、翻译额度、离线语音设置 | [READER-017](../../plans/017-assisted-reading.md) |
-| [25 助读补充状态](25-assist-states.png) · [图册](index.html#25-assist-states) | 临时查词与候选词、单段翻译重试与扩范围确认、朗读三态失败、Notes 预览重试与重定位 | [READER-017](../../plans/017-assisted-reading.md) |
+| [18 助读设置](18-services.png) · [图册](index.html#18-services) | 导入本地词典、发送选区确认、翻译额度、离线语音设置 | [READER-017](../../plans/archived/017-assisted-reading.md) |
+| [25 助读补充状态](25-assist-states.png) · [图册](index.html#25-assist-states) | 临时查词与候选词、单段翻译重试与扩范围确认、朗读三态失败、Notes 预览重试与重定位 | [READER-017](../../plans/archived/017-assisted-reading.md) |
 | [19 笔记管理](19-notes.png) · [图册](index.html#19-notes) | 元数据差异、批注导入冲突、清除批注确认、交给 Jade | [READER-018](../../plans/018-library-and-notebook.md) |
 | [20 传输恢复](20-recovery.png) · [图册](index.html#20-recovery) | 目录授权、取消传输、恢复失败、深色传输队列 | [READER-019](../../plans/019-sources-and-backup.md) |
 | [21 设备授权](21-devices.png) · [图册](index.html#21-devices) | 授权范围、同步暂停、失联重试、断开服务 | [READER-020](../../plans/020-sync-and-integrations.md) |

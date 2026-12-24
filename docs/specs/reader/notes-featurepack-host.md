@@ -127,7 +127,7 @@ notes.fpack/1）。
 
 ## READER-017 SD-03 辅助输出预览确认、正文分栏与幂等意图对账
 
-状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/017-assisted-reading.md)。沿用本规范宿主 `fp_host` / FeaturePack 正文与修订归属合同（Notes 持正文唯一真源），本节仅冻结 017 生词/辅助输出写入 Notes 的入口流程。
+状态：current-state · 2026-12-24 · 主责计划 [READER-017](../../plans/archived/017-assisted-reading.md)。沿用本规范宿主 `fp_host` / FeaturePack 正文与修订归属合同（Notes 持正文唯一真源），本节仅冻结 017 生词/辅助输出写入 Notes 的入口流程。
 
 - **预览先行、未确认零写**：把生词或助读输出写入 Notes 前，必须先调用 `/api/reader/assist/vocab/note-preview`（`card_id` + `example_id`）生成预览：含分栏 `preview_text`（`【原文】` 段在前、`【词义/译文】` 段在后，并标注辅助/译文归属）以及来源预览和持久 `intent_id`。预览接口本身只读意图与词库状态，响应 `notes_written:false`；未确认前对 Notes 的 `capture` 写调用必须为 0（`V-06b` API 层与 `V-06d` UI 预览态均实测上游 Notes 条数与 `capture` 次数为 0）。
 - **拒绝未核验来源与超限截断**：`source_verified=0`（临时查词、脚注临时查词、显式省略核验落 0 的记录等未获核验来源）的例句预览直接返回 `{ok:false, code:"source_unverified"}`（查词层对 PDF range 与 TXT `txt_para` 另给 `source_verified:true` 但 `save_source_enabled:false` 的 UI 来源入口边界；生词库内 PDF 例句经 `pdf_source_ok`、TXT 段锚例句经 `para_pi` 行级复核核验 `source_verified`）。`quote` 超 Notes 256 字符上限时不做截断降级，本地返回 `note_source_limit`；EPUB/PDF locator 序列化超过 Notes 1024 字节上限同样返回 `note_source_limit`。用户确认按钮仅在成功生成预览后可用。
