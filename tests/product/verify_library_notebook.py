@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -370,6 +370,90 @@ def case_v03(ctx):
     return {"checked": ["interrupt-cancel-resume", "1000-ready", "pagination-200-offset",
                         "utf8-byte-positions-30-38", "book-filter-2", "stale-skip",
                         "removed-book-no-leak", "restore"]}
+
+
+# ──────────────────────────────────────────────────────────── V-03b
+def case_v03b(ctx):
+    """Vue cross-book search panel: real click result -> reader jump to paragraph, highlighted."""
+    work, books, _ = prepare_library(ctx, 'v03b')
+    inp = ctx['inputs']
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    keep = [bid] + [b_['book_id'] for b_ in books if b_['format'] == 'md' and b_['book_id'] != bid][:2]
+    shrink_library(work, keep)
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+
+        def manage(op, **kw):
+            p = {'op': op}
+            p.update(kw)
+            return call(base, '/api/library/search-index/manage', {'payload': json.dumps(p, ensure_ascii=False)})
+
+        assert manage('rebuild').get('ok')
+        for _ in range(10):
+            st = manage('step', limit=64)
+            assert st.get('ok'), st
+            if st['state']['building'] is False:
+                break
+        hs = call(base, '/api/library/search-all', {'query': 'original', 'match_case': 0,
+                                                     'offset': 0, 'limit': 50, 'book_ids_json': ''})
+        assert hs.get('total') == 3 and hs['searched_books'] == 3, hs
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 900})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(25):
+                    page.wait_for_timeout(300)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if '共 3 本' in txt and '跨书搜索' in txt:
+                        break
+                assert '共 3 本' in txt and '跨书搜索' in txt, txt[:200]
+                page.get_by_role('button', name='跨书搜索').first.click()
+                page.wait_for_timeout(300)
+                page.get_by_placeholder('搜索全库原文（子串，≤200 字节）').fill('original')
+                page.get_by_role('button', name='搜索', exact=True).first.click()
+                txt = ''
+                for _ in range(20):
+                    page.wait_for_timeout(300)
+                    txt = page.evaluate("document.body.innerText")
+                    if '命中 3 处' in txt:
+                        break
+                assert '命中 3 处' in txt, txt[:300]
+                target_title = hs['results'][0]['title']
+                lines = [l for l in txt.split('\n') if '《' in l]
+                assert lines, txt[:300]
+                page.get_by_text('《' + target_title + '》', exact=False).first.click()
+                txt2 = ''
+                for _ in range(50):
+                    page.wait_for_timeout(300)
+                    try:
+                        txt2 = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if '已跳转' in txt2 and '¶' in txt2:
+                        break
+                assert '/chapter/' in page.url, page.url
+                assert '已跳转：第 1 章' in txt2, (target_title, txt2[:300], [l for l in txt2.split('\n') if '已跳转' in l][:3])
+                marks = page.evaluate("document.querySelectorAll('.para-marked').length")
+                assert marks >= 1, marks
+                assert page.evaluate("sessionStorage.getItem('ar-018-search-jump')") in (None, ''), 'jump slot not cleared'
+                page.screenshot(path=str(ctx['out'] / 'v03b-search-click-ready.png'))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["search-index-for-3-books", "cross-book-panel-summary-hit-3",
+                        "click-result-opens-book-chapter", "landed-para-highlight", "jump-slot-cleared"]}
 
 
 # ──────────────────────────────────────────────────────────── V-04
@@ -756,6 +840,7 @@ CASES = {
     'V-01b': case_v01b,
     'V-02': case_v02,
     'V-03': case_v03,
+    'V-03b': case_v03b,
     'V-04': case_v04,
     'V-05': case_v05,
     'V-05b': case_v05b,
