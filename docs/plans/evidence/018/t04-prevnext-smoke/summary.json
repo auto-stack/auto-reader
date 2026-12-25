@@ -1,0 +1,13 @@
+{
+  "plan": "READER-018",
+  "task": "T-04 scratch Vue smoke: annotation drawer next/previous jumps between paragraphs",
+  "date": "2026-12-25",
+  "observed": {
+    "next": "已跳转：第 1 章 ¶0",
+    "next2": "已跳转：第 1 章 ¶1",
+    "prev": "已跳转：第 1 章 ¶0",
+    "pageerrors": []
+  },
+  "screenshot": "prevnext-jumped.png",
+  "note": "Scratch UI smoke across 2 annotations at para0 and para1; not yet a permanent gate leaf."
+}
