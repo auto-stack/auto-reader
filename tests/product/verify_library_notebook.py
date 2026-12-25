@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -441,6 +441,7 @@ def case_v06(ctx):
     work, books, _ = prepare_library(ctx, 'v06')
     inp = ctx['inputs']
     bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    shrink_library(work, [bid])
 
     def payload(entries):
         return json.dumps({"$format": "readest-annotations", "version": 1, "exportedAt": 1,
@@ -540,6 +541,25 @@ def case_v06(ctx):
         after_ids = [a['annotation_id'] for a in call(base, '/api/library/annotations?book_id=' + bid)['annotations']]
         assert after_ids == before_ids
         assert hashlib.sha256(trunc.read_bytes()).hexdigest() == tsha
+    return {"checked": ["readest-preview-import", "ambiguity-manual-zero-write", "moonplus-mrexpt",
+                        "readera-bak-zip", "conflict-replace", "truncated-container-zero-write"]}
+
+
+# ──────────────────────────────────────────────────────────── V-06b
+def case_v06b(ctx):
+    work, books, _ = prepare_library(ctx, 'v06b')
+    inp = ctx['inputs']
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    shrink_library(work, [bid])
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        rr = call(base, '/api/library/annotations-styled', {
+            'book_id': bid, 'op': 'create', 'annotation_id': '', 'kind': 'excerpt',
+            'chapter_number': 1, 'para_idx': 1, 'occurrence': 1, 'comment': 'card node',
+            'tags_json': '[]', 'quote': 'original', 'locator_json': '', 'style': '',
+            'color': ''})
+        assert rr.get('ok'), rr
+        aid = rr['annotation_id']
         # quote ref from an imported annotation
         ann = call(base, '/api/library/annotations?book_id=' + bid)
         target = next(a for a in ann['annotations'] if a['quote'] == 'original' and a['kind'] in ('highlight', 'excerpt', 'comment'))
@@ -575,6 +595,10 @@ def case_v06(ctx):
                         "readera-bak-zip", "quote-ref-create-resolve-revoke",
                         "tamper-anchor-mismatch", "quote-card-preview-4-layouts",
                         "quote-card-save-readback-sha"]}
+    return {"checked": ["quote-ref-create-resolve-revoke", "tamper-anchor-mismatch",
+                        "quote-card-preview-4-layouts", "quote-card-save-readback-sha"]}
+
+
 
 
 # ──────────────────────────────────────────────────────────── V-07
@@ -654,6 +678,7 @@ CASES = {
     'V-04': case_v04,
     'V-05': case_v05,
     'V-06': case_v06,
+    'V-06b': case_v06b,
     'V-07': case_v07,
 }
 
