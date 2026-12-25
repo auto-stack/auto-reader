@@ -130,3 +130,8 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-04：对已有 excerpt ID 调 annotations-styled op=update 并伪传 para_idx=1/quote=original → 记录 quote 仍原 q0、para_idx 仍 0；新建 highlight 于 para1/original 得不同 annotation_id，旧 excerpt 锚同时仍有效；以 no-such-quote-xyz 建新 highlight 被拒且 annotations ID 列表前后不变（坏范围零写）。
 - gate-run23（profile vue）11/11 PASS：V-01 4.575s、V-01b 5.164s、V-02 4.051s、V-03 5.522s、V-03b 5.637s、V-04 2.543s、V-05 1.894s、V-05b 2.710s、V-06 1.693s、V-06b 1.597s、V-07 4.290s，总 39.676s；summary `docs/plans/evidence/018/gate-prelim-r19/`。
 - 仍缺：真实选区拖动/范围编辑器 UI、动作顺序、颜色不透明度、复制保换行、上下条实点回访；本轮为 API 级替代记录契约证据，不宣称 AC-03 闭合。
+
+## 17. 第 37 轮修订：上一条/下一条实点回访
+
+- scratch Vue smoke（md 书 2 annotations：para0 excerpt、para1 highlight）：打开注释抽屉点「下一条」→ `已跳转：第 1 章 ¶0`；重开抽屉再点「下一条」→ `¶1`；重开点「上一条」→ `¶0`；pageerrors[]。截图/summary `docs/plans/evidence/018/t04-prevnext-smoke/`。
+- 仍未并入永久 gate；真实选区拖改/范围编辑器、动作排序、颜色不透明度、复制保换行仍缺。此前 gate-run23 结果未变。
