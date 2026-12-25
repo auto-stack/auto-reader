@@ -514,3 +514,10 @@ pub fn exchange_import_manual_json(book_id str, payload str, on_conflict str, ch
 pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
     return exchange_import_core_json(book_id, payload, on_conflict, "")
 }
+
+pub fn exchange_import_manual_file_json(book_id str, path str, on_conflict str, choices_json str) str {
+    if path == "" { return ax_err("path required") }
+    let lib str = ax_exchange_file_text(path)
+    if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
+    return exchange_import_manual_json(book_id, lib, on_conflict, choices_json)
+}

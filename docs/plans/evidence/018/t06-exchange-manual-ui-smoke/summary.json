@@ -1,0 +1,14 @@
+{
+  "plan": "READER-018",
+  "task": "T-06 scratch Vue smoke: ambiguous preview candidate buttons -> import-manual-file",
+  "date": "2026-12-25",
+  "observed": {
+    "preview": "外部格式 readest：共 1 条 · 可自动匹配 0 · 歧义 1 · 未匹配 0（未写入）",
+    "candidate_buttons": 3,
+    "manual_import_note": "人工匹配导入完成：已导入 1 条 · 重复 0 条 · 替换 0 条",
+    "annotation": ["highlight", "a", "manual amb"],
+    "pageerrors": []
+  },
+  "screenshot": "manual-choice-import.png",
+  "note": "Scratch UI smoke. Permanent gate V-06 also asserts the import-manual API with a candidate choice."
+}

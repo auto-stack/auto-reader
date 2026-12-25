@@ -807,7 +807,7 @@ fn nb_tab_remove(tabs List, nid str) List {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str) }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str), DoExchangeManual(int, int, int, int) }
 
     model {
         var book_id int = 0
@@ -894,6 +894,7 @@ widget reading_page {
         var sr_trunc int = 0
         var exp_fmt_sel int = 0
         var imp_path str = ""
+        var ex_manual List = []
         var imp_note str = ""
         var sr_q_last str = ""
         // ── 注释（T-03）──
@@ -1689,6 +1690,13 @@ widget reading_page {
                         }
                         if .imp_note != "" {
                             text .imp_note { style: "text-xs text-muted-foreground px-2 shrink-0" }
+                        }
+                        for c in .ex_manual {
+                            button {
+                                onclick: .DoExchangeManual(c.idx, c.ch, c.pi, c.occ)
+                                style: "text-left px-2 py-1 text-xs border border-primary/40 rounded hover:bg-accent w-fit"
+                                text f"选第 ${c.idx} 条 · 第 ${c.ch} 章 ¶${c.pi} · 序 ${c.occ} · ${c.title}" {}
+                            }
                         }
                     }
                 }
@@ -7938,16 +7946,61 @@ widget reading_page {
         // READER-011 T-04：回导（按路径读导出文件 → 整笔校验 → 冲突按明确选择）。
         .DoExchangePreview -> {
             .imp_note = "外部格式预览中…"
+            .ex_manual = []
             try {
                 let resp = Http.post_json("/api/library/annotation-exchange/preview-file", json.from_value({ book_id: .route_id, path: .imp_path.trim() }))
                 let r = json.parse(unwrap_resp(resp))
                 if r.ok == true {
                     .imp_note = f"外部格式 ${r.format}：共 ${r.count} 条 · 可自动匹配 ${r.matched} · 歧义 ${r.ambiguous} · 未匹配 ${r.unmatched}（未写入）"
+                    let elist = r.entries
+                    for e in elist {
+                        if ("" + e.status) != "matched" {
+                            let cs = e.candidates
+                            var jc int = 0
+                            for c in cs {
+                                if jc < 8 {
+                                    .ex_manual.push({ idx: e.index, quote: "" + e.quote, ch: c.chapter_number, pi: c.para_idx, occ: c.occurrence, title: "" + c.chapter_title })
+                                    jc = jc + 1
+                                }
+                            }
+                        }
+                    }
                 } else {
                     .imp_note = "预览失败：" + ("" + r.error)
                 }
             } catch {
                 .imp_note = "预览失败：后端不可达"
+            }
+        }
+        .DoExchangeManual(idx int, ch int, pi int, occ int) -> {
+            .imp_note = "人工匹配导入中…"
+            let chj str = "[{\"index\":" + idx.to_string() + ",\"chapter_number\":" + ch.to_string() + ",\"para_idx\":" + pi.to_string() + ",\"occurrence\":" + occ.to_string() + "}]"
+            var mresp str = ""
+            try {
+                mresp = unwrap_resp(Http.post_json("/api/library/annotation-exchange/import-manual-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: "skip", choices_json: chj })))
+            } catch {
+                mresp = ""
+            }
+            if mresp == "" {
+                .imp_note = "人工匹配导入失败：后端不可达（未写入）"
+            } else {
+                var mok bool = false
+                var mx = null
+                try { mx = json.parse(mresp); mok = mx.ok == true } catch { mok = false }
+                if mok {
+                    .imp_note = f"人工匹配导入完成：已导入 ${mx.imported} 条 · 重复 ${mx.dups} 条 · 替换 ${mx.replaced} 条"
+                    .ex_manual = []
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                    .AnnRedraw()
+                } else {
+                    var mcode str = ""
+                    var mmsg str = ""
+                    try { mcode = "" + mx.code } catch { mcode = "" }
+                    try { mmsg = "" + mx.message } catch { mmsg = "" }
+                    if mcode == "manual_required" { .imp_note = "仍需人工匹配：" + mmsg } else { .imp_note = "人工匹配被拒绝（未写入）：" + mmsg }
+                }
             }
         }
         .DoExchangeImport(mode str) -> {
