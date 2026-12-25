@@ -53,10 +53,13 @@ store BooksStore {
         var saved_fgroup str = ""
         var saved_query str = ""
         var saved_valid bool = false
+        var app_locked bool = false
+        var offline_ready_n int = 0
+        var offline_total_n int = 0
     }
 
 
-    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str), TouchOpened(str), AddSel(str), RemoveSel(str), SetSelection(str), PrevPage, NextPage, ClearFilters, SetSort2(str), SetShelfFilter(str), Invalidate }
+    msg { Init, AddBook(str, str), RemoveBook(int), SetProgress(int, int), ImportBook(str, str, bool), RemoveReal(str), Reload, QueryChanged(str), SetView(str), SetSort(str), ToggleAsc, SetFilter(str, str), ImportBytes(str, str), TouchOpened(str), AddSel(str), RemoveSel(str), SetSelection(str), PrevPage, NextPage, ClearFilters, SetSort2(str), SetShelfFilter(str), Invalidate, SetAppLocked(bool), RefreshOfflineManifest }
 
     on {
         .Init -> {
@@ -1027,6 +1030,25 @@ store BooksStore {
             .loading = false
             .initialized = false
             .cache_ready = false
+        }
+        .SetAppLocked(v bool) -> {
+            .app_locked = v
+        }
+        .RefreshOfflineManifest -> {
+            try {
+                let raw str = unwrap_resp(Http.get("/api/library/platform/offline-manifest"))
+                let d = json.parse(raw)
+                if d.ok == true {
+                    var tot int = 0
+                    var rdy int = 0
+                    for bk in d.books {
+                        tot = tot + 1
+                        if bk.available_offline == true { rdy = rdy + 1 }
+                    }
+                    .offline_total_n = tot
+                    .offline_ready_n = rdy
+                }
+            } catch { }
         }
     }
 }

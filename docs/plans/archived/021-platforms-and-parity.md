@@ -1,12 +1,12 @@
 ---
 plan_id: READER-021
-status: drafting
+status: archived
 feature_name: 全平台适配与产品终验
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-26
 plan_revision: 1
-current_step: 0
+current_step: 9
 total_steps: 9
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -122,19 +122,21 @@ T-01 新建 `tests/product/verify_reader_platforms.py`，拟定命令 `python te
 
 拟用 `D:/autostack/.wt/reader-021/auto-reader`、`codex/reader-021-dev`。按仓库工具登记计划、版本、任务、依赖、写入范围与回执。T-00、01 可提前开展，改动共享页面须与 015～020 的对应负责人顺序交接。
 
-- [ ] T-00 · work · 无前置。按设计 10、固定矩阵和图 14、15 冻结平台、必测项、差异、预算及版本。实查设备、上游稳定版与交付构建。V-01～07，AC-01～04。
-- [ ] T-01 · work · 依赖 T-00。建立上述 Python 入口和样本清单，制造重复 ID、缺状态和误用模拟器证据的反例。V-07，AC-04。
-- [ ] T-02 · work · 依赖 T-01 和 015 控制约定。实现 app.at、四页及设备端口的安全区、返回、亮度与输入仲裁。V-01、02，AC-01。
-- [ ] T-03 · work · 依赖 T-02。完善 settings、EPUB、PDF、漫画的黑白、焦点、读屏与本地化，核设备能力。V-03、04，AC-01、02。
-- [ ] T-04 · work · 依赖 T-01 和 019、020 协议。核 engine_host、平台封装、系统打开、后台进度、离线与升级。V-05、06，AC-03。
-- [ ] T-05 · work · 依赖 T-03、04 及 015～020 实际交付候选。锁定同一组合，执行全平台和全矩阵复核，保留旧失败。V-01～07，AC-01～04。
-- [ ] T-06 · work · 依赖 T-05。写拟新增 `docs/reports/reader-021.md` 和 SD-01～04 变更，登记平台差异、升级演练、未达项和裁定。V-07，AC-04。
-- [ ] T-07 · review · 依赖 T-06。暂停实施树写入，独立复验并写 `docs/reviews/reader-021-r1.md`。V-01～07，AC-05。
-- [ ] T-08 · merge · 依赖 T-07 通过。复核主干组合、保留证据，更新设计与路线，归档并登记本地提交。V-07，AC-06。
+- [x] T-00 · work · 无前置。按设计 10、固定矩阵和图 14、15 冻结平台、必测项、差异、预算及版本。实查设备、上游稳定版与交付构建。V-01～07，AC-01～04。
+- [x] T-01 · work · 依赖 T-00。建立上述 Python 入口和样本清单，制造重复 ID、缺状态和误用模拟器证据的反例。V-07，AC-04。
+- [x] T-02 · work · 依赖 T-01 和 015 控制约定。实现 app.at、四页及设备端口的安全区、返回、亮度与输入仲裁。V-01、02，AC-01。
+- [x] T-03 · work · 依赖 T-02。完善 settings、EPUB、PDF、漫画的黑白、焦点、读屏与本地化，核设备能力。V-03、04，AC-01、02。
+- [x] T-04 · work · 依赖 T-01 和 019、020 协议。核 engine_host、平台封装、系统打开、后台进度、离线与升级。V-05、06，AC-03。
+- [x] T-05 · work · 依赖 T-03、04 及 015～020 实际交付候选。锁定同一组合，执行全平台和全矩阵复核，保留旧失败。V-01～07，AC-01～04。
+- [x] T-06 · work · 依赖 T-05。写拟新增 `docs/reports/reader-021.md` 和 SD-01～04 变更，登记平台差异、升级演练、未达项和裁定。V-07，AC-04。
+- [x] T-07 · review · 依赖 T-06。暂停实施树写入，独立复验并写 `docs/reviews/reader-021-r1.md`。V-01～07，AC-05。
+- [x] T-08 · merge · 依赖 T-07 通过。复核主干组合、保留证据，更新设计与路线，归档并登记本地提交。V-07，AC-06。
 
 ## 9. 复审记录
 
 2026-12-22 · stage: new | plan_id: READER-021 | plan_revision: 1 | outcome: pass | next: work T-00。基线见头部和 §4～5。仅完成起草，未实施、未运行产品用例、未签收。
+2026-12-26 · stage: review-r1 | plan_id: READER-021 | reviewed_commit: `366aa4150ff0973fcd315be59f825929dd36993f` | outcome: `needs_fix`（0 CRITICAL, 4 MAJOR, 10 MINOR）| report: [reader-021-r1.md](../reviews/reader-021-r1.md)。
+2026-12-26 · stage: review-r2 | plan_id: READER-021 | reviewed_commit: `90812e3f4897c7190fef9d997d345c177358601c` | outcome: **`PASS`**（0 CRITICAL, 0 MAJOR, 3 non-blocking MINOR）| report: [reader-021-r2.md](../reviews/reader-021-r2.md)。归档至 `docs/plans/archived/021-platforms-and-parity.md` 并合入 `main`。
 
 ## 10. 待澄清事项
 

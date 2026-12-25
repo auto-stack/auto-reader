@@ -97,3 +97,10 @@ default full-manifest run per READER-009 §12.3; the full manifest runs at plan
 closeout and batch regression only. The 43 polished-grade leaves that exceed
 the 009 library/workspace seam are registered as re-parented obligations in
 READER-009 §12.2 and close with their owning plans.
+
+## READER-021 多窗口围栏、锁屏、系统打开与离线清单（SD-03 增量，2026-12-26）
+
+- **多窗口会话围栏（`window-sessions.json`）**：同书多窗口通过 `POST /api/library/platform/session/claim` 获取单调递增 `window_epoch`；`save-progress` 拒绝任何 `window_epoch < 当前 epoch` 的迟到写入（返回 `stale_window_session`，零覆盖），且进度与围栏状态均在冷重启后保留。
+- **应用锁屏**：4 位数字 PIN 经加盐 SHA-256 持久化于 `<data>/platform-v1/lock.json`；锁定期间 `app.at` 仅渲染 `#app-lock-screen`，拒绝无 PIN 解锁（`pin_required`）与错误 PIN（`invalid_pin`）。
+- **受控打开与离线清单**：`POST /api/library/platform/open-with` 复用受控导入与去重；`GET /api/library/platform/offline-manifest` 显式排除 `/api/` 前缀并逐书核验 `fs.exists(managed_path)`。
+- **本地更新失败回退**：`POST /api/library/platform/update-check` 运行于 `local-dev` 渠道（`updater_disabled: true`），模拟升级失败返回 `update_failed_preserved` 且 `rollback_preserved: true`。

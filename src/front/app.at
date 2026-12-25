@@ -1,12 +1,7 @@
-// app.at — Book Reader shell. Multi-page routes + sidebar nav + outlet.
-// Plan 399 018: first example to fuse routes (auto-read architecture) with a
-// strong-typed rust backend (015/017 CRUD pattern).
+// app.at — Book Reader shell. Multi-page routes + sidebar nav + mobile bottom nav + app lock + outlet.
 use book_store: BooksStore
+use libview: unwrap_resp
 use.web systemThemeMode from "src/front/ports/kb_capture.at"
-
-// auto-os/PLAN-059 T-02：官方主题包主题名导入（031 合同消费面——pac `dep
-// themes` 声明使包可解析，本 use 把包内 pub 主题收进收集链；无此行 themes
-// 树不注册，design.theme/follow 宿主候选都会在 C-11 未注册拒绝）。
 use themes.themes: Auto
 
 style sub_text = "text-sm text-muted-foreground"
@@ -20,82 +15,115 @@ widget App {
         "/cite/:ref" -> use cite_landing
     }
 
-    msg { Init }
-
-    // auto-os/PLAN-059 T-02：主题模式位（App 级保留名，015-notes 056 交付
-    // 先例——运行时种子链 AUTO_UI_THEME env > os-config > 系统主题与宿主
-    // 策略统一驱动；独立缺省 false = 本产品原纯浅色语义）。design mode 与
-    // 阅读页引擎默认派生消费（阅读页自带同名位，双轨种子同源）。
-    model {
-        var dark_mode bool = false
+    msg {
+        Init, PfPinInput(str), PfUnlock
     }
 
-    // auto-os/PLAN-059 T-02：主题设计默认（独立默认腿）。本产品原为纯浅色
-    // 壳（无明暗切换），独立默认腿取静态 light 保现默认语义（056 todo 先例，
-    // 2026-11-04 交付）；mode 表达式消费本 widget 保留名 dark_mode（默认
-    // false = light）。桌面内宿主策略完整快照（family+mode）按 031 full-host
-    // 语义整体接管本默认（follow——pac theme 键保持缺省）；standalone 独立
-    // 环境由 458/672 种子链（AUTO_UI_THEME env > os-config > 系统主题）写
-    // 保留名位。视图全部为语义 token 类，族内明暗由 token 切换承接。
-    // 注：本块投影曾因 vue 生成器注入门控（accent/theme_name 双臂）静默
-    // 截断——修复=auto-ui 组树 codex/plan-059-vue-design-theme-gate
-    // （ad944951，门控扩 design.theme 第三臂）；本块置于 msg 后 view 前
-    // 沿 056/058 交付先例同位惯例，与该修复无因果。
+    model {
+        var dark_mode bool = false
+        var pf_locked bool = false
+        var pf_eink bool = false
+        var pf_hc bool = false
+        var pf_rm bool = false
+        var pf_locale str = "zh-CN"
+        var pf_pin str = ""
+        var pf_lock_err str = ""
+    }
+
     design {
         theme: "Auto"
         mode: if .dark_mode { "dark" } else { "light" }
     }
 
     view {
-        // PLAN-684 F-1 嵌入安全壳层：禁用 viewport-fixed 铬件。
-        // 侧栏/主区都是容器内 flex 兄弟，高度锚定父容器（AppViewport deep
-        // 覆盖 .min-h-screen→100%）。此前 `fixed inset-y-0` 相对浏览器视口
-        // 定位，gallery 内嵌时侧栏穿出视口卡（P675-D1 ②）。
-        row {
-            style: "w-full h-full min-h-screen bg-background text-foreground antialiased"
-
-            // Sidebar (desktop) — relative flex child, not fixed
+        if .pf_locked || .store.app_locked {
             col {
-                style: "w-48 lg:w-56 shrink-0 h-full border-r border-border bg-muted/30 hidden md:flex flex-col"
-                row {
-                    style: "items-center gap-3 px-5 py-7 shrink-0"
-                    icon (name: "book-open", size: 24, style: "text-foreground")
-                    text "AutoReader" { style: "font-serif font-semibold text-xl tracking-tight text-foreground" }
+                id: "app-lock-screen"
+                style: "w-full h-full min-h-screen bg-background text-foreground items-center justify-center p-6 gap-4"
+                icon (name: "lock", size: 36, style: "text-foreground")
+                text "应用已锁定" { style: "font-serif text-2xl font-bold text-foreground" }
+                text "请输入 4 位数字 PIN 解锁（锁定期间不显示任何正文或书名）" { style: "text-xs text-muted-foreground text-center" }
+                input {
+                    value: .pf_pin
+                    oninput: .PfPinInput
+                    placeholder: "输入 4 位 PIN"
+                    style: "w-44 px-3 py-2 rounded-lg border border-border bg-card text-center text-sm text-foreground"
                 }
-                // Plan 562: nav → sidebar 族（nav 退役）。外壳 col 承担
-                // 响应式宽度；provider class 覆盖 min-h-svh/w-full 默认。
-                sidebar_provider (class: "w-auto min-h-0 flex flex-1 flex-col") {
-                    sidebar_menu (style: "p-3 flex-1 overflow-y-auto") {
-                        // Plan 548 D2: menu_button(to:) 路由模式 —— Vue hash
-                        // URL + 浏览器返回；VM __navigate + router.back() 历史栈。
-                        sidebar_menu_item {
-                            sidebar_menu_button (to: "/", exact: true) {
-                                icon (name: "library", size: 18)
-                                text "我的书架" { style: "text-sm font-medium" }
+                if .pf_lock_err != "" {
+                    text .pf_lock_err { style: "text-xs text-destructive" }
+                }
+                button {
+                    onclick: .PfUnlock
+                    style: "px-5 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium"
+                    text "使用 PIN 解锁" {}
+                }
+            }
+        } else {
+            row {
+                id: "app-shell-root"
+                style: if .pf_eink && .pf_rm { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 grayscale motion-reduce" } else if .pf_eink { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 grayscale" } else if .pf_hc && .pf_rm { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 motion-reduce" } else if .pf_hc { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125" } else if .pf_rm { "w-full h-full min-h-screen bg-background text-foreground antialiased motion-reduce" } else { "w-full h-full min-h-screen bg-background text-foreground antialiased" }
+
+                // Sidebar (desktop)
+                col {
+                    style: "w-48 lg:w-56 shrink-0 h-full border-r border-border bg-muted/30 hidden md:flex flex-col"
+                    row {
+                        style: "items-center gap-3 px-5 py-7 shrink-0"
+                        icon (name: "book-open", size: 24, style: "text-foreground")
+                        text "AutoReader" { style: "font-serif font-semibold text-xl tracking-tight text-foreground" }
+                    }
+                    sidebar_provider (class: "w-auto min-h-0 flex flex-1 flex-col") {
+                        sidebar_menu (style: "p-3 flex-1 overflow-y-auto") {
+                            sidebar_menu_item {
+                                sidebar_menu_button (to: "/", exact: true) {
+                                    icon (name: "library", size: 18)
+                                    text "我的书架" { style: "text-sm font-medium" }
+                                }
                             }
-                        }
-                        sidebar_menu_item {
-                            sidebar_menu_button (to: "/settings") {
-                                icon (name: "settings", size: 18)
-                                text "偏好设置" { style: "text-sm font-medium" }
+                            sidebar_menu_item {
+                                sidebar_menu_button (to: "/settings") {
+                                    icon (name: "settings", size: 18)
+                                    text "偏好设置" { style: "text-sm font-medium" }
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            // Main content
-            col {
-                style: "flex-1 min-w-0 min-h-0 h-full flex flex-col overflow-y-auto"
-                // Mobile top bar
-                row {
-                    style: "h-14 border-b border-border bg-card items-center px-4 gap-4 md:hidden shrink-0"
-                    text "AutoReader" { style: "font-bold text-foreground" }
-                    row { style: "flex-1" }
-                    link (to: "/") { text "书架" { style: sub_text } }
-                    link (to: "/settings") { text "设置" { style: sub_text } }
+                // Main content + narrow-viewport bottom nav (Figure 14 & 15)
+                col {
+                    style: "flex-1 min-w-0 min-h-0 h-full flex flex-col overflow-y-auto"
+                    row {
+                        style: "h-12 border-b border-border bg-card items-center px-4 gap-3 md:hidden shrink-0"
+                        icon (name: "book-open", size: 18, style: "text-foreground")
+                        text "AutoReader" { style: "font-serif font-bold text-foreground" }
+                        row { style: "flex-1" }
+                        if .pf_eink {
+                            text "墨水模式" { style: "text-xs px-2 py-0.5 border border-foreground rounded" }
+                        }
+                    }
+                    col {
+                        style: "flex-1 min-w-0 flex flex-col"
+                        outlet
+                    }
+                    row {
+                        id: "mobile-bottom-nav"
+                        style: "h-12 border-t border-border bg-card items-center justify-around px-2 md:hidden shrink-0"
+                        link (to: "/") {
+                            row {
+                                style: "items-center gap-1.5 px-3 py-1.5 rounded-lg"
+                                icon (name: "library", size: 16)
+                                text "书架" { style: "text-xs font-medium text-foreground" }
+                            }
+                        }
+                        link (to: "/settings") {
+                            row {
+                                style: "items-center gap-1.5 px-3 py-1.5 rounded-lg"
+                                icon (name: "settings", size: 16)
+                                text "设置" { style: "text-xs font-medium text-foreground" }
+                            }
+                        }
+                    }
                 }
-                outlet
             }
         }
     }
@@ -106,7 +134,44 @@ widget App {
             if tm == "dark" {
                 .dark_mode = true
             }
-            store.Init()
+            try {
+                let pr = json.parse(unwrap_resp(Http.get("/api/library/platform/prefs")))
+                if pr.ok == true {
+                    .pf_eink = pr.eink_mode == true
+                    .pf_hc = pr.high_contrast == true
+                    .pf_rm = pr.reduced_motion == true
+                    try { .pf_locale = "" + pr.locale } catch { }
+                }
+            } catch { }
+            try {
+                let lr = json.parse(unwrap_resp(Http.get("/api/library/platform/lock")))
+                if lr.ok == true {
+                    .pf_locked = lr.locked == true
+                    store.SetAppLocked(.pf_locked)
+                }
+            } catch { }
+            if !.pf_locked {
+                store.Init()
+                store.RefreshOfflineManifest()
+            }
+        }
+        .PfPinInput(v str) -> { .pf_pin = v }
+        .PfUnlock -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/unlock", json.from_value({ pin: .pf_pin }))))
+                if r.ok == true {
+                    .pf_locked = false
+                    .pf_pin = ""
+                    .pf_lock_err = ""
+                    store.SetAppLocked(false)
+                    store.Init()
+                    store.RefreshOfflineManifest()
+                } else {
+                    .pf_lock_err = "PIN 不正确，请重试"
+                }
+            } catch {
+                .pf_lock_err = "解锁请求失败"
+            }
         }
     }
 }

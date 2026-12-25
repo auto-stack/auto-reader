@@ -378,11 +378,21 @@ widget bookshelf {
                 style: "items-center justify-between gap-4 flex-wrap shrink-0 border-b border-border pb-5"
                 col {
                     h1 "我的书架" { style: "font-serif text-2xl md:text-3xl font-bold tracking-wide text-foreground" }
-                    if .store.lib_total > 0 {
-                        if .store.visible_n == .store.lib_total {
-                            text f"共 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground mt-1" }
+                    row {
+                        style: "items-center gap-2 mt-1 flex-wrap"
+                        if .store.lib_total > 0 {
+                            if .store.visible_n == .store.lib_total {
+                                text f"共 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground" }
+                            } else {
+                                text f"匹配 ${.store.visible_n} 本 · 全部 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground" }
+                            }
+                        }
+                        if .store.offline_total_n > 0 && .store.offline_ready_n == .store.offline_total_n {
+                            text f"本机可读 (${.store.offline_ready_n}/${.store.offline_total_n})" { style: "text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60" }
+                        } else if .store.offline_total_n > 0 {
+                            text f"本机可读 ${.store.offline_ready_n}/${.store.offline_total_n}（部分缺失）" { style: "text-[11px] px-2 py-0.5 rounded-full bg-destructive/10 text-destructive border border-destructive/40" }
                         } else {
-                            text f"匹配 ${.store.visible_n} 本 · 全部 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground mt-1" }
+                            text "本机可读" { style: "text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60" }
                         }
                     }
                 }

@@ -198,3 +198,10 @@ Vue 等待文档挂载的请求保留 1200 毫秒，PDF 宿主页首次装载超
   - Vue：`docs/plans/evidence/020/gate-vue/`（7/7 PASS，11.478s，最大单叶 `V-06b` 5.024s ≤ 10.000s，含 `v06-sync-desktop-1200x800.png`、`v06-sync-dark-1200x800.png` 实证 `.Init` 自动加载 `webdav · ui-acct`、`v06-sync-narrow-480x900.png` 零横向溢出、`v06-conflict-desktop-1200x800.png` 实证渲染正文与顶部冲突横幅）。
   - VM 桌面 AV（WebView2）：`docs/plans/evidence/020/gate-vm/`（`V-06c PASS`，6.097s，含 `av-evidence.json` 与 `v06-vm-av-desktop.png`）。
 - **已知边界（Plan §10）**：本期经自建回环服务验证 WebDAV/S3/OneDrive/KOSync/Readwise/Pagebound 协议适配；远端删除与外部导出交互表单 UI、真实云端 OAuth 账号、Google Drive/iCloud、BookOrbit、CrossPoint、Discord、收费配额及限时公开分享云端服务未计为全量完成。
+
+## READER-021 联合终验增量（2026-12-26）
+
+- **固定 257 行联合审计（`verify_reader_platforms.py` `V-07`）**：`docs/research/readest/ownership.md` 精确覆盖 `257` 个唯一 `RDT-C0x-yyy` 条目（`242` 主行 + `15` 跨引），相对 Readest `v0.12.16`（commit `3cc39ad7a558e6612e1a8135058fbd6f3c90b3e3`）排除项（`RDT-C04-010`、`RDT-C05-035`、`RDT-C08-001`）保持不变。
+- **当前分类分布**：`主操作已有 48`、`部分实现 136`、`未见入口 52`、`需复验 16`、`范围待定 5`（合计 `257`，其中 `READER-021` 主责 `24` 行：`部分实现 12`、`需复验 12`）。
+- **负向反控已证**：审计器实测拒绝缺行（`256` 行）、重复行/同数重复 ID、以及将 `vue`/`windows` 证据误标为 `eink_hardware_refresh: true` 的伪造硬件签收。
+- **受测边界**：仅 Windows Vue Chromium 与 Windows Desktop AV WebView2 为实测签收目标；窄屏视口（`480×900`、`375×812`、`360×620`）仅证响应式布局，12 项硬件/OS/扩展项严格保持 `需复验`（详见 [platform-acceptance.md](platform-acceptance.md)）。

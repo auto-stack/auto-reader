@@ -1,0 +1,444 @@
+use auto.json: JsonValue
+// platform_host.at — READER-021 全平台适配、无障碍、电子墨水、应用锁、匿名诊断预览、多窗口会话围栏、系统打开与离线清单。
+// 所有状态位于 <data>/platform-v1/，绝不向诊断预览暴露书名、路径、正文、引文、查询或凭据。
+
+use pathx: join, mkdirs
+use library: data_dir, write_with_backup, books_json, get_reading_json, put_reading_json, import_book_named_json
+use assist_common: ac_engine
+
+fn pf_root() str { return join(data_dir(), "platform-v1") }
+fn pf_prefs_path() str { return join(pf_root(), "prefs.json") }
+fn pf_lock_path() str { return join(pf_root(), "lock.json") }
+fn pf_diag_path() str { return join(pf_root(), "diagnostics.json") }
+fn pf_win_path() str { return join(pf_root(), "window-sessions.json") }
+
+fn pf_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+fn pf_clamp_inset(v int) int {
+    if v < 0 { return 0 }
+    if v > 120 { return 120 }
+    return v
+}
+
+fn pf_valid_locale(loc str) bool {
+    return loc == "zh-CN" || loc == "en-US" || loc == "ar"
+}
+
+fn pf_valid_pin(pin str) bool {
+    let s str = pin.trim()
+    if s.len() != 4 { return false }
+    let digits str = "0123456789"
+    var i int = 0
+    while i < 4 {
+        let ch str = s.substr(i, 1)
+        if !digits.contains(ch) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+fn pf_bool_s(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn pf_sha256(s str) str {
+    var out str = ""
+    try {
+        let r = json.parse(ac_engine("sha256", s, "{}"))
+        try { out = "" + r.sha256 } catch { out = "" }
+    } catch {
+        out = ""
+    }
+    return out
+}
+
+fn pf_parse_pos_int(v_s str) int {
+    let n int = v_s.to_int()
+    if v_s != n.to_string() { return -1 }
+    if n <= 0 { return -1 }
+    return n
+}
+
+pub fn platform_prefs_get_json() str {
+    let p str = pf_prefs_path()
+    var eink bool = false
+    var hc bool = false
+    var rm bool = false
+    var sr bool = false
+    var loc str = "zh-CN"
+    var ka bool = false
+    var sb bool = true
+    var st int = 0
+    var sbot int = 0
+    var sl int = 0
+    var sr_in int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            try { eink = d.eink_mode == true } catch { }
+            try { hc = d.high_contrast == true } catch { }
+            try { rm = d.reduced_motion == true } catch { }
+            try { sr = d.screen_reader_hints == true } catch { }
+            try {
+                let lv str = "" + d.locale
+                if pf_valid_locale(lv) { loc = lv }
+            } catch { }
+            try { ka = d.keep_awake == true } catch { }
+            try { sb = d.always_show_status_bar == true } catch { }
+            try { st = pf_clamp_inset(d.safe_area_top) } catch { }
+            try { sbot = pf_clamp_inset(d.safe_area_bottom) } catch { }
+            try { sl = pf_clamp_inset(d.safe_area_left) } catch { }
+            try { sr_in = pf_clamp_inset(d.safe_area_right) } catch { }
+        } catch {
+            return pf_err("corrupt_platform_prefs", "platform prefs.json unreadable")
+        }
+    }
+    var out str = "{\"ok\":true,\"eink_mode\":" + pf_bool_s(eink)
+    out = out + ",\"high_contrast\":" + pf_bool_s(hc)
+    out = out + ",\"reduced_motion\":" + pf_bool_s(rm)
+    out = out + ",\"screen_reader_hints\":" + pf_bool_s(sr)
+    out = out + ",\"locale\":" + json.encode(loc)
+    out = out + ",\"keep_awake\":" + pf_bool_s(ka)
+    out = out + ",\"always_show_status_bar\":" + pf_bool_s(sb)
+    out = out + ",\"safe_area_top\":" + st.to_string()
+    out = out + ",\"safe_area_bottom\":" + sbot.to_string()
+    out = out + ",\"safe_area_left\":" + sl.to_string()
+    out = out + ",\"safe_area_right\":" + sr_in.to_string()
+    out = out + ",\"capabilities\":{\"platform\":\"windows\",\"eink_hardware_refresh\":false,\"system_biometric\":false}}"
+    return out
+}
+
+pub fn platform_prefs_set_json(eink_mode bool, high_contrast bool, reduced_motion bool, screen_reader_hints bool, locale str, keep_awake bool, always_show_status_bar bool, safe_area_top int, safe_area_bottom int, safe_area_left int, safe_area_right int) str {
+    let loc str = locale.trim()
+    if !pf_valid_locale(loc) {
+        return pf_err("invalid_locale", "locale must be zh-CN, en-US, or ar")
+    }
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
+    let st int = pf_clamp_inset(safe_area_top)
+    let sb int = pf_clamp_inset(safe_area_bottom)
+    let sl int = pf_clamp_inset(safe_area_left)
+    let sr int = pf_clamp_inset(safe_area_right)
+    var rec str = "{\"version\":1,\"eink_mode\":" + pf_bool_s(eink_mode)
+    rec = rec + ",\"high_contrast\":" + pf_bool_s(high_contrast)
+    rec = rec + ",\"reduced_motion\":" + pf_bool_s(reduced_motion)
+    rec = rec + ",\"screen_reader_hints\":" + pf_bool_s(screen_reader_hints)
+    rec = rec + ",\"locale\":" + json.encode(loc)
+    rec = rec + ",\"keep_awake\":" + pf_bool_s(keep_awake)
+    rec = rec + ",\"always_show_status_bar\":" + pf_bool_s(always_show_status_bar)
+    rec = rec + ",\"safe_area_top\":" + st.to_string()
+    rec = rec + ",\"safe_area_bottom\":" + sb.to_string()
+    rec = rec + ",\"safe_area_left\":" + sl.to_string()
+    rec = rec + ",\"safe_area_right\":" + sr.to_string() + "}"
+    if write_with_backup(pf_prefs_path(), rec) != 0 {
+        return pf_err("persist_failed", "failed to persist platform prefs")
+    }
+    return platform_prefs_get_json()
+}
+
+pub fn platform_lock_get_json() str {
+    let p str = pf_lock_path()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"configured\":false,\"locked\":false,\"system_biometric\":false}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var cfg bool = false
+        var lck bool = false
+        try { cfg = ("" + d.pin_hash) != "" } catch { }
+        try { lck = d.locked == true } catch { }
+        if !cfg { lck = false }
+        return "{\"ok\":true,\"configured\":" + pf_bool_s(cfg) + ",\"locked\":" + pf_bool_s(lck) + ",\"system_biometric\":false}"
+    } catch {
+        return pf_err("corrupt_lock", "lock.json unreadable")
+    }
+}
+
+pub fn platform_lock_set_json(pin str, current_pin str) str {
+    let p str = pf_lock_path()
+    let np str = pin.trim()
+    let cp str = current_pin.trim()
+    var has_existing bool = false
+    var ex_salt str = ""
+    var ex_hash str = ""
+    var was_locked bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            try { ex_salt = "" + d.salt } catch { }
+            try { ex_hash = "" + d.pin_hash } catch { }
+            try { was_locked = d.locked == true } catch { }
+            if ex_hash != "" { has_existing = true }
+        } catch {
+            return pf_err("corrupt_lock", "lock.json unreadable")
+        }
+    }
+    if has_existing {
+        let cur_h str = pf_sha256(ex_salt + ":" + cp)
+        if cur_h == "" {
+            return pf_err("hash_failed", "sha256 computation failed")
+        }
+        if cur_h != ex_hash {
+            return pf_err("invalid_pin", "current PIN does not match")
+        }
+    }
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
+    if np == "" {
+        if write_with_backup(p, "{\"version\":1,\"salt\":\"\",\"pin_hash\":\"\",\"locked\":false}") != 0 {
+            return pf_err("persist_failed", "failed to clear app lock")
+        }
+        return "{\"ok\":true,\"configured\":false,\"locked\":false}"
+    }
+    if !pf_valid_pin(np) {
+        return pf_err("invalid_pin_format", "PIN must be exactly 4 ASCII digits")
+    }
+    let nsalt str = "r21-" + str.uuid()
+    let nhash str = pf_sha256(nsalt + ":" + np)
+    if nhash == "" {
+        return pf_err("hash_failed", "sha256 computation failed")
+    }
+    let keep_locked bool = has_existing && was_locked
+    if write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(nsalt) + ",\"pin_hash\":" + json.encode(nhash) + ",\"locked\":" + pf_bool_s(keep_locked) + "}") != 0 {
+        return pf_err("persist_failed", "failed to persist app lock")
+    }
+    return "{\"ok\":true,\"configured\":true,\"locked\":" + pf_bool_s(keep_locked) + "}"
+}
+
+pub fn platform_lock_state_json(locked bool) str {
+    let p str = pf_lock_path()
+    if !fs.exists(p) {
+        return pf_err("not_configured", "app lock PIN not configured")
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        let salt str = "" + d.salt
+        let ph str = "" + d.pin_hash
+        if ph == "" {
+            return pf_err("not_configured", "app lock PIN not configured")
+        }
+        if !locked {
+            return pf_err("pin_required", "use /api/library/platform/lock/unlock with PIN")
+        }
+        if write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(salt) + ",\"pin_hash\":" + json.encode(ph) + ",\"locked\":true}") != 0 {
+            return pf_err("persist_failed", "failed to persist lock state")
+        }
+        return "{\"ok\":true,\"configured\":true,\"locked\":true}"
+    } catch {
+        return pf_err("corrupt_lock", "lock.json unreadable")
+    }
+}
+
+pub fn platform_lock_unlock_json(pin str) str {
+    let p str = pf_lock_path()
+    if !fs.exists(p) {
+        return pf_err("not_configured", "app lock PIN not configured")
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        let salt str = "" + d.salt
+        let ph str = "" + d.pin_hash
+        if ph == "" {
+            return pf_err("not_configured", "app lock PIN not configured")
+        }
+        let cand str = pf_sha256(salt + ":" + pin.trim())
+        if cand == "" {
+            return pf_err("hash_failed", "sha256 computation failed")
+        }
+        if cand != ph {
+            return pf_err("invalid_pin", "incorrect PIN")
+        }
+        if write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(salt) + ",\"pin_hash\":" + json.encode(ph) + ",\"locked\":false}") != 0 {
+            return pf_err("persist_failed", "failed to persist unlock state")
+        }
+        return "{\"ok\":true,\"configured\":true,\"locked\":false}"
+    } catch {
+        return pf_err("corrupt_lock", "lock.json unreadable")
+    }
+}
+
+pub fn platform_diag_get_json() str {
+    let p str = pf_diag_path()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"enabled\":false,\"zero_network\":true}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var en bool = false
+        try { en = d.enabled == true } catch { }
+        return "{\"ok\":true,\"enabled\":" + pf_bool_s(en) + ",\"zero_network\":true}"
+    } catch {
+        return pf_err("corrupt_diagnostics", "diagnostics.json unreadable")
+    }
+}
+
+pub fn platform_diag_set_json(enabled bool) str {
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
+    if write_with_backup(pf_diag_path(), "{\"version\":1,\"enabled\":" + pf_bool_s(enabled) + "}") != 0 {
+        return pf_err("persist_failed", "failed to persist diagnostics setting")
+    }
+    return "{\"ok\":true,\"enabled\":" + pf_bool_s(enabled) + ",\"zero_network\":true}"
+}
+
+pub fn platform_diag_preview_json() str {
+    // Strictly anonymous: ZERO book titles, paths, quotes, notes, queries, or credentials!
+    let prefs_raw str = platform_prefs_get_json()
+    var loc str = "zh-CN"
+    var eink bool = false
+    var hc bool = false
+    var rm bool = false
+    try {
+        let pr = json.parse(prefs_raw)
+        if pr.ok == true {
+            try { loc = "" + pr.locale } catch { }
+            try { eink = pr.eink_mode == true } catch { }
+            try { hc = pr.high_contrast == true } catch { }
+            try { rm = pr.reduced_motion == true } catch { }
+        }
+    } catch {
+        return pf_err("corrupt_platform_prefs", "platform prefs unreadable")
+    }
+    let braw str = books_json()
+    if braw == "" {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
+    var bcnt int = 0
+    try {
+        let bd = json.parse(braw)
+        for _b in bd.books { bcnt = bcnt + 1 }
+    } catch {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
+    var pld str = "{\"app_version\":\"0.6.0-r21\",\"platform\":\"windows\",\"locale\":" + json.encode(loc)
+    pld = pld + ",\"eink_mode\":" + pf_bool_s(eink)
+    pld = pld + ",\"high_contrast\":" + pf_bool_s(hc)
+    pld = pld + ",\"reduced_motion\":" + pf_bool_s(rm)
+    pld = pld + ",\"book_count\":" + bcnt.to_string() + "}"
+    return "{\"ok\":true,\"zero_network\":true,\"payload\":" + pld + "}"
+}
+
+pub fn platform_session_claim_json(book_id str, window_id str) str {
+    let bid str = book_id.trim()
+    let wid str = window_id.trim()
+    if bid == "" || wid == "" {
+        return pf_err("invalid_session_claim", "book_id and window_id required")
+    }
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
+    let p str = pf_win_path()
+    var next_ep int = 1
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.sessions {
+                let cep int = pf_parse_pos_int("" + it.window_epoch)
+                if cep <= 0 {
+                    return pf_err("corrupt_window_sessions", "malformed window_epoch")
+                }
+                if n > 0 { items = items + "," }
+                if ("" + it.book_id) == bid {
+                    next_ep = cep + 1
+                    items = items + "{\"book_id\":" + json.encode(bid) + ",\"window_id\":" + json.encode(wid) + ",\"window_epoch\":" + next_ep.to_string() + "}"
+                    replaced = true
+                } else {
+                    items = items + "{\"book_id\":" + json.encode("" + it.book_id) + ",\"window_id\":" + json.encode("" + it.window_id) + ",\"window_epoch\":" + cep.to_string() + "}"
+                }
+                n = n + 1
+            }
+        } catch {
+            return pf_err("corrupt_window_sessions", "window-sessions.json unreadable")
+        }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + "{\"book_id\":" + json.encode(bid) + ",\"window_id\":" + json.encode(wid) + ",\"window_epoch\":" + next_ep.to_string() + "}"
+    }
+    if write_with_backup(p, "{\"version\":1,\"sessions\":[" + items + "]}") != 0 {
+        return pf_err("persist_failed", "failed to persist window session")
+    }
+    return "{\"ok\":true,\"book_id\":" + json.encode(bid) + ",\"window_id\":" + json.encode(wid) + ",\"window_epoch\":" + next_ep.to_string() + "}"
+}
+
+pub fn platform_session_save_progress_json(book_id str, window_id str, window_epoch int, payload str, para_text str) str {
+    let bid str = book_id.trim()
+    let wid str = window_id.trim()
+    if bid == "" || wid == "" {
+        return pf_err("invalid_session_claim", "book_id and window_id required")
+    }
+    if window_epoch < 0 {
+        return pf_err("invalid_session_epoch", "window_epoch must be non-negative")
+    }
+    let p str = pf_win_path()
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.sessions {
+                if ("" + it.book_id) == bid {
+                    let cur_ep int = pf_parse_pos_int("" + it.window_epoch)
+                    if cur_ep <= 0 {
+                        return pf_err("corrupt_window_sessions", "malformed window_epoch")
+                    }
+                    let cur_wid str = "" + it.window_id
+                    if window_epoch <= 0 || window_epoch < cur_ep || (window_epoch == cur_ep && wid != cur_wid) {
+                        return pf_err("stale_window_session", "rejected late or mismatched window progress write")
+                    }
+                }
+            }
+        } catch {
+            return pf_err("corrupt_window_sessions", "window-sessions.json unreadable")
+        }
+    }
+    return put_reading_json(bid, payload, para_text, "")
+}
+
+pub fn platform_open_with_json(path str) str {
+    let p str = path.trim()
+    if p == "" {
+        return pf_err("missing_path", "path required")
+    }
+    return import_book_named_json(p, "", false, "", "")
+}
+
+pub fn platform_offline_manifest_json() str {
+    let braw str = books_json()
+    if braw == "" {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
+    var b_items str = ""
+    var n int = 0
+    try {
+        let bd = json.parse(braw)
+        for bk in bd.books {
+            let bid str = "" + bk.book_id
+            let tit str = "" + bk.title
+            let mp str = "" + bk.managed_path
+            var avail bool = false
+            if mp != "" && fs.exists(mp) { avail = true }
+            if n > 0 { b_items = b_items + "," }
+            b_items = b_items + "{\"book_id\":" + json.encode(bid) + ",\"title\":" + json.encode(tit) + ",\"available_offline\":" + pf_bool_s(avail) + "}"
+            n = n + 1
+        }
+    } catch {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
+    let static_assets str = "[\"index.html\",\"/api/reader/asset/native-host.html\",\"/api/reader/asset/engine-adapter.js\",\"/api/reader/asset/pdf-host.js\"]"
+    return "{\"ok\":true,\"app_version\":\"0.6.0-r21\",\"exclude_prefixes\":[\"/api/\"],\"static_assets\":" + static_assets + ",\"books\":[" + b_items + "]}"
+}
+
+pub fn platform_update_check_json(simulate_failure bool) str {
+    if simulate_failure {
+        return "{\"ok\":false,\"code\":\"update_failed_preserved\",\"message\":\"更新失败 · 已保留当前版本\",\"current_version\":\"0.6.0-r21\",\"updater_disabled\":true,\"channel\":\"local-dev\",\"rollback_preserved\":true}"
+    }
+    return "{\"ok\":true,\"code\":\"up_to_date\",\"current_version\":\"0.6.0-r21\",\"updater_disabled\":true,\"channel\":\"local-dev\",\"rollback_preserved\":true}"
+}

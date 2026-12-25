@@ -47,6 +47,7 @@ use sync_objects: sync_record_ann_tombstone_json
 use sync_coordinator: sync_run_target_json, sync_run_all_json
 use reader_kosync: kosync_config_get_json, kosync_config_set_json, kosync_push_json, kosync_pull_json
 use reader_exports: export_config_list_json, export_config_set_json, export_preview_json, export_push_json, export_receipts_json
+use platform_host: platform_prefs_get_json, platform_prefs_set_json, platform_lock_get_json, platform_lock_set_json, platform_lock_state_json, platform_lock_unlock_json, platform_diag_get_json, platform_diag_set_json, platform_diag_preview_json, platform_session_claim_json, platform_session_save_progress_json, platform_open_with_json, platform_offline_manifest_json, platform_update_check_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
 pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
@@ -2192,4 +2193,78 @@ pub fn r20_exports_push(service str, book_id str, operation_id str, confirm bool
 #[api(method = "GET", path = "/api/library/exports/receipts")]
 pub fn r20_exports_receipts() str {
     return export_receipts_json()
+}
+
+// ═══════════════════════════════════════════════════════════
+// READER-021: Platform adaptation, a11y, app lock, diagnostics, session fence & offline manifest
+// ═══════════════════════════════════════════════════════════
+
+#[api(method = "GET", path = "/api/library/platform/prefs")]
+pub fn r21_platform_prefs_get() str {
+    return platform_prefs_get_json()
+}
+
+#[api(method = "POST", path = "/api/library/platform/prefs")]
+pub fn r21_platform_prefs_set(eink_mode bool, high_contrast bool, reduced_motion bool, screen_reader_hints bool, locale str, keep_awake bool, always_show_status_bar bool, safe_area_top int, safe_area_bottom int, safe_area_left int, safe_area_right int) str {
+    return platform_prefs_set_json(eink_mode, high_contrast, reduced_motion, screen_reader_hints, locale, keep_awake, always_show_status_bar, safe_area_top, safe_area_bottom, safe_area_left, safe_area_right)
+}
+
+#[api(method = "GET", path = "/api/library/platform/lock")]
+pub fn r21_platform_lock_get() str {
+    return platform_lock_get_json()
+}
+
+#[api(method = "POST", path = "/api/library/platform/lock/set")]
+pub fn r21_platform_lock_set(pin str, current_pin str) str {
+    return platform_lock_set_json(pin, current_pin)
+}
+
+#[api(method = "POST", path = "/api/library/platform/lock/state")]
+pub fn r21_platform_lock_state(locked bool) str {
+    return platform_lock_state_json(locked)
+}
+
+#[api(method = "POST", path = "/api/library/platform/lock/unlock")]
+pub fn r21_platform_lock_unlock(pin str) str {
+    return platform_lock_unlock_json(pin)
+}
+
+#[api(method = "GET", path = "/api/library/platform/diagnostics")]
+pub fn r21_platform_diag_get() str {
+    return platform_diag_get_json()
+}
+
+#[api(method = "POST", path = "/api/library/platform/diagnostics")]
+pub fn r21_platform_diag_set(enabled bool) str {
+    return platform_diag_set_json(enabled)
+}
+
+#[api(method = "GET", path = "/api/library/platform/diagnostics/preview")]
+pub fn r21_platform_diag_preview() str {
+    return platform_diag_preview_json()
+}
+
+#[api(method = "POST", path = "/api/library/platform/session/claim")]
+pub fn r21_platform_session_claim(book_id str, window_id str) str {
+    return platform_session_claim_json(book_id, window_id)
+}
+
+#[api(method = "POST", path = "/api/library/platform/session/save-progress")]
+pub fn r21_platform_session_save_progress(book_id str, window_id str, window_epoch int, payload str, para_text str) str {
+    return platform_session_save_progress_json(book_id, window_id, window_epoch, payload, para_text)
+}
+
+#[api(method = "POST", path = "/api/library/platform/open-with")]
+pub fn r21_platform_open_with(path str) str {
+    return platform_open_with_json(path)
+}
+
+#[api(method = "GET", path = "/api/library/platform/offline-manifest")]
+pub fn r21_platform_offline_manifest() str {
+    return platform_offline_manifest_json()
+}
+
+#[api(method = "POST", path = "/api/library/platform/update-check")]
+pub fn r21_platform_update_check(simulate_failure bool) str {
+    return platform_update_check_json(simulate_failure)
 }

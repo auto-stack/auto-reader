@@ -90,3 +90,9 @@ watch import + 运行时注入块）；三无 app 维持零注入（零变化优
 - 运行 env：`AUTO_LANG_ROOT`/`AUTO_WEB_ROOT`/`AUTO_UI_TOOL_BIN` 指
   os-059 组树；语料/证据全在 `D:/autostack/plan-artifacts/plan-059/`
   （不触用户真实书库/全局设置）。
+
+## 无障碍、高对比度与电子墨水降级（READER-021 / SD-02 增量）
+
+- **官方主题与纸色优先级保持不变**：显式书级纸色选择 > 应用模式派生（`dark_mode`）> 默认浅色。
+- **软件层无障碍增强**：设置页 `#a11y-panel` 提供 `high_contrast`、`reduced_motion`、`eink_mode` 与 `screen_reader_hints` 开关，持久化于 `<data>/platform-v1/prefs.json`；`app.at` 启动时在 `#app-shell-root` 应用 `grayscale contrast-125`（墨水模式）或 `contrast-125`（高对比度），关闭并重载后完全移除。
+- **硬件边界诚实声明**：Windows 桌面与浏览器环境无电子墨水屏硬件全刷接口，`GET /api/library/platform/prefs` 恒返回 `capabilities.eink_hardware_refresh: false`。软件 CSS 灰度与高对比度**绝不**视作真实电子墨水硬件刷新/消残影验收通过（`RDT-C02-034` 与 `RDT-C05-039` 保持 `需复验`）。
