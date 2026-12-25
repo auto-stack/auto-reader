@@ -92,3 +92,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - gate V-06 补：同 deterministic ID 但 note 改动 → skip 返回 ok:true+1 conflict 且 server 保持原 comment；replace 返回 replaced=1、2 条不变、comment=已改。写 20B 截断 `.bak` → preview-file/import-file 均 ok:false，annotation IDs 前后一致、截断文件 sha 不变。
 - 最新 gate-run15（profile vue）8/8 PASS：V-01 4.585s、V-01b 3.994s、V-02 3.119s、V-03 4.362s、V-04 1.512s、V-05 1.098s、V-06 5.389s、V-07 3.639s，总 27.698s；summary `docs/plans/evidence/018/gate-prelim-r12/`。
 - 仍缺：歧义候选人工选择 UI、PNG/二维码位图、ReadEra 字段完整语义；§6 其余审计未尽项仍保留，不以 8/8 宣称 AC。
+
+## 11. 第 31 轮修订：引文卡 UI 与 V-06 拆分
+
+- 注释抽屉动作行新增「卡·经典 / 卡·居中 / 卡·封面 / 卡·册页」→ `.QcSave` 调 quote-card/save，ann_note 显示保存路径。Vue 冒烟（3 书缩库 md 页，annotation excerpt/card node）：点经典→文件存在含 original/card node/data-layout="classic"；点居中→另一文件含 data-layout="centered"；pageerrors[]；证据 `docs/plans/evidence/018/t06-quote-card-ui-smoke/`。
+- gate-run16 后 V-06 到 8.755s 临近 10s；已拆分 V-06（交换预览/import/重导/错书/冲突replace/截断）与 V-06b（quote-ref + quote-card），两叶均把 fixture shrink 为 1 书。最新 gate-run18（profile vue）**9/9 PASS**：V-01 4.796s、V-01b 5.392s、V-02 4.175s、V-03 6.709s、V-04 2.489s、V-05 2.148s、V-06 1.853s、V-06b 1.818s、V-07 5.160s，总 34.540s；summary `docs/plans/evidence/018/gate-prelim-r14/`。
+- 仍未做：真实预览渲染/切布局（按钮仅保存）、PNG 位图、二维码位图、人工选候选 UI；§6 审计其余项（AC 未全证据化/全序 oracle/范围替代等）保持有效。gate 通过不宣称 AC-06 通过。
