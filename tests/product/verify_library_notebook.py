@@ -1327,12 +1327,45 @@ def case_v06c(ctx):
                 ann = call(base, '/api/library/annotations?book_id=' + bid)
                 quotes = sorted(a.get('comment', '') for a in ann.get('annotations', []) if a.get('quote') == 'a')
                 assert quotes == ['amb one', 'amb two'], quotes
+                # Same external ids with changed note text => conflict. Manual mode toggle 'replace' must be honored.
+                payload2 = json.dumps({"$format": "readest-annotations", "version": 1, "exportedAt": 2,
+                                       "book": {"title": title, "author": "Ada"},
+                                       "annotations": [
+                                           {"id": "amb-1", "type": "annotation", "cfi": "x", "text": "a", "note": "amb one UPDATED", "createdAt": 2, "updatedAt": 3},
+                                           {"id": "amb-2", "type": "annotation", "cfi": "y", "text": "a", "note": "amb two UPDATED", "createdAt": 2, "updatedAt": 3}]},
+                                      ensure_ascii=False)
+                ep2 = ctx['out'] / 'v06c-two-ambiguous-changed.json'
+                ep2.write_text(payload2, encoding='utf-8')
+                page.get_by_placeholder('导出文件路径').fill(str(ep2))
+                page.get_by_role('button', name='外部格式预览').first.click()
+                for _ in range(25):
+                    page.wait_for_timeout(200)
+                    if page.locator('button', has_text='人工冲突：覆盖').count() > 0:
+                        break
+                assert page.locator('button', has_text='人工冲突：覆盖').count() > 0, 'manual conflict toggle missing'
+                page.locator('button', has_text='人工冲突：覆盖').first.click()
+                page.locator('button', has_text='选第 0 条').first.click()
+                for _ in range(25):
+                    page.wait_for_timeout(200)
+                    if '仍需人工匹配' in page.evaluate("document.body.innerText"):
+                        break
+                page.locator('button', has_text='选第 1 条').first.click()
+                ann3 = {}
+                comments3 = []
+                for _ in range(30):
+                    page.wait_for_timeout(200)
+                    ann3 = call(base, '/api/library/annotations?book_id=' + bid)
+                    comments3 = sorted(a.get('comment', '') for a in ann3.get('annotations', []) if a.get('quote') == 'a')
+                    if comments3 == ['amb one UPDATED', 'amb two UPDATED']:
+                        break
+                assert comments3 == ['amb one UPDATED', 'amb two UPDATED'], comments3
                 page.screenshot(path=str(ctx['out'] / 'v06c-multi-choice-import.png'))
                 assert not errs, errs[:3]
             finally:
                 h.kill_browser_fast(browser)
     return {"checked": ["two-ambiguous-preview", "first-choice-retains-buttons-manual-required",
-                        "second-choice-imports-two-atomically", "pageerrors-empty"]}
+                        "second-choice-imports-two-atomically", "manual-conflict-replace-honors-toggle",
+                        "pageerrors-empty"]}
 
 
 # ──────────────────────────────────────────────────────────── V-07
