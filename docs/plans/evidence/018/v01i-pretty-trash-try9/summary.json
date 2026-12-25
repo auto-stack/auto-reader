@@ -1,0 +1,40 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "3dce7374420ea6a44965dde87aba6e6f28c67e94f646b21ebf60327d6819b232",
+  "cases": [
+    {
+      "case": "V-01i",
+      "ok": true,
+      "elapsed_s": 1.922,
+      "detail": {
+        "checked": [
+          "bulk-set-status-two-books",
+          "compensating-revert-restores-original-status",
+          "remove-hides-book-and-catalog",
+          "catalog-trash-snapshot-present",
+          "restore-returns-book",
+          "restore-exact-catalog-entry-tags-groups-status-order",
+          "restore-cover-bytes-preserved",
+          "trash-entry-cleared",
+          "fault-invalid-catalog-restore-fails-before-side-effects",
+          "retry-after-catalog-repair-restores-entry-cover",
+          "fault-invalid-trash-restore-fails-before-side-effects",
+          "retry-after-trash-repair-restores-entry-cover",
+          "fault-empty-snapshot-missing-target-refused",
+          "retry-after-empty-snapshot-repair-restores",
+          "fault-missing-trash-file-refused",
+          "retry-after-missing-trash-repair-restores",
+          "whitespace-reordered-removed-log-pending-detected",
+          "retry-with-reordered-removed-log-restores",
+          "pretty-trash-snapshot-restore-success",
+          "cold-restart-entry-and-cover-persisted"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 1.922,
+  "all_ok": true,
+  "date": "2026-12-25"
+}

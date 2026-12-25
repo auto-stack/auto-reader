@@ -1,0 +1,15 @@
+{
+  "plan": "READER-018",
+  "task": "T-06 scratch Vue smoke: multi-ambiguous accumulated choices and manual conflict policy replace",
+  "date": "2026-12-25",
+  "observed": {
+    "preview": "歧义 2",
+    "after_first_choice": "仍需人工匹配（未写入）；candidate buttons remain",
+    "after_second_choice": "人工匹配导入完成：已导入 2 条 · 重复 0 条 · 替换 0 条",
+    "annotations": ["('highlight','a','amb one')", "('highlight','a','amb two')"],
+    "second_pass_changed_content_same_ids": "clicked 人工冲突：覆盖; choose idx0 then idx1; result comments amb one UPDATED / amb two UPDATED",
+    "pageerrors": []
+  },
+  "screenshots": ["multi-choice-import.png", "multi-choice-replace.png"],
+  "note": "Scratch UI smoke; permanent gate V-06c now covers both multi-ambiguous accumulation and the manual conflict-replace toggle path."
+}

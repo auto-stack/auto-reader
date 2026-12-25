@@ -1,0 +1,15 @@
+{
+  "plan": "READER-018",
+  "task": "T-04 scratch Vue smoke: range-edit replacement quote/occurrence and chapter/paragraph",
+  "date": "2026-12-25",
+  "observed": {
+    "invalid_quote": "新范围保存被拒，旧锚保留：quote not found in paragraph (occurrence)",
+    "after_invalid": "annotations still 1 with original id and original quote",
+    "valid_same_para": "已另存新范围（新 ID 18f463f6-5dd2-44ac-bf67-c8e5a95853eb）并撤下旧锚",
+    "valid_same_para_result": "1 record: new id, quote 'Fixture book 0001', para0, comment range test/occ1",
+    "cross_para": "edited quote 'original', paragraph input 1; new record id differs from prior new_id; para_idx 1, quote original, comment range test/occ1",
+    "pageerrors": []
+  },
+  "screenshot": "ann-range-replaced.png",
+  "note": "Scratch UI smoke after adding chapter/paragraph input fields. Still no mouse drag selection; after deleting old, the update is not transactional across HTTP calls. Not a final gate result."
+}

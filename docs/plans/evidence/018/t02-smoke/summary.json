@@ -1,0 +1,14 @@
+{
+  "plan": "READER-018",
+  "task": "T-02 scratch Vue smoke: cover_hidden in grid and list",
+  "date": "2026-12-25",
+  "delivery": "n01-delivery.json (binary rebuilt with libmeta; ui hot-patched from source-equivalent libview change)",
+  "fixture": "1000-book shelves fixture v2 metadata, 44 cover_hidden books",
+  "observed": {
+    "grid_cards": 48, "grid_hidden_present": 1, "grid_hidden_with_img": 0,
+    "grid_nonhidden_present": 47, "grid_nonhidden_with_img": 47,
+    "list_hidden_present": 1, "list_hidden_with_img": 0, "pageerrors": []
+  },
+  "screenshots": ["grid-hidden.png", "list-hidden.png"],
+  "note": "Scratch smoke, not the permanent verify_library_notebook.py gate. Source libview now writes cover_hidden for both false/true cards; generated copies were hot-patched equivalently for this smoke."
+}

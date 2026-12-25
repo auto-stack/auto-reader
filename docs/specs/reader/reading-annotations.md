@@ -213,3 +213,24 @@ Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Read
 - 回访环 `locator_verify_str` → `locator_verify_core`：新 kind 走 `locator_emit` canonical 重建；`fmt_text` 额外核对 `source_hash`、`format` 与当前投影 `parser_version`（`parser_version` 不一致返回 `needs_relocate: parser_version mismatch`，不静默跳第一处），章正文由受管原件现取并复用原句/前后文/occurrence 验证；`page_image` 核对页号/资源 href/原件摘要与归一化范围；`audio_point` 核对本地配对中该轨道摘要与毫秒偏移范围。`locator_verify_str` 只对 `epub_range` 追加 `cfi_deep_err`，绝不把非 EPUB 锚送进 EPUB CFI 解析器。
 - 导出与回导：`exportv2` 与 `importann` 经同一 `locator_emit`/`locator_verify_str`；Markdown 导出读到 `range.start.cfi` 为空串安全输出。JSON 回导到不同书或源摘要已变的书按原件复核拒绝（整条或具名原因，不错绑他书）；跨 `parser_version` 变更不冒称旧 CFI。旧 EPUB/TXT/MD/PDF/AutoDown 锚格式与读取路径不变，冷升级后原 locator 与 PDF 页状态/AutoDown 卡片锚均可复核。
 - Notes 共享边界（§10 协商结论）：新格式本地批注与 JSON 回导闭环完整；向 Notes 写入新类型共享来源前须具备类型协商与授权支持，未获支持时保持本地草稿并具名说明（不伪称共享成功、不阻塞本地读写）。
+
+
+## READER-018 SD-03 独立摘录、确认清除与批注筛选（部分交付）
+
+- 批注 kind 增 `excerpt`（`annotations.kind_ok` 与 `jsonx.valid_annotations` 放行）：与 highlight/comment 同走 v1 段锚或 v2 locator 的逐字校验；样式对象仍 `{kind:highlight|underline|squiggly,color:五个预设色名或 #rrggbb}`，bookmark 仍不得带样式。
+- `POST /api/library/annotations-clear {book_id, confirm:0|1}`：
+  - confirm=0 返回 `{ok,confirm_required:true,would_clear,kept,count,cleared:0}` **零写入**；
+  - confirm=1 仅删 highlight/comment，保留 bookmark 与 excerpt；逐条 `record_emit` 重排后用 `rebuild_and_write` 提升版本；共享 Notes 不在本地文件、始终不触碰；
+  - 已实测 reject/restore/count/ids 不变：清除前后 bookmark/excerpt 的 annotation_id 保留，重开不复活。
+- reading_page 注释抽屉：kind 按钮新增「摘录」；筛选按钮循环 `类型：all|highlight|comment|bookmark|excerpt` 与 `颜色：all|red|yellow|green|blue|violet`（`ann_pass` 过滤渲染）；`上一条/下一条` 调用 `AnnPrevNext` 跳转到下一条的 chapter/para；「清除批注」弹确认：文案 `清除本书 N 条本地批注？书签、摘录与共享笔记不受影响。`，取消不改动，确认后显示 `已清除 N 条批注（书签、摘录保留）` 并重新读取 anns/paragraphs。
+- `annotation_exchange.at` 的标题/摘录转换属 SD-04；此处不重述。
+
+## READER-018 终版增量（2026-12-25）
+
+- **单事务范围替换**（`POST /api/library/annotations-replace-range`）：单次 `write_with_backup` 原子完成“校验新范围（支持跨章、跨段移动）→ 分配新 ID → 撤下旧 ID”，失败零写入旧锚保留；支持 `operation_id` 幂等防重与 `opacity`（0.1..=1.0）校验。阅读页 `.AnnReplaceRange` 已改用该事务端点。
+- **工具栏顺序与透明度持久化**（`GET/POST /api/library/annotation-toolbar`）：持久化 `<data>/annotation-toolbar.json` v1（白名单动作 `copy|highlight|underline|squiggly|excerpt|note|jade`、去重拒绝未知动作、`opacity` 0.1..=1.0）。
+- **同文高亮投影**（`GET /api/library/annotations-project?book_id=&chapter=`）：为带 `global_text` 标签的标注在本章内纯视图投影所有同文命中，零写入、不伪造额外持久化锚。
+- **多段复制保留换行**：`engine-adapter.js` 选区复制以 `'\n'` 连接跨段文本，写入剪贴板保持换行。
+- **上一条/下一条实点回访**：已入永久门 `V-04b`。
+
+**已知边界（Plan §10）**：手写笔迹重排锚（`inkAnchoring`）与校对正则替换（`proofread`）保留为后续独立计划项，不计入普通标注验收。

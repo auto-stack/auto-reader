@@ -1,0 +1,18 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "6cdfa02fd33ac1aa6a20fffd202469848157e3e897460e8cf80e310ed6b39421",
+  "cases": [
+    {
+      "case": "V-01i",
+      "ok": false,
+      "elapsed_s": 1.835,
+      "detail": {},
+      "error": "Traceback (most recent call last):\n  File \"D:\\autostack\\.wt\\reader-018\\auto-reader\\tests\\product\\verify_library_notebook.py\", line 1979, in main\n    detail = CASES[cid](ctx) or {}\n             ~~~~~~~~~~^^^^^\n  File \"D:\\autostack\\.wt\\reader-018\\auto-reader\\tests\\product\\verify_library_notebook.py\", line 740, in case_v01i\n    assert rf3.get('ok') is False, rf3\n           ^^^^^^^^^^^^^^^^^^^^^^\nAssertionError: {'ok': True, 'message': ''}\n"
+    }
+  ],
+  "total_elapsed_s": 1.835,
+  "all_ok": false,
+  "date": "2026-12-25"
+}

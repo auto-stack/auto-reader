@@ -1,0 +1,16 @@
+{
+  "plan": "READER-018",
+  "task": "T-02 scratch Vue smoke: detail metadata line, export-original, hide-cover -> shelf card",
+  "date": "2026-12-25",
+  "observed": {
+    "detail_metadata_line": "丛书：山雨集 · 序 2 · 出版 1951-02-02 · 页 101 · 字 50007",
+    "export_feedback": "原书已另存：.../exports/originals/d7da87cc-...-8acffd00.md",
+    "hide_feedback": "封面已隐藏（书架网格/列表显示纯文字卡）",
+    "button_after_hide": "显示封面",
+    "api_cover_hidden_after_hide": true,
+    "shelf_card_after_hide_has_img": false,
+    "pageerrors": []
+  },
+  "screenshots": ["detail.png", "detail-hidden.png", "shelf-hidden-card.png"],
+  "note": "Scratch smoke, not the permanent verify_library_notebook.py gate. store.Reload() after hide makes the shelf reflect the new cover_hidden state without reload."
+}

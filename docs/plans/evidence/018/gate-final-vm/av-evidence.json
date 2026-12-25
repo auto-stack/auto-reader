@@ -1,0 +1,454 @@
+{
+  "source_path": "app::app",
+  "session": 1,
+  "node": "App",
+  "frames": [
+    {
+      "instance": 0,
+      "revision": 2,
+      "texts": [],
+      "labels": [
+        "设置",
+        "书架",
+        "AutoReader",
+        "偏好设置",
+        "我的书架",
+        "AutoReader"
+      ],
+      "elements": 24,
+      "states": [
+        [
+          "dark_mode",
+          "false"
+        ],
+        [
+          "st_loading",
+          "false"
+        ],
+        [
+          "st_initialized",
+          "false"
+        ],
+        [
+          "st_preferences_loaded",
+          "false"
+        ],
+        [
+          "st_load_epoch",
+          "2"
+        ],
+        [
+          "st_cached_rows",
+          "\"山居论语a\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000001\t\"18f48b7d-292e-4466-977f-29ce68ccad60\"\t\"山居论语a\"\t\"reader017\"\t[]\t\"unread\"\t\"epub\"\t[]\t{\"book_id\":\"18f48b7d-292e-4466-977f-29ce68ccad60\",\"initial\":\"山居论语A\",\"jacket_uri\":\"/api/reader/asset/reader-pine.png\",\"title\":\"山居论语A\",\"author\":\"Reader017\",\"format\":\"epub\",\"cover_uri\":\"\",\"status\":\"unread\",\"chapter_count\":2,\"cover_hidden\":false,\"selected\":false}\t\"reader000000017\"\t0000000000000000001798215520\t0000000000000000001798215520\t\"\"\t\"\"\t0000000000000000000000000000004101\t\"epub\"\t\"\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\tfalse\tfalse\tfalse\tfalse\tfalse\t\"|999999999999.999999\""
+        ],
+        [
+          "st_cache_ready",
+          "false"
+        ],
+        [
+          "st_page_index",
+          "1"
+        ],
+        [
+          "st_page_count",
+          "1"
+        ],
+        [
+          "st_filtered_ids",
+          "18f48b7d-292e-4466-977f-29ce68ccad60"
+        ],
+        [
+          "st_prefs_busy",
+          "false"
+        ],
+        [
+          "st_prefs_pending",
+          "false"
+        ],
+        [
+          "st_prefs_err",
+          ""
+        ],
+        [
+          "st_last_import",
+          "null"
+        ],
+        [
+          "st_visible_n",
+          "1"
+        ],
+        [
+          "st_lib_total",
+          "1"
+        ],
+        [
+          "st_catalog_err",
+          ""
+        ],
+        [
+          "st_view_mode",
+          "grid"
+        ],
+        [
+          "st_sort_by",
+          "title"
+        ],
+        [
+          "st_sort_asc",
+          "true"
+        ],
+        [
+          "st_sort2",
+          "none"
+        ],
+        [
+          "st_shelf_filter",
+          ""
+        ],
+        [
+          "st_fstatus",
+          "all"
+        ],
+        [
+          "st_fformat",
+          "all"
+        ],
+        [
+          "st_fgroup",
+          ""
+        ],
+        [
+          "st_query",
+          ""
+        ],
+        [
+          "st_import_result",
+          ""
+        ],
+        [
+          "st_select_mode",
+          "false"
+        ],
+        [
+          "st_selected",
+          ""
+        ],
+        [
+          "st_sel_n",
+          "0"
+        ],
+        [
+          "st_import_group",
+          ""
+        ],
+        [
+          "st_saved_view_mode",
+          "grid"
+        ],
+        [
+          "st_saved_sort_by",
+          "title"
+        ],
+        [
+          "st_saved_sort_asc",
+          "true"
+        ],
+        [
+          "st_saved_fstatus",
+          "all"
+        ],
+        [
+          "st_saved_fformat",
+          "all"
+        ],
+        [
+          "st_saved_fgroup",
+          ""
+        ],
+        [
+          "st_saved_query",
+          ""
+        ],
+        [
+          "st_saved_valid",
+          "false"
+        ]
+      ],
+      "actions": []
+    }
+  ],
+  "buttons": [],
+  "field_names": [],
+  "dispatch_log": [],
+  "errors": [],
+  "package_events": [],
+  "sessions": [
+    {
+      "id": 1,
+      "generation": 1,
+      "closed": false,
+      "applies": 1,
+      "polled": 0,
+      "late_dropped": 0,
+      "stale_rejected": 0,
+      "text_cursor": null,
+      "texts": [
+        []
+      ],
+      "text_history": [],
+      "labels": [],
+      "states": [],
+      "package_states": [
+        [
+          [
+            "dark_mode",
+            false
+          ],
+          [
+            "st_loading",
+            false
+          ],
+          [
+            "st_initialized",
+            false
+          ],
+          [
+            "st_preferences_loaded",
+            false
+          ],
+          [
+            "st_load_epoch",
+            2
+          ],
+          [
+            "st_cached_rows",
+            "\"山居论语a\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000001\t\"18f48b7d-292e-4466-977f-29ce68ccad60\"\t\"山居论语a\"\t\"reader017\"\t[]\t\"unread\"\t\"epub\"\t[]\t{\"book_id\":\"18f48b7d-292e-4466-977f-29ce68ccad60\",\"initial\":\"山居论语A\",\"jacket_uri\":\"/api/reader/asset/reader-pine.png\",\"title\":\"山居论语A\",\"author\":\"Reader017\",\"format\":\"epub\",\"cover_uri\":\"\",\"status\":\"unread\",\"chapter_count\":2,\"cover_hidden\":false,\"selected\":false}\t\"reader000000017\"\t0000000000000000001798215520\t0000000000000000001798215520\t\"\"\t\"\"\t0000000000000000000000000000004101\t\"epub\"\t\"\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\tfalse\tfalse\tfalse\tfalse\tfalse\t\"|999999999999.999999\""
+          ],
+          [
+            "st_cache_ready",
+            false
+          ],
+          [
+            "st_page_index",
+            1
+          ],
+          [
+            "st_page_count",
+            1
+          ],
+          [
+            "st_filtered_ids",
+            "18f48b7d-292e-4466-977f-29ce68ccad60"
+          ],
+          [
+            "st_prefs_busy",
+            false
+          ],
+          [
+            "st_prefs_pending",
+            false
+          ],
+          [
+            "st_prefs_err",
+            ""
+          ],
+          [
+            "st_last_import",
+            "null"
+          ],
+          [
+            "st_visible_n",
+            1
+          ],
+          [
+            "st_lib_total",
+            1
+          ],
+          [
+            "st_catalog_err",
+            ""
+          ],
+          [
+            "st_view_mode",
+            "grid"
+          ],
+          [
+            "st_sort_by",
+            "title"
+          ],
+          [
+            "st_sort_asc",
+            true
+          ],
+          [
+            "st_sort2",
+            "none"
+          ],
+          [
+            "st_shelf_filter",
+            ""
+          ],
+          [
+            "st_fstatus",
+            "all"
+          ],
+          [
+            "st_fformat",
+            "all"
+          ],
+          [
+            "st_fgroup",
+            ""
+          ],
+          [
+            "st_query",
+            ""
+          ],
+          [
+            "st_import_result",
+            ""
+          ],
+          [
+            "st_select_mode",
+            false
+          ],
+          [
+            "st_selected",
+            ""
+          ],
+          [
+            "st_sel_n",
+            0
+          ],
+          [
+            "st_import_group",
+            ""
+          ],
+          [
+            "st_saved_view_mode",
+            "grid"
+          ],
+          [
+            "st_saved_sort_by",
+            "title"
+          ],
+          [
+            "st_saved_sort_asc",
+            true
+          ],
+          [
+            "st_saved_fstatus",
+            "all"
+          ],
+          [
+            "st_saved_fformat",
+            "all"
+          ],
+          [
+            "st_saved_fgroup",
+            ""
+          ],
+          [
+            "st_saved_query",
+            ""
+          ],
+          [
+            "st_saved_valid",
+            false
+          ]
+        ]
+      ],
+      "widget_state": [],
+      "applied": [],
+      "package_actions": [
+        []
+      ]
+    },
+    {
+      "id": 2,
+      "generation": 2,
+      "closed": true,
+      "applies": 1,
+      "polled": 1,
+      "late_dropped": 0,
+      "stale_rejected": 0,
+      "text_cursor": null,
+      "texts": [
+        []
+      ],
+      "text_history": [],
+      "labels": [],
+      "states": [],
+      "package_states": [
+        []
+      ],
+      "widget_state": [],
+      "applied": [],
+      "package_actions": [
+        []
+      ]
+    },
+    {
+      "id": 3,
+      "generation": 3,
+      "closed": true,
+      "applies": 1,
+      "polled": 1,
+      "late_dropped": 0,
+      "stale_rejected": 0,
+      "text_cursor": null,
+      "texts": [
+        []
+      ],
+      "text_history": [],
+      "labels": [],
+      "states": [],
+      "package_states": [
+        []
+      ],
+      "widget_state": [],
+      "applied": [],
+      "package_actions": [
+        []
+      ]
+    }
+  ],
+  "engine": "package",
+  "module_sha256": null,
+  "machine_dispatches": null,
+  "guest_dispatches": null,
+  "frames_rendered": 51,
+  "streams": null,
+  "routes": {
+    "current_path": "/book/18f48b7d-292e-4466-977f-29ce68ccad60",
+    "history": [
+      "/",
+      "/book/18f48b7d-292e-4466-977f-29ce68ccad60/chapter/1"
+    ],
+    "transitions": [
+      {
+        "path": "/",
+        "session": 2,
+        "error": null,
+        "restored_focus": false
+      },
+      {
+        "path": "/book/18f48b7d-292e-4466-977f-29ce68ccad60/chapter/1",
+        "session": 3,
+        "error": null,
+        "restored_focus": false
+      },
+      {
+        "path": "/book/18f48b7d-292e-4466-977f-29ce68ccad60",
+        "session": null,
+        "error": "ace.route.page: path \"/book/18f48b7d-292e-4466-977f-29ce68ccad60\" module \"book_detail\" (app::book_detail): ace.prepared: route \"/book/18f48b7d-292e-4466-977f-29ce68ccad60\" is not in the manifest",
+        "restored_focus": false
+      }
+    ],
+    "page": null,
+    "error": "ace.route.page: path \"/book/18f48b7d-292e-4466-977f-29ce68ccad60\" module \"book_detail\" (app::book_detail): ace.prepared: route \"/book/18f48b7d-292e-4466-977f-29ce68ccad60\" is not in the manifest"
+  },
+  "sqlite_bridge": null,
+  "checked_toasts": [],
+  "checked_toast_stack": []
+}

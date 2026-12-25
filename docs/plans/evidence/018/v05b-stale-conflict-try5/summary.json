@@ -1,0 +1,31 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "7930d42db678e7926752aafd6c085b2bf879c961fd9d609c06481ec7f7a70246",
+  "cases": [
+    {
+      "case": "V-05b",
+      "ok": true,
+      "elapsed_s": 3.605,
+      "detail": {
+        "checked": [
+          "live-notes-health-notes.fpack/1",
+          "scoped-capture-ok",
+          "other-book-capture-permission-denied",
+          "list-by-book-has-live-note",
+          "update-then-get",
+          "other-book-list-empty-or-denied",
+          "backend-cold-restart-note-body-persisted",
+          "notes-service-restart-same-note-body-persisted",
+          "notes-search-authorised-hit",
+          "notes-search-no-hit",
+          "notes-search-other-book-denied"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 3.605,
+  "all_ok": true,
+  "date": "2026-12-25"
+}

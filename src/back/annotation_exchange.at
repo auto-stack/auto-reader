@@ -1,0 +1,633 @@
+// annotation_exchange.at — READER-018 T-06 第三方标注交换（预览 + 有据转换）。
+//
+// 当前仅解析 Readest 的 JSON 导出：$format=readest-annotations
+//   （type=annotation|bookmark|excerpt；text=原句，note=批注，style/color 为
+//     readest 高亮样式/颜色）。AutoReader 自家导出仍走既有 import-annotations。
+// 其它格式（ReadEra .bak、Moon+ .mrexpt）没有可验证的统一原文锚点：
+// 后续以各自专用解析器实现，不在当前入口猜测性转换。
+//
+// 转换原则：只有 Readest 条目能在本书正文中唯一匹配到 (chapter, para,
+// occurrence) 时才生成候选并交由既有 import_annotations_json 校验；多候选/
+// 无候选 → 返回 manual_required（绝不静默猜第一处）。原 CFI/xpointer 不直接
+// 移植到 Reader 自己的 locator；由新的段锚（可逐字复核）重新建立。
+
+use pathx: json_escape
+use library: book_json, books_json, chapter_json
+use annotations: canonical_style
+use importann: import_annotations_json
+use assist_common: ac_sha256
+use libmeta: metadata_get_json
+
+fn ax_jstr(s str) str {
+    return json.encode(s)
+}
+
+fn ax_err(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn ax_bt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+/// 卸载 Readest 条目成通用预览项（未验证锚）。
+/// kind 映射：bookmark→bookmark，excerpt→excerpt，annotation→highlight。
+fn ax_readest_entries(payload str) str {
+    var doc = json.parse("{}")
+    try { doc = json.parse(payload) } catch { return "{\"error\":\"payload invalid\",\"entries\":[],\"count\":0}" }
+    if payload.find("\"readest-annotations\"") < 0 {
+        return "{\"error\":\"not a readest annotations export\",\"entries\":[],\"count\":0}"
+    }
+    var out str = "["
+    var n int = 0
+    try {
+        let arr = doc.annotations
+        for e in arr {
+            var kind str = "highlight"
+            let etv = json.get(e, "type")
+            let et str = "" + etv
+            if et == "bookmark" { kind = "bookmark" }
+            if et == "excerpt" { kind = "excerpt" }
+            var quote str = ""
+            try { quote = "" + e.text } catch { quote = "" }
+            var note_text str = ""
+            try { note_text = "" + e.note } catch { note_text = "" }
+            var style_obj str = ""
+            try {
+                let st str = "" + e.style
+                let co str = "" + e.color
+                let cs str = canonical_style(st, co)
+                if cs != "" { style_obj = cs }
+            } catch { }
+            if n > 0 { out = out + "," }
+            var item str = "{\"kind\":" + ax_jstr(kind) + ",\"quote\":" + ax_jstr(quote)
+            item = item + ",\"comment\":" + ax_jstr(note_text)
+            if style_obj != "" { item = item + ",\"style\":" + ax_jstr(style_obj) }
+            item = item + ",\"ext_type\":" + ax_jstr(et) + ",\"ext_id\":"
+            var eid str = ""
+            try { eid = "" + e.id } catch { eid = "" }
+            item = item + ax_jstr(eid) + "}"
+            out = out + item
+            n = n + 1
+        }
+    } catch {
+        return "{\"error\":\"readest annotations invalid\",\"entries\":[],\"count\":0}"
+    }
+    out = out + "]"
+    var src_title str = ""
+    try { src_title = "" + doc.book.title } catch { src_title = "" }
+    var src_author str = ""
+    try { src_author = "" + doc.book.author } catch { src_author = "" }
+    var src_hash str = ""
+    try { src_hash = "" + doc.book.source_hash } catch { src_hash = "" }
+    var src_bid str = ""
+    try { src_bid = "" + doc.book.book_id } catch { src_bid = "" }
+    var src_isbn str = ""
+    try { src_isbn = "" + doc.book.isbn } catch { src_isbn = "" }
+    if src_isbn == "" {
+        try { src_isbn = "" + doc.book.identifier } catch { src_isbn = "" }
+    }
+    return "{\"error\":\"\",\"format\":\"readest\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"source_hash\":" + ax_jstr(src_hash) + ",\"source_book_id\":" + ax_jstr(src_bid) + ",\"source_isbn\":" + ax_jstr(src_isbn) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+}
+
+/// 在本书正文里找 quote 的全部候选 (chapter, para, occurrence)。
+/// 返回 "[]" 或候选 JSON 数组文本（上限 24）。
+fn ax_candidates(book_id str, ch_total int, quote str) str {
+    if quote == "" { return "[]" }
+    var out str = "["
+    var n int = 0
+    var ch int = 1
+    while ch <= ch_total {
+        let cj str = chapter_json(book_id, ch)
+        var body str = ""
+        var ctitle str = ""
+        var skip_ch bool = false
+        try {
+            let c = json.parse(cj)
+            ctitle = "" + c.title
+            if ctitle == "内容缺失" || ctitle == "章节不存在" { skip_ch = true }
+            if skip_ch != true { body = "" + c.body }
+        } catch {
+            skip_ch = true
+        }
+        if skip_ch != true {
+            let lines = body.split("\n")
+            var pi int = 0
+            while pi < lines.len() {
+                let rawline str = "" + lines[pi]
+                let ln str = rawline.trim()
+                if ln != "" {
+                    let parts = ln.split(quote)
+                    let np int = parts.len()
+                    if np > 1 {
+                        var o int = 1
+                        while o < np {
+                            if n < 24 {
+                                if n > 0 { out = out + "," }
+                                out = out + "{\"chapter_number\":" + ch.to_string()
+                                out = out + ",\"chapter_title\":" + ax_jstr(ctitle)
+                                out = out + ",\"para_idx\":" + pi.to_string() + ",\"occurrence\":" + o.to_string() + "}"
+                                n = n + 1
+                            }
+                            o = o + 1
+                        }
+                    }
+                }
+                pi = pi + 1
+            }
+        }
+        ch = ch + 1
+    }
+    out = out + "]"
+    return out
+}
+
+/// Moon+ Reader .mrexpt：明文，3 行头之后每块以 "\n#\n" 分隔；
+/// 块内 line 12 为高亮原文、line 11 为批注（marker line 13=="0"）。
+fn ax_mrexpt_entries(payload str) str {
+    var text str = payload.replace("\r\n", "\n")
+    text = text.replace("\r", "\n")
+    let blocks = text.split("\n#\n")
+    var out str = "["
+    var n int = 0
+    var bi int = 0
+    var src_title str = ""
+    var src_hash str = ""
+    var src_bid str = ""
+    var src_isbn str = ""
+    // Optional provenance comments in Moon+ header: #source_hash:... / #book_id:... / #isbn:...
+    let hlines = text.split("\n")
+    var hi int = 0
+    while hi < hlines.len() && hi < 12 {
+        let hl str = ("" + hlines[hi]).trim()
+        if hl.starts_with("#source_hash:") { src_hash = hl.substr(13, hl.len() - 13).trim() }
+        if hl.starts_with("#book_id:") { src_bid = hl.substr(9, hl.len() - 9).trim() }
+        if hl.starts_with("#isbn:") { src_isbn = hl.substr(6, hl.len() - 6).trim() }
+        hi = hi + 1
+    }
+    while bi < blocks.len() {
+        let block str = "" + blocks[bi]
+        let lines = block.split("\n")
+        var off int = 0
+        if lines.len() >= 3 {
+            let h1 str = "" + lines[1]
+            if h1.starts_with("indent:") { off = 3 }
+        }
+        let avail int = lines.len() - off
+        if avail >= 13 {
+            let entry_id str = ("" + lines[off]).trim()
+            if src_title == "" { src_title = ("" + lines[off + 1]).trim() }
+            var note_text str = ""
+            var word str = ""
+            var marker str = ""
+            if avail >= 14 { marker = ("" + lines[off + 13]).trim() }
+            if marker == "0" {
+                note_text = ("" + lines[off + 11]).trim()
+                word = ("" + lines[off + 12]).trim()
+            } else {
+                word = ("" + lines[off + 12]).trim()
+            }
+            if word != "" {
+                var kind str = "excerpt"
+                if note_text != "" { kind = "comment" }
+                if n > 0 { out = out + "," }
+                var it str = "{\"kind\":" + ax_jstr(kind) + ",\"quote\":" + ax_jstr(word)
+                it = it + ",\"comment\":" + ax_jstr(note_text)
+                it = it + ",\"ext_type\":\"mrexpt\",\"ext_id\":" + ax_jstr(entry_id) + "}"
+                out = out + it
+                n = n + 1
+            }
+        }
+        bi = bi + 1
+    }
+    out = out + "]"
+    return "{\"error\":\"\",\"format\":\"mrexpt\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":\"\",\"source_hash\":" + ax_jstr(src_hash) + ",\"source_book_id\":" + ax_jstr(src_bid) + ",\"source_isbn\":" + ax_jstr(src_isbn) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+}
+
+/// 自动识别 JSON 的 Readest 导出或明文 Moon+ .mrexpt。
+/// ReadEra .bak 解包后的 library.json：root.docs[].citations/bookmarks
+/// 每条 note 的 note_body 为原句，note_extra 为批注；citations→excerpt/comment，
+/// bookmarks→bookmark。仅按原句在本书中唯一匹配，不直接移植 XPointer。
+fn ax_readera_entries(payload str) str {
+    var root = null
+    try { root = json.parse(payload) } catch { return "{\"error\":\"payload invalid\",\"entries\":[],\"count\":0}" }
+    var docs = null
+    var docs_ok bool = false
+    try { docs = root.docs; docs_ok = true } catch { docs_ok = false }
+    if !docs_ok { return "{\"error\":\"readera library invalid\",\"entries\":[],\"count\":0}" }
+    var out str = "["
+    var n int = 0
+    var di int = 0
+    var src_title str = ""
+    var src_author str = ""
+    var src_hash str = ""
+    var src_isbn str = ""
+    while di < docs.len() {
+        let d = docs[di]
+        if src_title == "" {
+            try { src_title = "" + d.data.user_title } catch { src_title = "" }
+        }
+        if src_author == "" {
+            try { src_author = "" + d.data.user_authors } catch { src_author = "" }
+            if src_author == "" {
+                try { src_author = "" + d.data.doc_authors } catch { src_author = "" }
+            }
+        }
+        if src_hash == "" {
+            try { src_hash = "" + d.data.doc_sha256 } catch { src_hash = "" }
+            if src_hash == "" {
+                try { src_hash = "" + d.data.doc_md5 } catch { src_hash = "" }
+            }
+        }
+        if src_isbn == "" {
+            try { src_isbn = "" + d.data.doc_isbn } catch { src_isbn = "" }
+        }
+        var cs = null
+        var cs_ok bool = false
+        try { cs = d.citations; cs_ok = true } catch { cs_ok = false }
+        if cs_ok {
+            var ci int = 0
+            while ci < cs.len() {
+                let nrec = cs[ci]
+                var body str = ""
+                var extra str = ""
+                var ruri str = ""
+                try { body = "" + nrec.note_body } catch { body = "" }
+                try { extra = "" + nrec.note_extra } catch { extra = "" }
+                try { ruri = "" + nrec.note_uri } catch { ruri = "" }
+                if body != "" {
+                    var k str = "excerpt"
+                    if extra != "" { k = "comment" }
+                    if n > 0 { out = out + "," }
+                    out = out + "{\"kind\":" + ax_jstr(k) + ",\"quote\":" + ax_jstr(body)
+                    out = out + ",\"comment\":" + ax_jstr(extra) + ",\"ext_type\":\"readera-citation\",\"ext_id\":" + ax_jstr(ruri) + "}"
+                    n = n + 1
+                }
+                ci = ci + 1
+            }
+        }
+        var bs = null
+        var bs_ok bool = false
+        try { bs = d.bookmarks; bs_ok = true } catch { bs_ok = false }
+        if bs_ok {
+            var bi int = 0
+            while bi < bs.len() {
+                let brec = bs[bi]
+                var bbody str = ""
+                var bextra str = ""
+                var buri str = ""
+                try { bbody = "" + brec.note_body } catch { bbody = "" }
+                try { bextra = "" + brec.note_extra } catch { bextra = "" }
+                try { buri = "" + brec.note_uri } catch { buri = "" }
+                if bbody != "" {
+                    if n > 0 { out = out + "," }
+                    out = out + "{\"kind\":\"bookmark\",\"quote\":" + ax_jstr(bbody)
+                    out = out + ",\"comment\":" + ax_jstr(bextra) + ",\"ext_type\":\"readera-bookmark\",\"ext_id\":" + ax_jstr(buri) + "}"
+                    n = n + 1
+                }
+                bi = bi + 1
+            }
+        }
+        di = di + 1
+    }
+    out = out + "]"
+    return "{\"error\":\"\",\"format\":\"readera\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"source_hash\":" + ax_jstr(src_hash) + ",\"source_book_id\":\"\",\"source_isbn\":" + ax_jstr(src_isbn) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+}
+
+/// 从 ReadEra .bak zip 中取 library.json（根或子目录内）；失败回 ""。
+fn ax_readera_zip_text(path str) str {
+    if path == "" { return "" }
+    let lj str = zip.list_json(path)
+    if lj == "" { return "" }
+    var entname str = ""
+    var found bool = false
+    try {
+        let arr = json.parse(lj)
+        for e in arr {
+            let nm str = "" + e.name
+            if nm == "library.json" { entname = nm; found = true }
+            if nm.ends_with("/library.json") { entname = nm; found = true }
+        }
+    } catch { found = false }
+    if !found { return "" }
+    let txt str = zip.read_text(path, entname, 8388608)
+    return txt
+}
+
+fn ax_payload_entries(payload str) str {
+    if payload.find("indent:") >= 0 { return ax_mrexpt_entries(payload) }
+    if payload.find("\n#\n") >= 0 { return ax_mrexpt_entries(payload) }
+    if payload.find("\"docs\":") >= 0 { return ax_readera_entries(payload) }
+    return ax_readest_entries(payload)
+}
+
+fn ax_import_id(book_id str, e JsonValue) str {
+    var et str = ""
+    var ei str = ""
+    try { et = "" + e.ext_type } catch { et = "" }
+    try { ei = "" + e.ext_id } catch { ei = "" }
+    if ei == "" { return "" }
+    return "xch-" + ac_sha256(book_id + "|" + et + "|" + ei)
+}
+
+fn ax_entries_json(payload str) str {
+    let loaded str = ax_payload_entries(payload)
+    let d = json.parse(loaded)
+    var e str = ""
+    try { e = json.encode(d.entries) } catch { e = "[]" }
+    if e == "" { e = "[]" }
+    return e
+}
+
+fn ax_count_same_title_author(title str, author str) int {
+    let raw str = books_json()
+    if raw == "" { return 1 }
+    var cnt int = 0
+    let tl str = title.lower()
+    let al str = author.lower()
+    try {
+        let lib = json.parse(raw)
+        for b in lib.books {
+            let bt str = ("" + b.title).lower()
+            let ba str = ("" + b.author).lower()
+            if bt == tl && ba == al {
+                cnt = cnt + 1
+            }
+        }
+    } catch { return 1 }
+    return cnt
+}
+
+/// Unique book provenance check (shared by preview and import).
+/// Returns "" if allowed, or an error message string.
+fn ax_check_book_provenance(book_id str, cur_title str, cur_author str, cur_hash str, l JsonValue) str {
+    var stitle str = ""
+    try { stitle = "" + l.source_title } catch { stitle = "" }
+    if stitle == "" {
+        return "wrong book: payload source title missing"
+    }
+    if stitle.lower() != cur_title.lower() {
+        return "wrong book: payload source title does not match book"
+    }
+    var sauthor str = ""
+    try { sauthor = "" + l.source_author } catch { sauthor = "" }
+    if sauthor != "" {
+        if sauthor.lower() != cur_author.lower() {
+            return "wrong book: payload source author does not match book"
+        }
+    }
+    var shash str = ""
+    var sbid str = ""
+    var sisbn str = ""
+    try { shash = "" + l.source_hash } catch { shash = "" }
+    try { sbid = "" + l.source_book_id } catch { sbid = "" }
+    try { sisbn = "" + l.source_isbn } catch { sisbn = "" }
+    var has_unique bool = false
+    if shash != "" {
+        has_unique = true
+        if shash != cur_hash {
+            return "wrong_book_provenance: source_hash mismatch"
+        }
+    }
+    if sbid != "" {
+        has_unique = true
+        if sbid != book_id {
+            return "wrong_book_provenance: book_id mismatch"
+        }
+    }
+    if sisbn != "" {
+        has_unique = true
+        var cur_isbn str = ""
+        try {
+            let mj str = metadata_get_json(book_id)
+            let mo = json.parse(mj)
+            if mo.ok == true { cur_isbn = ("" + mo.effective.isbn).trim() }
+        } catch { cur_isbn = "" }
+        if cur_isbn == "" || cur_isbn.lower() != sisbn.lower() {
+            return "wrong_book_provenance: isbn mismatch"
+        }
+    }
+    let dup_cnt int = ax_count_same_title_author(cur_title, cur_author)
+    if dup_cnt > 1 && !has_unique {
+        return "ambiguous_book_provenance: multiple books share title and author; unique provenance required"
+    }
+    return ""
+}
+
+/// POST /api/library/annotation-exchange/preview {book_id, payload}
+pub fn exchange_preview_json(book_id str, payload str) str {
+    if book_id == "" { return ax_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return ax_err("book not found") }
+    let rec = json.parse(rj)
+    let ch_total int = rec.chapter_count
+    let loaded str = ax_payload_entries(payload)
+    let l = json.parse(loaded)
+    let lerr str = "" + l.error
+    if lerr != "" {
+        return ax_err(lerr)
+    }
+    let perr str = ax_check_book_provenance(book_id, "" + rec.title, "" + rec.author, "" + rec.source_hash, l)
+    if perr != "" {
+        return ax_err(perr)
+    }
+    let entries = l.entries
+    var out str = "["
+    var n int = 0
+    var matched int = 0
+    var ambiguous int = 0
+    var unmatched int = 0
+    try {
+        for e in entries {
+            let quote str = "" + e.quote
+            let qkind str = "" + e.kind
+            let cands str = ax_candidates(book_id, ch_total, quote)
+            let cd = json.parse(cands)
+            let cn int = cd.len()
+            var status str = "unmatched"
+            if cn == 1 { status = "matched"; matched = matched + 1 }
+            if cn > 1 { status = "ambiguous"; ambiguous = ambiguous + 1 }
+            if cn == 0 { unmatched = unmatched + 1 }
+            if n > 0 { out = out + "," }
+            var item str = "{\"index\":" + n.to_string() + ",\"kind\":" + ax_jstr(qkind)
+            item = item + ",\"quote\":" + ax_jstr(quote) + ",\"comment\":" + ax_jstr("" + e.comment)
+            item = item + ",\"status\":" + ax_jstr(status) + ",\"candidates\":" + cands
+            item = item + "}"
+            out = out + item
+            n = n + 1
+        }
+    } catch {
+        return ax_err("preview failed")
+    }
+    out = out + "]"
+    var fmt_out str = ""
+    try { fmt_out = "" + l.format } catch { fmt_out = "readest" }
+    var res str = "{\"ok\":true,\"format\":" + ax_jstr(fmt_out) + ",\"count\":" + n.to_string()
+    res = res + ",\"matched\":" + matched.to_string() + ",\"ambiguous\":" + ambiguous.to_string()
+    res = res + ",\"unmatched\":" + unmatched.to_string() + ",\"entries\":" + out + "}"
+    return res
+}
+
+/// POST /api/library/annotation-exchange/import {book_id, payload, on_conflict}
+/// 所有条目必须唯一匹配到段锚；否则 manual_required (返回 manual 列表)，零写入。
+fn exchange_import_core_json(book_id str, payload str, on_conflict str, choices_json str) str {
+    if book_id == "" { return ax_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return ax_err("book not found") }
+    let rec = json.parse(rj)
+    let ch_total int = rec.chapter_count
+    let src_hash str = "" + rec.source_hash
+    let title str = "" + rec.title
+    let author str = "" + rec.author
+    let loaded str = ax_payload_entries(payload)
+    let l = json.parse(loaded)
+    let lerr str = "" + l.error
+    if lerr != "" { return ax_err(lerr) }
+    let perr str = ax_check_book_provenance(book_id, title, author, src_hash, l)
+    if perr != "" {
+        return ax_err(perr)
+    }
+    let entries = l.entries
+    var records str = ""
+    var manual str = "["
+    var mn int = 0
+    var n int = 0
+    var now int = time.now_sec()
+    try {
+        for e in entries {
+            let quote str = "" + e.quote
+            let qkind str = "" + e.kind
+            var cands str = "[]"
+            try { cands = ax_candidates(book_id, ch_total, quote) } catch { cands = "[]" }
+            let cd = json.parse(cands)
+            let cn int = cd.len()
+            var chosen_ok bool = false
+            var chn int = 0
+            var pi int = 0
+            var occ int = 0
+            if cn == 1 {
+                let c = cd[0]
+                chn = c.chapter_number
+                pi = c.para_idx
+                occ = c.occurrence
+                chosen_ok = true
+            } else {
+                if choices_json != "" && cn > 0 {
+                    try {
+                        let choices = json.parse(choices_json)
+                        for qx in choices {
+                            let qidx int = qx.index
+                            if qidx == n {
+                                chn = qx.chapter_number
+                                pi = qx.para_idx
+                                occ = qx.occurrence
+                                chosen_ok = true
+                            }
+                        }
+                    } catch { chosen_ok = false }
+                }
+                if chosen_ok {
+                    var in_cands bool = false
+                    for cc in cd {
+                        if cc.chapter_number == chn && cc.para_idx == pi && cc.occurrence == occ { in_cands = true }
+                    }
+                    if !in_cands { chosen_ok = false }
+                }
+            }
+            if chosen_ok {
+                var imp_id str = ax_import_id(book_id, e)
+                if imp_id == "" { imp_id = str.uuid() }
+                var rjson str = "{\"annotation_id\":" + ax_jstr(imp_id)
+                rjson = rjson + ",\"kind\":" + ax_jstr(qkind)
+                rjson = rjson + ",\"chapter_number\":" + chn.to_string()
+                rjson = rjson + ",\"para_idx\":" + pi.to_string()
+                rjson = rjson + ",\"occurrence\":" + occ.to_string()
+                rjson = rjson + ",\"quote\":" + ax_jstr(quote)
+                rjson = rjson + ",\"comment\":" + ax_jstr("" + e.comment)
+                rjson = rjson + ",\"tags\":[],\"created_at\":" + now.to_string() + ",\"updated_at\":" + now.to_string()
+                var sty str = ""
+                try { sty = "" + e.style } catch { sty = "" }
+                if sty != "" {
+                    try {
+                        let so = json.parse(sty)
+                        rjson = rjson + ",\"style\":{\"kind\":" + ax_jstr("" + so.kind) + ",\"color\":" + ax_jstr("" + so.color) + "}"
+                    } catch { }
+                }
+                rjson = rjson + "}"
+                if n > 0 { records = records + "," }
+                records = records + rjson
+                n = n + 1
+            } else {
+                if mn > 0 { manual = manual + "," }
+                manual = manual + "{\"index\":" + n.to_string() + ",\"status\":"
+                if cn == 0 {
+                    manual = manual + "\"unmatched\",\"quote\":" + ax_jstr(quote)
+                } else {
+                    manual = manual + "\"ambiguous\",\"quote\":" + ax_jstr(quote)
+                }
+                manual = manual + ",\"candidates\":" + cands + "}"
+                mn = mn + 1
+                n = n + 1
+            }
+        }
+    } catch {
+        return ax_err("exchange import failed")
+    }
+    manual = manual + "]"
+    if mn > 0 {
+        var mr str = "{\"ok\":false,\"code\":\"manual_required\",\"message\":\"存在无法唯一对应的原句，需人工选择章节/段/出现序后再导入（未写入）\",\"manual\":" + manual + "}"
+        return mr
+    }
+    let doc str = "{\"schema\":\"reader-annotations-export\",\"version\":1,\"app\":\"auto-reader\",\"exported_at\":" + now.to_string() + ",\"book\":{\"book_id\":" + ax_jstr(book_id) + ",\"source_hash\":" + ax_jstr(src_hash) + ",\"title\":" + ax_jstr(title) + ",\"author\":" + ax_jstr(author) + "},\"annotations\":[" + records + "]}"
+    let mode str = on_conflict
+    if mode == "" { mode = "skip" }
+    return import_annotations_json(book_id, doc, mode)
+}
+
+/// POST /api/library/annotation-exchange/preview-file {book_id, path}
+/// path 指向 ReadEra .bak（zip）时解出 library.json 后走同一预览逻辑。
+fn ax_exchange_file_text(path str) str {
+    let z str = ax_readera_zip_text(path)
+    if z != "" { return z }
+    if !fs.exists(path) { return "" }
+    if fs.is_dir(path) { return "" }
+    let txt str = fs.read_text(path)
+    return txt
+}
+
+pub fn exchange_preview_file_json(book_id str, path str) str {
+    if path == "" { return ax_err("path required") }
+    let lib str = ax_exchange_file_text(path)
+    if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
+    return exchange_preview_json(book_id, lib)
+}
+
+/// POST /api/library/annotation-exchange/import-file {book_id, path, on_conflict}
+pub fn exchange_import_file_json(book_id str, path str, on_conflict str) str {
+    if path == "" { return ax_err("path required") }
+    let lib str = ax_exchange_file_text(path)
+    if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
+    return exchange_import_json(book_id, lib, on_conflict)
+}
+
+/// 人工把歧义/无候选条目指定到候选之一：choices_json 为
+/// [{"index":i,"chapter_number":N,"para_idx":P,"occurrence":O}, ...]；
+/// 仅当其确为 preview 的候选之一才接受（否则仍然 manual_required）。
+pub fn exchange_import_manual_json(book_id str, payload str, on_conflict str, choices_json str) str {
+    return exchange_import_core_json(book_id, payload, on_conflict, choices_json)
+}
+
+pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
+    return exchange_import_core_json(book_id, payload, on_conflict, "")
+}
+
+pub fn exchange_import_manual_file_json(book_id str, path str, on_conflict str, choices_json str) str {
+    if path == "" { return ax_err("path required") }
+    let lib str = ax_exchange_file_text(path)
+    if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
+    return exchange_import_manual_json(book_id, lib, on_conflict, choices_json)
+}

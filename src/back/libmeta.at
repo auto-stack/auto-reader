@@ -1,0 +1,986 @@
+// libmeta.at — READER-018 T-02 书目元数据的解析层/覆盖层（version 2）。
+//
+// 存储：<data>/library-metadata.json
+//   {"version":2,"books":[{"book_id":"...",
+//      "parsed":{"series":"","series_index":"","published":"","publisher":"",
+//                "pages":0,"words":0,"language":"","isbn":"","description":""},
+//      "override":{"series":"","series_index":"","published":"","publisher":"",
+//                "pages":0,"words":0,"language":"","isbn":"","description":"",
+//                "cover_hidden":false},
+//      "updated_at":N}]}
+//
+// 有效值：字符串 override 非空优先，否则 parsed；数值 override>0 优先；
+// cover_hidden 只存在 override。书的主人公覆盖独立于 catalog 的
+// title_override/author_override；改 metadata 不修改 library.json 原件、
+// source_hash、已保存阅读位置或标注。
+//
+// 解析来源（当前）：Markdown frontmatter（series/series_index/published/
+// publisher/pages/words/language/isbn/description）；PDF pages=chapter_count；
+// 其它格式空。TXT/MD 的 series_index 保留原字面（"0"、"2.5"）。
+//
+// 此模块只用已映射 native（fs/json），状态以 JSON 字符串表面进出。
+
+use pathx: json_escape, join, mkdirs
+use library: data_dir, write_with_backup, book_json, books_json
+use importers: md_front_value
+use assist_common: ac_engine, ac_urlencode
+
+pub fn meta_path() str {
+    return data_dir() + "/library-metadata.json"
+}
+
+fn me_jstr(s str) str {
+    return json.encode(s)
+}
+
+fn me_err(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn me_parsed_empty() str {
+    return "{\"series\":\"\",\"series_index\":\"\",\"published\":\"\",\"publisher\":\"\",\"pages\":0,\"words\":0,\"language\":\"\",\"isbn\":\"\",\"description\":\"\"}"
+}
+
+fn me_override_empty() str {
+    return "{\"series\":\"\",\"series_index\":\"\",\"published\":\"\",\"publisher\":\"\",\"pages\":0,\"words\":0,\"language\":\"\",\"isbn\":\"\",\"description\":\"\",\"cover_hidden\":false}"
+}
+
+fn me_rec(jb str, pj str, oj str, n int) str {
+    return "{\"book_id\":" + me_jstr(jb) + ",\"parsed\":" + pj + ",\"override\":" + oj + ",\"updated_at\":" + n.to_string() + "}"
+}
+
+/// "" = 缺失；"!..." = 损坏具名。
+fn me_raw_or_err() str {
+    let p str = meta_path()
+    if !fs.exists(p) { return "" }
+    if fs.is_dir(p) { return "!metadata path is a directory" }
+    let raw str = fs.read_text(p)
+    if raw == "" { return "!metadata file empty" }
+    try {
+        let d = json.parse(raw)
+        if d.version != 2 { return "!metadata version unsupported" }
+        let bs = d.books
+    } catch {
+        return "!metadata file corrupt"
+    }
+    return raw
+}
+
+fn me_write_books(books_text str) str {
+    var doc str = "{\"version\":2,\"books\":[" + books_text + "]}"
+    let rc int = write_with_backup(meta_path(), doc)
+    if rc != 0 {
+        return "metadata write failed rc=" + rc.to_string()
+    }
+    return ""
+}
+
+fn me_num_safe(s str) int {
+    let t str = s.trim()
+    if t == "" { return 0 }
+    try {
+        return t.to_int()
+    } catch {
+        return 0
+    }
+}
+
+/// 从原始文件解析元数据（只读）。返回 parsed 对象 JSON（失败返回空 parsed）。
+fn me_parse_from_record(rj str) str {
+    var series str = ""
+    var sidx str = ""
+    var pubdate str = ""
+    var publisher str = ""
+    var pages int = 0
+    var words int = 0
+    var language str = ""
+    var isbn str = ""
+    var desc str = ""
+    try {
+        let r = json.parse(rj)
+        let fmt str = "" + r.format
+        if fmt == "md" || fmt == "markdown" {
+            let mp str = "" + r.managed_path
+            if fs.exists(mp) {
+                if !fs.is_dir(mp) {
+                    let text str = fs.read_text(mp)
+                    series = md_front_value(text, "series")
+                    sidx = md_front_value(text, "series_index")
+                    pubdate = md_front_value(text, "published")
+                    publisher = md_front_value(text, "publisher")
+                    language = md_front_value(text, "language")
+                    isbn = md_front_value(text, "isbn")
+                    desc = md_front_value(text, "description")
+                    pages = me_num_safe(md_front_value(text, "pages"))
+                    words = me_num_safe(md_front_value(text, "words"))
+                }
+            }
+        }
+        if fmt == "pdf" {
+            pages = r.chapter_count
+        }
+    } catch { }
+    var out str = "{\"series\":" + me_jstr(series) + ",\"series_index\":" + me_jstr(sidx)
+    out = out + ",\"published\":" + me_jstr(pubdate) + ",\"publisher\":" + me_jstr(publisher)
+    out = out + ",\"pages\":" + pages.to_string() + ",\"words\":" + words.to_string()
+    out = out + ",\"language\":" + me_jstr(language) + ",\"isbn\":" + me_jstr(isbn)
+    out = out + ",\"description\":" + me_jstr(desc) + "}"
+    return out
+}
+
+fn me_pick_s(ov str, pa str) str {
+    if ov != "" { return ov }
+    return pa
+}
+
+fn me_pick_i(ov int, pa int) int {
+    if ov > 0 { return ov }
+    return pa
+}
+
+/// GET /api/library/metadata?book_id= —— 层与有效值。
+pub fn metadata_get_json(book_id str) str {
+    if book_id == "" { return me_err("book_id required") }
+    let raw str = me_raw_or_err()
+    if raw.substr(0, 1) == "!" {
+        return me_err(raw.substr(1, raw.len() - 1))
+    }
+    var found bool = false
+    var parsed_json str = me_parsed_empty()
+    var override_json str = me_override_empty()
+    var updated int = 0
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for b in d.books {
+                if ("" + b.book_id) == book_id {
+                    parsed_json = json.encode(b.parsed)
+                    override_json = json.encode(b.override)
+                    updated = b.updated_at
+                    found = true
+                }
+            }
+        } catch {
+            return me_err("metadata data invalid")
+        }
+    }
+    let p = json.parse(parsed_json)
+    let o = json.parse(override_json)
+    let es str = me_pick_s("" + o.series, "" + p.series)
+    let ei str = me_pick_s("" + o.series_index, "" + p.series_index)
+    let epd str = me_pick_s("" + o.published, "" + p.published)
+    let epb str = me_pick_s("" + o.publisher, "" + p.publisher)
+    let epg int = me_pick_i(o.pages, p.pages)
+    let ewd int = me_pick_i(o.words, p.words)
+    let elg str = me_pick_s("" + o.language, "" + p.language)
+    let eis str = me_pick_s("" + o.isbn, "" + p.isbn)
+    let eds str = me_pick_s("" + o.description, "" + p.description)
+    let ehid bool = o.cover_hidden
+    var eff str = "{\"series\":" + me_jstr(es) + ",\"series_index\":" + me_jstr(ei)
+    eff = eff + ",\"published\":" + me_jstr(epd) + ",\"publisher\":" + me_jstr(epb)
+    eff = eff + ",\"pages\":" + epg.to_string() + ",\"words\":" + ewd.to_string()
+    eff = eff + ",\"language\":" + me_jstr(elg) + ",\"isbn\":" + me_jstr(eis)
+    eff = eff + ",\"description\":" + me_jstr(eds) + ",\"cover_hidden\":" + me_bt(ehid) + "}"
+    var out str = "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"found\":" + me_bt(found)
+    out = out + ",\"parsed\":" + parsed_json + ",\"override\":" + override_json
+    out = out + ",\"effective\":" + eff + ",\"updated_at\":" + updated.to_string() + "}"
+    return out
+}
+
+fn me_bt(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+/// 重建 books 段：可选替换 parsed/override（传 "" 表示保留原值）。
+fn me_rebuild_books(raw str, book_id str, parsed_new str, override_new str, now int) str {
+    var out str = ""
+    var n int = 0
+    var found bool = false
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for b in d.books {
+                let bid str = "" + b.book_id
+                if bid == book_id {
+                    var pstr str = json.encode(b.parsed)
+                    if parsed_new != "" { pstr = parsed_new }
+                    var ostr str = json.encode(b.override)
+                    if override_new != "" { ostr = override_new }
+                    let rec str = me_rec(bid, pstr, ostr, now)
+                    out = out + rec
+                    found = true
+                } else {
+                    out = out + me_rec(bid, json.encode(b.parsed), json.encode(b.override), b.updated_at)
+                }
+                n = n + 1
+                if n > 0 { out = out + "," }
+            }
+        } catch {
+            return out
+        }
+    }
+    // 去掉末尾逗号
+    if n > 0 { out = out.substr(0, out.len() - 1) }
+    if !found {
+        var pstr2 str = me_parsed_empty()
+        if parsed_new != "" { pstr2 = parsed_new }
+        var ostr2 str = me_override_empty()
+        if override_new != "" { ostr2 = override_new }
+        if n > 0 { out = out + "," }
+        out = out + me_rec(book_id, pstr2, ostr2, now)
+    }
+    return out
+}
+
+/// POST /api/library/metadata/save —— payload JSON：
+/// {book_id, series?, series_index?, published?, publisher?, pages?, words?,
+///  language?, isbn?, description?, cover_hidden?}
+/// 提供的字段写入 override（空串/0 清除该字段覆盖；cover_hidden 布尔）。
+pub fn metadata_save_override_json(payload str) str {
+    var p = json.parse("{}")
+    try { p = json.parse(payload) } catch { return me_err("payload invalid") }
+    var bid str = ""
+    try { bid = "" + p.book_id } catch { return me_err("book_id required") }
+    if bid == "" { return me_err("book_id required") }
+    var s_series str = ""
+    var s_sidx str = ""
+    var s_pub str = ""
+    var s_publisher str = ""
+    var i_pages int = 0
+    var i_words int = 0
+    var s_lang str = ""
+    var s_isbn str = ""
+    var s_desc str = ""
+    var b_hidden bool = false
+    try { s_series = "" + p.series } catch { }
+    try { s_sidx = "" + p.series_index } catch { }
+    try { s_pub = "" + p.published } catch { }
+    try { s_publisher = "" + p.publisher } catch { }
+    try { i_pages = p.pages } catch { }
+    try { i_words = p.words } catch { }
+    try { s_lang = "" + p.language } catch { }
+    try { s_isbn = "" + p.isbn } catch { }
+    try { s_desc = "" + p.description } catch { }
+    try { b_hidden = p.cover_hidden } catch { }
+    var oj str = "{\"series\":" + me_jstr(s_series) + ",\"series_index\":" + me_jstr(s_sidx)
+    oj = oj + ",\"published\":" + me_jstr(s_pub) + ",\"publisher\":" + me_jstr(s_publisher)
+    oj = oj + ",\"pages\":" + i_pages.to_string() + ",\"words\":" + i_words.to_string()
+    oj = oj + ",\"language\":" + me_jstr(s_lang) + ",\"isbn\":" + me_jstr(s_isbn)
+    oj = oj + ",\"description\":" + me_jstr(s_desc) + ",\"cover_hidden\":" + me_bt(b_hidden) + "}"
+    let now int = time.now_sec()
+    let raw0 str = me_raw_or_err()
+    if raw0.substr(0, 1) == "!" {
+        return me_err(raw0.substr(1, raw0.len() - 1))
+    }
+    let fixed str = me_rebuild_books(raw0, bid, "", oj, now)
+    let werr str = me_write_books(fixed)
+    if werr != "" { return me_err(werr) }
+    return metadata_get_json(bid)
+}
+
+/// 只更新 parsed 层（refresh/batch-refresh 内部用）。返回 "" 或错误串。
+fn me_set_parsed(book_id str, parsed_json str, now int) str {
+    let raw str = me_raw_or_err()
+    if raw.substr(0, 1) == "!" { return raw.substr(1, raw.len() - 1) }
+    let pj str = me_parsed_empty()
+    let oj str = me_override_empty()
+    if raw == "" {
+        // 不存在该书：用空 override + 新 parsed 追加
+        let no_ov str = me_override_empty()
+        let books str = me_rebuild_books("", book_id, parsed_json, no_ov, now)
+        return me_write_books(books)
+    }
+    let books2 str = me_rebuild_books(raw, book_id, parsed_json, "", now)
+    return me_write_books(books2)
+}
+
+/// 当前解析层 JSON（不存在则空 parsed）。
+fn me_parsed_of(raw str, book_id str) str {
+    if raw == "" { return me_parsed_empty() }
+    try {
+        let d = json.parse(raw)
+        for b in d.books {
+            if ("" + b.book_id) == book_id {
+                return json.encode(b.parsed)
+            }
+        }
+    } catch { }
+    return me_parsed_empty()
+}
+
+fn me_changes_list(old_json str, new_json str) str {
+    var out str = "["
+    var n int = 0
+    try {
+        let a = json.parse(old_json)
+        let b = json.parse(new_json)
+        let a0 str = "" + a.series
+        let b0 str = "" + b.series
+        if a0 != b0 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"series\",\"old\":" + me_jstr(a0) + ",\"new\":" + me_jstr(b0) + "}"
+            n = n + 1
+        }
+        let a1 str = "" + a.series_index
+        let b1 str = "" + b.series_index
+        if a1 != b1 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"series_index\",\"old\":" + me_jstr(a1) + ",\"new\":" + me_jstr(b1) + "}"
+            n = n + 1
+        }
+        let a2 str = "" + a.published
+        let b2 str = "" + b.published
+        if a2 != b2 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"published\",\"old\":" + me_jstr(a2) + ",\"new\":" + me_jstr(b2) + "}"
+            n = n + 1
+        }
+        let a3 str = "" + a.publisher
+        let b3 str = "" + b.publisher
+        if a3 != b3 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"publisher\",\"old\":" + me_jstr(a3) + ",\"new\":" + me_jstr(b3) + "}"
+            n = n + 1
+        }
+        let a4 str = "" + a.pages
+        let b4 str = "" + b.pages
+        if a4 != b4 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"pages\",\"old\":" + me_jstr(a4) + ",\"new\":" + me_jstr(b4) + "}"
+            n = n + 1
+        }
+        let a5 str = "" + a.words
+        let b5 str = "" + b.words
+        if a5 != b5 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"words\",\"old\":" + me_jstr(a5) + ",\"new\":" + me_jstr(b5) + "}"
+            n = n + 1
+        }
+        let a6 str = "" + a.language
+        let b6 str = "" + b.language
+        if a6 != b6 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"language\",\"old\":" + me_jstr(a6) + ",\"new\":" + me_jstr(b6) + "}"
+            n = n + 1
+        }
+        let a7 str = "" + a.isbn
+        let b7 str = "" + b.isbn
+        if a7 != b7 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"isbn\",\"old\":" + me_jstr(a7) + ",\"new\":" + me_jstr(b7) + "}"
+            n = n + 1
+        }
+        let a8 str = "" + a.description
+        let b8 str = "" + b.description
+        if a8 != b8 {
+            if n > 0 { out = out + "," }
+            out = out + "{\"field\":\"description\",\"old\":" + me_jstr(a8) + ",\"new\":" + me_jstr(b8) + "}"
+            n = n + 1
+        }
+    } catch { }
+    out = out + "]"
+    return out
+}
+
+/// POST /api/library/metadata/refresh —— 单书：读原件重解析 parsed，并返回 changes。
+pub fn metadata_refresh_json(book_id str) str {
+    if book_id == "" { return me_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return me_err("book not found") }
+    let raw str = me_raw_or_err()
+    if raw.substr(0, 1) == "!" { return me_err(raw.substr(1, raw.len() - 1)) }
+    let oldp str = me_parsed_of(raw, book_id)
+    let newp str = me_parse_from_record(rj)
+    let changes str = me_changes_list(oldp, newp)
+    let now int = time.now_sec()
+    let werr str = me_set_parsed(book_id, newp, now)
+    if werr != "" { return me_err(werr) }
+    var out str = "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"parsed\":" + newp
+    out = out + ",\"changes\":" + changes + "}"
+    return out
+}
+
+/// POST /api/library/metadata/batch-refresh —— payload {book_ids_json?:"", apply?:true}
+/// 逐书重解析并给出逐项变更；有拒绝项时逐书具名（不中途丢失其它结果）。
+pub fn metadata_batch_refresh_json(payload str) str {
+    var p = json.parse("{}")
+    try { p = json.parse(payload) } catch { p = json.parse("{}") }
+    var ids_json str = ""
+    try { ids_json = "" + p.book_ids_json } catch { }
+    var apply bool = true
+    try { apply = p.apply } catch { }
+    let cur str = books_json()
+    if cur == "" { return me_err("library unavailable") }
+    var fence str = ""
+    if ids_json.trim() != "" {
+        try {
+            let arr = json.parse(ids_json)
+            for x in arr {
+                let xs str = "" + x
+                if fence != "" { fence = fence + "\n" }
+                fence = fence + xs
+            }
+        } catch {
+            return me_err("book_ids_json invalid")
+        }
+    }
+    var results str = ""
+    var n int = 0
+    var refused int = 0
+    try {
+        let lib = json.parse(cur)
+        for b in lib.books {
+            let bid str = "" + b.book_id
+            if fence != "" {
+                let fz str = "\n" + fence + "\n"
+                if fz.find("\n" + bid + "\n") < 0 { continue }
+            }
+            if n >= 200 { break }
+            let rj str = json.encode(b)
+            let raw str = me_raw_or_err()
+            if raw.substr(0, 1) == "!" { return me_err(raw.substr(1, raw.len() - 1)) }
+            let oldp str = me_parsed_of(raw, bid)
+            let newp str = me_parse_from_record(rj)
+            let changes str = me_changes_list(oldp, newp)
+            var status str = "unchanged"
+            if changes != "[]" { status = "changed" }
+            var reason str = ""
+            if apply && status == "changed" {
+                let now int = time.now_sec()
+                let werr str = me_set_parsed(bid, newp, now)
+                if werr != "" {
+                    status = "refused"
+                    reason = werr
+                    refused = refused + 1
+                }
+            }
+            if n > 0 { results = results + "," }
+            results = results + "{\"book_id\":" + me_jstr(bid) + ",\"status\":" + me_jstr(status) + ",\"changes\":" + changes + ",\"reason\":" + me_jstr(reason) + "}"
+            n = n + 1
+        }
+    } catch {
+        return me_err("library data invalid")
+    }
+    var out str = "{\"ok\":true,\"results\":[" + results + "],\"count\":" + n.to_string()
+    out = out + ",\"refused\":" + refused.to_string() + ",\"applied\":" + me_bt(apply) + "}"
+    return out
+}
+
+/// 供 shelves 视图管线消费的有效字段行：bid\tseries\tseries_index\tpublished\tpages\twords\tupdated_at\tcover_hidden
+pub fn metadata_effective_lines() str {
+    let raw str = me_raw_or_err()
+    if raw.substr(0, 1) == "!" { return "" }
+    if raw == "" { return "" }
+    var out str = ""
+    try {
+        let d = json.parse(raw)
+        for b in d.books {
+            let bid str = "" + b.book_id
+            let p = b.parsed
+            let o = b.override
+            let es str = me_pick_s("" + o.series, "" + p.series)
+            let ei str = me_pick_s("" + o.series_index, "" + p.series_index)
+            let epd str = me_pick_s("" + o.published, "" + p.published)
+            let epb str = me_pick_s("" + o.publisher, "" + p.publisher)
+            let epg int = me_pick_i(o.pages, p.pages)
+            let ewd int = me_pick_i(o.words, p.words)
+            let elg str = me_pick_s("" + o.language, "" + p.language)
+            let eis str = me_pick_s("" + o.isbn, "" + p.isbn)
+            let eds str = me_pick_s("" + o.description, "" + p.description)
+            let ehid bool = o.cover_hidden
+            var line str = bid + "\t" + es + "\t" + ei + "\t" + epd + "\t"
+            line = line + epg.to_string() + "\t" + ewd.to_string() + "\t" + ("" + b.updated_at) + "\t" + me_bt(ehid)
+            if out != "" { out = out + "\n" }
+            out = out + line
+        }
+    } catch { }
+    return out
+}
+
+/// POST /api/library/books/:id/export-original —— 原书直接另存（先校验副本摘要）。
+/// 返回 {ok, path, bytes, sha256, filename}；副本缺失/写失败具名拒绝。
+pub fn export_original_json(book_id str) str {
+    if book_id == "" { return me_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return me_err("book not found") }
+    var parsed = json.parse(rj)
+    let mp str = "" + parsed.managed_path
+    let fmt str = "" + parsed.format
+    if mp == "" { return me_err("managed original missing") }
+    if !fs.exists(mp) { return me_err("managed original missing") }
+    if fs.is_dir(mp) { return me_err("managed original missing") }
+    let bytes int = fs.file_size(mp)
+    if bytes <= 0 { return me_err("managed original empty") }
+    let dd str = data_dir()
+    let out_dir str = dd + "/exports/originals"
+    let mk int = mkdirs_try(out_dir)
+    if mk != 0 { return me_err("export dir failed rc=" + mk.to_string()) }
+    let uid str = str.uuid()
+    var tail str = ""
+    if uid.len() > 8 { tail = uid.substr(uid.len() - 8, 8) } else { tail = uid }
+    let fname str = book_id + "-" + tail + "." + fmt
+    let dst str = out_dir + "/" + fname
+    let src_sha str = hash.file_sha256(mp)
+    if src_sha == "" { return me_err("original digest failed") }
+    let read_err str = me_copy_bytes(mp, dst)
+    if read_err != "" { return me_err(read_err) }
+    let dst_sha str = hash.file_sha256(dst)
+    if dst_sha == "" || dst_sha != src_sha {
+        try { fs.delete(dst) } catch { }
+        return me_err("export readback sha mismatch")
+    }
+    var out str = "{\"ok\":true,\"path\":" + me_jstr(dst) + ",\"filename\":" + me_jstr(fname)
+    out = out + ",\"bytes\":" + bytes.to_string() + ",\"sha256\":" + me_jstr(dst_sha) + "}"
+    return out
+}
+
+fn me_copy_bytes(src str, dst str) str {
+    let lst = File.read_bytes(src)
+    let wrc int = File.write_bytes(dst, lst)
+    if wrc != 0 { return "export write failed rc=" + wrc.to_string() }
+    return ""
+}
+
+fn mkdirs_try(path str) int {
+    let r int = mkdirs(path)
+    if r != 0 { return r }
+    return 0
+}
+
+/// POST /api/library/metadata/cover-hidden —— scalar {book_id, hidden}；只改
+/// override.cover_hidden，其余 override/parsed 字段原样保留。
+pub fn metadata_set_cover_hidden_json(book_id str, hidden bool) str {
+    if book_id == "" { return me_err("book_id required") }
+    let raw str = me_raw_or_err()
+    if raw.substr(0, 1) == "!" { return me_err(raw.substr(1, raw.len() - 1)) }
+    if raw == "" { return me_err("metadata record not found") }
+    let now int = time.now_sec()
+    var out_books str = ""
+    var n int = 0
+    var found bool = false
+    try {
+        let d = json.parse(raw)
+        for b in d.books {
+            let bid str = "" + b.book_id
+            if bid == book_id {
+                let o = b.override
+                var oj str = "{\"series\":" + me_jstr("" + o.series) + ",\"series_index\":" + me_jstr("" + o.series_index)
+                oj = oj + ",\"published\":" + me_jstr("" + o.published) + ",\"publisher\":" + me_jstr("" + o.publisher)
+                oj = oj + ",\"pages\":" + ("" + o.pages) + ",\"words\":" + ("" + o.words)
+                oj = oj + ",\"language\":" + me_jstr("" + o.language) + ",\"isbn\":" + me_jstr("" + o.isbn)
+                oj = oj + ",\"description\":" + me_jstr("" + o.description) + ",\"cover_hidden\":" + me_bt(hidden) + "}"
+                out_books = out_books + me_rec(bid, json.encode(b.parsed), oj, now)
+                found = true
+            } else {
+                out_books = out_books + me_rec(bid, json.encode(b.parsed), json.encode(b.override), b.updated_at)
+            }
+            n = n + 1
+            if n > 0 { out_books = out_books + "," }
+        }
+    } catch {
+        return me_err("metadata data invalid")
+    }
+    if n > 0 { out_books = out_books.substr(0, out_books.len() - 1) }
+    if !found { return me_err("metadata record not found") }
+    let werr str = me_write_books(out_books)
+    if werr != "" { return me_err(werr) }
+    return metadata_get_json(book_id)
+}
+
+fn me_sources_path() str {
+    return data_dir() + "/library-metadata-sources.json"
+}
+
+fn me_save_field_source(book_id str, field str, source str) {
+    let sp str = me_sources_path()
+    var raw str = ""
+    if fs.exists(sp) { raw = fs.read_text(sp) }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for it in d.items {
+                if ("" + it.book_id) == book_id && ("" + it.field) == field {
+                    if n > 0 { items = items + "," }
+                    items = items + "{\"book_id\":" + me_jstr(book_id) + ",\"field\":" + me_jstr(field) + ",\"source\":" + me_jstr(source) + "}"
+                    found = true
+                } else {
+                    if n > 0 { items = items + "," }
+                    items = items + "{\"book_id\":" + me_jstr("" + it.book_id) + ",\"field\":" + me_jstr("" + it.field) + ",\"source\":" + me_jstr("" + it.source) + "}"
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !found {
+        if n > 0 { items = items + "," }
+        items = items + "{\"book_id\":" + me_jstr(book_id) + ",\"field\":" + me_jstr(field) + ",\"source\":" + me_jstr(source) + "}"
+    }
+    let _rc int = write_with_backup(sp, "{\"version\":1,\"items\":[" + items + "]}")
+}
+
+/// GET /api/library/metadata/sources?book_id=
+pub fn metadata_field_sources_json(book_id str) str {
+    let sp str = me_sources_path()
+    if !fs.exists(sp) { return "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"sources\":[]}" }
+    let raw str = fs.read_text(sp)
+    var out str = "["
+    var n int = 0
+    try {
+        let d = json.parse(raw)
+        for it in d.items {
+            if ("" + it.book_id) == book_id {
+                if n > 0 { out = out + "," }
+                out = out + "{\"field\":" + me_jstr("" + it.field) + ",\"source\":" + me_jstr("" + it.source) + "}"
+                n = n + 1
+            }
+        }
+    } catch { return me_err("metadata sources corrupt") }
+    out = out + "]"
+    return "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"sources\":" + out + "}"
+}
+
+/// POST /api/library/metadata/lookup-online {book_id, query, confirm_online}
+/// 未显式确认返回 consent_required，零网络请求。支持 OpenLibrary (docs[]) 与 GoogleBooks (items[])。
+pub fn metadata_lookup_online_json(book_id str, query str, confirm_online bool) str {
+    if !confirm_online {
+        return "{\"ok\":false,\"code\":\"consent_required\",\"error\":\"online metadata lookup requires explicit confirmation\"}"
+    }
+    if book_id == "" { return me_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return me_err("book not found") }
+    let brec = json.parse(rj)
+    var q str = query.trim()
+    if q == "" { q = ("" + brec.title).trim() }
+    if q == "" { return me_err("query required") }
+
+    var base_url str = Env.get("AUTO_READER_META_PROVIDER_URL")
+    if base_url == "" {
+        base_url = "https://openlibrary.org/search.json"
+    }
+    var sep str = "?"
+    if base_url.find("?") >= 0 { sep = "&" }
+    let url str = base_url + sep + "q=" + ac_urlencode(q)
+    let hraw str = ac_engine("http_req", url, "{\"method\":\"GET\",\"timeout_ms\":4000}")
+    if hraw.find("\"ok\":true") < 0 {
+        return "{\"ok\":false,\"code\":\"network_unavailable\",\"error\":\"metadata provider unreachable\",\"provider_url\":" + me_jstr(base_url) + "}"
+    }
+    let hobj = json.parse(hraw)
+    let status int = hobj.status
+    if status < 200 || status >= 300 {
+        return "{\"ok\":false,\"code\":\"network_unavailable\",\"error\":\"metadata provider returned HTTP " + status.to_string() + "\"}"
+    }
+    let body_text str = "" + hobj.body
+    if body_text == "" {
+        return "{\"ok\":false,\"code\":\"network_unavailable\",\"error\":\"empty metadata response\"}"
+    }
+    var pdoc = null
+    try { pdoc = json.parse(body_text) } catch { return "{\"ok\":false,\"code\":\"bad_response\",\"error\":\"invalid metadata JSON\"}" }
+    var cands str = "["
+    var n int = 0
+    // OpenLibrary docs[]
+    try {
+        let docs = pdoc.docs
+        for d in docs {
+            if n >= 10 { break }
+            var eid str = ""
+            var tit str = ""
+            var aut str = ""
+            var pubd str = ""
+            var pubr str = ""
+            var isbn str = ""
+            var lang str = ""
+            var desc str = ""
+            var ser str = ""
+            var pgs int = 0
+            try { eid = "" + d.key } catch { eid = "" }
+            try { tit = "" + d.title } catch { tit = "" }
+            try {
+                let aa = d.author_name
+                if aa.len() > 0 { aut = "" + aa[0] }
+            } catch { aut = "" }
+            try { pubd = "" + d.first_publish_year } catch { pubd = "" }
+            try {
+                let pp = d.publisher
+                if pp.len() > 0 { pubr = "" + pp[0] }
+            } catch { pubr = "" }
+            try {
+                let ii = d.isbn
+                if ii.len() > 0 { isbn = "" + ii[0] }
+            } catch { isbn = "" }
+            try {
+                let ll = d.language
+                if ll.len() > 0 { lang = "" + ll[0] }
+            } catch { lang = "" }
+            try { pgs = d.number_of_pages_median } catch { pgs = 0 }
+            try { ser = "" + d.series } catch { ser = "" }
+            try { desc = "" + d.description } catch { desc = "" }
+            if tit != "" {
+                if n > 0 { cands = cands + "," }
+                var c str = "{\"provider\":\"openlibrary\",\"edition_id\":" + me_jstr(eid)
+                c = c + ",\"fields\":{\"title\":" + me_jstr(tit) + ",\"author\":" + me_jstr(aut)
+                c = c + ",\"series\":" + me_jstr(ser) + ",\"published\":" + me_jstr(pubd)
+                c = c + ",\"publisher\":" + me_jstr(pubr) + ",\"pages\":" + pgs.to_string()
+                c = c + ",\"language\":" + me_jstr(lang) + ",\"isbn\":" + me_jstr(isbn)
+                c = c + ",\"description\":" + me_jstr(desc) + "}}"
+                cands = cands + c
+                n = n + 1
+            }
+        }
+    } catch { }
+    // GoogleBooks items[]
+    if n == 0 {
+        try {
+            let items = pdoc.items
+            for it in items {
+                if n >= 10 { break }
+                var eid str = ""
+                var tit str = ""
+                var aut str = ""
+                var pubd str = ""
+                var pubr str = ""
+                var isbn str = ""
+                var lang str = ""
+                var desc str = ""
+                var pgs int = 0
+                try { eid = "" + it.id } catch { eid = "" }
+                let vi = it.volumeInfo
+                try { tit = "" + vi.title } catch { tit = "" }
+                try {
+                    let aa = vi.authors
+                    if aa.len() > 0 { aut = "" + aa[0] }
+                } catch { aut = "" }
+                try { pubd = "" + vi.publishedDate } catch { pubd = "" }
+                try { pubr = "" + vi.publisher } catch { pubr = "" }
+                try { lang = "" + vi.language } catch { lang = "" }
+                try { desc = "" + vi.description } catch { desc = "" }
+                try { pgs = vi.pageCount } catch { pgs = 0 }
+                try {
+                    let ids = vi.industryIdentifiers
+                    if ids.len() > 0 { isbn = "" + ids[0].identifier }
+                } catch { isbn = "" }
+                if tit != "" {
+                    if n > 0 { cands = cands + "," }
+                    var c str = "{\"provider\":\"googlebooks\",\"edition_id\":" + me_jstr(eid)
+                    c = c + ",\"fields\":{\"title\":" + me_jstr(tit) + ",\"author\":" + me_jstr(aut)
+                    c = c + ",\"series\":\"\",\"published\":" + me_jstr(pubd)
+                    c = c + ",\"publisher\":" + me_jstr(pubr) + ",\"pages\":" + pgs.to_string()
+                    c = c + ",\"language\":" + me_jstr(lang) + ",\"isbn\":" + me_jstr(isbn)
+                    c = c + ",\"description\":" + me_jstr(desc) + "}}"
+                    cands = cands + c
+                    n = n + 1
+                }
+            }
+        } catch { }
+    }
+    cands = cands + "]"
+    var cur_meta str = metadata_get_json(book_id)
+    return "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"query\":" + me_jstr(q) + ",\"external_url\":" + me_jstr(url) + ",\"count\":" + n.to_string() + ",\"candidates\":" + cands + ",\"current\":" + cur_meta + "}"
+}
+
+/// POST /api/library/metadata/apply-fields {book_id, source, fields_json, keep_overrides}
+/// 逐字段应用选定来源元数据，保留未被覆写的字段与已有人工 override，并记录逐字段来源。
+pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep_overrides bool) str {
+    if book_id == "" { return me_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return me_err("book not found") }
+    let raw0 str = me_raw_or_err()
+    if raw0.substr(0, 1) == "!" { return me_err(raw0.substr(1, raw0.len() - 1)) }
+    var patch = null
+    try { patch = json.parse(fields_json) } catch { return me_err("fields_json invalid") }
+    let cur_str str = metadata_get_json(book_id)
+    let cur = json.parse(cur_str)
+    let pa = cur.parsed
+    let ov = cur.override
+    var ns_series str = "" + pa.series
+    var ns_sidx str = "" + pa.series_index
+    var ns_pub str = "" + pa.published
+    var ns_publisher str = "" + pa.publisher
+    var ni_pages int = pa.pages
+    var ni_words int = pa.words
+    var ns_lang str = "" + pa.language
+    var ns_isbn str = "" + pa.isbn
+    var ns_desc str = "" + pa.description
+    var applied_fields str = "["
+    var af_n int = 0
+    var skipped_overrides str = "["
+    var so_n int = 0
+    var src_fields str = ""
+    var src_label str = source
+    if src_label == "" { src_label = "online" }
+    // series
+    try {
+        let pv = patch.series
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.series) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"series\""
+                so_n = so_n + 1
+            } else {
+                ns_series = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "series"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"series\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // series_index
+    try {
+        let pv = patch.series_index
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.series_index) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"series_index\""
+                so_n = so_n + 1
+            } else {
+                ns_sidx = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "series_index"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"series_index\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // published
+    try {
+        let pv = patch.published
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.published) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"published\""
+                so_n = so_n + 1
+            } else {
+                ns_pub = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "published"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"published\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // publisher
+    try {
+        let pv = patch.publisher
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.publisher) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"publisher\""
+                so_n = so_n + 1
+            } else {
+                ns_publisher = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "publisher"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"publisher\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // pages
+    try {
+        let pv int = patch.pages
+        var ov_pages int = 0
+        try { ov_pages = ov.pages } catch { ov_pages = 0 }
+        if pv > 0 {
+            if keep_overrides && ov_pages > 0 {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"pages\""
+                so_n = so_n + 1
+            } else {
+                ni_pages = pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "pages"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"pages\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // language
+    try {
+        let pv = patch.language
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.language) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"language\""
+                so_n = so_n + 1
+            } else {
+                ns_lang = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "language"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"language\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // isbn
+    try {
+        let pv = patch.isbn
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.isbn) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"isbn\""
+                so_n = so_n + 1
+            } else {
+                ns_isbn = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "isbn"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"isbn\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // description
+    try {
+        let pv = patch.description
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.description) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"description\""
+                so_n = so_n + 1
+            } else {
+                ns_desc = "" + pv
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "description"
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"description\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    applied_fields = applied_fields + "]"
+    skipped_overrides = skipped_overrides + "]"
+    var new_parsed str = "{\"series\":" + me_jstr(ns_series) + ",\"series_index\":" + me_jstr(ns_sidx)
+    new_parsed = new_parsed + ",\"published\":" + me_jstr(ns_pub) + ",\"publisher\":" + me_jstr(ns_publisher)
+    new_parsed = new_parsed + ",\"pages\":" + ni_pages.to_string() + ",\"words\":" + ni_words.to_string()
+    new_parsed = new_parsed + ",\"language\":" + me_jstr(ns_lang) + ",\"isbn\":" + me_jstr(ns_isbn)
+    new_parsed = new_parsed + ",\"description\":" + me_jstr(ns_desc) + "}"
+    let werr str = me_set_parsed(book_id, new_parsed, time.now_sec())
+    if werr != "" { return me_err(werr) }
+    if src_fields != "" {
+        let sfl = src_fields.split("\n")
+        for sf in sfl {
+            let fn_s str = "" + sf
+            if fn_s != "" {
+                me_save_field_source(book_id, fn_s, src_label)
+            }
+        }
+    }
+    var out str = "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"source\":" + me_jstr(src_label)
+    out = out + ",\"applied_fields\":" + applied_fields + ",\"skipped_overrides\":" + skipped_overrides
+    out = out + ",\"metadata\":" + metadata_get_json(book_id)
+    out = out + ",\"sources\":" + metadata_field_sources_json(book_id) + "}"
+    return out
+}

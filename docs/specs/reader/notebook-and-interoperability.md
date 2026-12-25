@@ -306,3 +306,72 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
 - `python tests/product/verify_annotation_editor.py --auto-bin <auto> --out-dir <隔离>`
   ——注释投影（含 CFI/样式字段）13 例。
 - `python tests/annotations/verify_local.py --profile vue|vm`——v1/v2 兼容与旧端点回归。
+
+
+## READER-018 SD-04 来源状态、第三方标注交换与受控引用（部分交付）
+
+### 来源可核验状态（T-05）
+
+`<data>/notebook-sources.json` v1 按 note_id 存 `state ∈ linked|direct|deleted|unknown`，不保存 Notes 正文。
+`POST /api/library/notebook-source/observe {note_id,has_match}`：has_match=1→linked（此前 direct 保持 direct）；
+无匹配时只有此前已证明的 linked（或 deleted 再缺）→deleted，否则 unknown，永不从“同句缺失”反推删除。
+`POST /api/library/notebook-source/mark {note_id,state}`（创建后 direct；FpCreateSubmit 成功从 `note.note_id` 标记）、
+`GET /api/library/notebook-source/state?note_id=`。reading page `FpEditStart` 在 quote(+CFI) 对照后调用 observe，
+模板标签 Covered「来源批注在架/来自原文/来源批注已删除（笔记保留）/来源状态无法核对（笔记保留）」。
+冷重启后状态仍存（永久 gate V-05）。
+
+### 第三方标注交换（T-06）
+
+`src/back/annotation_exchange.at` + `POST /api/library/annotation-exchange/preview`（`{book_id,payload}`）：
+- Readest JSON：`$format=readest-annotations`；type annotation→highlight、excerpt→excerpt、bookmark→bookmark；
+  text→quote、note→comment；style/color 经 `canonical_style` 校验保留。
+- Moon+ `.mrexpt` 明文：3 行头后 `\n#\n` 分块；marker(13)="0" 时 note=line11、quote=line12；纯高亮→excerpt、
+  带 note→comment。字段缺失/未知标记优雅跳过。
+- ReadEra `.bak` zip：`zip.list_json` 寻找根或任意子目录 `library.json`（≤8MiB），读 `docs[].citations/bookmarks` 的
+  `note_body`→quote、`note_extra`→comment（citations 为 excerpt/comment，bookmarks 为 bookmark）。
+- 所有外部条目按 quote（原文大小写准确）在本书章/段/出现序枚举候选：唯一候选→以新 uuid 建 v1 段锚记录，
+  组装 `reader-annotations-export`（book_id 与当前 source_hash）交既有 `import_annotations_json` 逐条核验；
+  多候选/无候选→`{ok:false,code:"manual_required",manual:[{index,status,quote,candidates:[...]}]}` 且零写入。
+- `preview-file`/`import-file {book_id,path[,on_conflict]}` 支持 `.bak` zip 或文本 JSON/.mrexpt 文件路径。
+  UI：注释抽屉输入 `导出文件路径` 后「外部格式预览/外部导入(冲突跳过/冲突覆盖)」；预览显示 `<fmt>：共 N 条 ·
+  可自动匹配 X · 歧义 Y · 未匹配 Z（未写入）`，成功显示已导入/重复/替换计数并重载标注。
+- 自产 Reader 导出回导路径仍走既有 `import-annotations-file`（同一 `import_annotations_json` 核验门）；第三方
+  entry 的 CFI/xpointer 不直接写入本地 locator，而以按本书记录重新核验的段锚替代。
+
+### 受控引用 ID / 深链（T-06）
+
+`<data>/quote-refs.json` v1 由 `POST /api/library/quote-ref/create {book_id,annotation_id}` 产生 `cite-<uuid>`：
+存 book_id、annotation_id、source_hash、quote、chapter_number、para_idx、occurrence、created_at、revoked_at；
+`url` 与 `qr_text` 同为 `autoreader://cite/<ref_id>`（不含原句）。`POST /api/library/quote-ref/revoke {ref_id}`
+写 revoked_at。`GET /api/library/quote-ref/resolve?ref_id=` 重新查书、比对当前 source_hash、按当前 chapter
+正文核 quote+occurrence；失败仅回 code（revoked/not_found/edition_changed/book_missing/chapter_missing/
+anchor_mismatch），错误对象不含 quote。
+
+## READER-018 终版交付增量（2026-12-25）
+
+### AutoJade 授权引用交接（AC-04 · `jade.ref-intake/1`）
+
+- 依赖 AutoJade `PLAN-059`（已独立复审 `PASS`、归档并合入 `auto-jade` `main` 提交 `16cd065`）。
+- Reader 侧 `src/back/jade_handoff.at`（账本 `<data>/jade-handoffs.json`，**不存 Notes 正文**）暴露：
+  - `POST /api/jade/authorize {book_id}`
+  - `POST /api/jade/handoff/preview {book_id, note_id}`（只读预览，`will_send_body: false`，零 Jade 调用）
+  - `POST /api/jade/handoff/send {book_id, note_id, operation_id, confirm, cite_ref_id}`（未确认返回 `confirmation_required`；确认后获取实时 `grant_epoch`、剥离 `"book:"` 前缀、仅发送引用与最小出处，绝不发 `body`/`note_body`）
+  - `POST /api/jade/handoff/receipt {receipt_id}`（向 Jade 查询收据并重核本地书目 `source_hash` 与章/引文，冷重启可回访；已撤销返回 `revoked` 零引文泄露）
+  - `POST /api/jade/handoff/revoke {receipt_id, reason}`
+  - `GET /api/jade/handoffs`
+- 阅读页「共享笔记」抽屉提供「交给 Jade → 取消交接 / 确认交给 Jade → 核验回执 / 撤销引用」完整闭环（`V-05d`、`V-05f`）。
+- 共享笔记 UI 在策略撤权（`permission_denied`）时显式展示撤权横幅并清空显示内容与正文，零残留泄露；恢复策略后可重新检索（`V-05e`）。
+
+### 唯一书目来源校验（AC-05）
+
+- `annotation_exchange.at` 在 Readest/Moon+/ReadEra 三格式中提取可选唯一来源字段（`source_hash`/`book_id`/`isbn`/`doc_sha256`/`doc_md5`/`doc_isbn`）。
+- 来源哈希/ID/ISBN 不匹配 → `wrong_book_provenance` 零写入；当书库中存在多本同名同作者书且载荷缺少唯一来源标识 → `ambiguous_book_provenance` 零写入；匹配则正常导入（`V-06d`）。
+
+### PNG 引文卡、二维码、模板白名单与深链重授权（AC-05）
+
+- `POST /api/library/quote-card/save-png {book_id, annotation_id, layout, qr_text}`：纯 Rust `png` crate 渲染 900×520 RGBA PNG（`classic|centered|cover|page` 四种差异布局），可选右下角嵌入可扫二维码，写后读回 SHA-256 校验。
+- `POST /api/library/quote-ref/qr-png {ref_id, scale}`：纯 Rust ISO/IEC 18004 Byte/ECC-M QR 编码器渲染独立二维码 PNG（仅编码 `autoreader://cite/<ref_id>`），门测以纯 Python 解码像素逐字核对 URL。
+- `POST /api/library/quote-card/template-preview {book_id, annotation_id, template, ref_url}`：白名单变量 `quote|title|author|comment|chapter|ref_url` 与过滤器 `trim|upper|lower`，拒绝 `<script`、`file://`、`onerror=` 及未知 `{{...}}`（`template_disallowed`）。
+- `POST /api/library/quote-ref/open-deeplink {url}`：严格校验 `autoreader://cite/<ref_id>` 协议无穿越/参数篡改，支持 `AUTO_READER_CITE_AUTH_DENY` 策略重授权拒绝；任何失败态与 `/#/cite/:ref` 着陆页均只显示错误码、零原句泄露（`V-06d`、`V-06e`）。
+
+**已知边界（Plan §10）**：操作系统级 `autoreader://` 协议处理器注册归属 `READER-021`。

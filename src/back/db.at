@@ -5,11 +5,12 @@
 use api: Book, Chapter
 use library
 use library: data_dir, books_json, book_json, toc_json, chapter_json, import_book_json, remove_book_json, restore_book_json, get_reading_json, put_reading_json, epub_media_response, reader_asset_response, reader_pdf_asset_response, reader_document_response, reader_session_put, reader_session_get, reader_surface_url, reader_command_put, reader_command_put_v2, reader_command_get, reader_locator_select, locator_verify_json, reader_locator_proposal_get, reader_image_event_get, fonts_list_json, fonts_import_prepare, fonts_import_commit, fonts_import_path, fonts_remove_json, font_file_response
-use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json
+use annotations: get_annotations_json, put_annotations_json, search_book_json, export_annotations_json, locator_verify_record_json, clear_annotations_json
 use searchv2: search_book_v2_json
 use exportv2: export_annotations_v2_json
 use importann: import_annotations_json, import_annotations_file
-use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
+use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json, catalog_snapshot_removed_json, catalog_restore_removed_json
+use jsonx: valid_catalog
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
 use uploads: finish_font
@@ -217,6 +218,8 @@ pub fn library_book(id str) str {
 }
 
 pub fn library_remove(id str) str {
+    let snap str = catalog_snapshot_removed_json(id)
+    if snap.find("\"ok\":false") >= 0 { return snap }
     let rj str = remove_book_json(id)
     if rj == "{\"ok\":true,\"message\":\"\"}" {
         let hook str = catalog_entry_remove_json(id)
@@ -226,7 +229,63 @@ pub fn library_remove(id str) str {
 }
 
 pub fn library_restore(id str) str {
-    return restore_book_json(id)
+    let cg str = catalog_get_json()
+    if cg.find("\"ok\":false") >= 0 { return cg }
+    let tp str = data_dir() + "/library-catalog-trash.json"
+    let cgv = json.parse(cg)
+    let ccat = cgv.catalog
+    let c_groups str = json.encode(ccat.groups)
+    let c_prefs str = json.encode(ccat.prefs)
+    var trbad bool = false
+    var has_target bool = false
+    if fs.exists(tp) {
+        let trraw str = fs.read_text(tp)
+        if trraw != "" {
+            let ttr str = trraw.trim()
+            let tcomp str = ttr.replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "")
+            if tcomp.find("\"books\":[") < 0 { trbad = true }
+            if !tcomp.ends_with("]}") { trbad = true }
+            if !trbad {
+                try {
+                    let tr = json.parse(trraw)
+                    let trb = tr.books
+                    for it in trb {
+                        if ("" + it.book_id) == id {
+                            let ej str = json.encode(it)
+                            let cand str = "{\"version\":1,\"groups\":" + c_groups + ",\"books\":[" + ej + "],\"prefs\":" + c_prefs + "}"
+                            let verr str = valid_catalog(cand)
+                            if verr == "" { has_target = true } else { trbad = true }
+                        }
+                    }
+                } catch { trbad = true }
+            }
+        }
+    }
+    if trbad { return "{\"ok\":false,\"error\":\"removed catalog snapshot invalid before restore\"}" }
+    let rp str = data_dir() + "/removed.jsonl"
+    var pending bool = false
+    if fs.exists(rp) {
+        let rraw str = fs.read_text(rp)
+        let rlines = rraw.split("\n")
+        for ln in rlines {
+            let lt str = ln.trim()
+            if lt != "" {
+                try {
+                    let e = json.parse(lt)
+                    if ("" + e.book_id) == id { pending = true }
+                } catch { }
+            }
+        }
+    }
+    if pending && !has_target {
+        return "{\"ok\":false,\"error\":\"removed catalog snapshot missing before restore\"}"
+    }
+    let rj str = restore_book_json(id)
+    if rj == "{\"ok\":true,\"message\":\"\"}" {
+        let hook str = catalog_restore_removed_json(id)
+        if hook.find("\"ok\":false") >= 0 { return hook }
+    }
+    return rj
 }
 
 pub fn library_toc(id str) str {
@@ -640,4 +699,8 @@ pub fn reader_audio_stream(book_id str, track_index int) FileResponse {
 
 pub fn reader_audio_preview(book_id str, draft_id str, track_index int) FileResponse {
     return audio_pairing.audio_preview_response(book_id, draft_id, track_index)
+}
+
+pub fn library_clear_annotations(book_id str, confirm int) str {
+    return clear_annotations_json(book_id, confirm)
 }

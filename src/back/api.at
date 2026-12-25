@@ -24,6 +24,16 @@ use reading_query: reading_query_run, query_scope_expand, query_audit_latest
 use vocabulary: vocab_add, vocab_list, vocab_review, vocab_revisit, vocab_note_preview, vocab_note_intent_for_send, vocab_note_intent_record_result, vocab_note_intent_public
 use assist_hub: hub_locator_build, hub_pdf_verify, hub_cmd_enqueue, hub_cmd_poll, hub_cmd_clear, tts_capabilities, tts_custom_config_set, tts_synth_entry, assist_tts_audio_response, assist_dict_audio_response, tts_download_chapter, tts_offline_manifest_get, read_aloud_state_get, read_aloud_state_report, read_aloud_pairing_plan, tts_custom_consent_preview
 use assist_common: ac_engine, ac_sha256
+use shelves: shelves_get_json, shelves_op_json, shelves_view_extras_json
+use libmeta: metadata_get_json, metadata_save_override_json, metadata_refresh_json, metadata_batch_refresh_json, export_original_json, metadata_set_cover_hidden_json, metadata_lookup_online_json, metadata_apply_fields_json, metadata_field_sources_json
+use notebook_source: ns_observe_json, ns_mark_json, ns_get_json
+use annotation_exchange: exchange_preview_json, exchange_import_json, exchange_preview_file_json, exchange_import_file_json, exchange_import_manual_json, exchange_import_manual_file_json
+use quote_ref: qr_create_json, qr_revoke_json, qr_resolve_json, qr_open_deeplink_json, qr_png_json
+use quote_card: qc_preview_json, qc_save_json, qc_save_png_json, qc_template_preview_json
+use library_search: search_all_json, search_all_v2_json, search_index_manage_json
+use jade_handoff: jade_authorize_json, jade_handoff_preview_json, jade_handoff_send_json, jade_handoff_receipt_json, jade_handoff_revoke_json, jade_handoffs_list_json
+use catalog: catalog_undo_json
+use annotations: replace_range_json, annotation_toolbar_get_json, annotation_toolbar_set_json, annotations_project_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
 pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
@@ -1585,4 +1595,244 @@ pub fn ql_open(text str, req_id str, origin_hwnd str, source str, t0_ms str) str
     payload = payload + "\",\"text\":\"" + json_escape(text)
     payload = payload + "\"}"
     return ql_bridge_open(payload)
+}
+
+#[api(method = "GET", path = "/api/library/shelves")]
+pub fn library_shelves_get() str {
+    return shelves_get_json()
+}
+
+#[api(method = "POST", path = "/api/library/shelves/op")]
+pub fn library_shelves_op(payload str) str {
+    return shelves_op_json(payload)
+}
+
+#[api(method = "GET", path = "/api/library/view-extras")]
+pub fn library_view_extras() str {
+    return shelves_view_extras_json()
+}
+
+#[api(method = "POST", path = "/api/library/shelves/sort")]
+pub fn library_shelves_sort(primary str, secondary str, asc bool) str {
+    var asc_s str = "false"
+    if asc { asc_s = "true" }
+    let payload str = "{\"op\":\"set_sort\",\"primary\":\"" + json_escape(primary) + "\",\"secondary\":\"" + json_escape(secondary) + "\",\"asc\":" + asc_s + "}"
+    return shelves_op_json(payload)
+}
+
+#[api(method = "POST", path = "/api/library/search-index/manage")]
+pub fn library_search_index_manage(payload str) str {
+    return search_index_manage_json(payload)
+}
+
+#[api(method = "GET", path = "/api/library/search-index/status")]
+pub fn library_search_index_status() str {
+    return search_index_manage_json("{\"op\":\"status\"}")
+}
+
+#[api(method = "POST", path = "/api/library/search-all")]
+pub fn library_search_all(query str, match_case int, offset int, limit int, book_ids_json str) str {
+    return search_all_json(query, match_case, offset, limit, book_ids_json)
+}
+
+#[api(method = "GET", path = "/api/library/metadata")]
+pub fn library_metadata_get(book_id str) str {
+    return metadata_get_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/save")]
+pub fn library_metadata_save(payload str) str {
+    return metadata_save_override_json(payload)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/refresh")]
+pub fn library_metadata_refresh(book_id str) str {
+    return metadata_refresh_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/batch-refresh")]
+pub fn library_metadata_batch_refresh(payload str) str {
+    return metadata_batch_refresh_json(payload)
+}
+
+#[api(method = "POST", path = "/api/library/books/:id/export-original")]
+pub fn library_export_original(id str) str {
+    return export_original_json(id)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/cover-hidden")]
+pub fn library_metadata_cover_hidden(book_id str, hidden bool) str {
+    return metadata_set_cover_hidden_json(book_id, hidden)
+}
+
+#[api(method = "POST", path = "/api/library/annotations-clear")]
+pub fn library_clear_annotations(book_id str, confirm int) str {
+    return db.library_clear_annotations(book_id, confirm)
+}
+
+#[api(method = "POST", path = "/api/library/notebook-source/observe")]
+pub fn library_notebook_source_observe(note_id str, has_match int) str {
+    return ns_observe_json(note_id, has_match)
+}
+
+#[api(method = "POST", path = "/api/library/notebook-source/mark")]
+pub fn library_notebook_source_mark(note_id str, state str) str {
+    return ns_mark_json(note_id, state)
+}
+
+#[api(method = "GET", path = "/api/library/notebook-source/state")]
+pub fn library_notebook_source_state(note_id str) str {
+    return ns_get_json(note_id)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/preview")]
+pub fn library_exchange_preview(book_id str, payload str) str {
+    return exchange_preview_json(book_id, payload)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/import")]
+pub fn library_exchange_import(book_id str, payload str, on_conflict str) str {
+    return exchange_import_json(book_id, payload, on_conflict)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/preview-file")]
+pub fn library_exchange_preview_file(book_id str, path str) str {
+    return exchange_preview_file_json(book_id, path)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/import-file")]
+pub fn library_exchange_import_file(book_id str, path str, on_conflict str) str {
+    return exchange_import_file_json(book_id, path, on_conflict)
+}
+
+#[api(method = "POST", path = "/api/library/quote-ref/create")]
+pub fn library_quote_ref_create(book_id str, annotation_id str) str {
+    return qr_create_json(book_id, annotation_id)
+}
+
+#[api(method = "POST", path = "/api/library/quote-ref/revoke")]
+pub fn library_quote_ref_revoke(ref_id str) str {
+    return qr_revoke_json(ref_id)
+}
+
+#[api(method = "GET", path = "/api/library/quote-ref/resolve")]
+pub fn library_quote_ref_resolve(ref_id str) str {
+    return qr_resolve_json(ref_id)
+}
+
+#[api(method = "POST", path = "/api/library/quote-card/preview")]
+pub fn library_quote_card_preview(book_id str, annotation_id str) str {
+    return qc_preview_json(book_id, annotation_id)
+}
+
+#[api(method = "POST", path = "/api/library/quote-card/save")]
+pub fn library_quote_card_save(book_id str, annotation_id str, layout str) str {
+    return qc_save_json(book_id, annotation_id, layout)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/import-manual")]
+pub fn library_exchange_import_manual(book_id str, payload str, on_conflict str, choices_json str) str {
+    return exchange_import_manual_json(book_id, payload, on_conflict, choices_json)
+}
+
+#[api(method = "POST", path = "/api/library/annotation-exchange/import-manual-file")]
+pub fn library_exchange_import_manual_file(book_id str, path str, on_conflict str, choices_json str) str {
+    return exchange_import_manual_file_json(book_id, path, on_conflict, choices_json)
+}
+
+// ── READER-018 completion routes: Jade handoff, PNG/QR/template, deep link, online metadata, undo, advanced search, atomic range replace ──
+
+#[api(method = "POST", path = "/api/jade/authorize")]
+pub fn jade_authorize(book_id str) str {
+    return jade_authorize_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/jade/handoff/preview")]
+pub fn jade_handoff_preview(book_id str, note_id str) str {
+    return jade_handoff_preview_json(book_id, note_id)
+}
+
+#[api(method = "POST", path = "/api/jade/handoff/send")]
+pub fn jade_handoff_send(book_id str, note_id str, operation_id str, confirm bool, cite_ref_id str) str {
+    return jade_handoff_send_json(book_id, note_id, operation_id, confirm, cite_ref_id)
+}
+
+#[api(method = "POST", path = "/api/jade/handoff/receipt")]
+pub fn jade_handoff_receipt(receipt_id str) str {
+    return jade_handoff_receipt_json(receipt_id)
+}
+
+#[api(method = "POST", path = "/api/jade/handoff/revoke")]
+pub fn jade_handoff_revoke(receipt_id str, reason str) str {
+    return jade_handoff_revoke_json(receipt_id, reason)
+}
+
+#[api(method = "GET", path = "/api/jade/handoffs")]
+pub fn jade_handoffs_list() str {
+    return jade_handoffs_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/quote-card/save-png")]
+pub fn library_quote_card_save_png(book_id str, annotation_id str, layout str, qr_text str) str {
+    return qc_save_png_json(book_id, annotation_id, layout, qr_text)
+}
+
+#[api(method = "POST", path = "/api/library/quote-card/template-preview")]
+pub fn library_quote_card_template_preview(book_id str, annotation_id str, template str, ref_url str) str {
+    return qc_template_preview_json(book_id, annotation_id, template, ref_url)
+}
+
+#[api(method = "POST", path = "/api/library/quote-ref/open-deeplink")]
+pub fn library_quote_ref_open_deeplink(url str) str {
+    return qr_open_deeplink_json(url)
+}
+
+#[api(method = "POST", path = "/api/library/quote-ref/qr-png")]
+pub fn library_quote_ref_qr_png(ref_id str, scale int) str {
+    return qr_png_json(ref_id, scale)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/lookup-online")]
+pub fn library_metadata_lookup_online(book_id str, query str, confirm_online bool) str {
+    return metadata_lookup_online_json(book_id, query, confirm_online)
+}
+
+#[api(method = "POST", path = "/api/library/metadata/apply-fields")]
+pub fn library_metadata_apply_fields(book_id str, source str, fields_json str, keep_overrides bool) str {
+    return metadata_apply_fields_json(book_id, source, fields_json, keep_overrides)
+}
+
+#[api(method = "GET", path = "/api/library/metadata/sources")]
+pub fn library_metadata_sources(book_id str) str {
+    return metadata_field_sources_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/library/catalog/undo")]
+pub fn library_catalog_undo(undo_token str) str {
+    return catalog_undo_json(undo_token)
+}
+
+#[api(method = "POST", path = "/api/library/search-all-v2")]
+pub fn library_search_all_v2(query str, match_case int, offset int, limit int, book_ids_json str, mode str, budget int) str {
+    return search_all_v2_json(query, match_case, offset, limit, book_ids_json, mode, budget)
+}
+
+#[api(method = "POST", path = "/api/library/annotations-replace-range")]
+pub fn library_annotations_replace_range(book_id str, old_annotation_id str, chapter_number int, para_idx int, occurrence int, quote str, comment str, style str, color str, opacity str, locator_json str, operation_id str) str {
+    return replace_range_json(book_id, old_annotation_id, chapter_number, para_idx, occurrence, quote, comment, style, color, opacity, locator_json, operation_id)
+}
+
+#[api(method = "GET", path = "/api/library/annotation-toolbar")]
+pub fn library_annotation_toolbar_get() str {
+    return annotation_toolbar_get_json()
+}
+
+#[api(method = "POST", path = "/api/library/annotation-toolbar")]
+pub fn library_annotation_toolbar_set(order_json str, opacity float) str {
+    return annotation_toolbar_set_json(order_json, opacity)
+}
+
+#[api(method = "GET", path = "/api/library/annotations-project")]
+pub fn library_annotations_project(book_id str, chapter int) str {
+    return annotations_project_json(book_id, chapter)
 }

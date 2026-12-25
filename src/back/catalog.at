@@ -23,6 +23,7 @@ use pathx: join, mkdirs, json_escape, normalize, stem_of
 use library: data_dir, book_json, books_json, write_with_backup, write_library_file, import_book_json
 use jsonx: valid_catalog, valid_index
 use epub: epub_img_type_of, epub_import_json, epub_cover_extract
+use assist_common: ac_engine
 
 // ═══════════════════════════════════════════════════════════
 // 路径
@@ -436,7 +437,9 @@ fn prefs_enum_ok(view_mode str, sort_by str, fstatus str, fformat str) str {
     if sort_by != "title" {
         if sort_by != "recent" {
             if sort_by != "imported" {
-                return "sort_by 必须 title|recent|imported"
+                if sort_by != "author" && sort_by != "updated" && sort_by != "created" && sort_by != "series" && sort_by != "size" && sort_by != "format" && sort_by != "published" && sort_by != "progress" && sort_by != "pages" && sort_by != "time_remaining" {
+                    return "sort_by 必须 title|recent|imported|author|updated|created|series|size|format|published|progress|pages|time_remaining"
+                }
             }
         }
     }
@@ -783,6 +786,12 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         let extension str = sniff_by_bytes(p)
         if extension == "" {
             return err_json("不支持的封面类型（仅 png/jpeg/webp）")
+        }
+        if extension == "png" || extension == "jpeg" || extension == "jpg" {
+            let vraw str = ac_engine("image_validate", p, "")
+            if vraw.find("\"ok\":true") < 0 {
+                return "{\"ok\":false,\"code\":\"bad_cover_image\",\"error\":\"bad_cover_image: cover image failed decode validation\"}"
+            }
         }
         let mrc int = mkdirs(cd)
         if mrc != 0 {
@@ -1372,16 +1381,63 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
         }
     }
     books_t = books_t + "]"
+    let undo_token str = "undo-" + str.uuid()
+    var prev_snap str = ""
+    if raw != "" {
+        prev_snap = raw
+    } else {
+        prev_snap = assemble("[]", "[]", prefs_default_text())
+    }
+    let undo_doc str = "{\"version\":1,\"token\":" + json.encode(undo_token) + ",\"created_at\":" + time.now_sec().to_string() + ",\"catalog\":" + prev_snap + "}"
+    let undo_path str = join(data_dir(), "catalog-undo.json")
     let g str = groups_text(raw)
     let pf str = prefs_text(raw)
     let werr str = catalog_commit(g, books_t, pf)
     if werr != "" {
         return err_json(werr)
     }
-    var res str = "{\"ok\":true,\"results\":"
+    let uw int = write_with_backup(undo_path, undo_doc)
+    var out_tok str = undo_token
+    var undo_saved_s str = "true"
+    if uw != 0 {
+        out_tok = ""
+        undo_saved_s = "false"
+    }
+    var res str = "{\"ok\":true,\"undo_token\":" + json.encode(out_tok) + ",\"undo_saved\":" + undo_saved_s + ",\"results\":"
     res = res + results
     res = res + "}"
     return res
+}
+
+/// POST /api/library/catalog/undo {undo_token} — 原子回滚最近一次批量操作快照。
+pub fn catalog_undo_json(undo_token str) str {
+    if undo_token == "" {
+        return err_json("undo_token required")
+    }
+    let undo_path str = join(data_dir(), "catalog-undo.json")
+    if !fs.exists(undo_path) {
+        return err_json("undo snapshot not found")
+    }
+    let uraw str = fs.read_text(undo_path)
+    if uraw == "" {
+        return err_json("undo snapshot empty")
+    }
+    var uobj = null
+    try { uobj = json.parse(uraw) } catch { return err_json("undo snapshot corrupt") }
+    if ("" + uobj.token) != undo_token {
+        return err_json("undo token mismatch or already consumed")
+    }
+    let snap_txt str = json.encode(uobj.catalog)
+    let verr str = valid_catalog(snap_txt)
+    if verr != "" {
+        return err_json("undo snapshot invalid: " + verr)
+    }
+    let wrc int = write_with_backup(catalog_path(), snap_txt)
+    if wrc != 0 {
+        return err_json("undo write failed rc=" + wrc.to_string())
+    }
+    let _del int = File.delete(undo_path)
+    return "{\"ok\":true,\"restored\":true,\"undo_token\":" + json.encode(undo_token) + "}"
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1436,11 +1492,8 @@ pub fn catalog_entry_remove_json(bid str) str {
     if werr != "" {
         return err_json(werr)
     }
-    let cd str = covers_dir()
-    let cerr str = cover_cleanup_old(cd, bid)
-    if cerr != "" {
-        return err_json(cerr)
-    }
+    // READER-018 fix: keep generated cover files so delete -> restore can serve
+    // the same cover bytes; orphan cleanup waits for an explicit purge path.
     return ok_json("")
 }
 
@@ -1746,4 +1799,113 @@ fn rec_json(v1 str, v2 str, v3 str, v4 str, v5 str, v6 str, v7 str, n1 int, n2 i
     out = out + n4.to_string()
     out = out + "}"
     return out
+}
+
+/// READER-018 fix: 删除书目时把 catalog entry 快照到
+/// library-catalog-trash.json；restore 时必须原样回填 tag/group/status/override。
+fn catalog_trash_path() str {
+    return join(data_dir(), "library-catalog-trash.json")
+}
+
+pub fn catalog_snapshot_removed_json(bid str) str {
+    if bid == "" { return ok_json("") }
+    let raw str = catalog_raw_or_err()
+    if raw != "" && raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    if raw == "" { return ok_json("") }
+    let c = json.parse(raw)
+    var target str = ""
+    for it in c.books {
+        if ("" + it.book_id) == bid {
+            target = json.encode(it)
+        }
+    }
+    if target == "" { return ok_json("") }
+    let sp str = catalog_trash_path()
+    var kept str = "["
+    var kn int = 0
+    if fs.exists(sp) {
+        let sraw str = fs.read_text(sp)
+        if sraw != "" {
+            try {
+                let sd = json.parse(sraw)
+                for it in sd.books {
+                    if ("" + it.book_id) != bid {
+                        if kn > 0 { kept = kept + "," }
+                        kept = kept + json.encode(it)
+                        kn = kn + 1
+                    }
+                }
+            } catch {
+                return err_json("removed catalog snapshot invalid")
+            }
+        }
+    }
+    if kn > 0 { kept = kept + "," }
+    kept = kept + target
+    let doc str = "{\"version\":1,\"books\":" + kept + "]}"
+    let mr int = mkdirs(data_dir())
+    if mr != 0 { return err_json("catalog trash dir failed") }
+    let wr int = write_with_backup(sp, doc)
+    if wr != 0 { return err_json("catalog trash write failed") }
+    return ok_json("")
+}
+
+/// restore_book 成功后调用：从 trash 快照原样回填 catalog entry 并清掉该快照项。
+pub fn catalog_restore_removed_json(bid str) str {
+    if bid == "" { return ok_json("") }
+    let sp str = catalog_trash_path()
+    if !fs.exists(sp) { return ok_json("") }
+    let sraw str = fs.read_text(sp)
+    if sraw == "" { return ok_json("") }
+    var target str = ""
+    var remain str = "["
+    var rn int = 0
+    try {
+        let sd = json.parse(sraw)
+        for it in sd.books {
+            let ej str = json.encode(it)
+            if ("" + it.book_id) == bid {
+                target = ej
+            } else {
+                if rn > 0 { remain = remain + "," }
+                remain = remain + ej
+                rn = rn + 1
+            }
+        }
+    } catch {
+        return err_json("removed catalog snapshot invalid")
+    }
+    if target == "" { return ok_json("") }
+    let raw str = catalog_raw_or_err()
+    if raw != "" && raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var books_t str = "["
+    var n int = 0
+    var exists bool = false
+    if raw != "" {
+        let c = json.parse(raw)
+        for it in c.books {
+            if ("" + it.book_id) == bid { exists = true }
+            if n > 0 { books_t = books_t + "," }
+            books_t = books_t + json.encode(it)
+            n = n + 1
+        }
+    }
+    if !exists {
+        if n > 0 { books_t = books_t + "," }
+        books_t = books_t + target
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let werr str = catalog_commit(g, books_t, pf)
+    if werr != "" { return err_json(werr) }
+    remain = remain + "]"
+    let sdoc str = "{\"version\":1,\"books\":" + remain + "}"
+    let wr int = write_with_backup(sp, sdoc)
+    if wr != 0 { return err_json("catalog trash cleanup failed") }
+    return ok_json("")
 }

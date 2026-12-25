@@ -1,0 +1,12 @@
+{
+  "plan": "READER-018",
+  "task": "T-06 scratch Vue smoke: quote card layout buttons in annotation drawer save HTML files",
+  "date": "2026-12-25",
+  "observed": {
+    "classic_save": "exports/quote-cards/qc-...-classic.html with data-layout=classic and quote original/card node",
+    "centered_save": "exports/quote-cards/qc-...-centered.html with data-layout=centered",
+    "pageerrors": []
+  },
+  "screenshot": "quote-card-saved.png",
+  "note": "Scratch smoke; the permanent gate V-06 tests quote-card preview/save at API level."
+}

@@ -192,6 +192,8 @@ class Inputs:
     def _verify(self):
         for k in ("binary", "ui", "tool", "notes", "chrome", "grant", "engine_manifest", "fixtures_manifest"):
             self._check_entry(k)
+        if "jade" in self.data and isinstance(self.data["jade"], dict):
+            self._check_entry("jade")
         if "av" not in self.data or "routes" not in self.data["av"]:
             raise PrepStale("av routes missing")
         avr = self.data["av"]["routes"]
@@ -510,7 +512,13 @@ class StaticUI:
             daemon_threads = True
             def handle_error(self, request, client_address):
                 pass
-        self.httpd = QuietHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(self.ui_dir)))
+        for _ in range(200):
+            self.httpd = QuietHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(self.ui_dir)))
+            if self.httpd.server_port not in CHROMIUM_RESTRICTED_PORTS:
+                break
+            self.httpd.server_close()
+        else:
+            raise RuntimeError("failed to allocate non-restricted StaticUI port")
         self.url = f"http://127.0.0.1:{self.httpd.server_port}"
 
     def __enter__(self):

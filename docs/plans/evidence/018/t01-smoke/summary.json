@@ -1,0 +1,16 @@
+{
+  "plan": "READER-018",
+  "task": "T-01 scratch Vue smoke (pre-permanent-gate)",
+  "date": "2026-12-25",
+  "worktree_commit": "591adc3",
+  "delivery": "reader-018/build/n01-delivery.json",
+  "fixture": "1000-book shelves fixture (scratch, reader-018/t00/shelves-fixture)",
+  "checks": {
+    "rule_row_present": "在读·文本 190",
+    "after_rule_click_match": "匹配 190 本",
+    "after_sort2_click_label": "次排序：作者",
+    "pageerrors": []
+  },
+  "screenshots": ["rule-filter.png", "sort2.png"],
+  "note": "Scratch evidence from a light gen-vue/vite rebuild; not the permanent verify_library_notebook.py gate."
+}

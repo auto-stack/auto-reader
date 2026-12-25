@@ -1,0 +1,17 @@
+{
+  "plan": "READER-018",
+  "task": "T-03 scratch Vue smoke: cross-book search -> result click -> reader landing",
+  "date": "2026-12-25",
+  "delivery": "reader-018/build/n01-delivery.json (binary rebuilt after library_search at sha 80317e46...)",
+  "fixture": "1000-book shelves fixture + built index (scratch work/library)",
+  "observed": {
+    "summary": "已检索 1000 本书 · 命中 1000 处 · 跳过 0 本（未建索引/过期/无文本）",
+    "click_result_url": "#/book/d7da87cc-d409-5b6e-9563-34b4ac203869/chapter/1",
+    "landing_note": "已跳转：第 1 章 ¶1",
+    "para_marked_count": 1,
+    "session_cleared": true,
+    "pageerrors": []
+  },
+  "screenshots": ["search-results.png", "landed.png"],
+  "note": "Scratch smoke from light gen-vue/vite + cargo rebuild of n01; not the permanent verify_library_notebook.py gate. Debug profile index build was ~134s for 16 step calls (performance boundary to review)."
+}

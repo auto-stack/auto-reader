@@ -1,0 +1,81 @@
+{
+  "plan": "READER-018",
+  "fixture_books": 1000,
+  "trials": [
+    {
+      "trial": 1,
+      "startup_s": 0.2519,
+      "cold_books_s": 0.1155,
+      "cold_load_total_s": 0.3674,
+      "warm_books_median_s": 0.0866,
+      "cold_catalog_s": 0.0657,
+      "warm_catalog_median_s": 0.0738,
+      "cold_shelves_s": 0.0024,
+      "warm_shelves_median_s": 0.016,
+      "cold_extras_s": 0.6287,
+      "warm_extras_median_s": 0.6457,
+      "index_build_1000_s": 3.9926,
+      "cold_search_s": 0.5291,
+      "warm_search_median_s": 0.5454,
+      "peak_rss_mb": 19.45
+    },
+    {
+      "trial": 2,
+      "startup_s": 0.1933,
+      "cold_books_s": 0.0641,
+      "cold_load_total_s": 0.2574,
+      "warm_books_median_s": 0.0954,
+      "cold_catalog_s": 0.0624,
+      "warm_catalog_median_s": 0.0623,
+      "cold_shelves_s": 0.0027,
+      "warm_shelves_median_s": 0.0138,
+      "cold_extras_s": 0.647,
+      "warm_extras_median_s": 0.6416,
+      "index_build_1000_s": 4.1242,
+      "cold_search_s": 0.5749,
+      "warm_search_median_s": 0.5664,
+      "peak_rss_mb": 18.98
+    },
+    {
+      "trial": 3,
+      "startup_s": 0.1881,
+      "cold_books_s": 0.1086,
+      "cold_load_total_s": 0.2968,
+      "warm_books_median_s": 0.0897,
+      "cold_catalog_s": 0.0484,
+      "warm_catalog_median_s": 0.0626,
+      "cold_shelves_s": 0.0166,
+      "warm_shelves_median_s": 0.013,
+      "cold_extras_s": 0.6499,
+      "warm_extras_median_s": 0.6639,
+      "index_build_1000_s": 4.1327,
+      "cold_search_s": 0.5744,
+      "warm_search_median_s": 0.5643,
+      "peak_rss_mb": 19.0
+    }
+  ],
+  "median": {
+    "startup_s": 0.1933,
+    "cold_books_s": 0.1086,
+    "cold_load_total_s": 0.2968,
+    "warm_books_median_s": 0.0897,
+    "cold_catalog_s": 0.0624,
+    "warm_catalog_median_s": 0.0626,
+    "cold_shelves_s": 0.0027,
+    "warm_shelves_median_s": 0.0138,
+    "cold_extras_s": 0.647,
+    "warm_extras_median_s": 0.6457,
+    "index_build_1000_s": 4.1242,
+    "cold_search_s": 0.5744,
+    "warm_search_median_s": 0.5643,
+    "peak_rss_mb": 19.0
+  },
+  "budgets": {
+    "cold_load_total_s_max": 15.0,
+    "warm_books_median_s_max": 3.0,
+    "warm_search_median_s_max": 3.0,
+    "warm_extras_median_s_max": 3.0
+  },
+  "budget_pass": true,
+  "date": "2026-12-25"
+}

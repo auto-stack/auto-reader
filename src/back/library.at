@@ -522,6 +522,12 @@ pub fn chapter_json(book_id str, number int) str {
     if rj == empty_str() {
         return chapter_json_raw(number, "内容缺失", "", 0)
     }
+    return chapter_json_with_record(book_id, rj, number)
+}
+
+/// READER-018 T-03：以调用方已持有的书目记录 JSON 取章，避免逐章再读
+/// 全量 library.json（索引构建 1000 次 chapter_json 的 O(N²) 热路径）。
+pub fn chapter_json_with_record(book_id str, rj str, number int) str {
     let r = json.parse(rj)
     let fmt str = "" + r.format
     if fmt == "pdf" {

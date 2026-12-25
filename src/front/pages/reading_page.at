@@ -36,6 +36,8 @@ use notesfp.fp_editor: FpNoteEditor
 use notesfp.fp_host: fp_state_next, fp_draft_key
 use fmt: pct1
 use libview: unwrap_resp, esc_json
+use.web shelfSessionGet from "src/front/ports/kb_capture.at"
+use.web shelfSessionSet from "src/front/ports/kb_capture.at"
 // READER-007 T-03：产品引擎表面宿主（vue 轨页面自身装载；VM 轨空实现——
 // doc-surface 由组件 + surface-url 自动装载 native-host.html）。
 use.web mountProductEngine from "src/front/ports/engine_host.at"
@@ -764,9 +766,48 @@ fn as_book_hash_of(bid str) str {
     }
 }
 
+fn ann_pass(kind str, color str, ch int, fk str, fc str, fch str, cur int) bool {
+    if fk != "all" {
+        if kind != fk { return false }
+    }
+    if fc != "all" {
+        if color != fc { return false }
+    }
+    if fch == "current" {
+        if ch != cur { return false }
+    }
+    return true
+}
+
+fn nb_tab_add(tabs List, nid str, ttl str) List {
+    var out List = []
+    var exists bool = false
+    for t in tabs {
+        let tid str = "" + t.id
+        let ttl2 str = "" + t.title
+        if tid == nid { exists = true }
+        out.push({ id: tid, title: ttl2 })
+    }
+    if !exists {
+        out.push({ id: nid, title: ttl })
+    }
+    return out
+}
+
+fn nb_tab_remove(tabs List, nid str) List {
+    var out List = []
+    for t in tabs {
+        let tid str = "" + t.id
+        if tid != nid {
+            out.push({ id: tid, title: "" + t.title })
+        }
+    }
+    return out
+}
+
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnRangeChInput(str), AnnRangePiInput(str), AnnSubmit, AnnReplaceRange, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str), QcSavePng(str, str), DoExchangeManual(int, int, int, int), SetManualMode(str), JadePreview, JadeCancel, JadeConfirmSend, JadeCheckReceipt, JadeRevoke }
 
     model {
         var book_id int = 0
@@ -853,6 +894,16 @@ widget reading_page {
         var sr_trunc int = 0
         var exp_fmt_sel int = 0
         var imp_path str = ""
+        var ex_manual List = []
+        var ex_choices str = ""
+        var ex_manual_mode str = "skip"
+        var jade_open bool = false
+        var jade_quote str = ""
+        var jade_prov str = ""
+        var jade_receipt_id str = ""
+        var jade_status str = ""
+        var jade_msg str = ""
+        var nb_revoked bool = false
         var imp_note str = ""
         var sr_q_last str = ""
         // ── 注释（T-03）──
@@ -860,9 +911,21 @@ widget reading_page {
         var anns List = []
         var ann_marks List = []   // [{ch, pi, n, bad}] 当前章标记/需重定位
         var ann_note str = ""     // 抽屉级提示（导出/错误）
+        var ann_filter_kind str = "all"
+        var ann_filter_color str = "all"
+        var ann_filter_ch str = "all"
+        var ann_clear_confirm bool = false
+        var ann_clear_count int = 0
+        var ann_cursor int = -1
         // ── 注释对话框（创建/编辑）──
         var ann_dialog bool = false
         var ann_edit_id str = ""  // ""=新建；非空=编辑该 id
+        var ann_orig_quote str = ""
+        var ann_orig_occ int = 0
+        var ann_orig_ch int = 0
+        var ann_orig_pi int = -1
+        var ann_ch_input str = ""
+        var ann_pi_input str = ""
         var ann_kind str = "highlight"
         // READER-011 T-02：样式工具条（三式 + 五预设/自定义色）与已绘 overlay 登记。
         var ann_style str = "highlight"
@@ -1021,6 +1084,7 @@ widget reading_page {
         var nb_last_save_ms int = 0
         var nb_open_gen int = 0
         var nb_busy bool = false
+        var nb_tabs List = []
         // ── READER-010：排版偏好（版本化全局/单书；T-02/T-03）──
         var pref_scope str = "book"
         var pref_note str = ""
@@ -1164,6 +1228,24 @@ widget reading_page {
                             text "刷新列表" { style: "text-xs" }
                         }
                     }
+                    if .nb_tabs.len() > 0 {
+                        row {
+                            style: "gap-2 flex-wrap w-auto"
+                            for t in .nb_tabs {
+                                row {
+                                    style: "items-center gap-1 px-2 py-1 rounded-md border border-border text-xs"
+                                    button {
+                                        onclick: .NbTabOpen(t.id)
+                                        text t.title { style: "text-xs text-foreground max-w-[10rem] truncate" }
+                                    }
+                                    button {
+                                        onclick: .NbTabClose(t.id)
+                                        text "×" { style: "text-xs text-muted-foreground" }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     // T-03 笔记本：跨书检索（空 book_ids = 授权范围内全部书；
                     // 命中范围/分页/总数由 Notes 给出，Reader 不预裁剪）
                     row {
@@ -1179,6 +1261,9 @@ widget reading_page {
                             onclick: .NbSearch
                             text "检索" { style: "text-xs" }
                         }
+                    }
+                    if .nb_revoked {
+                        text "共享笔记授权已撤销，已清空显示内容（本地阅读与标注不受影响）" { style: "text-xs text-destructive font-medium" }
                     }
                     if .nb_msg != "" {
                         text .nb_msg { style: "text-xs text-muted-foreground" }
@@ -1259,13 +1344,64 @@ widget reading_page {
                                 onclick: .NbRestore
                                 text "恢复笔记" { style: "text-xs" }
                             }
+                            button {
+                                onclick: .JadePreview
+                                style: "px-2 py-0.5 text-xs border border-primary/50 text-primary rounded hover:bg-accent"
+                                text "交给 Jade" {}
+                            }
+                        }
+                        if .jade_open {
+                            col {
+                                style: "p-2.5 rounded-lg border border-border bg-muted/40 gap-1.5"
+                                text "交接预览 · 目标：AutoJade（仅发送引用与出处，不复制笔记正文）" { style: "text-xs font-medium text-foreground" }
+                                if .jade_quote != "" {
+                                    text .jade_quote { style: "text-xs text-foreground break-words" }
+                                }
+                                if .jade_prov != "" {
+                                    text .jade_prov { style: "text-[11px] text-muted-foreground break-all" }
+                                }
+                                row {
+                                    style: "gap-2 flex-wrap"
+                                    button {
+                                        onclick: .JadeConfirmSend
+                                        style: "px-2.5 py-1 text-xs bg-primary text-primary-foreground rounded"
+                                        text "确认交给 Jade" {}
+                                    }
+                                    button {
+                                        onclick: .JadeCancel
+                                        style: "px-2.5 py-1 text-xs border border-border rounded"
+                                        text "取消交接" {}
+                                    }
+                                    if .jade_receipt_id != "" {
+                                        button {
+                                            onclick: .JadeCheckReceipt
+                                            style: "px-2.5 py-1 text-xs border border-border rounded"
+                                            text "核验回执" {}
+                                        }
+                                        button {
+                                            onclick: .JadeRevoke
+                                            style: "px-2.5 py-1 text-xs text-destructive border border-destructive/40 rounded"
+                                            text "撤销引用" {}
+                                        }
+                                    }
+                                }
+                                if .jade_msg != "" {
+                                    text .jade_msg { style: "text-[11px] text-muted-foreground break-all" }
+                                }
+                            }
                         }
                         // T-03 来源状态：批注删除后笔记保留并明示（不静默）
                         if .nb_src_state == "deleted" {
                             text "来源批注已删除（笔记保留）" { style: "text-xs text-destructive" }
                         }
+                        if .nb_src_state == "linked" {
+                            text "来源批注在架" { style: "text-xs text-muted-foreground" }
+                        }
                         if .nb_src_state == "alive" {
                             text "来源批注在架" { style: "text-xs text-muted-foreground" }
+                        }
+                        if .nb_src_state == "direct" {
+                            text "来自原文" { style: "text-xs text-muted-foreground" }
                         }
                         if .nb_src_state == "unknown" {
                             text "来源状态无法核对（笔记保留）" { style: "text-xs text-muted-foreground" }
@@ -1390,6 +1526,60 @@ widget reading_page {
                         if .ann_note != "" {
                             text .ann_note { style: "text-xs text-muted-foreground px-2" }
                         }
+                        row {
+                            style: "gap-2 items-center flex-wrap"
+                            button {
+                                onclick: .AnnFilterKind
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text f"类型：${.ann_filter_kind}" {}
+                            }
+                            button {
+                                onclick: .AnnFilterStyle
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text f"颜色：${.ann_filter_color}" {}
+                            }
+                            button {
+                                onclick: .AnnFilterCh
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text f"章：${.ann_filter_ch}" {}
+                            }
+                            button {
+                                onclick: .AnnPrevNext(-1)
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text "上一条" {}
+                            }
+                            button {
+                                onclick: .AnnPrevNext(1)
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text "下一条" {}
+                            }
+                            if .anns.len() > 0 {
+                                button {
+                                    onclick: .AnnClearAsk
+                                    style: "px-2 py-1 text-xs border border-destructive/40 text-destructive rounded-lg hover:bg-destructive/10"
+                                    text "清除批注" {}
+                                }
+                            }
+                        }
+                        if .ann_clear_confirm {
+                            col {
+                                style: "p-3 rounded-lg border border-destructive/40 bg-destructive/5 gap-2"
+                                text f"清除本书 ${.ann_clear_count} 条本地批注？书签、摘录与共享笔记不受影响。" { style: "text-xs text-foreground" }
+                                row {
+                                    style: "gap-2 justify-end"
+                                    button {
+                                        onclick: .AnnClearCancel
+                                        style: "px-3 py-1.5 text-xs border border-border rounded-lg hover:bg-accent"
+                                        text "取消" {}
+                                    }
+                                    button {
+                                        onclick: .AnnClearConfirm
+                                        style: "px-3 py-1.5 text-xs bg-destructive text-destructive-foreground rounded-lg"
+                                        text "确认清除" {}
+                                    }
+                                }
+                            }
+                        }
                         if .is_ad && .ad_related.len() > 0 {
                             text "其他修订的书签和批注" { style: "text-sm font-medium text-foreground pt-2" }
                             for saved in .ad_related {
@@ -1418,6 +1608,7 @@ widget reading_page {
                             text "（暂无注释——点击段落后再点「＋ 注释」创建）" { style: "text-sm text-muted-foreground px-2 py-2" }
                         } else {
                             for a in .anns {
+                                if ann_pass(a.kind, a.style_color, a.chapter_number, .ann_filter_kind, .ann_filter_color, .ann_filter_ch, .chapter_num) {
                                 col {
                                     style: "items-start gap-1 px-2 py-2 rounded-lg border border-border/60"
                                     row {
@@ -1445,23 +1636,49 @@ widget reading_page {
                                         text a.comment { style: "text-xs text-muted-foreground truncate w-full" }
                                     }
                                     row {
-                                        style: "gap-2"
+                                        style: "gap-1.5 flex-wrap items-center"
                                         button {
                                             onclick: .AnnEdit(a.annotation_id)
-                                            style: "px-2 py-1 text-xs text-foreground hover:bg-accent rounded transition-colors"
+                                            style: "px-2 py-1 text-xs text-foreground hover:bg-accent rounded transition-colors whitespace-nowrap"
                                             text "编辑" {}
                                         }
                                         button {
                                             onclick: .AnnDelete(a.annotation_id)
-                                            style: "px-2 py-1 text-xs text-destructive hover:bg-destructive/10 rounded transition-colors"
+                                            style: "px-2 py-1 text-xs text-destructive hover:bg-destructive/10 rounded transition-colors whitespace-nowrap"
                                             text "删除" {}
                                         }
                                         button {
                                             onclick: .AnnRevisit(a.annotation_id)
-                                            style: "px-2 py-1 text-xs text-primary hover:bg-accent rounded transition-colors"
+                                            style: "px-2 py-1 text-xs text-primary hover:bg-accent rounded transition-colors whitespace-nowrap"
                                             text "回访" {}
                                         }
+                                        button {
+                                            onclick: .QcSave(a.annotation_id, "classic")
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
+                                            text "卡·经典" {}
+                                        }
+                                        button {
+                                            onclick: .QcSave(a.annotation_id, "centered")
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
+                                            text "卡·居中" {}
+                                        }
+                                        button {
+                                            onclick: .QcSave(a.annotation_id, "cover")
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
+                                            text "卡·封面" {}
+                                        }
+                                        button {
+                                            onclick: .QcSave(a.annotation_id, "page")
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
+                                            text "卡·册页" {}
+                                        }
+                                        button {
+                                            onclick: .QcSavePng(a.annotation_id, "classic")
+                                            style: "px-2 py-1 text-xs border border-primary/50 text-primary rounded hover:bg-accent whitespace-nowrap"
+                                            text "PNG 卡" {}
+                                        }
                                     }
+                                }
                                 }
                             }
                         }
@@ -1521,8 +1738,56 @@ widget reading_page {
                                 text "导入（冲突覆盖）" {}
                             }
                         }
+                        row {
+                            style: "gap-2"
+                            button {
+                                onclick: .DoExchangePreview
+                                style: "px-3 py-1.5 text-sm border border-border rounded-lg hover:bg-accent transition-colors"
+                                text "外部格式预览" {}
+                            }
+                            button {
+                                onclick: .DoExchangeImport("skip")
+                                style: "px-3 py-1.5 text-sm border border-border rounded-lg hover:bg-accent transition-colors"
+                                text "外部导入（冲突跳过）" {}
+                            }
+                            button {
+                                onclick: .DoExchangeImport("replace")
+                                style: "px-3 py-1.5 text-sm border border-border rounded-lg hover:bg-accent transition-colors"
+                                text "外部导入（冲突覆盖）" {}
+                            }
+                        }
                         if .imp_note != "" {
                             text .imp_note { style: "text-xs text-muted-foreground px-2 shrink-0" }
+                        }
+                        for c in .ex_manual {
+                            button {
+                                onclick: .DoExchangeManual(c.idx, c.ch, c.pi, c.occ)
+                                style: "text-left px-2 py-1 text-xs border border-primary/40 rounded hover:bg-accent w-fit"
+                                text f"选第 ${c.idx} 条 · 第 ${c.ch} 章 ¶${c.pi} · 序 ${c.occ} · ${c.title}" {}
+                            }
+                        }
+                        if .ex_manual.len() > 0 {
+                            row {
+                                style: "gap-2"
+                                button {
+                                    onclick: .SetManualMode("skip")
+                                    style: if .ex_manual_mode == "skip" {
+                                            "px-2 py-1 text-xs rounded border border-primary bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded border border-border text-foreground hover:bg-accent"
+                                        }
+                                    text "人工冲突：跳过" {}
+                                }
+                                button {
+                                    onclick: .SetManualMode("replace")
+                                    style: if .ex_manual_mode == "replace" {
+                                            "px-2 py-1 text-xs rounded border border-primary bg-primary text-primary-foreground"
+                                        } else {
+                                            "px-2 py-1 text-xs rounded border border-border text-foreground hover:bg-accent"
+                                        }
+                                    text "人工冲突：覆盖" {}
+                                }
+                            }
                         }
                     }
                 }
@@ -2535,6 +2800,15 @@ widget reading_page {
                             text "注释" {}
                         }
                         button {
+                            onclick: .AnnKind("excerpt")
+                            style: if .ann_kind == "excerpt" {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
+                                } else {
+                                    "px-3 py-1.5 text-sm rounded-lg transition-colors text-foreground hover:bg-accent"
+                                }
+                            text "摘录" {}
+                        }
+                        button {
                             onclick: .AnnKind("bookmark")
                             style: if .ann_kind == "bookmark" {
                                     "px-3 py-1.5 text-sm rounded-lg transition-colors bg-primary text-primary-foreground"
@@ -2651,6 +2925,26 @@ widget reading_page {
                         }
                         text "处（同段重复句序号）" { style: "text-xs text-muted-foreground" }
                     }
+                    if .ann_edit_id != "" {
+                        text "替代范围：章 / 段（改动后点「另存新范围」）" { style: "text-xs text-muted-foreground" }
+                        row {
+                            style: "gap-2 items-center"
+                            input {
+                                value: .ann_ch_input
+                                oninput: .AnnRangeChInput
+                                placeholder: "章"
+                                style: "w-16 px-2 py-1.5 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
+                            }
+                            text "章" { style: "text-xs text-muted-foreground" }
+                            input {
+                                value: .ann_pi_input
+                                oninput: .AnnRangePiInput
+                                placeholder: "段"
+                                style: "w-16 px-2 py-1.5 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
+                            }
+                            text "段（段下标）" { style: "text-xs text-muted-foreground" }
+                        }
+                    }
                     text "批注" { style: "text-xs text-muted-foreground" }
                     textarea {
                         value: .ann_comment
@@ -2673,6 +2967,13 @@ widget reading_page {
                         onclick: .AnnSubmit
                         style: "px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
                         text "保存注释" {}
+                    }
+                    if .ann_edit_id != "" {
+                        button {
+                            onclick: .AnnReplaceRange
+                            style: "px-4 py-2 text-sm border border-border rounded-lg text-foreground hover:bg-accent transition-colors"
+                            text "另存新范围（替代旧锚）" {}
+                        }
                     }
                 }
             }
@@ -3689,7 +3990,21 @@ widget reading_page {
                 if pr_v != "" { .as_bi_provider = pr_v }
             } catch { }
             .as_last_ch = .chapter_num
-
+            try {
+                let sjt str = shelfSessionGet("ar-018-search-jump")
+                if sjt != "" {
+                    let sj = json.parse(sjt)
+                    let jb str = "" + sj.book_id
+                    let jch int = sj.chapter
+                    let jpi int = sj.para
+                    if jb == .route_id && .is_real {
+                        if jch == .chapter_num {
+                            shelfSessionSet("ar-018-search-jump", "")
+                            .JumpTo(jch, jpi)
+                        }
+                    }
+                }
+            } catch { }
 
         }
         .AssistToggle -> {
@@ -5502,10 +5817,14 @@ widget reading_page {
         .OpenAnnDialog(idx int) -> {
             .ann_dialog = true
             .ann_edit_id = ""
+            .ann_orig_quote = ""
+            .ann_orig_occ = 0
             .ann_locator = ""
             .ann_dlg_title = "添加注释"
             .ann_ch = .chapter_num
             .ann_pi = idx
+            .ann_ch_input = "" + .chapter_num
+            .ann_pi_input = "" + idx
             var i int = 0
             while i < .paragraphs.len() {
                 let p = .paragraphs[i]
@@ -5524,6 +5843,131 @@ widget reading_page {
             .ann_color_input = ""
             .ann_dlg_note = ""
         }
+        .QcSave(aid str, style_id str) -> {
+            try {
+                let qresp = Http.post_json("/api/library/quote-card/save", json.from_value({ book_id: .route_id, annotation_id: aid, layout: style_id }))
+                let qj = json.parse(unwrap_resp(qresp))
+                if qj.ok == true {
+                    .ann_note = "引文卡已保存：" + ("" + qj.path)
+                } else {
+                    .ann_note = "引文卡保存失败：" + ("" + qj.error)
+                }
+            } catch {
+                .ann_note = "引文卡保存失败：后端不可达"
+            }
+        }
+        .QcSavePng(aid str, style_id str) -> {
+            try {
+                var qrt str = ""
+                try {
+                    let rresp = Http.post_json("/api/library/quote-ref/create", json.from_value({ book_id: .route_id, annotation_id: aid }))
+                    let rr = json.parse(unwrap_resp(rresp))
+                    if rr.ok == true {
+                        qrt = "" + rr.qr_text
+                    }
+                } catch {
+                    qrt = ""
+                }
+                let qresp = Http.post_json("/api/library/quote-card/save-png", json.from_value({ book_id: .route_id, annotation_id: aid, layout: style_id, qr_text: qrt }))
+                let qj = json.parse(unwrap_resp(qresp))
+                if qj.ok == true {
+                    .ann_note = "PNG 引文卡已保存：" + ("" + qj.path)
+                } else {
+                    .ann_note = "PNG 引文卡保存失败：" + ("" + qj.error)
+                }
+            } catch {
+                .ann_note = "PNG 引文卡保存失败：后端不可达"
+            }
+        }
+        .JadePreview -> {
+            if .fp_note_id == "" {
+                .jade_msg = "请先打开一条共享笔记"
+                return
+            }
+            .jade_open = true
+            .jade_quote = ""
+            .jade_prov = ""
+            .jade_msg = "正在预览待交接出处…"
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/jade/handoff/preview", json.from_value({ book_id: .route_id, note_id: .fp_note_id })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .jade_quote = "摘录：" + ("" + r.quote)
+                    .jade_prov = "书 " + ("" + r.book_id) + " · 第 " + ("" + r.chapter) + " 章 · ¶" + ("" + r.para_idx) + " · " + ("" + r.source_hash)
+                    .jade_msg = "未发送（等待确认）"
+                } else {
+                    .jade_msg = "预览失败：" + ("" + r.code)
+                }
+            } catch {
+                .jade_msg = "预览失败：后端不可达"
+            }
+        }
+        .JadeCancel -> {
+            .jade_open = false
+            .jade_quote = ""
+            .jade_prov = ""
+            .jade_msg = "已取消交接（零写入）"
+        }
+        .JadeConfirmSend -> {
+            if .fp_note_id == "" {
+                .jade_msg = "请先打开一条共享笔记"
+                return
+            }
+            let opid str = "ui-jh-" + .fp_note_id + "-" + ("" + Time.now_ms())
+            .jade_msg = "正在交接到 Jade…"
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/jade/handoff/send", json.from_value({ book_id: .route_id, note_id: .fp_note_id, operation_id: opid, confirm: true, cite_ref_id: "" })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .jade_receipt_id = "" + r.receipt_id
+                    .jade_status = "" + r.state
+                    .jade_msg = "已交给 Jade · 回执：" + .jade_receipt_id + "（状态 " + .jade_status + "）"
+                } else {
+                    .jade_msg = "交接被拒（原笔记保留）：" + ("" + r.code)
+                }
+            } catch {
+                .jade_msg = "交接失败（原笔记保留）：后端不可达"
+            }
+        }
+        .JadeCheckReceipt -> {
+            if .jade_receipt_id == "" {
+                .jade_msg = "暂无回执"
+                return
+            }
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/jade/handoff/receipt", json.from_value({ receipt_id: .jade_receipt_id })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .jade_status = "" + r.state
+                    .jade_msg = "回执核验通过：" + .jade_receipt_id + " · 状态 " + .jade_status
+                } else {
+                    .jade_quote = ""
+                    .jade_status = "" + r.code
+                    .jade_msg = "回执不可用：" + ("" + r.code)
+                }
+            } catch {
+                .jade_msg = "回执查询失败：后端不可达"
+            }
+        }
+        .JadeRevoke -> {
+            if .jade_receipt_id == "" {
+                .jade_msg = "暂无回执"
+                return
+            }
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/jade/handoff/revoke", json.from_value({ receipt_id: .jade_receipt_id, reason: "user_revoked" })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .jade_quote = ""
+                    .jade_status = "revoked"
+                    .jade_msg = "引用已撤销：" + .jade_receipt_id
+                } else {
+                    .jade_msg = "撤销失败：" + ("" + r.code)
+                }
+            } catch {
+                .jade_msg = "撤销失败：后端不可达"
+            }
+        }
         .AnnEdit(aid str) -> {
             var i int = 0
             while i < .anns.len() {
@@ -5532,9 +5976,15 @@ widget reading_page {
                 if tid == aid {
                     .ann_dialog = true
                     .ann_edit_id = aid
+                    .ann_orig_quote = "" + a.quote
+                    .ann_orig_occ = a.occurrence
                     .ann_dlg_title = "编辑注释"
                     .ann_ch = a.chapter_number
                     .ann_pi = a.para_idx
+                    .ann_orig_ch = a.chapter_number
+                    .ann_orig_pi = a.para_idx
+                    .ann_ch_input = "" + a.chapter_number
+                    .ann_pi_input = "" + a.para_idx
                     .ann_quote = "" + a.quote
                     .ann_occ_str = "" + a.occurrence
                     .ann_comment = "" + a.comment
@@ -5550,6 +6000,70 @@ widget reading_page {
                 i = i + 1
             }
             .ann_dlg_note = ""
+        }
+        .AnnFilterKind -> {
+            if .ann_filter_kind == "all" { .ann_filter_kind = "highlight"; return }
+            if .ann_filter_kind == "highlight" { .ann_filter_kind = "comment"; return }
+            if .ann_filter_kind == "comment" { .ann_filter_kind = "bookmark"; return }
+            if .ann_filter_kind == "bookmark" { .ann_filter_kind = "excerpt"; return }
+            .ann_filter_kind = "all"
+        }
+        .AnnFilterStyle -> {
+            if .ann_filter_color == "all" { .ann_filter_color = "red"; return }
+            if .ann_filter_color == "red" { .ann_filter_color = "yellow"; return }
+            if .ann_filter_color == "yellow" { .ann_filter_color = "green"; return }
+            if .ann_filter_color == "green" { .ann_filter_color = "blue"; return }
+            if .ann_filter_color == "blue" { .ann_filter_color = "violet"; return }
+            .ann_filter_color = "all"
+        }
+        .AnnFilterCh -> {
+            if .ann_filter_ch == "all" {
+                .ann_filter_ch = "current"
+            } else {
+                .ann_filter_ch = "all"
+            }
+        }
+        .AnnPrevNext(d int) -> {
+            if .anns.len() == 0 { return }
+            var i int = .ann_cursor + d
+            if i < 0 { i = 0 }
+            if i >= .anns.len() { i = .anns.len() - 1 }
+            .ann_cursor = i
+            let a = .anns[i]
+            .JumpTo(a.chapter_number, a.para_idx)
+        }
+        .AnnClearAsk -> {
+            try {
+                let r = Http.post_json("/api/library/annotations-clear", json.from_value({ book_id: .route_id, confirm: 0 }))
+                let x = json.parse(unwrap_resp(r))
+                if x.ok == true {
+                    .ann_clear_count = x.would_clear
+                    .ann_clear_confirm = true
+                } else {
+                    .ann_note = "清除请求失败"
+                }
+            } catch {
+                .ann_note = "清除请求失败：后端不可达"
+            }
+        }
+        .AnnClearCancel -> { .ann_clear_confirm = false }
+        .AnnClearConfirm -> {
+            try {
+                let r = Http.post_json("/api/library/annotations-clear", json.from_value({ book_id: .route_id, confirm: 1 }))
+                let x = json.parse(unwrap_resp(r))
+                if x.ok == true {
+                    .ann_clear_confirm = false
+                    .ann_note = f"已清除 ${x.cleared} 条批注（书签、摘录保留）"
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                    .AnnRedraw()
+                } else {
+                    .ann_note = "清除失败"
+                }
+            } catch {
+                .ann_note = "清除失败：后端不可达"
+            }
         }
         .AnnKind(k str) -> {
             if k == "highlight" {
@@ -5964,6 +6478,13 @@ widget reading_page {
                 .fp_draft = ""
                 .fp_op_create = ""
                 .FpCheckpointClear(fp_draft_key("local", "reader", "create", "main"))
+                try {
+                    let ecap = json.parse(library_json_input(resp))
+                    let capnid str = "" + ecap.note.note_id
+                    if capnid != "" {
+                        Http.post_json("/api/library/notebook-source/mark", json.from_value({ note_id: capnid, state: "direct" }))
+                    }
+                } catch { }
                 .FpListLoad()
             } else {
                 if !cp_ok {
@@ -6053,6 +6574,13 @@ widget reading_page {
             }
         }
 
+        .NbTabOpen(nid str) -> {
+            if nid == "" || nid == .fp_note_id { return }
+            .FpEditStart(nid)
+        }
+        .NbTabClose(nid str) -> {
+            .nb_tabs = nb_tab_remove(.nb_tabs, nid)
+        }
         .FpEditStart(nid) -> {
             // T-02：generation 守卫递增 + 编辑检查点恢复（切笔记/重开后的
             // 未提交编辑稿；冲突态落盘在此重放为 conflict 投影）。
@@ -6070,6 +6598,10 @@ widget reading_page {
                 let e = json.parse(library_json_input(resp))
                 if e.ok == true {
                     .fp_note_id = nid
+                    var nb_ttl str = nid
+                    try { nb_ttl = "" + e.note.title } catch { nb_ttl = nid }
+                    if nb_ttl == "" { nb_ttl = nid }
+                    .nb_tabs = nb_tab_add(.nb_tabs, nid, nb_ttl)
                     .fp_edit_text = e.note.body
                     .fp_rev = e.note.revision
                     .fp_edit_state = "idle"
@@ -6135,13 +6667,20 @@ widget reading_page {
                                 if found {
                                     .nb_src_state = "alive"
                                 } else {
-                                    .nb_src_state = "deleted"
+                                    .nb_src_state = "unknown"
                                 }
                             } else {
                                 .nb_src_state = "unknown"
                             }
                         }
                     }
+                    try {
+                        var hm int = 0
+                        if .nb_src_state == "alive" { hm = 1 }
+                        let osr = Http.post_json("/api/library/notebook-source/observe", json.from_value({ note_id: nid, has_match: hm }))
+                        let osj = json.parse(unwrap_resp(osr))
+                        if osj.ok == true { .nb_src_state = "" + osj.state }
+                    } catch { }
                     var cresp str = ""
                     try {
                         cresp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") }))
@@ -6369,10 +6908,12 @@ widget reading_page {
                             }
                             .nb_total = e.total
                             var nc int = 0
-                            try {
-                                nc = ("" + e.next_cursor).to_int()
-                            } catch {
-                                nc = 0
+                            if .nb_total > .nb_items.len() {
+                                try {
+                                    nc = ("" + e.next_cursor).to_int()
+                                } catch {
+                                    nc = 0
+                                }
                             }
                             .nb_cursor = nc
                         }
@@ -6380,12 +6921,21 @@ widget reading_page {
                         okv = false
                     }
                     if okv {
+                        .nb_revoked = false
                         let shown int = .nb_items.len()
                         .nb_msg = "命中 " + ("" + .nb_total) + " 条，已显示 " + ("" + shown) + " 条"
                         if .nb_total > shown {
                             .nb_msg = .nb_msg + "（可继续加载）"
                         }
                     } else {
+                        if ec == "permission_denied" {
+                            .nb_revoked = true
+                            .nb_items = []
+                            .fp_items = []
+                            .fp_note_id = ""
+                            .fp_edit_text = ""
+                            .fp_server_body = ""
+                        }
                         .nb_msg = "检索失败：" + ec
                     }
                 }
@@ -6416,10 +6966,12 @@ widget reading_page {
                             }
                             .nb_total = e.total
                             var nc int = 0
-                            try {
-                                nc = ("" + e.next_cursor).to_int()
-                            } catch {
-                                nc = 0
+                            if .nb_total > .nb_items.len() {
+                                try {
+                                    nc = ("" + e.next_cursor).to_int()
+                                } catch {
+                                    nc = 0
+                                }
                             }
                             .nb_cursor = nc
                         }
@@ -7575,6 +8127,89 @@ widget reading_page {
             .img_viewer = false
             .img_note = ""
         }
+        .AnnRangeChInput(v str) -> { .ann_ch_input = v }
+        .AnnRangePiInput(v str) -> { .ann_pi_input = v }
+        .AnnReplaceRange -> {
+            let occv int = .ann_occ_str.trim().to_int()
+            let chv int = .ann_ch_input.trim().to_int()
+            let piv int = .ann_pi_input.trim().to_int()
+            var pre_ok bool = true
+            if occv < 1 {
+                pre_ok = false
+                .ann_dlg_note = "出现序需为正整数"
+            }
+            if pre_ok {
+                if chv < 1 {
+                    pre_ok = false
+                    .ann_dlg_note = "章需为正整数"
+                }
+            }
+            if pre_ok {
+                if piv < 0 {
+                    pre_ok = false
+                    .ann_dlg_note = "段下标需为非负整数"
+                }
+            }
+            if pre_ok {
+                if .ann_kind != "bookmark" {
+                    if .ann_quote.trim() == "" {
+                        pre_ok = false
+                        .ann_dlg_note = "摘录不能为空（逐字锚必填）"
+                    }
+                }
+            }
+            if pre_ok && .ann_quote == .ann_orig_quote && occv == .ann_orig_occ && chv == .ann_orig_ch && piv == .ann_orig_pi {
+                pre_ok = false
+                .ann_dlg_note = "范围未变：要只改批注/样式请点「保存注释」"
+            }
+            if pre_ok {
+                let tj str = editor_tags_json(.ann_tags, .ann_initial_tags, .ann_original_tags_json, true)
+                var sty str = ""
+                var col str = ""
+                if .ann_kind != "bookmark" {
+                    sty = .ann_style
+                    col = .ann_color
+                }
+                let rop_id str = "rr-" + .ann_edit_id + "-" + ("" + Time.now_ms())
+                var rresp str = ""
+                try {
+                    rresp = unwrap_resp(Http.post_json("/api/library/annotations-replace-range", json.from_value({ book_id: .route_id, old_annotation_id: .ann_edit_id, chapter_number: chv, para_idx: piv, occurrence: occv, quote: .ann_quote, comment: .ann_comment, style: sty, color: col, opacity: "", locator_json: "", operation_id: rop_id })))
+                } catch {
+                    rresp = ""
+                }
+                if rresp == "" {
+                    .ann_dlg_note = "新范围保存失败：后端不可达，旧锚保留"
+                } else {
+                    var creok bool = false
+                    var nid str = ""
+                    var cemsg str = ""
+                    try {
+                        let ce = json.parse(rresp)
+                        creok = ce.ok == true
+                        if creok {
+                            nid = "" + ce.new_annotation_id
+                        } else {
+                            cemsg = "" + ce.message
+                        }
+                    } catch {
+                        creok = false
+                    }
+                    if !creok || nid == "" {
+                        .ann_dlg_note = "新范围保存被拒，旧锚保留：" + cemsg
+                    } else {
+                        .ann_dialog = false
+                        .ann_edit_id = ""
+                        .ann_locator = ""
+                        .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                        .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                        .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                        .show_anns = true
+                        .ann_note = "已另存新范围（新 ID " + nid + "）并撤下旧锚"
+                        .AnnRedraw()
+                    }
+                }
+            }
+        }
         .AnnSubmit -> {
             let occv int = .ann_occ_str.trim().to_int()
             var pre_ok bool = true
@@ -7645,6 +8280,126 @@ widget reading_page {
         // Markdown 导出（T-05 本地面）：后端生成 <data>/exports/*.md，
         // 读回校验后返回真实路径；Notes 缺席不阻塞（纯本地交付）。
         // READER-011 T-04：回导（按路径读导出文件 → 整笔校验 → 冲突按明确选择）。
+        .DoExchangePreview -> {
+            .imp_note = "外部格式预览中…"
+            .ex_manual = []
+                    .ex_choices = ""
+                    .ex_manual_mode = "skip"
+            try {
+                let resp = Http.post_json("/api/library/annotation-exchange/preview-file", json.from_value({ book_id: .route_id, path: .imp_path.trim() }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    .imp_note = f"外部格式 ${r.format}：共 ${r.count} 条 · 可自动匹配 ${r.matched} · 歧义 ${r.ambiguous} · 未匹配 ${r.unmatched}（未写入）"
+                    let elist = r.entries
+                    for e in elist {
+                        if ("" + e.status) != "matched" {
+                            let cs = e.candidates
+                            var jc int = 0
+                            for c in cs {
+                                if jc < 8 {
+                                    .ex_manual.push({ idx: e.index, quote: "" + e.quote, ch: c.chapter_number, pi: c.para_idx, occ: c.occurrence, title: "" + c.chapter_title })
+                                    jc = jc + 1
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    .imp_note = "预览失败：" + ("" + r.error)
+                }
+            } catch {
+                .imp_note = "预览失败：后端不可达"
+            }
+        }
+        .SetManualMode(v str) -> {
+            if v == "replace" { .ex_manual_mode = "replace" } else { .ex_manual_mode = "skip" }
+        }
+        .DoExchangeManual(idx int, ch int, pi int, occ int) -> {
+            .imp_note = "人工匹配导入中…"
+            let one str = "{\"index\":" + idx.to_string() + ",\"chapter_number\":" + ch.to_string() + ",\"para_idx\":" + pi.to_string() + ",\"occurrence\":" + occ.to_string() + "}"
+            if .ex_choices == "" {
+                .ex_choices = one
+            } else {
+                .ex_choices = .ex_choices + "," + one
+            }
+            let chj str = "[" + .ex_choices + "]"
+            // One chosen candidate closes that entry's choice set: prevent a second click
+            // on the same index from appending another choice (server last-wins otherwise).
+            var kept List = []
+            for c in .ex_manual {
+                let cix int = c.idx
+                if cix != idx {
+                    kept.push(c)
+                }
+            }
+            .ex_manual = kept
+            var mresp str = ""
+            try {
+                mresp = unwrap_resp(Http.post_json("/api/library/annotation-exchange/import-manual-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: .ex_manual_mode, choices_json: chj })))
+            } catch {
+                mresp = ""
+            }
+            if mresp == "" {
+                .imp_note = "人工匹配导入失败：后端不可达（未写入）"
+            } else {
+                var mok bool = false
+                var mx = null
+                try { mx = json.parse(mresp); mok = mx.ok == true } catch { mok = false }
+                if mok {
+                    .imp_note = f"人工匹配导入完成：已导入 ${mx.imported} 条 · 重复 ${mx.dups} 条 · 替换 ${mx.replaced} 条"
+                    .ex_manual = []
+                    .ex_choices = ""
+                    .ex_manual_mode = "skip"
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                    .AnnRedraw()
+                } else {
+                    var mcode str = ""
+                    var mmsg str = ""
+                    try { mcode = "" + mx.code } catch { mcode = "" }
+                    try { mmsg = "" + mx.message } catch { mmsg = "" }
+                    if mcode == "manual_required" { .imp_note = "仍需人工匹配：" + mmsg } else { .imp_note = "人工匹配被拒绝（未写入）：" + mmsg }
+                }
+            }
+        }
+        .DoExchangeImport(mode str) -> {
+            .imp_note = "外部导入中…"
+            var eresp str = ""
+            try {
+                eresp = unwrap_resp(Http.post_json("/api/library/annotation-exchange/import-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: mode })))
+            } catch {
+                eresp = ""
+            }
+            if eresp == "" {
+                .imp_note = "外部导入失败：后端不可达（未写入）"
+            } else {
+                var exok bool = false
+                var ex = null
+                try {
+                    ex = json.parse(eresp)
+                    exok = ex.ok == true
+                } catch {
+                    exok = false
+                }
+                if exok {
+                    .imp_note = f"外部导入完成：已导入 ${ex.imported} 条 · 重复 ${ex.dups} 条 · 替换 ${ex.replaced} 条"
+                    .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                    .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                    .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                    .AnnRedraw()
+                } else {
+                    var ex_code str = ""
+                    var ex_msg str = ""
+                    try { ex_code = "" + ex.code } catch { ex_code = "" }
+                    try { ex_msg = "" + ex.message } catch { ex_msg = "" }
+                    if ex_code == "manual_required" {
+                        .imp_note = "需人工匹配：" + ex_msg
+                    } else {
+                        .imp_note = "外部导入被拒绝（未写入）：" + ex_msg
+                    }
+                }
+            }
+        }
         .DoImport(mode str) -> {
             .imp_note = "导入中…"
             var iresp str = ""

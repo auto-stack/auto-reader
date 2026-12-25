@@ -1,0 +1,15 @@
+{
+  "plan": "READER-018",
+  "task": "T-06 scratch Vue smoke: #/cite/<ref> landing, validated open to paragraph, revoked no-quote",
+  "date": "2026-12-25",
+  "observed": {
+    "landing": ["受控引用", "引用核验通过", "打开引用（重核验）"],
+    "after_open": "已跳转：第 1 章 ¶1 + Fixture book 0001. + 管理 original 段",
+    "url": "#/book/d7da87cc-d409-5b6e-9563-34b4ac203869/chapter/1",
+    "revoked_landing": ["受控引用", "引用不可用", "revoked · reference revoked"],
+    "quote_absent_when_revoked": true,
+    "pageerrors": []
+  },
+  "screenshots": ["cite-landing.png", "cite-landed.png", "cite-revoked.png"],
+  "note": "Scratch UI smoke; the permanent gate V-06 remains API-level for quote-ref resolve/revoke."
+}

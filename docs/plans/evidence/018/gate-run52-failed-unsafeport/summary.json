@@ -1,0 +1,355 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "4ab60c069aabfb57368bf4e59d21ff007842fd6a167c708f6790ce4d6ac02bd2",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 5.779,
+      "detail": {
+        "checked": [
+          "defaults",
+          "nested-rule-preview",
+          "save/eval",
+          "exclusive",
+          "invalid-rule-rejected-no-write",
+          "parent-cycle-rejected-no-write",
+          "set-sort",
+          "view-extras-1000"
+        ]
+      }
+    },
+    {
+      "case": "V-01b",
+      "ok": true,
+      "elapsed_s": 1.706,
+      "detail": {
+        "checked": [
+          "exclusive-priority-allocation",
+          "lower-exclusive-empty",
+          "regular-rule-overlap",
+          "exclusive-union-no-overlap",
+          "total-match",
+          "total=40"
+        ]
+      }
+    },
+    {
+      "case": "V-01c",
+      "ok": true,
+      "elapsed_s": 2.775,
+      "detail": {
+        "checked": [
+          "20-book-title-order-equals-workspace-fixture-oracle",
+          "dom-card-order"
+        ]
+      }
+    },
+    {
+      "case": "V-01d",
+      "ok": true,
+      "elapsed_s": 5.589,
+      "detail": {
+        "checked": [
+          "imported-asc-oracle",
+          "recent-asc-oracle",
+          "title-desc-oracle",
+          "imported-desc-oracle",
+          "recent-desc-oracle"
+        ]
+      }
+    },
+    {
+      "case": "V-01e",
+      "ok": true,
+      "elapsed_s": 5.693,
+      "detail": {
+        "checked": [
+          "author-asc-oracle",
+          "size-asc-oracle",
+          "created-asc-oracle",
+          "format-asc-oracle"
+        ]
+      }
+    },
+    {
+      "case": "V-01f",
+      "ok": true,
+      "elapsed_s": 3.863,
+      "detail": {
+        "checked": [
+          "series-asc-oracle-missing-last",
+          "published-asc-oracle-missing-last",
+          "pages-asc-oracle-missing-last"
+        ]
+      }
+    },
+    {
+      "case": "V-01g",
+      "ok": true,
+      "elapsed_s": 3.602,
+      "detail": {
+        "checked": [
+          "updated-asc-oracle",
+          "progress-asc-oracle",
+          "time-remaining-asc-missing-last"
+        ]
+      }
+    },
+    {
+      "case": "V-01h",
+      "ok": true,
+      "elapsed_s": 3.386,
+      "detail": {
+        "checked": [
+          "same-title-author-asc-oracle",
+          "secondary-none-differs",
+          "same-title-author-desc-oracle"
+        ]
+      }
+    },
+    {
+      "case": "V-01i",
+      "ok": true,
+      "elapsed_s": 1.791,
+      "detail": {
+        "checked": [
+          "bulk-set-status-two-books",
+          "compensating-revert-restores-original-status",
+          "remove-hides-book-and-catalog",
+          "catalog-trash-snapshot-present",
+          "restore-returns-book",
+          "restore-exact-catalog-entry-tags-groups-status-order",
+          "restore-cover-bytes-preserved",
+          "trash-entry-cleared",
+          "cold-restart-entry-and-cover-persisted"
+        ]
+      }
+    },
+    {
+      "case": "V-01j",
+      "ok": true,
+      "elapsed_s": 3.945,
+      "detail": {
+        "checked": [
+          "49-books-two-pages",
+          "select-all-49",
+          "selection-persists-page2",
+          "batch-confirm-49",
+          "catalog-49-reading"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 3.896,
+      "detail": {
+        "checked": [
+          "md-frontmatter-refresh",
+          "parsed-vs-override",
+          "cover-hidden-view-extras",
+          "batch-refresh",
+          "override-survives-batch-apply",
+          "export-original-sha256",
+          "managed-source-sha-unchanged",
+          "missing-book-refresh-refused-no-write",
+          "corrupt-metadata-read-write-refused-bytes-kept",
+          "restore-after-corrupt"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 6.048,
+      "detail": {
+        "checked": [
+          "interrupt-cancel-resume",
+          "1000-ready",
+          "pagination-200-offset",
+          "utf8-byte-positions-30-38",
+          "book-filter-2",
+          "stale-skip",
+          "removed-book-no-leak",
+          "restore"
+        ]
+      }
+    },
+    {
+      "case": "V-03b",
+      "ok": false,
+      "elapsed_s": 2.093,
+      "detail": {},
+      "error": "Traceback (most recent call last):\n  File \"D:\\autostack\\.wt\\reader-018\\auto-reader\\tests\\product\\verify_library_notebook.py\", line 1939, in main\n    detail = CASES[cid](ctx) or {}\n             ~~~~~~~~~~^^^^^\n  File \"D:\\autostack\\.wt\\reader-018\\auto-reader\\tests\\product\\verify_library_notebook.py\", line 976, in case_v03b\n    page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)\n    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\zhaop\\AppData\\Roaming\\Python\\Python314\\site-packages\\playwright\\sync_api\\_generated.py\", line 18528, in goto\n    self._sync(\n    ~~~~~~~~~~^\n        self._impl_obj.goto(\n        ^^^^^^^^^^^^^^^^^^^^\n    ...<4 lines>...\n        )\n        ^\n    )\n    ^\n  File \"C:\\Users\\zhaop\\AppData\\Roaming\\Python\\Python314\\site-packages\\playwright\\_impl\\_sync_base.py\", line 111, in _sync\n    return task.result()\n           ~~~~~~~~~~~^^\n  File \"C:\\Users\\zhaop\\AppData\\Roaming\\Python\\Python314\\site-packages\\playwright\\_impl\\_page.py\", line 564, in goto\n    return await self._main_frame.goto(**locals_to_params(locals()))\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\zhaop\\AppData\\Roaming\\Python\\Python314\\site-packages\\playwright\\_impl\\_frame.py\", line 157, in goto\n    await self._channel.send(\n        \"goto\", self._navigation_timeout, locals_to_params(locals())\n    )\n  File \"C:\\Users\\zhaop\\AppData\\Roaming\\Python\\Python314\\site-packages\\playwright\\_impl\\_connection.py\", line 78, in send\n    return await self._connection.wrap_api_call(\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    ...<3 lines>...\n    )\n    ^\n  File \"C:\\Users\\zhaop\\AppData\\Roaming\\Python\\Python314\\site-packages\\playwright\\_impl\\_connection.py\", line 636, in wrap_api_call\n    raise rewrite_error(error, f\"{parsed_st['apiName']}: {error}\") from None\nplaywright._impl._errors.Error: Page.goto: net::ERR_UNSAFE_PORT at http://127.0.0.1:5060/#/\nCall log:\n  - navigating to \"http://127.0.0.1:5060/#/\", waiting until \"domcontentloaded\"\n\n"
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 2.668,
+      "detail": {
+        "checked": [
+          "excerpt-kind",
+          "clear-count-no-write",
+          "clear-confirm",
+          "bookmark-excerpt-kept",
+          "ids-stable",
+          "no-op-second-clear",
+          "update-does-not-move-original-anchor",
+          "replacement-new-id-distinct",
+          "old-record-anchor-valid-after-replacement",
+          "bad-range-rejected-zero-write"
+        ]
+      }
+    },
+    {
+      "case": "V-04b",
+      "ok": true,
+      "elapsed_s": 4.73,
+      "detail": {
+        "checked": [
+          "next-jump-para0",
+          "next-jump-para1",
+          "prev-jump-para0",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-04c",
+      "ok": true,
+      "elapsed_s": 4.825,
+      "detail": {
+        "checked": [
+          "invalid-new-quote-leaves-old-anchor",
+          "valid-new-quote-creates-new-id",
+          "verify-before-delete",
+          "old-id-withdrawn-new-anchor-survives",
+          "chapter-paragraph-move-new-id-survives",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 2.028,
+      "detail": {
+        "checked": [
+          "unknown-no-infer",
+          "linked-observed",
+          "deleted-after-prior-link",
+          "relink",
+          "direct-stays",
+          "persist-across-restart"
+        ]
+      }
+    },
+    {
+      "case": "V-05b",
+      "ok": true,
+      "elapsed_s": 3.585,
+      "detail": {
+        "checked": [
+          "live-notes-health-notes.fpack/1",
+          "scoped-capture-ok",
+          "other-book-capture-permission-denied",
+          "list-by-book-has-live-note",
+          "update-then-get",
+          "other-book-list-empty-or-denied",
+          "backend-cold-restart-note-body-persisted",
+          "notes-service-restart-same-note-body-persisted",
+          "notes-search-authorised-hit",
+          "notes-search-no-hit",
+          "notes-search-other-book-denied",
+          "stale-revision-conflict-rejected-body-kept"
+        ]
+      }
+    },
+    {
+      "case": "V-05c",
+      "ok": true,
+      "elapsed_s": 5.107,
+      "detail": {
+        "checked": [
+          "live-notes-v05c-health",
+          "vue-shared-notes-panel",
+          "notes-search-authorised-hit-1",
+          "notes-search-result-click-opens-body",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 2.169,
+      "detail": {
+        "checked": [
+          "readest-preview-import",
+          "reimport-skip-and-replace-idempotent",
+          "wrong-book-preview-import-refused",
+          "conflict-replace",
+          "ambiguity-manual-zero-write",
+          "manual-choice-import",
+          "moonplus-mrexpt",
+          "readera-bak-zip",
+          "truncated-container-zero-write"
+        ]
+      }
+    },
+    {
+      "case": "V-06b",
+      "ok": true,
+      "elapsed_s": 1.789,
+      "detail": {
+        "checked": [
+          "quote-ref-create-resolve-revoke",
+          "tamper-anchor-mismatch",
+          "quote-card-preview-4-layouts",
+          "quote-card-save-readback-sha"
+        ]
+      }
+    },
+    {
+      "case": "V-06c",
+      "ok": true,
+      "elapsed_s": 5.097,
+      "detail": {
+        "checked": [
+          "two-ambiguous-preview",
+          "first-choice-retains-buttons-manual-required",
+          "second-choice-imports-two-atomically",
+          "manual-conflict-replace-honors-toggle",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-07",
+      "ok": true,
+      "elapsed_s": 4.522,
+      "detail": {
+        "checked": [
+          "vue-shelves-shrunk-3",
+          "desktop-screenshot",
+          "phone-screenshot",
+          "no-horizontal-overflow-desktop",
+          "no-horizontal-overflow-phone",
+          "vue-reading-page-loads",
+          "pageerrors-empty"
+        ],
+        "screenshots": [
+          "v07-desktop-1200x800.png",
+          "v07-phone-375x812.png",
+          "v07-reading-1200x800.png"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 86.686,
+  "all_ok": false,
+  "date": "2026-12-25"
+}

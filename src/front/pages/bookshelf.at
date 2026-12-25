@@ -67,13 +67,56 @@ style chip_st = "px-2 py-0.5 rounded bg-muted text-muted-foreground text-xs"
 
 /// 下一个排序键（循环）。
 fn sort_next(sb str) str {
-    if sb == "title" {
-        return "recent"
-    }
-    if sb == "recent" {
-        return "imported"
-    }
+    if sb == "title" { return "author" }
+    if sb == "author" { return "updated" }
+    if sb == "updated" { return "created" }
+    if sb == "created" { return "series" }
+    if sb == "series" { return "size" }
+    if sb == "size" { return "format" }
+    if sb == "format" { return "published" }
+    if sb == "published" { return "progress" }
+    if sb == "progress" { return "pages" }
+    if sb == "pages" { return "time_remaining" }
+    if sb == "time_remaining" { return "recent" }
+    if sb == "recent" { return "imported" }
+    if sb == "imported" { return "title" }
     return "title"
+}
+
+fn sort_label(k str) str {
+    if k == "author" { return "排序：作者" }
+    if k == "updated" { return "排序：更新" }
+    if k == "created" { return "排序：创建" }
+    if k == "series" { return "排序：丛书" }
+    if k == "size" { return "排序：大小" }
+    if k == "format" { return "排序：格式" }
+    if k == "published" { return "排序：出版日期" }
+    if k == "progress" { return "排序：进度" }
+    if k == "pages" { return "排序：页数" }
+    if k == "time_remaining" { return "排序：剩余时间" }
+    if k == "recent" { return "排序：最近阅读" }
+    if k == "imported" { return "排序：导入顺序" }
+    return "排序：题名"
+}
+
+fn sort2_next(k str) str {
+    if k == "none" { return "author" }
+    if k == "author" { return "title" }
+    if k == "title" { return "series" }
+    if k == "series" { return "published" }
+    if k == "published" { return "pages" }
+    if k == "pages" { return "none" }
+    return "none"
+}
+
+fn sort2_label(k str) str {
+    if k == "none" { return "次排序：无" }
+    if k == "title" { return "次排序：题名" }
+    if k == "author" { return "次排序：作者" }
+    if k == "series" { return "次排序：丛书" }
+    if k == "published" { return "次排序：出版日期" }
+    if k == "pages" { return "次排序：页数" }
+    return "次排序：无"
 }
 
 /// 状态筛选下一值（循环）。
@@ -246,7 +289,7 @@ fn zip_batch_result_lines(resp_str str) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsMode(str), GsSearch, GsOpen(str, int, int), RefreshMeta, UndoLastBatch }
 
     model {
         var picker_open bool = false
@@ -289,6 +332,22 @@ widget bookshelf {
         var stats_filter str = ""
         var stats_confirm_open bool = false
         var resume_hint str = ""
+        var rule_shelves = []
+        var rule_evals = []
+        var active_shelf str = ""
+        var gs_open bool = false
+        var gs_query str = ""
+        var gs_loading bool = false
+        var gs_results = []
+        var gs_total int = 0
+        var gs_skipped int = 0
+        var gs_searched int = 0
+        var gs_indexed int = 0
+        var gs_mode str = "literal"
+        var gs_skipped_detail str = ""
+        var gs_note str = ""
+        var meta_refresh_note str = ""
+        var last_undo_token str = ""
     }
 
     view {
@@ -310,6 +369,16 @@ widget bookshelf {
                 }
                 row {
                     style: "items-center gap-2 flex-wrap max-w-full"
+                    button {
+                        onclick: .ToggleGlobalSearch
+                        style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
+                        text "跨书搜索" {}
+                    }
+                    button {
+                        onclick: .RefreshMeta
+                        style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
+                        text "刷新元数据" {}
+                    }
                     button {
                         onclick: .ToggleStats
                         style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
@@ -342,6 +411,75 @@ widget bookshelf {
                 }
             }
 
+            if .meta_refresh_note != "" {
+                text .meta_refresh_note { style: "text-xs text-muted-foreground shrink-0" }
+            }
+            if .gs_open {
+                col {
+                    style: "p-3 rounded-xl border border-border bg-card text-card-foreground gap-2 shadow-lg shrink-0"
+                    row {
+                        style: "items-center gap-2 flex-wrap"
+                        text "跨书搜索" { style: "text-sm font-semibold text-foreground" }
+                        input {
+                            value: .gs_query
+                            oninput: .GsQueryChanged
+                            onenter: .GsSearch
+                            placeholder: "搜索全库原文（子串，≤200 字节）"
+                            style: "px-3 py-2 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary w-full min-w-0 sm:min-w-48 sm:flex-1 max-w-md"
+                        }
+                        button {
+                            onclick: .GsSearch
+                            style: "px-3 py-2 bg-primary text-primary-foreground rounded-lg text-sm"
+                            text "搜索" {}
+                        }
+                        button {
+                            onclick: .GsMode("literal")
+                            style: if .gs_mode == "literal" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "字面" {}
+                        }
+                        button {
+                            onclick: .GsMode("regex")
+                            style: if .gs_mode == "regex" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "正则" {}
+                        }
+                        button {
+                            onclick: .GsMode("approx")
+                            style: if .gs_mode == "approx" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "近似" {}
+                        }
+                        button {
+                            onclick: .GsMode("diacritic")
+                            style: if .gs_mode == "diacritic" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "忽略变音" {}
+                        }
+                        button {
+                            onclick: .ToggleGlobalSearch
+                            style: "px-3 py-2 border border-border rounded-lg text-sm"
+                            text "收起" {}
+                        }
+                    }
+                    if .gs_note != "" {
+                        text .gs_note { style: "text-xs text-muted-foreground" }
+                    }
+                    if .gs_total > 0 || .gs_skipped > 0 {
+                        text f"已检索 ${.gs_searched} 本书 · 命中 ${.gs_total} 处 · 跳过 ${.gs_skipped} 本（未建索引/过期/无文本）" { style: "text-xs text-muted-foreground" }
+                    }
+                    if .gs_skipped_detail != "" {
+                        text .gs_skipped_detail { style: "text-[11px] text-muted-foreground break-words" }
+                    }
+                    for r in .gs_results {
+                        col {
+                            onclick: .GsOpen(r.book_id, r.chapter_number, r.para_idx)
+                            style: "items-start gap-0.5 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-accent transition-colors"
+                            text f"《${r.title}》 · ${r.author} · 第 ${r.chapter_number} 章 · ¶${r.para_idx}" { style: "text-xs text-muted-foreground" }
+                            text r.para_text { style: "text-sm text-foreground line-clamp-2" }
+                        }
+                    }
+                    if .gs_total > 50 {
+                        text f"仅显示前 50 条（共 ${.gs_total} 处）；可缩小关键词" { style: "text-xs text-muted-foreground" }
+                    }
+                }
+            }
             if .zip_select_open {
                 col {
                     style: "p-3 rounded-xl border border-border bg-card text-card-foreground gap-2 shadow-lg shrink-0"
@@ -400,9 +538,7 @@ widget bookshelf {
                     button {
                         onclick: .CycleSort
                         style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
-                        if .store.sort_by == "recent" { text "排序：最近阅读" {} } else {
-                            if .store.sort_by == "imported" { text "排序：导入顺序" {} } else { text "排序：题名" {} }
-                        }
+                        text sort_label(.store.sort_by) {}
                     }
                     button {
                         onclick: .ToggleAsc
@@ -412,6 +548,11 @@ widget bookshelf {
                         } else {
                             text "↓ 降" {}
                         }
+                    }
+                    button {
+                        onclick: .CycleSort2
+                        style: "px-2 py-2 rounded-md text-sm text-foreground hover:bg-accent transition-colors whitespace-nowrap"
+                        text sort2_label(.store.sort2) {}
                     }
                     button {
                         onclick: .CycleStatus
@@ -463,6 +604,29 @@ widget bookshelf {
                     }
                 }
 
+                if .rule_shelves.len() > 0 {
+                    row {
+                        style: "items-center gap-2 flex-wrap shrink-0 text-sm"
+                        text "智能书架：" { style: "text-muted-foreground" }
+                        button {
+                            onclick: .FilterRule("")
+                            style: if .active_shelf == "" { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                            text "全部规则" {}
+                        }
+                        for rule in .rule_shelves {
+                            button {
+                                onclick: .FilterRule(rule.shelf_id)
+                                style: if .active_shelf == rule.shelf_id { "px-3 py-1.5 rounded-lg bg-primary text-primary-foreground" } else { "px-3 py-1.5 rounded-lg border border-border text-foreground" }
+                                text rule.name {}
+                                for ev in .rule_evals {
+                                    if ev.shelf_id == rule.shelf_id {
+                                        text f" ${ev.count}" { style: "text-xs opacity-75" }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if .store.cache_ready && .store.groups.len() > 0 {
                     row {
                         style: "items-center gap-2 flex-wrap shrink-0 text-sm"
@@ -610,6 +774,13 @@ widget bookshelf {
                     if .op_line != "" {
                         text .op_line { style: "text-xs text-muted-foreground" }
                     }
+                    if .last_undo_token != "" {
+                        button {
+                            onclick: .UndoLastBatch
+                            style: "px-2.5 py-1 text-xs border border-primary/50 text-primary rounded hover:bg-accent w-fit"
+                            text "撤销上次批量操作" {}
+                        }
+                    }
                 }
             }
 
@@ -667,18 +838,26 @@ widget bookshelf {
                                 button {
                                     onclick: .CardClick(book.book_id, book.selected, book.format)
                                     style: "w-full cursor-pointer aspect-[3/4] focus-visible:ring-2 focus-visible:ring-primary rounded-md bg-muted border border-border items-center justify-center relative overflow-hidden shadow-sm group-hover:shadow-md transition-shadow"
-                                    if book.cover_uri != "" {
-                                        img {
-                                            src: book.cover_uri
-                                            style: "w-full h-full object-cover"
+                                    if book.cover_hidden == true {
+                                        col {
+                                            style: "w-full h-full items-center justify-center px-3 py-4 gap-2 bg-muted"
+                                            text book.title { style: "text-lg font-serif font-semibold text-foreground text-center line-clamp-3" }
+                                            text book.author { style: "text-xs text-muted-foreground text-center line-clamp-2" }
                                         }
                                     } else {
-                                        img {
-                                            src: book.jacket_uri
-                                            fit: "cover"
-                                            style: "absolute inset-0 w-full h-full object-cover"
+                                        if book.cover_uri != "" {
+                                            img {
+                                                src: book.cover_uri
+                                                style: "w-full h-full object-cover"
+                                            }
+                                        } else {
+                                            img {
+                                                src: book.jacket_uri
+                                                fit: "cover"
+                                                style: "absolute inset-0 w-full h-full object-cover"
+                                            }
+                                            text book.title { style: "relative text-lg font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
                                         }
-                                        text book.title { style: "relative text-lg font-serif font-semibold text-foreground px-3 py-2 max-w-[85%] truncate bg-background/95 rounded-sm shadow-sm" }
                                     }
                                     col {
                                         style: "absolute top-2 left-2 px-1.5 py-0.5 rounded bg-black/60 text-white text-xs uppercase"
@@ -739,13 +918,17 @@ widget bookshelf {
                                 style: "items-center gap-3 px-2 py-3 border-b border-border hover:bg-accent/50 transition-colors"
                                 col {
                                     style: "h-14 w-11 rounded-sm bg-muted items-center justify-center overflow-hidden shrink-0"
-                                    if book.cover_uri != "" {
-                                        img {
-                                            src: book.cover_uri
-                                            style: "w-full h-full object-cover"
-                                        }
+                                    if book.cover_hidden == true {
+                                        text book.initial { style: "text-lg font-serif font-semibold text-foreground" }
                                     } else {
-                                        img { src: book.jacket_uri, fit: "cover", style: "w-full h-full object-cover" }
+                                        if book.cover_uri != "" {
+                                            img {
+                                                src: book.cover_uri
+                                                style: "w-full h-full object-cover"
+                                            }
+                                        } else {
+                                            img { src: book.jacket_uri, fit: "cover", style: "w-full h-full object-cover" }
+                                        }
                                     }
                                 }
                                 button {
@@ -993,6 +1176,14 @@ widget bookshelf {
             store.Init()
             .import_result = ""
             try {
+                let sr str = unwrap_resp(Http.get("/api/library/shelves"))
+                let sj = json.parse(sr)
+                if sj.ok == true {
+                    .rule_shelves = sj.rules
+                    .rule_evals = sj.evaluations
+                }
+            } catch { }
+            try {
                 if shelfSessionGet("ar-015-resume-done") != "1" {
                     shelfSessionSet("ar-015-resume-done", "1")
                     let fpr str = unwrap_resp(Http.get("/api/reader/focus/prefs"))
@@ -1094,6 +1285,116 @@ widget bookshelf {
         .CycleSort -> {
             store.SetSort(sort_next(.store.sort_by))
         }
+        .CycleSort2 -> {
+            store.SetSort2(sort2_next(.store.sort2))
+        }
+        .FilterRule(sid str) -> {
+            .active_shelf = sid
+            var ids str = ""
+            if sid != "" {
+                for ev in .rule_evals {
+                    if ev.shelf_id == sid {
+                        ids = "" + ev.ids
+                    }
+                }
+            }
+            store.SetShelfFilter(ids)
+        }
+        .ToggleGlobalSearch -> {
+            .gs_open = !.gs_open
+        }
+        .RefreshMeta -> {
+            .meta_refresh_note = "刷新中…"
+            try {
+                let bodyjson str = json.stringify(json.from_value({ book_ids_json: "", apply: true }), null, 0)
+                let resp = Http.post_json("/api/library/metadata/batch-refresh", json.from_value({ payload: bodyjson }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    var changed int = 0
+                    for x in r.results {
+                        if x.status == "changed" { changed = changed + 1 }
+                    }
+                    .meta_refresh_note = f"元数据刷新：检查 ${r.count} 本 · 变更 ${changed} 本 · 拒绝 ${r.refused} 本"
+                } else {
+                    .meta_refresh_note = "刷新失败：" + ("" + r.error)
+                }
+            } catch {
+                .meta_refresh_note = "刷新失败：后端不可达"
+            }
+        }
+        .GsQueryChanged(v str) -> {
+            .gs_query = v
+        }
+        .GsMode(m str) -> {
+            .gs_mode = m
+        }
+        .GsSearch -> {
+            .gs_loading = true
+            .gs_note = "搜索中…"
+            .gs_results = []
+            .gs_total = 0
+            .gs_skipped_detail = ""
+            try {
+                let resp = Http.post_json("/api/library/search-all-v2", json.from_value({ query: .gs_query, match_case: 0, offset: 0, limit: 50, book_ids_json: "", mode: .gs_mode, budget: 50000 }))
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    .gs_results = r.results
+                    .gs_total = r.total
+                    .gs_skipped = r.skipped_books
+                    .gs_searched = r.searched_books
+                    var sd str = ""
+                    try {
+                        for sk in r.skipped {
+                            if sd != "" { sd = sd + "；" }
+                            var stit str = ""
+                            try { stit = "" + sk.title } catch { stit = "" + sk.book_id }
+                            if stit == "" { stit = "" + sk.book_id }
+                            sd = sd + stit + "(" + ("" + sk.reason) + ")"
+                        }
+                    } catch {
+                        sd = ""
+                    }
+                    .gs_skipped_detail = sd
+                    if r.total == 0 {
+                        .gs_note = "无命中（索引可能尚未建立或无匹配项）"
+                    } else {
+                        .gs_note = ""
+                    }
+                } else {
+                    var errt str = ""
+                    try { errt = "" + r.code } catch { errt = "" }
+                    if errt == "" { errt = "" + r.error }
+                    .gs_note = "搜索失败：" + errt
+                }
+            } catch {
+                .gs_note = "搜索失败：后端不可达"
+            }
+            .gs_loading = false
+        }
+        .UndoLastBatch -> {
+            if .last_undo_token == "" {
+                .op_line = "无可撤销的批量操作"
+                return
+            }
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/library/catalog/undo", json.from_value({ undo_token: .last_undo_token })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .last_undo_token = ""
+                    .op_line = "已撤销上次批量操作"
+                    store.Reload()
+                } else {
+                    .op_line = "撤销失败：" + ("" + r.error)
+                }
+            } catch {
+                .op_line = "撤销失败：后端不可达"
+            }
+        }
+        .GsOpen(bid str, ch int, pi int) -> {
+            let jt str = "{\"book_id\":\"" + esc_json(bid) + "\",\"chapter\":" + ch.to_string() + ",\"para\":" + pi.to_string() + "}"
+            shelfSessionSet("ar-018-search-jump", jt)
+            router.push("/book/" + bid + "/chapter/" + ch.to_string())
+        }
         .ToggleAsc -> {
             store.ToggleAsc()
         }
@@ -1104,7 +1405,7 @@ widget bookshelf {
         .CycleFormat -> {
             store.SetFilter("format", format_next(.store.fformat))
         }
-        .ClearFilters -> { store.ClearFilters() }
+        .ClearFilters -> { .active_shelf = ""; store.ClearFilters() }
         .PrevPage -> { store.PrevPage() }
         .NextPage -> { store.NextPage() }
         .RetryLibrary -> { store.Reload() }
@@ -1260,6 +1561,15 @@ widget bookshelf {
                 try {
                     let body_ids str = selected_ids_json(request_ids)
                     let response = Http.post("/api/library/catalog/books", json.from_value({ op: request_op, book_ids_json: body_ids, arg: request_arg }))
+                    try {
+                        let parsed = json.parse(unwrap_resp(response))
+                        if parsed.ok == true {
+                            let ut str = "" + parsed.undo_token
+                            if ut != "" { .last_undo_token = ut }
+                        }
+                    } catch {
+                        .last_undo_token = ""
+                    }
                     .op_line = bulk_summary(response, request_ids, request_total)
                 } catch { .op_line = "批量请求失败，请重新加载书库确认" }
             }

@@ -1,0 +1,25 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "3c54a26127331104e06963dff46e0a76be92c6455c9fdc2c6ebb61a9298b8607",
+  "cases": [
+    {
+      "case": "V-05c",
+      "ok": true,
+      "elapsed_s": 7.413,
+      "detail": {
+        "checked": [
+          "live-notes-v05c-health",
+          "vue-shared-notes-panel",
+          "notes-search-authorised-hit-1",
+          "notes-search-result-click-opens-body",
+          "pageerrors-empty"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 7.413,
+  "all_ok": true,
+  "date": "2026-12-25"
+}

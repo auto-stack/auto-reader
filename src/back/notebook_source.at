@@ -1,0 +1,154 @@
+// notebook_source.at — READER-018 T-05 共享笔记来源可核验状态。
+//
+// <data>/notebook-sources.json（version 1）只用稳定 note_id 记录已观察到的
+// 来源关系（不保存 Notes 正文；Notes 仍是唯一正文权威）：
+//   {"version":1,"notes":[{"note_id":"...","state":"linked|direct|deleted|unknown","updated_at":N}]}
+//
+// 语义：open 时调用 observe(note_id, has_match)：has_match=1 观察到可核验的
+// 同 quote(+CFI) 本地标注 → linked（若此前 direct 创建则保持 direct）。
+// has_match=0 时：此前确为 linked → 只有此证明过的关联才降为 deleted；
+// 此前无记录/unknown → unknown（不从“同句缺失”反推删除）；
+// direct（从原文直接创建）→ 显示来自原文。旧笔记第一次打开永不谎称已删除。
+
+use pathx: json_escape
+use library: data_dir, write_with_backup
+
+pub fn ns_path() str {
+    return data_dir() + "/notebook-sources.json"
+}
+
+fn ns_default() str {
+    return "{\"version\":1,\"notes\":[]}"
+}
+
+fn ns_err(msg str) str {
+    var out str = "{\"ok\":false,\"error\":\""
+    out = out + json_escape(msg)
+    out = out + "\"}"
+    return out
+}
+
+fn ns_raw_or_err() str {
+    let p str = ns_path()
+    if !fs.exists(p) { return "" }
+    if fs.is_dir(p) { return "!notebook-source path is a directory" }
+    let raw str = fs.read_text(p)
+    if raw == "" { return "!notebook-source file empty" }
+    try {
+        let d = json.parse(raw)
+        if d.version != 1 { return "!notebook-source version unsupported" }
+        let arr = d.notes
+    } catch {
+        return "!notebook-source file corrupt"
+    }
+    return raw
+}
+
+fn ns_state_ok(s str) bool {
+    if s == "linked" { return true }
+    if s == "direct" { return true }
+    if s == "deleted" { return true }
+    if s == "unknown" { return true }
+    return false
+}
+
+fn ns_state_of(raw str, note_id str) str {
+    if raw == "" { return "unknown" }
+    try {
+        let d = json.parse(raw)
+        for r in d.notes {
+            if ("" + r.note_id) == note_id {
+                let s str = "" + r.state
+                if ns_state_ok(s) { return s }
+                return "unknown"
+            }
+        }
+    } catch { }
+    return "unknown"
+}
+
+fn ns_rec(note_id str, state str, now int) str {
+    return "{\"note_id\":" + json.encode(note_id) + ",\"state\":\"" + json_escape(state) + "\",\"updated_at\":" + now.to_string() + "}"
+}
+
+fn ns_write_state(raw str, note_id str, state str) str {
+    let now int = time.now_sec()
+    var books str = ""
+    var n int = 0
+    var found bool = false
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for r in d.notes {
+                if n > 0 { books = books + "," }
+                if ("" + r.note_id) == note_id {
+                    books = books + ns_rec(note_id, state, now)
+                    found = true
+                } else {
+                    books = books + ns_rec("" + r.note_id, "" + r.state, r.updated_at)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !found {
+        if n > 0 { books = books + "," }
+        books = books + ns_rec(note_id, state, now)
+    }
+    let doc str = "{\"version\":1,\"notes\":[" + books + "]}"
+    let rc int = write_with_backup(ns_path(), doc)
+    if rc != 0 { return "notebook-source write failed rc=" + rc.to_string() }
+    return ""
+}
+
+fn ns_parse_state_field(v str) str {
+    return v
+}
+
+/// POST /api/library/notebook-source/observe {note_id, has_match:0|1}
+pub fn ns_observe_json(note_id str, has_match int) str {
+    if note_id == "" { return ns_err("note_id required") }
+    let raw str = ns_raw_or_err()
+    if raw.substr(0, 1) == "!" { return ns_err(raw.substr(1, raw.len() - 1)) }
+    let prev str = ns_state_of(raw, note_id)
+    var next str = "unknown"
+    if prev == "direct" {
+        next = "direct"
+    } else {
+        if has_match == 1 {
+            next = "linked"
+        } else {
+            if prev == "linked" || prev == "deleted" {
+                next = "deleted"
+            } else {
+                next = "unknown"
+            }
+        }
+    }
+    let werr str = ns_write_state(raw, note_id, next)
+    if werr != "" { return ns_err(werr) }
+    var out str = "{\"ok\":true,\"state\":\"" + json_escape(next) + "\",\"previous\":\"" + json_escape(prev) + "\"}"
+    return out
+}
+
+/// POST /api/library/notebook-source/mark {note_id, state:"direct"}（创建后）
+pub fn ns_mark_json(note_id str, state str) str {
+    if note_id == "" { return ns_err("note_id required") }
+    if !ns_state_ok(state) { return ns_err("state invalid") }
+    let raw str = ns_raw_or_err()
+    if raw.substr(0, 1) == "!" { return ns_err(raw.substr(1, raw.len() - 1)) }
+    let werr str = ns_write_state(raw, note_id, state)
+    if werr != "" { return ns_err(werr) }
+    var out str = "{\"ok\":true,\"note_id\":" + json.encode(note_id) + ",\"state\":\"" + json_escape(state) + "\"}"
+    return out
+}
+
+/// GET /api/library/notebook-source/state?note_id=
+pub fn ns_get_json(note_id str) str {
+    if note_id == "" { return ns_err("note_id required") }
+    let raw str = ns_raw_or_err()
+    if raw.substr(0, 1) == "!" { return ns_err(raw.substr(1, raw.len() - 1)) }
+    let st str = ns_state_of(raw, note_id)
+    var out str = "{\"ok\":true,\"note_id\":" + json.encode(note_id) + ",\"state\":\"" + json_escape(st) + "\"}"
+    return out
+}

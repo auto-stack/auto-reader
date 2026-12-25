@@ -1757,7 +1757,9 @@ fn valid_ann_record(t str, start int, end int) str {
             if ks != "bookmark" {
                 if ks != "highlight" {
                     if ks != "comment" {
-                        return "annotations record kind invalid"
+                        if ks != "excerpt" {
+                            return "annotations record kind invalid"
+                        }
                     }
                 }
             }
@@ -3015,12 +3017,8 @@ fn valid_catalog_prefs(t str, start int, end int) str {
                     return "catalog prefs sort_by must be a string"
                 }
                 let ss str = unquote(t.substr(i, ve - i))
-                if ss != "title" {
-                    if ss != "recent" {
-                        if ss != "imported" {
-                            return "catalog prefs sort_by must be title|recent|imported"
-                        }
-                    }
+                if ss != "title" && ss != "recent" && ss != "imported" && ss != "author" && ss != "updated" && ss != "created" && ss != "series" && ss != "size" && ss != "format" && ss != "published" && ss != "progress" && ss != "pages" && ss != "time_remaining" {
+                    return "catalog prefs sort_by must be title|recent|imported|author|updated|created|series|size|format|published|progress|pages|time_remaining"
                 }
             } else {
                 if key == "sort_asc" {
@@ -3054,14 +3052,8 @@ fn valid_catalog_prefs(t str, start int, end int) str {
                                 return "catalog prefs filter_format must be a string"
                             }
                             let ff str = unquote(t.substr(i, ve - i))
-                            if ff != "all" {
-                                if ff != "epub" {
-                                    if ff != "txt" {
-                                        if ff != "md" && ff != "ad" {
-                                            return "catalog prefs filter_format must be all|epub|txt|md|ad"
-                                        }
-                                    }
-                                }
+                            if ff != "all" && ff != "epub" && ff != "pdf" && ff != "txt" && ff != "md" && ff != "ad" {
+                                return "catalog prefs filter_format must be all|epub|pdf|txt|md|ad"
                             }
                         } else {
                             if key == "filter_group" {

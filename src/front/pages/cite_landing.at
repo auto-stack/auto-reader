@@ -1,0 +1,121 @@
+// cite_landing.at — READER-018 T-06 受控引用深链着陆页。
+// URL 形如 #/cite/<ref_id>；进入时调用 resolve 重新查书、比对 source_hash
+// 并按当前正文重核原句。失败只显示 code，不回显原句；核验通过后可打开到
+// 书/章/段，复用搜索跳转槽让阅读页在载入该章后 JumpTo 到段落。
+
+use libview: unwrap_resp, esc_json
+use.web shelfSessionSet from "src/front/ports/kb_capture.at"
+
+widget cite_landing {
+    msg { Init, OpenRef, BackHome }
+
+    model {
+        var loaded bool = false
+        var ok bool = false
+        var err_code str = ""
+        var err_msg str = ""
+        var ref_id str = ""
+        var book_id str = ""
+        var quote str = ""
+        var chapter_number int = 0
+        var para_idx int = -1
+        var occurrence int = 1
+        var source_hash str = ""
+        var chapter_title str = ""
+    }
+
+    view {
+        col {
+            style: "px-4 py-6 md:p-9 gap-5 max-w-3xl mx-auto w-full min-w-0"
+            button {
+                onclick: .BackHome
+                style: "inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground transition-colors w-fit shrink-0"
+                text "← 我的书架" {}
+            }
+            text "受控引用" { style: "font-serif text-2xl font-bold text-foreground" }
+            if .loaded {
+                if .ok {
+                    col {
+                        style: "gap-3 p-5 rounded-lg border border-border bg-card"
+                        text "引用核验通过" { style: "text-sm text-primary" }
+                        text .quote { style: "font-serif text-lg text-foreground break-words" }
+                        text f"第 ${.chapter_number} 章 · ¶${.para_idx} · 出现序 ${.occurrence}" { style: "text-xs text-muted-foreground" }
+                        text f"版本身份：${.source_hash}" { style: "text-xs text-muted-foreground break-all" }
+                        button {
+                            onclick: .OpenRef
+                            style: "px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 w-fit"
+                            text "打开引用（重核验）" {}
+                        }
+                    }
+                } else {
+                    col {
+                        style: "gap-2 p-5 rounded-lg border border-destructive/40 bg-destructive/5"
+                        text "引用不可用" { style: "text-sm text-destructive font-medium" }
+                        text f"${.err_code} · ${.err_msg}" { style: "text-xs text-muted-foreground break-words" }
+                    }
+                }
+            } else {
+                text "正在核验引用…" { style: "text-sm text-muted-foreground" }
+            }
+        }
+    }
+
+    on {
+        .Init -> {
+            .ref_id = router.param("ref")
+            .loaded = false
+            .ok = false
+            .err_code = ""
+            .err_msg = ""
+            .book_id = ""
+            .quote = ""
+            .chapter_number = 0
+            .para_idx = -1
+            .occurrence = 1
+            .source_hash = ""
+            .chapter_title = ""
+            if .ref_id == "" {
+                .err_code = "not_found"
+                .err_msg = "引用 ID 为空"
+                .loaded = true
+                return
+            }
+            try {
+                let resp = Http.get("/api/library/quote-ref/resolve?ref_id=" + .ref_id)
+                let r = json.parse(unwrap_resp(resp))
+                if r.ok == true {
+                    .ok = true
+                    .book_id = "" + r.book_id
+                    .quote = "" + r.quote
+                    .chapter_number = r.chapter_number
+                    .para_idx = r.para_idx
+                    .occurrence = r.occurrence
+                    .source_hash = "" + r.source_hash
+                    .chapter_title = "" + r.chapter_title
+                } else {
+                    var code str = ""
+                    var msg str = ""
+                    try { code = "" + r.code } catch { code = "" }
+                    try { msg = "" + r.message } catch { msg = "" }
+                    .ok = false
+                    .err_code = code
+                    .err_msg = msg
+                }
+            } catch {
+                .ok = false
+                .err_code = "network"
+                .err_msg = "后端不可达"
+            }
+            .loaded = true
+        }
+        .OpenRef -> {
+            if !.ok || .book_id == "" { return }
+            let jt str = "{\"book_id\":\"" + esc_json(.book_id) + "\",\"chapter\":" + .chapter_number.to_string() + ",\"para\":" + .para_idx.to_string() + "}"
+            shelfSessionSet("ar-018-search-jump", jt)
+            router.push("/book/" + .book_id + "/chapter/" + .chapter_number.to_string())
+        }
+        .BackHome -> {
+            router.push("/")
+        }
+    }
+}

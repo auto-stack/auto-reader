@@ -1,0 +1,289 @@
+// quote_ref.at — READER-018 T-06 受控引用 ID、可撤销深链。
+//
+// <data>/quote-refs.json v1：
+//   {"version":1,"refs":[
+//     {"ref_id":"cite-<uuid>","book_id":"...","annotation_id":"...",
+//      "source_hash":"...","quote":"...","chapter_number":1,"para_idx":0,
+//      "occurrence":1,"created_at":N,"revoked_at":0}]}
+//
+// 深链只编码 ref_id：autoreader://cite/<ref_id>；break/二维码 payload 与会。
+// resolve 时重新找当前书目、比对版本 source_hash、再按当前正文重核
+// quote+occurrence；撤销(ref_id)或失效只出现 code，不回显原句。
+
+use pathx: json_escape, mkdirs
+use library: data_dir, write_with_backup, book_json, chapter_json
+use annotations: get_annotations_json
+use assist_common: ac_engine
+
+fn qr_err(msg str) str {
+    var out str = "{\"ok\":false,\"message\":\"" + json_escape(msg) + "\"}"
+    return out
+}
+
+fn qr_code_err(code str, msg str) str {
+    var out str = "{\"ok\":false,\"code\":\"" + json_escape(code) + "\",\"message\":\"" + json_escape(msg) + "\"}"
+    return out
+}
+
+fn qr_path() str { return data_dir() + "/quote-refs.json" }
+
+fn qr_read_raw() str {
+    let p str = qr_path()
+    if !fs.exists(p) { return "" }
+    if fs.is_dir(p) { return "!quote-refs path is a directory" }
+    let raw str = fs.read_text(p)
+    if raw == "" { return "!quote-refs file empty" }
+    try {
+        let d = json.parse(raw)
+        if d.version != 1 { return "!quote-refs version unsupported" }
+        let arr = d.refs
+    } catch { return "!quote-refs file corrupt" }
+    return raw
+}
+
+fn qr_rec_of(r JsonValue) str {
+    var out str = "{\"ref_id\":" + json.encode("" + r.ref_id)
+    out = out + ",\"book_id\":" + json.encode("" + r.book_id)
+    out = out + ",\"annotation_id\":" + json.encode("" + r.annotation_id)
+    out = out + ",\"source_hash\":" + json.encode("" + r.source_hash)
+    out = out + ",\"quote\":" + json.encode("" + r.quote)
+    out = out + ",\"chapter_number\":" + ("" + r.chapter_number)
+    out = out + ",\"para_idx\":" + ("" + r.para_idx)
+    out = out + ",\"occurrence\":" + ("" + r.occurrence)
+    out = out + ",\"created_at\":" + ("" + r.created_at)
+    out = out + ",\"revoked_at\":" + ("" + r.revoked_at)
+    out = out + "}"
+    return out
+}
+
+fn qr_url(rid str) str {
+    return "autoreader://cite/" + rid
+}
+
+fn qr_rec_of_rev(r JsonValue, rev int) str {
+    var out str = "{\"ref_id\":" + json.encode("" + r.ref_id)
+    out = out + ",\"book_id\":" + json.encode("" + r.book_id)
+    out = out + ",\"annotation_id\":" + json.encode("" + r.annotation_id)
+    out = out + ",\"source_hash\":" + json.encode("" + r.source_hash)
+    out = out + ",\"quote\":" + json.encode("" + r.quote)
+    out = out + ",\"chapter_number\":" + ("" + r.chapter_number)
+    out = out + ",\"para_idx\":" + ("" + r.para_idx)
+    out = out + ",\"occurrence\":" + ("" + r.occurrence)
+    out = out + ",\"created_at\":" + ("" + r.created_at)
+    out = out + ",\"revoked_at\":" + rev.to_string()
+    out = out + "}"
+    return out
+}
+
+/// POST /api/library/quote-ref/create {book_id, annotation_id}
+/// 只能从本书已有带原句的 annotation 生成引用；不信任客户端传入的 quote。
+pub fn qr_create_json(book_id str, annotation_id str) str {
+    if book_id == "" { return qr_code_err("bad_request", "book_id required") }
+    if annotation_id == "" { return qr_code_err("bad_request", "annotation_id required") }
+    let bj str = book_json(book_id)
+    if bj == "" { return qr_code_err("book_not_found", "book not found") }
+    let brec = json.parse(bj)
+    let curhash str = "" + brec.source_hash
+    let gj str = get_annotations_json(book_id)
+    if gj.find("\"ok\":true") < 0 { return qr_code_err("annotations_unavailable", "annotations unavailable") }
+    var g = null
+    try { g = json.parse(gj) } catch { return qr_code_err("annotations_unavailable", "annotations unavailable") }
+    let arr = g.annotations
+    var found bool = false
+    var q str = ""
+    var chn int = 0
+    var pidx int = 0
+    var occ int = 0
+    for a in arr {
+        if ("" + a.annotation_id) == annotation_id {
+            found = true
+            q = "" + a.quote
+            chn = a.chapter_number
+            pidx = a.para_idx
+            occ = a.occurrence
+        }
+    }
+    if !found { return qr_code_err("annotation_not_found", "annotation not found") }
+    if q == "" { return qr_code_err("no_quote", "annotation has no quote for a citation reference") }
+    if pidx < 0 { return qr_code_err("anchor_unavailable", "quote anchor has no paragraph") }
+    let now int = time.now_sec()
+    let rid str = "cite-" + str.uuid()
+    var newrec str = "{\"ref_id\":" + json.encode(rid)
+    newrec = newrec + ",\"book_id\":" + json.encode(book_id)
+    newrec = newrec + ",\"annotation_id\":" + json.encode(annotation_id)
+    newrec = newrec + ",\"source_hash\":" + json.encode(curhash)
+    newrec = newrec + ",\"quote\":" + json.encode(q)
+    newrec = newrec + ",\"chapter_number\":" + chn.to_string()
+    newrec = newrec + ",\"para_idx\":" + pidx.to_string()
+    newrec = newrec + ",\"occurrence\":" + occ.to_string()
+    newrec = newrec + ",\"created_at\":" + now.to_string()
+    newrec = newrec + ",\"revoked_at\":0}"
+
+    let raw str = qr_read_raw()
+    if raw.substr(0, 1) == "!" { return qr_code_err("refs_corrupt", raw.substr(1, raw.len() - 1)) }
+    var refs str = ""
+    if raw != "" {
+        var d = null
+        try { d = json.parse(raw) } catch { return qr_code_err("refs_corrupt", "quote-refs corrupt") }
+        let old = d.refs
+        var i int = 0
+        while i < old.len() {
+            if i > 0 { refs = refs + "," }
+            refs = refs + qr_rec_of(old[i])
+            i = i + 1
+        }
+    }
+    if refs != "" { refs = refs + "," }
+    refs = refs + newrec
+    let doc str = "{\"version\":1,\"refs\":[" + refs + "]}"
+    let wrc int = write_with_backup(qr_path(), doc)
+    if wrc != 0 { return qr_code_err("write_failed", "quote-refs write failed rc=" + wrc.to_string()) }
+    let u str = qr_url(rid)
+    var out str = "{\"ok\":true,\"ref_id\":" + json.encode(rid) + ",\"url\":" + json.encode(u)
+    out = out + ",\"qr_text\":" + json.encode(u) + ",\"book_id\":" + json.encode(book_id)
+    out = out + ",\"quote\":" + json.encode(q) + ",\"chapter_number\":" + chn.to_string()
+    out = out + ",\"para_idx\":" + pidx.to_string() + ",\"occurrence\":" + occ.to_string() + "}"
+    return out
+}
+
+/// POST /api/library/quote-ref/revoke {ref_id}
+pub fn qr_revoke_json(ref_id str) str {
+    if ref_id == "" { return qr_code_err("bad_request", "ref_id required") }
+    let raw str = qr_read_raw()
+    if raw == "" { return qr_code_err("not_found", "reference not found") }
+    if raw.substr(0, 1) == "!" { return qr_code_err("refs_corrupt", raw.substr(1, raw.len() - 1)) }
+    var d = null
+    try { d = json.parse(raw) } catch { return qr_code_err("refs_corrupt", "quote-refs corrupt") }
+    let old = d.refs
+    var refs str = ""
+    var found bool = false
+    let now int = time.now_sec()
+    var i int = 0
+    while i < old.len() {
+        let r = old[i]
+        if ("" + r.ref_id) == ref_id {
+            found = true
+            if i > 0 { refs = refs + "," }
+            refs = refs + qr_rec_of_rev(r, now)
+        } else {
+            if i > 0 { refs = refs + "," }
+            refs = refs + qr_rec_of(r)
+        }
+        i = i + 1
+    }
+    if !found { return qr_code_err("not_found", "reference not found") }
+    let doc str = "{\"version\":1,\"refs\":[" + refs + "]}"
+    let wrc int = write_with_backup(qr_path(), doc)
+    if wrc != 0 { return qr_code_err("write_failed", "quote-refs write failed rc=" + wrc.to_string()) }
+    return "{\"ok\":true,\"ref_id\":" + json.encode(ref_id) + ",\"revoked_at\":" + now.to_string() + "}"
+}
+
+/// GET /api/library/quote-ref/resolve?ref_id=...
+pub fn qr_resolve_json(ref_id str) str {
+    if ref_id == "" { return qr_code_err("bad_request", "ref_id required") }
+    let raw str = qr_read_raw()
+    if raw == "" { return qr_code_err("not_found", "reference not found") }
+    if raw.substr(0, 1) == "!" { return qr_code_err("refs_corrupt", raw.substr(1, raw.len() - 1)) }
+    var d = null
+    try { d = json.parse(raw) } catch { return qr_code_err("refs_corrupt", "quote-refs corrupt") }
+    let arr = d.refs
+    var r = null
+    var found bool = false
+    for it in arr {
+        if ("" + it.ref_id) == ref_id { r = it; found = true }
+    }
+    if !found { return qr_code_err("not_found", "reference not found") }
+    let revoked int = r.revoked_at
+    if revoked > 0 { return qr_code_err("revoked", "reference revoked") }
+    let bid str = "" + r.book_id
+    let want_hash str = "" + r.source_hash
+    let q str = "" + r.quote
+    let chn int = r.chapter_number
+    let pidx int = r.para_idx
+    let occ int = r.occurrence
+    let bj str = book_json(bid)
+    if bj == "" { return qr_code_err("book_missing", "book missing") }
+    let brec = json.parse(bj)
+    let curhash str = "" + brec.source_hash
+    if curhash != want_hash { return qr_code_err("edition_changed", "book edition changed") }
+    let cj str = chapter_json(bid, chn)
+    var body str = ""
+    var ctitle str = ""
+    var chok bool = false
+    try {
+        let c = json.parse(cj)
+        ctitle = "" + c.title
+        if ctitle != "内容缺失" && ctitle != "章节不存在" { body = "" + c.body; chok = true }
+    } catch { chok = false }
+    if !chok { return qr_code_err("chapter_missing", "chapter missing") }
+    if pidx < 0 { return qr_code_err("anchor_unavailable", "anchor unavailable") }
+    let lines = body.split("\n")
+    if pidx >= lines.len() { return qr_code_err("anchor_mismatch", "quote anchor no longer matches") }
+    let ln str = ("" + lines[pidx]).trim()
+    let parts = ln.split(q)
+    if parts.len() <= occ { return qr_code_err("anchor_mismatch", "quote anchor no longer matches") }
+    var out str = "{\"ok\":true,\"ref_id\":" + json.encode(ref_id) + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"source_hash\":" + json.encode(curhash)
+    out = out + ",\"quote\":" + json.encode(q) + ",\"chapter_number\":" + chn.to_string()
+    out = out + ",\"para_idx\":" + pidx.to_string() + ",\"occurrence\":" + occ.to_string()
+    out = out + ",\"chapter_title\":" + json.encode(ctitle) + "}"
+    return out
+}
+
+/// POST /api/library/quote-ref/open-deeplink {url}
+/// 严格校验 autoreader://cite/<ref_id> 协议、无路径穿越/额外参数，并重新鉴权与核验原文。
+pub fn qr_open_deeplink_json(url str) str {
+    let u str = url.trim()
+    let prefix str = "autoreader://cite/"
+    if !u.starts_with(prefix) {
+        return qr_code_err("invalid_deeplink", "scheme must be autoreader://cite/<ref_id>")
+    }
+    let rid str = u.substr(prefix.len(), u.len() - prefix.len())
+    if rid == "" || rid.find("/") >= 0 || rid.find("\\") >= 0 || rid.find("?") >= 0 || rid.find("#") >= 0 || rid.find("..") >= 0 {
+        return qr_code_err("invalid_deeplink", "invalid ref_id in deep link")
+    }
+    let deny str = Env.get("AUTO_READER_CITE_AUTH_DENY")
+    if deny == "1" || deny == "true" {
+        return qr_code_err("unauthorized", "deep link access denied by current policy")
+    }
+    let res str = qr_resolve_json(rid)
+    if res.find("\"ok\":true") < 0 {
+        return res
+    }
+    let r = json.parse(res)
+    var out str = "{\"ok\":true,\"route\":" + json.encode("/cite/" + rid)
+    out = out + ",\"ref_id\":" + json.encode(rid)
+    out = out + ",\"book_id\":" + json.encode("" + r.book_id)
+    out = out + ",\"source_hash\":" + json.encode("" + r.source_hash)
+    out = out + ",\"quote\":" + json.encode("" + r.quote)
+    out = out + ",\"chapter_number\":" + ("" + r.chapter_number)
+    out = out + ",\"para_idx\":" + ("" + r.para_idx)
+    out = out + ",\"occurrence\":" + ("" + r.occurrence)
+    out = out + ",\"chapter_title\":" + json.encode("" + r.chapter_title) + "}"
+    return out
+}
+
+/// POST /api/library/quote-ref/qr-png {ref_id, scale}
+/// 渲染独立 QR PNG（只编码 autoreader://cite/<ref_id> 可撤销引用，不含原句）。
+pub fn qr_png_json(ref_id str, scale int) str {
+    if ref_id == "" { return qr_code_err("bad_request", "ref_id required") }
+    let res str = qr_resolve_json(ref_id)
+    if res.find("\"ok\":true") < 0 {
+        return res
+    }
+    var sc int = scale
+    if sc <= 0 { sc = 6 }
+    let out_dir str = data_dir() + "/exports/quote-qr"
+    let mrc int = mkdirs(out_dir)
+    if mrc != 0 { return qr_code_err("write_failed", "qr dir failed") }
+    let dst str = out_dir + "/" + ref_id + ".png"
+    let u str = qr_url(ref_id)
+    let req str = "{\"text\":" + json.encode(u) + ",\"scale\":" + sc.to_string() + "}"
+    let raw str = ac_engine("qr_render_png", dst, req)
+    if raw.find("\"ok\":true") < 0 { return raw }
+    let r = json.parse(raw)
+    var out str = "{\"ok\":true,\"ref_id\":" + json.encode(ref_id) + ",\"url\":" + json.encode(u)
+    out = out + ",\"path\":" + json.encode(dst) + ",\"width\":" + ("" + r.width) + ",\"height\":" + ("" + r.height)
+    out = out + ",\"bytes\":" + ("" + r.bytes) + ",\"sha256\":" + json.encode("" + r.sha256) + "}"
+    return out
+}

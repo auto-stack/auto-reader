@@ -1,0 +1,179 @@
+{
+  "out": "C:\\Users\\zhaop\\AppData\\Local\\Temp\\reader018-r8-probe-_p18fvrt",
+  "target": "713443fc-101d-5da9-b197-4dc0f615a702",
+  "cycles": [
+    {
+      "sort_by": "title",
+      "filter_format": "all",
+      "ok": true,
+      "elapsed_s": 0.085
+    },
+    {
+      "sort_by": "recent",
+      "filter_format": "epub",
+      "ok": true,
+      "elapsed_s": 0.069
+    },
+    {
+      "sort_by": "imported",
+      "filter_format": "pdf",
+      "ok": true,
+      "elapsed_s": 0.067
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "txt",
+      "ok": true,
+      "elapsed_s": 0.053
+    },
+    {
+      "sort_by": "updated",
+      "filter_format": "md",
+      "ok": true,
+      "elapsed_s": 0.083
+    },
+    {
+      "sort_by": "created",
+      "filter_format": "ad",
+      "ok": true,
+      "elapsed_s": 0.08
+    },
+    {
+      "sort_by": "series",
+      "filter_format": "all",
+      "ok": true,
+      "elapsed_s": 0.123
+    },
+    {
+      "sort_by": "size",
+      "filter_format": "epub",
+      "ok": true,
+      "elapsed_s": 0.108
+    },
+    {
+      "sort_by": "format",
+      "filter_format": "pdf",
+      "ok": true,
+      "elapsed_s": 0.098
+    },
+    {
+      "sort_by": "published",
+      "filter_format": "txt",
+      "ok": true,
+      "elapsed_s": 0.106
+    },
+    {
+      "sort_by": "progress",
+      "filter_format": "md",
+      "ok": true,
+      "elapsed_s": 0.081
+    },
+    {
+      "sort_by": "pages",
+      "filter_format": "ad",
+      "ok": true,
+      "elapsed_s": 0.091
+    },
+    {
+      "sort_by": "time_remaining",
+      "filter_format": "all",
+      "ok": true,
+      "elapsed_s": 0.111
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "all",
+      "ok": true,
+      "elapsed_s": 0.113
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "epub",
+      "ok": true,
+      "elapsed_s": 0.063
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "pdf",
+      "ok": true,
+      "elapsed_s": 0.061
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "txt",
+      "ok": true,
+      "elapsed_s": 0.078
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "md",
+      "ok": true,
+      "elapsed_s": 0.11
+    },
+    {
+      "sort_by": "author",
+      "filter_format": "ad",
+      "ok": true,
+      "elapsed_s": 0.047
+    },
+    {
+      "sort_by": "title",
+      "filter_format": "all",
+      "ok": true,
+      "elapsed_s": 0.108
+    }
+  ],
+  "invalid_api": [
+    {
+      "field": "sort_by",
+      "bad_value": "unknown_sort",
+      "ok": false,
+      "message": "sort_by 必须 title|recent|imported|author|updated|created|series|size|format|published|progress|pages|time_remaining"
+    },
+    {
+      "field": "filter_format",
+      "bad_value": "docx",
+      "ok": false,
+      "message": "filter_format 必须 all|epub|pdf|txt|md|ad"
+    },
+    {
+      "field": "sort_by",
+      "bad_value": "TITLE",
+      "ok": false,
+      "message": "sort_by 必须 title|recent|imported|author|updated|created|series|size|format|published|progress|pages|time_remaining"
+    },
+    {
+      "field": "filter_format",
+      "bad_value": "",
+      "ok": false,
+      "message": "filter_format 必须 all|epub|pdf|txt|md|ad"
+    },
+    {
+      "field": "sort_by",
+      "bad_value": 7,
+      "ok": null,
+      "message": "invalid JSON argument"
+    }
+  ],
+  "invalid_restore": [
+    {
+      "field": "sort_by",
+      "bad_value": "unknown_sort",
+      "restore": {
+        "ok": false,
+        "error": "catalog prefs sort_by must be title|recent|imported|author|updated|created|series|size|format|published|progress|pages|time_remaining"
+      },
+      "retry_ok": true
+    },
+    {
+      "field": "filter_format",
+      "bad_value": "docx",
+      "restore": {
+        "ok": false,
+        "error": "catalog prefs filter_format must be all|epub|pdf|txt|md|ad"
+      },
+      "retry_ok": true
+    }
+  ],
+  "all_ok": true
+}

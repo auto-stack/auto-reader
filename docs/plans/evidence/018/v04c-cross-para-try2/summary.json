@@ -1,0 +1,26 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "ae1ea9147d404b9008e16c3a3b7edc29c52266e2639f65db220b05a8d8297d4d",
+  "cases": [
+    {
+      "case": "V-04c",
+      "ok": true,
+      "elapsed_s": 4.725,
+      "detail": {
+        "checked": [
+          "invalid-new-quote-leaves-old-anchor",
+          "valid-new-quote-creates-new-id",
+          "verify-before-delete",
+          "old-id-withdrawn-new-anchor-survives",
+          "chapter-paragraph-move-new-id-survives",
+          "pageerrors-empty"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 4.725,
+  "all_ok": true,
+  "date": "2026-12-25"
+}
