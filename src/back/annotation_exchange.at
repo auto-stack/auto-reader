@@ -15,6 +15,7 @@ use pathx: json_escape
 use library: book_json, chapter_json
 use annotations: canonical_style
 use importann: import_annotations_json
+use assist_common: ac_sha256
 
 fn ax_jstr(s str) str {
     return json.encode(s)
@@ -203,14 +204,16 @@ fn ax_readera_entries(payload str) str {
                 let nrec = cs[ci]
                 var body str = ""
                 var extra str = ""
+                var ruri str = ""
                 try { body = "" + nrec.note_body } catch { body = "" }
                 try { extra = "" + nrec.note_extra } catch { extra = "" }
+                try { ruri = "" + nrec.note_uri } catch { ruri = "" }
                 if body != "" {
                     var k str = "excerpt"
                     if extra != "" { k = "comment" }
                     if n > 0 { out = out + "," }
                     out = out + "{\"kind\":" + ax_jstr(k) + ",\"quote\":" + ax_jstr(body)
-                    out = out + ",\"comment\":" + ax_jstr(extra) + ",\"ext_type\":\"readera-citation\"}"
+                    out = out + ",\"comment\":" + ax_jstr(extra) + ",\"ext_type\":\"readera-citation\",\"ext_id\":" + ax_jstr(ruri) + "}"
                     n = n + 1
                 }
                 ci = ci + 1
@@ -225,12 +228,14 @@ fn ax_readera_entries(payload str) str {
                 let brec = bs[bi]
                 var bbody str = ""
                 var bextra str = ""
+                var buri str = ""
                 try { bbody = "" + brec.note_body } catch { bbody = "" }
                 try { bextra = "" + brec.note_extra } catch { bextra = "" }
+                try { buri = "" + brec.note_uri } catch { buri = "" }
                 if bbody != "" {
                     if n > 0 { out = out + "," }
                     out = out + "{\"kind\":\"bookmark\",\"quote\":" + ax_jstr(bbody)
-                    out = out + ",\"comment\":" + ax_jstr(bextra) + ",\"ext_type\":\"readera-bookmark\"}"
+                    out = out + ",\"comment\":" + ax_jstr(bextra) + ",\"ext_type\":\"readera-bookmark\",\"ext_id\":" + ax_jstr(buri) + "}"
                     n = n + 1
                 }
                 bi = bi + 1
@@ -267,6 +272,15 @@ fn ax_payload_entries(payload str) str {
     if payload.find("\n#\n") >= 0 { return ax_mrexpt_entries(payload) }
     if payload.find("\"docs\":") >= 0 { return ax_readera_entries(payload) }
     return ax_readest_entries(payload)
+}
+
+fn ax_import_id(book_id str, e JsonValue) str {
+    var et str = ""
+    var ei str = ""
+    try { et = "" + e.ext_type } catch { et = "" }
+    try { ei = "" + e.ext_id } catch { ei = "" }
+    if ei == "" { return "" }
+    return "xch-" + ac_sha256(book_id + "|" + et + "|" + ei)
 }
 
 fn ax_entries_json(payload str) str {
@@ -362,7 +376,9 @@ pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
                 let chn int = c.chapter_number
                 let pi int = c.para_idx
                 let occ int = c.occurrence
-                var rjson str = "{\"annotation_id\":" + ax_jstr(str.uuid())
+                var imp_id str = ax_import_id(book_id, e)
+                if imp_id == "" { imp_id = str.uuid() }
+                var rjson str = "{\"annotation_id\":" + ax_jstr(imp_id)
                 rjson = rjson + ",\"kind\":" + ax_jstr(qkind)
                 rjson = rjson + ",\"chapter_number\":" + chn.to_string()
                 rjson = rjson + ",\"para_idx\":" + pi.to_string()

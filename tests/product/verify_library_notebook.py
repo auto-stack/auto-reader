@@ -463,6 +463,19 @@ def case_v06(ctx):
         assert imp.get('ok') is True and imp.get('added') == 2, imp
         ann = call(base, '/api/library/annotations?book_id=' + bid)
         assert sorted(a['kind'] for a in ann['annotations']) == ['excerpt', 'highlight']
+        ids_first = [a['annotation_id'] for a in ann['annotations']]
+        imp_skip = call(base, '/api/library/annotation-exchange/import',
+                        {'book_id': bid, 'payload': p, 'on_conflict': 'skip'})
+        assert imp_skip.get('ok') is True, imp_skip
+        ann_skip = call(base, '/api/library/annotations?book_id=' + bid)
+        assert len(ann_skip['annotations']) == 2, len(ann_skip['annotations'])
+        assert [a['annotation_id'] for a in ann_skip['annotations']] == ids_first
+        imp_rep = call(base, '/api/library/annotation-exchange/import',
+                       {'book_id': bid, 'payload': p, 'on_conflict': 'replace'})
+        assert imp_rep.get('ok') is True, imp_rep
+        ann_rep = call(base, '/api/library/annotations?book_id=' + bid)
+        assert len(ann_rep['annotations']) == 2, len(ann_rep['annotations'])
+        assert [a['annotation_id'] for a in ann_rep['annotations']] == ids_first
         amb = payload([{"id": "x", "type": "annotation", "cfi": "x", "text": "a", "note": "amb"}])
         pa = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': amb})
         assert pa.get('ambiguous', 0) >= 1
