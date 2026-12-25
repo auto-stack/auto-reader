@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 70 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**已提交完整通过**是 gate-run53（23/23，82.756s），独立 r3 focused replay 于 reviewed_commit `c96c6f0…` 复验 **23/23 PASS，86.580s，最大 6.074s**。此前 gate-run33/35 因外部占用超时、gate-run52 因 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败，失败 summary 分别保留在 `gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`、`gate-run52-failed-unsafeport/`，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`；r3 验证 V-04c 章/段、V-05c Notes UI 搜索+next_cursor、V-06c 手动冲突/候选、V-01e–j 排序与生命周期/跨页 gate，同时发现 restore 失败路径新问题）。修复见 §19–§45；仍未修的 r1/r2/r3 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
+> **最新速览（第 71 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run54（23/23，85.311s；含 V-01i restore 前 catalog precheck 与 fault→修复→重试 gate）。此前 gate-run53（23/23，82.756s）与 r3 focused replay（23/23，86.580s，最大 6.074s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 分别保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`；r3 验证 V-04c 章/段、V-05c Notes UI 搜索+next_cursor、V-06c 手动冲突/候选、V-01e–j 排序与生命周期/跨页 gate，并指出 restore 失败路径问题；本轮已修并加 V-01i fault/retry）。修复见 §19–§46；仍未修的 r1/r2/r3 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -312,3 +312,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 分项：range-edit ch/pi 正常流程 VALIDATED 但 #3 partial（只测 paragraph move；无 mouse drag；非事务）；Notes UI 搜索 + next_cursor guard VALIDATED（revoked/locator/NbMore UI 未测）；手动冲突 toggle/候选移除 VALIDATED（#11 core；skip 路径与 transport failure caveat）；sort oracles VALIDATED（13 primary asc、desc 子集、secondary author/none；partial-progress time_remaining 未测）；V-01j/StaticUI safe-port VALIDATED；gate-run53 VERIFIED。
 - **New issue**：catalog 在 DELETE 后损坏时 restore：书已恢复且 removed.jsonl 记录已清，却返 `ok:false`；修好 catalog 后重试返 `no removed records`，catalog 条目仍缺失。需要生命周期失败顺序修复和 fault/retry test。
 - 仍开放：Jade PREREQ（公共 API/范围修订决策）、生命周期失败顺序、#4 unique provenance、#5 PNG/QR/OS 深链、#6 在线元数据、#8 高级搜索、#9 vm/AV、#10 Notes UI conflict/multi-tab/revocation、#7 true undo/全矩阵/冷热测时。
+
+## 46. 第 71 轮修订：修复 r3 restore 失败顺序 + V-01i fault→修复→重试
+
+- `db.library_restore` 增 restore 前 `catalog_get_json()` 只读 precheck：若 catalog 损坏返回 ok:false，**不调用 restore_book_json**，removed 日志、trash、书状态均不变；修好 catalog 后可重试并正常回填/恢复。中途新增独立 helper 被 `auto-lang` API assembly 类型诊断拒绝（`catalog.at: type str is not part of this source profile`；重命名无效），改复用 `catalog_get_json` 后 light rebuild 成功；cargo 新 binary sha 79074838…。
+- V-01i 增 fault 场景：再次 DELETE → `library-catalog.json` 写 `{broken` → restore 返回 ok:false、书仍 hidden、trash 仍有 target → 复原 goodcat → restore ok:true、书回、catalog entry==target_entry、封面字节仍一致、trash 清 target；随后冷重启仍一致。单叶 PASS 1.643s。
+- gate-run54（profile vue）**23/23 PASS**：V-01 4.520s、V-01b 1.668s、V-01c 2.633s、V-01d 4.925s、V-01e 4.628s、V-01f 3.499s、V-01g 3.910s、V-01h 3.402s、V-01i 1.935s、V-01j 4.111s、V-02 4.155s、V-03 5.945s、V-03b 4.325s、V-04 2.850s、V-04b 4.704s、V-04c 4.888s、V-05 1.881s、V-05b 3.333s、V-05c 4.992s、V-06 1.904s、V-06b 1.620s、V-06c 5.142s、V-07 4.341s，总 85.311s；summary `docs/plans/evidence/018/gate-prelim-r44/`。
+- r3 的失败路径场景已 gate 闭合且可重试；仍残余：snapshot 自身损坏未覆盖 fault/retry，冷载/热查/测时、Jade、unique provenance、PNG/QR/OS、在线元数据、高级搜索、vm、Notes conflict/revoke 与其它 r1 项。
