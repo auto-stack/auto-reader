@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -347,6 +347,70 @@ def case_v01d(ctx):
                 h.kill_browser_fast(browser)
     return {"checked": ["imported-asc-oracle", "recent-asc-oracle", "title-desc-oracle",
                         "imported-desc-oracle", "recent-desc-oracle"]}
+
+
+# ──────────────────────────────────────────────────────────── V-01e
+def case_v01e(ctx):
+    """Vue bookshelf order for author/size/created/format against an independent Python oracle."""
+    work, books, cat = prepare_library(ctx, 'v01e')
+    inp = ctx['inputs']
+    keep = [b_['book_id'] for b_ in books[:20]]
+    shrink_library(work, keep)
+    keep_set = set(keep)
+    sel = [b_ for b_ in books if b_['book_id'] in keep_set]
+
+    def oracle_for(key):
+        if key == 'author':
+            return [b_['book_id'] for b_ in sorted(sel, key=lambda x: (wf.natural_key(x['author']), x['book_id']))]
+        if key == 'size':
+            return [b_['book_id'] for b_ in sorted(sel, key=lambda x: (x['size'], x['book_id']))]
+        if key == 'created':
+            return [b_['book_id'] for b_ in sorted(sel, key=lambda x: (x['created_at'], x['book_id']))]
+        if key == 'format':
+            return [b_['book_id'] for b_ in sorted(sel, key=lambda x: (x['format'].lower(), x['book_id']))]
+        return []
+
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 800})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                for key in ('author', 'size', 'created', 'format'):
+                    rs = call(base, '/api/library/shelves/op', {'payload': json.dumps(
+                        {'op': 'set_sort', 'primary': key, 'secondary': 'none', 'asc': True, 'asc2': True})})
+                    assert rs.get('ok'), rs
+                    oracle = oracle_for(key)
+                    page.goto('about:blank')
+                    page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                    txt = ''
+                    for _ in range(30):
+                        page.wait_for_timeout(250)
+                        try:
+                            txt = page.evaluate("document.body ? document.body.innerText : ''")
+                        except Exception:
+                            continue
+                        if '跨书搜索' in txt and '共 20 本' in txt:
+                            break
+                    assert '共 20 本' in txt, (key, txt[:200])
+                    ids = page.evaluate("Array.from(document.querySelectorAll('[id]')).map(e => e.id)")
+                    seen = []
+                    for x in ids:
+                        if x in oracle and x not in seen:
+                            seen.append(x)
+                    assert seen == oracle, (key, seen[:8], oracle[:8], len(seen), len(oracle))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["author-asc-oracle", "size-asc-oracle", "created-asc-oracle", "format-asc-oracle"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -1444,6 +1508,7 @@ CASES = {
     'V-01b': case_v01b,
     'V-01c': case_v01c,
     'V-01d': case_v01d,
+    'V-01e': case_v01e,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-03b': case_v03b,
