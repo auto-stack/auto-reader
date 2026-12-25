@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -526,6 +526,76 @@ def case_v04(ctx):
                         "old-record-anchor-valid-after-replacement", "bad-range-rejected-zero-write"]}
 
 
+# ──────────────────────────────────────────────────────────── V-04b
+def case_v04b(ctx):
+    """Vue annotation drawer next/previous live jumps across paragraphs (two annotations)."""
+    work, books, _ = prepare_library(ctx, 'v04b')
+    inp = ctx['inputs']
+    md_books = [b_ for b_ in books if b_['format'] == 'md']
+    bid = md_books[0]['book_id']
+    keep = [bid] + [b_['book_id'] for b_ in md_books if b_['book_id'] != bid][:2]
+    shrink_library(work, keep)
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        for kind, para, quote, comment in (('excerpt', 0, 'Fixture book 0001.', 'first para'),
+                                           ('highlight', 1, 'original', 'second para')):
+            r = call(base, '/api/library/annotations-styled', {
+                'book_id': bid, 'op': 'create', 'annotation_id': '', 'kind': kind,
+                'chapter_number': 1, 'para_idx': para, 'occurrence': 1, 'comment': comment,
+                'tags_json': '[]', 'quote': quote, 'locator_json': '', 'style': 'highlight',
+                'color': 'yellow'})
+            assert r.get('ok'), r
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 900})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/book/' + bid + '/chapter/1', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(30):
+                    page.wait_for_timeout(250)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if 'Fixture book 0001.' in txt and 'A complete' in txt:
+                        break
+                assert 'A complete' in txt
+                def record():
+                    for _ in range(25):
+                        page.wait_for_timeout(150)
+                        t = page.evaluate("document.body.innerText")
+                        lines = [l for l in t.split('\n') if '已跳转：' in l or '目标段在本章不存在' in l]
+                        if lines:
+                            return lines[0]
+                    return ''
+                page.get_by_role('button', name='注释', exact=True).first.click()
+                page.wait_for_timeout(300)
+                page.get_by_role('button', name='下一条', exact=True).first.click()
+                rec1 = record()
+                assert '已跳转：第 1 章 ¶0' in rec1, rec1
+                page.get_by_role('button', name='注释', exact=True).first.click()
+                page.wait_for_timeout(300)
+                page.get_by_role('button', name='下一条', exact=True).first.click()
+                rec2 = record()
+                assert '已跳转：第 1 章 ¶1' in rec2, rec2
+                page.get_by_role('button', name='注释', exact=True).first.click()
+                page.wait_for_timeout(300)
+                page.get_by_role('button', name='上一条', exact=True).first.click()
+                rec3 = record()
+                assert '已跳转：第 1 章 ¶0' in rec3, rec3
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["next-jump-para0", "next-jump-para1", "prev-jump-para0", "pageerrors-empty"]}
+
+
 # ──────────────────────────────────────────────────────────── V-05
 def case_v05(ctx):
     work, books, _ = prepare_library(ctx, 'v05')
@@ -877,6 +947,7 @@ CASES = {
     'V-03': case_v03,
     'V-03b': case_v03b,
     'V-04': case_v04,
+    'V-04b': case_v04b,
     'V-05': case_v05,
     'V-05b': case_v05b,
     'V-06': case_v06,

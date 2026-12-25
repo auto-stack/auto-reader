@@ -1,0 +1,209 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "cf47e3e68b40cd77a37c99eb7cf0632d6009ea0d2d02d5563002166ff98fd532",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 4.256,
+      "detail": {
+        "checked": [
+          "defaults",
+          "nested-rule-preview",
+          "save/eval",
+          "exclusive",
+          "invalid-rule-rejected-no-write",
+          "parent-cycle-rejected-no-write",
+          "set-sort",
+          "view-extras-1000"
+        ]
+      }
+    },
+    {
+      "case": "V-01b",
+      "ok": true,
+      "elapsed_s": 5.115,
+      "detail": {
+        "checked": [
+          "exclusive-priority-allocation",
+          "lower-exclusive-empty",
+          "regular-rule-overlap",
+          "exclusive-union-no-overlap",
+          "total-match",
+          "total=333"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 3.955,
+      "detail": {
+        "checked": [
+          "md-frontmatter-refresh",
+          "parsed-vs-override",
+          "cover-hidden-view-extras",
+          "batch-refresh",
+          "override-survives-batch-apply",
+          "export-original-sha256",
+          "managed-source-sha-unchanged",
+          "missing-book-refresh-refused-no-write",
+          "corrupt-metadata-read-write-refused-bytes-kept",
+          "restore-after-corrupt"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 5.797,
+      "detail": {
+        "checked": [
+          "interrupt-cancel-resume",
+          "1000-ready",
+          "pagination-200-offset",
+          "utf8-byte-positions-30-38",
+          "book-filter-2",
+          "stale-skip",
+          "removed-book-no-leak",
+          "restore"
+        ]
+      }
+    },
+    {
+      "case": "V-03b",
+      "ok": true,
+      "elapsed_s": 4.693,
+      "detail": {
+        "checked": [
+          "search-index-for-3-books",
+          "cross-book-panel-summary-hit-3",
+          "click-result-opens-book-chapter",
+          "landed-para-highlight",
+          "jump-slot-cleared"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 2.706,
+      "detail": {
+        "checked": [
+          "excerpt-kind",
+          "clear-count-no-write",
+          "clear-confirm",
+          "bookmark-excerpt-kept",
+          "ids-stable",
+          "no-op-second-clear",
+          "update-does-not-move-original-anchor",
+          "replacement-new-id-distinct",
+          "old-record-anchor-valid-after-replacement",
+          "bad-range-rejected-zero-write"
+        ]
+      }
+    },
+    {
+      "case": "V-04b",
+      "ok": true,
+      "elapsed_s": 4.546,
+      "detail": {
+        "checked": [
+          "next-jump-para0",
+          "next-jump-para1",
+          "prev-jump-para0",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 1.895,
+      "detail": {
+        "checked": [
+          "unknown-no-infer",
+          "linked-observed",
+          "deleted-after-prior-link",
+          "relink",
+          "direct-stays",
+          "persist-across-restart"
+        ]
+      }
+    },
+    {
+      "case": "V-05b",
+      "ok": true,
+      "elapsed_s": 2.736,
+      "detail": {
+        "checked": [
+          "live-notes-health-notes.fpack/1",
+          "scoped-capture-ok",
+          "other-book-capture-permission-denied",
+          "list-by-book-has-live-note",
+          "update-then-get",
+          "other-book-list-empty-or-denied",
+          "backend-cold-restart-note-body-persisted"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 1.753,
+      "detail": {
+        "checked": [
+          "readest-preview-import",
+          "ambiguity-manual-zero-write",
+          "moonplus-mrexpt",
+          "readera-bak-zip",
+          "conflict-replace",
+          "truncated-container-zero-write"
+        ]
+      }
+    },
+    {
+      "case": "V-06b",
+      "ok": true,
+      "elapsed_s": 1.584,
+      "detail": {
+        "checked": [
+          "readest-preview-import",
+          "ambiguity-manual-zero-write",
+          "moonplus-mrexpt",
+          "readera-bak-zip",
+          "quote-ref-create-resolve-revoke",
+          "tamper-anchor-mismatch",
+          "quote-card-preview-4-layouts",
+          "quote-card-save-readback-sha"
+        ]
+      }
+    },
+    {
+      "case": "V-07",
+      "ok": true,
+      "elapsed_s": 4.255,
+      "detail": {
+        "checked": [
+          "vue-shelves-shrunk-3",
+          "desktop-screenshot",
+          "phone-screenshot",
+          "no-horizontal-overflow-desktop",
+          "no-horizontal-overflow-phone",
+          "vue-reading-page-loads",
+          "pageerrors-empty"
+        ],
+        "screenshots": [
+          "v07-desktop-1200x800.png",
+          "v07-phone-375x812.png",
+          "v07-reading-1200x800.png"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 43.291,
+  "all_ok": true,
+  "date": "2026-12-25"
+}
