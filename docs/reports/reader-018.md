@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 59 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run42（17/17，62.498s，含 V-06c 多歧义累计选择 UI 永久 gate）。此前 gate-run41（16/16，57.558s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索与 V-06c 多歧义累计选择；修复见 §19–§35；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 60 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run44（17/17，62.421s，含手动匹配冲突策略切换与 V-06c replace 场景）。此前 gate-run42（17/17，62.498s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择与手动冲突覆盖；修复见 §19–§36；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -246,3 +246,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 新 V-06c（1 本 md 缩库）：Readest payload 2 条歧义 `a`（comments amb one/amb two）→ Vue 注释面板外部预览断言 `歧义 2` → 点「选第 0 条」→ 断言仍「仍需人工匹配」且候选按钮保留 → 点「选第 1 条」→ 「人工匹配导入完成」→ API annotations quote='a' comments == [amb one, amb two]；pageerrors[]；截图 `docs/plans/evidence/018/gate-prelim-r34/v06c-multi-choice-import.png`。r1 #11 的 scratch-only 已解决。
 - gate-run42（profile vue）**17/17 PASS**：V-01 4.072s、V-01b 1.518s、V-01c 2.559s、V-01d 4.514s、V-02 3.964s、V-03 5.851s、V-03b 4.136s、V-04 2.674s、V-04b 4.316s、V-04c 5.222s、V-05 2.264s、V-05b 4.112s、V-05c 5.441s、V-06 1.926s、V-06b 1.602s、V-06c 4.239s、V-07 4.088s，总 62.498s；summary `docs/plans/evidence/018/gate-prelim-r34/`。
 - 仍残余：on_conflict 在手动 UI 固定 skip（无冲突策略选择）、重复选同 index last-wins 无提示；AC-05 未闭合，其余 r1 findings 仍开放。
+
+## 36. 第 60 轮修订：手动匹配冲突策略切换 + V-06c replace 场景
+
+- reading_page 增 `ex_manual_mode = "skip"`，预览且 ex_manual 非空时显示 toggle「人工冲突：跳过/覆盖」；`.SetManualMode(v)` 更新，`.DoExchangeManual` 将 import-manual-file 的 on_conflict 从硬编码 skip 改为 `.ex_manual_mode`；DoExchangePreview/success 后重置 skip。
+- Smoke：首轮 2 条歧义累计选择导入 amb one/amb two 后，第二轮同 ext ids、notes 改 UPDATED 触发 conflict → 点「人工冲突：覆盖」→ 选 idx0/idx1 → API comments 均变 UPDATED（覆盖生效）；pageerrors[]；截图 `multi-choice-replace.png`。
+- V-06c 永久 gate 追加同一第二 pass；gate-run44（profile vue）**17/17 PASS**：V-01 4.337s、V-01b 1.595s、V-01c 2.573s、V-01d 4.754s、V-02 3.986s、V-03 5.944s、V-03b 4.060s、V-04 2.737s、V-04b 4.592s、V-04c 4.713s、V-05 2.067s、V-05b 3.403s、V-05c 4.810s、V-06 1.941s、V-06b 1.573s、V-06c 5.115s、V-07 4.221s，总 62.421s；summary `docs/plans/evidence/018/gate-prelim-r35/`。
+- 残余：重复选同 index 仍 last-wins 无提示；AC-05 未闭合，其余 r1 findings 仍开放。
