@@ -179,3 +179,8 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01d（20 书缩库）：逐场景 set_sort → 强制 about:blank→重开书架（同 URL 的 page.goto 不会重新载入 store，最初导致旧排序伪装通过）→ 读 DOM id 顺序与 workspace_fixture.expected 比较：imported asc、recent asc、title desc 三场景全序相等。
 - gate-run32（profile vue）**14/14 PASS**：V-01 4.143s、V-01b 1.604s、V-01c 2.918s、V-01d 4.071s、V-02 4.044s、V-03 7.163s、V-03b 4.149s、V-04 2.835s、V-04b 4.798s、V-05 2.908s、V-05b 3.370s、V-06 3.094s、V-06b 1.912s、V-07 4.555s，总 51.564s；summary `docs/plans/evidence/018/gate-prelim-r26/`。
 - 已覆盖 title asc/imported asc/recent asc/title desc；其余排序键、批量 lifecycle、撤销、冷测时仍缺；AC-01 未闭合。
+
+## 25. 第 46 轮修订：V-05b 真 Notes stale-revision 冲突与统一批占用失败记录
+
+- V-05b 增 stale 修订冲突断言：update 到 rev2 后，以 expected_revision=1 调 note/update → ok:false + err_code revision_conflict；随后 note/get body 仍为 `gate live note revised`。单叶 `--case V-05b` PASS 3.605s（summary `docs/plans/evidence/018/v05b-stale-conflict-try5/`）。
+- 统一 gate-run33 失败（证据保留 `docs/plans/evidence/018/gate-run33-failed-occupancy/summary.json`）：V-01d elapsed 12.532s（>10s，断言未失败），其余叶 PASS。运行时发现外部 6-7 个 rustc/cargo 作业（auto-ui-tools build、ace-a2x-ts/ace-av-core test 等）；连续 4 次 ≤55s 占用等待仍 busy，按 test-discipline 未擅自停止他人的作业，也不将此次 union 当通过；全量重跑 pending。此次属于环境占用/计时待办，不是断言回归。
