@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 55 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run38（15/15，53.519s，含 V-04c range-edit 替代工作流永久 gate）。此前 gate-run37（14/14，47.117s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 替代工作流并升级为 V-04c（partial：同章同段 quote/occurrence）；修复见 §19–§30；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 56 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run39（15/15，54.688s，含 V-04c range-edit 章/段输入扩展）。此前 gate-run38（15/15，53.519s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 替代工作流并升级为 V-04c（partial：同章/跨段 quote/occurrence 输入）；修复见 §19–§31；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -224,3 +224,8 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - scratch Vue smoke（bundle 经 light rebuild 成功）：invalid quote 仍保留 old_id；同段合法替换产生新 id；再次编辑把段改 1/quote 改 `original` 点替代 → 产生另一 new id（异于前 new/old），API 仍 1 条，quote original/para_idx 1/chapter 1/comment/occ 保留，pageerrors[]。证据 `docs/plans/evidence/018/t04-range-replace-smoke/`。
 - V-04c leaf 扩展同一步骤：单叶 `--case V-04c` PASS 4.725s（`docs/plans/evidence/018/v04c-cross-para-try2/summary.json`）。但当时外部 rustc/cargo 占用 3–5，连续 5 次 ≤60s 边界等待仍 busy，**统一 gate-run39 未启动**；最新完整 gate 仍为改动前的 gate-run38。
 - 仍 partial：无真实鼠标拖选；create→verify→delete 是跨 HTTP 调用非事务；r1 #3 / AC-03 未闭合。
+
+## 32. 同轮补充：占用清零，gate-run39 通过
+
+- 占用清零后补跑 `gate-run39`（含章/段 range-edit 扩展）：**15/15 PASS**：V-01 4.854s、V-01b 1.629s、V-01c 3.072s、V-01d 5.659s、V-02 4.096s、V-03 5.352s、V-03b 4.406s、V-04 2.189s、V-04b 4.104s、V-04c 5.019s、V-05 1.971s、V-05b 4.046s、V-06 1.903s、V-06b 1.666s、V-07 4.722s，总 54.688s；summary `docs/plans/evidence/018/gate-prelim-r31/`（含 v04c 截图）。此前 pending 已关闭。
+- 仍 partial：无真实鼠标拖选、跨 HTTP 替代非事务、无多步取消确认；r1 #3 / AC-03 未闭合，其余 r1 findings 仍开放。
