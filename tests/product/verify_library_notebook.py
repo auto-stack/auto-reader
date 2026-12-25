@@ -269,8 +269,35 @@ def case_v02(ctx):
         outp = Path(exp['path'])
         assert outp.is_file() and exp['bytes'] == outp.stat().st_size
         assert hashlib.sha256(outp.read_bytes()).hexdigest() == exp['sha256']
+        g1b = call(base, '/api/library/metadata?book_id=' + b1)
+        assert g1b['effective']['series'] == '人工丛书' and g1b['effective']['cover_hidden'] is True, g1b['effective']
+        assert g1b['parsed']['series'] == '星河'
+        libdoc = json.loads((work / 'library' / 'library.json').read_text('utf-8'))
+        rec1 = next(x for x in libdoc['books'] if x.get('book_id') == b1)
+        srcp = Path(rec1.get('managed_path', ''))
+        assert srcp.is_file(), rec1
+        assert hashlib.sha256(srcp.read_bytes()).hexdigest() == exp['sha256']
+        mp = work / 'library' / 'library-metadata.json'
+        before_meta = mp.read_bytes()
+        miss = call(base, '/api/library/metadata/refresh', {'book_id': 'no-such-book'})
+        assert miss.get('ok') is False, miss
+        assert mp.read_bytes() == before_meta
+        mp.write_bytes(b'{not-json')
+        badread = call(base, '/api/library/metadata?book_id=' + b1)
+        assert badread.get('ok') is False, badread
+        badsave = call(base, '/api/library/metadata/save', {'payload': json.dumps({
+            "book_id": b1, "series": "x", "series_index": "", "published": "", "publisher": "",
+            "pages": 0, "words": 0, "language": "", "isbn": "", "description": "",
+            "cover_hidden": False})})
+        assert badsave.get('ok') is False, badsave
+        assert mp.read_bytes() == b'{not-json'
+        mp.write_bytes(before_meta)
+        g3 = call(base, '/api/library/metadata?book_id=' + b1)
+        assert g3.get('ok') and g3['effective']['series'] == '人工丛书'
     return {"checked": ["md-frontmatter-refresh", "parsed-vs-override", "cover-hidden-view-extras",
-                        "batch-refresh", "export-original-sha256"]}
+                        "batch-refresh", "override-survives-batch-apply", "export-original-sha256",
+                        "managed-source-sha-unchanged", "missing-book-refresh-refused-no-write",
+                        "corrupt-metadata-read-write-refused-bytes-kept", "restore-after-corrupt"]}
 
 
 # ──────────────────────────────────────────────────────────── V-03
