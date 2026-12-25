@@ -681,7 +681,16 @@ def case_v01i(ctx):
         reverted = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert all(reverted[bid] == before[bid] for bid in batch_ids), (reverted, before)
         target = batch_ids[0]
+        cover_bytes = b'\x89PNG\r\n\x1a\n' + b'reader018-v01i-cover-bytes'
+        cover_src = ctx['out'] / 'v01i-cover.png'
+        cover_src.write_bytes(cover_bytes)
+        scv = call(base, '/api/library/catalog/cover', {'book_id': target, 'path': str(cover_src), 'op': 'set'})
+        assert scv.get('ok') is True, scv
+        reverted = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         target_entry = reverted[target]
+        assert target_entry.get('cover', '') != '' and target_entry.get('cover_source') == 'user'
+        cover_file = work / 'library' / target_entry['cover']
+        assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
         dr = call(base, '/api/library/books/' + target, method='DELETE')
         assert dr.get('ok') is True, dr
         assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
@@ -694,16 +703,19 @@ def case_v01i(ctx):
         cat_restored = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert target in cat_restored, cat_restored.keys()
         assert cat_restored[target] == target_entry, (cat_restored.get(target), target_entry)
+        assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
         trash_after = json.loads(trash.read_text('utf-8'))
         assert not any(x['book_id'] == target for x in trash_after.get('books', []))
     with h.Backend(inp, work, data_root=work / 'library') as b:
         assert target in [x['book_id'] for x in call(b.base, '/api/library/books').get('books', [])]
         cat_cold = {x['book_id']: x for x in call(b.base, '/api/library/catalog')['catalog']['books']}
         assert cat_cold.get(target) == target_entry
+        assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
-                        "trash-entry-cleared", "cold-restart-entry-persisted"]}
+                        "restore-cover-bytes-preserved", "trash-entry-cleared",
+                        "cold-restart-entry-and-cover-persisted"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02

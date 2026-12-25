@@ -1438,11 +1438,8 @@ pub fn catalog_entry_remove_json(bid str) str {
     if werr != "" {
         return err_json(werr)
     }
-    let cd str = covers_dir()
-    let cerr str = cover_cleanup_old(cd, bid)
-    if cerr != "" {
-        return err_json(cerr)
-    }
+    // READER-018 fix: keep generated cover files so delete -> restore can serve
+    // the same cover bytes; orphan cleanup waits for an explicit purge path.
     return ok_json("")
 }
 
