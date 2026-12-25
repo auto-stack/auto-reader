@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 74 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run56（23/23，82.720s；含 import 侧错书负例与 V-04c label 纠正）；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run55（23/23，86.964s）与 r3 focused replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`）。之后补 V-01e–j 排序/生命周期/跨页、V-04c 章/段、V-05c Notes UI+next_cursor、V-06c 手动冲突/候选、V-01i fault/retry；修复见 §19–§49；仍未修的 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
+> **最新速览（第 75 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**已提交完整通过**是 gate-run56（23/23，82.720s）；独立 r4 focused replay 于 reviewed_commit `d54470a…` 复验 **23/23 PASS，83.898s，max 5.488s**。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run55（23/23，86.964s）与 r3 focused replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`、`r4.md`；r4 验证 A–D 修复并发现 trash snapshot 被删/替换为空时的恢复缺口）。修复见 §19–§50；仍未修的 findings 见 §19/§25/r2/r3/r4。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -339,3 +339,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-04c checked label `chapter-paragraph-move-new-id-survives` 更正为 `paragraph-move-new-id-survives`（仅证明 paragraph 0→1，不夸称 chapter move）。
 - gate-run56（profile vue）**23/23 PASS**：V-01 4.029s、V-01b 1.598s、V-01c 2.933s、V-01d 5.055s、V-01e 4.435s、V-01f 3.516s、V-01g 3.551s、V-01h 3.365s、V-01i 2.009s、V-01j 4.307s、V-02 4.077s、V-03 5.755s、V-03b 3.890s、V-04 2.494s、V-04b 4.496s、V-04c 4.703s、V-05 1.922s、V-05b 3.129s、V-05c 4.654s、V-06 1.855s、V-06b 1.725s、V-06c 5.073s、V-07 4.149s，总 82.720s；summary `docs/plans/evidence/018/gate-prelim-r46/`。
 - 残余：错书 equal-title/same-author 仍无 unique provenance、该标签纠错不补 chapter move 测试；其它 r1 findings 未修。
+
+## 50. 第 75 轮：独立 r4 focused re-review（修复验证，final 仍 needs_fix，新残余语义缺口）
+
+- reviewer-018-r4（独立只读，reviewed_commit `d54470a…`；manifest 2137b5b6…，binary 2af83f71…）fresh replay **23/23 PASS，83.898s，max 5.488s**；证据 `docs/plans/evidence/018/review-r4/summary.json`，文档 `docs/reviews/reader-018-r4.md`。
+- A–D 验证：catalog/trash 两种注入故障的 precheck/retry VALIDATED；V-06 import 端负例 VALIDATED；V-04c label 已纠正（不再声称 chapter move）；描述性性能证据 VALIDATED（无 SLA、非 gate）；gate-run56/清单/binary hash 一致，失败 summary 保留。
+- **新残余 gap（pre-existing）**：DELETE 后若 trash 文件被删除或替换为合法空 `{"version":1,"books":[]}`，precheck 通过 → restore 返回 ok:true，书回到 `/api/library/books` 但 catalog entry 缺失，removed.jsonl 已被消耗；格式化(pretty)合法 JSON trash 被严格 raw-shape 检查拒绝。
+- final 仍 `needs_fix`：Jade 前置、unique provenance、PNG/QR/OS 深链、在线元数据、高级搜索、vm/AV、Notes conflict/revoke、完整 range-edit、sort/undo/cold-warm acceptance 等未修。
