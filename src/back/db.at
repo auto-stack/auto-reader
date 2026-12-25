@@ -10,6 +10,7 @@ use searchv2: search_book_v2_json
 use exportv2: export_annotations_v2_json
 use importann: import_annotations_json, import_annotations_file
 use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json, catalog_snapshot_removed_json, catalog_restore_removed_json
+use jsonx: valid_catalog
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
 use uploads: finish_font
@@ -231,6 +232,10 @@ pub fn library_restore(id str) str {
     let cg str = catalog_get_json()
     if cg.find("\"ok\":false") >= 0 { return cg }
     let tp str = data_dir() + "/library-catalog-trash.json"
+    let cgv = json.parse(cg)
+    let ccat = cgv.catalog
+    let c_groups str = json.encode(ccat.groups)
+    let c_prefs str = json.encode(ccat.prefs)
     var trbad bool = false
     var has_target bool = false
     if fs.exists(tp) {
@@ -245,7 +250,12 @@ pub fn library_restore(id str) str {
                     let tr = json.parse(trraw)
                     let trb = tr.books
                     for it in trb {
-                        if ("" + it.book_id) == id { has_target = true }
+                        if ("" + it.book_id) == id {
+                            let ej str = json.encode(it)
+                            let cand str = "{\"version\":1,\"groups\":" + c_groups + ",\"books\":[" + ej + "],\"prefs\":" + c_prefs + "}"
+                            let verr str = valid_catalog(cand)
+                            if verr == "" { has_target = true } else { trbad = true }
+                        }
                     }
                 } catch { trbad = true }
             }

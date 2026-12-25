@@ -809,6 +809,23 @@ def case_v01i(ctx):
         cat7 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat7.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
         assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        # Fault injection 6: syntactically valid but schema-incomplete entry (missing cover/fields).
+        dr8 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr8.get('ok') is True, dr8
+        goodtrash8 = trash.read_bytes()
+        badentry = json.dumps({'version': 1, 'books': [{'book_id': target}]}, ensure_ascii=False, separators=(',', ':'))
+        trash.write_text(badentry, encoding='utf-8')
+        rf7 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rf7.get('ok') is False and 'snapshot invalid' in str(rf7).lower(), rf7
+        assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        assert target not in [x['book_id'] for x in call(base, '/api/library/catalog')['catalog']['books']]
+        assert target in (work / 'library' / 'removed.jsonl').read_text('utf-8')
+        trash.write_bytes(goodtrash8)
+        rr9 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr9.get('ok') is True, rr9
+        cat8 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat8.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
+        assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
@@ -824,6 +841,8 @@ def case_v01i(ctx):
                         "whitespace-reordered-removed-log-pending-detected",
                         "retry-with-reordered-removed-log-restores",
                         "pretty-trash-snapshot-restore-success",
+                        "fault-schema-incomplete-snapshot-entry-refused",
+                        "retry-after-schema-incomplete-snapshot-repair-restores",
                         "cold-restart-entry-and-cover-persisted"]}
 
 
