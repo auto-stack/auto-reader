@@ -1531,6 +1531,7 @@ def case_v05c(ctx):
                 'quote': 'original', 'chapter': 1, 'locator': '', 'text': 'gate ui search note',
                 'para_ch': 1, 'para_pi': 1})
             assert cap.get('ok') is True, cap
+            nid = cap['note']['note_id']
             with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
                 ui.httpd.shutdown = lambda: None
                 ui.httpd.server_close = lambda: None
@@ -1582,6 +1583,39 @@ def case_v05c(ctx):
                         page.wait_for_timeout(200)
                     assert vb == 'gate ui search note', vb
                     page.screenshot(path=str(ctx['out'] / 'v05c-notes-ui-search.png'))
+                    # External edit while the editor holds revision 1; local draft autosave must show Conflict.
+                    cur = call(base, '/api/fp/note/get', {'note_id': nid})
+                    curdoc = cur.get('note', cur)
+                    cur_rev = curdoc.get('revision', 1)
+                    upd = call(base, '/api/fp/note/update', {
+                        'attempt_id': 'v05c.ext1', 'note_id': nid, 'expected_revision': cur_rev,
+                        'text': 'external edit: server truth', 'operation_id': 'v05c.ext.1'})
+                    assert upd.get('ok') is True, upd
+                    page.wait_for_timeout(1600)
+                    bodyta = page.get_by_placeholder('FP body').last
+                    bodyta.fill('CONFLICT DRAFT keep me')
+                    txt = ''
+                    for _ in range(40):
+                        page.wait_for_timeout(200)
+                        txt = page.evaluate("document.body.innerText")
+                        if 'Conflict' in txt and 'external edit: server truth' in txt:
+                            break
+                    assert 'Conflict' in txt and 'external edit: server truth' in txt, txt[-800:]
+                    assert bodyta.input_value() == 'CONFLICT DRAFT keep me'
+                    page.get_by_role('button', name='Rebase', exact=True).first.click()
+                    page.wait_for_timeout(500)
+                    page.get_by_role('button', name='Submit', exact=True).last.click()
+                    resolved = False
+                    cur2 = {}
+                    for _ in range(30):
+                        page.wait_for_timeout(200)
+                        cur2 = call(base, '/api/fp/note/get', {'note_id': nid})
+                        dd = cur2.get('note', cur2)
+                        if dd.get('body') == 'CONFLICT DRAFT keep me':
+                            resolved = True
+                            break
+                    assert resolved, cur2
+                    page.screenshot(path=str(ctx['out'] / 'v05c-notes-conflict-resolved.png'))
                     assert not errs, errs[:3]
                 finally:
                     h.kill_browser_fast(browser)
@@ -1593,7 +1627,8 @@ def case_v05c(ctx):
             proc.kill()
         logf.close()
     return {"checked": ["live-notes-v05c-health", "vue-shared-notes-panel", "notes-search-authorised-hit-1",
-                        "notes-search-result-click-opens-body", "pageerrors-empty"]}
+                        "notes-search-result-click-opens-body", "conflict-visible-server-truth",
+                        "rebase-submit-resolves-conflict-note-body", "pageerrors-empty"]}
 
 
 # ──────────────────────────────────────────────────────────── V-06
