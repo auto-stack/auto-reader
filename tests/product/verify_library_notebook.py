@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -228,6 +228,64 @@ def case_v01b(ctx):
         assert len(set().union(*sets)) == total, counts
     return {"checked": ["exclusive-priority-allocation", "lower-exclusive-empty", "regular-rule-overlap",
                         "exclusive-union-no-overlap", "total-match", "total=%d" % total]}
+
+
+# ──────────────────────────────────────────────────────────── V-01c
+def case_v01c(ctx):
+    """Vue bookshelf title order equals workspace_fixture.expected oracle on 20 books."""
+    work, books, cat = prepare_library(ctx, 'v01c')
+    inp = ctx['inputs']
+    keep = [b_['book_id'] for b_ in books[:20]]
+    shrink_library(work, keep)
+    cat_by = {e['book_id']: e for e in cat['books']}
+    sel = []
+    for b_ in books:
+        if b_['book_id'] in set(keep):
+            c = cat_by[b_['book_id']]
+            d = dict(b_)
+            for kk in ('status', 'tags', 'group_ids', 'last_opened_at', 'added_order'):
+                if kk in c:
+                    d[kk] = c[kk]
+            sel.append(d)
+    oracle = wf.expected(sel, sort='title', asc=True)
+    assert len(oracle) == 20
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        rs = call(base, '/api/library/shelves/op', {'payload': json.dumps(
+            {'op': 'set_sort', 'primary': 'title', 'secondary': 'none', 'asc': True, 'asc2': True})})
+        assert rs.get('ok'), rs
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 800})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(30):
+                    page.wait_for_timeout(250)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if '跨书搜索' in txt and '共 20 本' in txt:
+                        break
+                assert '共 20 本' in txt, txt[:200]
+                ids = page.evaluate("Array.from(document.querySelectorAll('[id]')).map(e => e.id)")
+                seen = []
+                for x in ids:
+                    if x in oracle and x not in seen:
+                        seen.append(x)
+                assert seen == oracle, (seen[:8], oracle[:8], len(seen), len(oracle))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["20-book-title-order-equals-workspace-fixture-oracle", "dom-card-order"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -988,6 +1046,7 @@ def case_v07(ctx):
 CASES = {
     'V-01': case_v01,
     'V-01b': case_v01b,
+    'V-01c': case_v01c,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-03b': case_v03b,
