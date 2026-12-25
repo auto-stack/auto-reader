@@ -11,7 +11,7 @@
 | 制品 | 路径 / 说明 | SHA-256 |
 |---|---|---|
 | Delivery Manifest | `D:/autostack/plan-artifacts/reader-019/build/s01-delivery.json` | `0c3ad6e1a4ac0decf7e10d60be339d444518a8f11c4283895bda5d6e04af8dae` |
-| Reader Backend Binary | `C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/s01-4e66575f-back.exe` | `12fc68161cea8e8102edbc39e7525eb384c719c09bb4a3e2ebd3189f4b2419b` |
+| Reader Backend Binary | `C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/s01-4e66575f-back.exe` | `12fc68161cea8e8102edbc39e7525eb384c719c09bb4a3e2ebd3189f44b2419b` |
 | `source_fingerprint` | `s01` snapshot | `67a7ded5ce9ffca996a47765528fe946ec044a2c88af8cef725c9632f275bbe7` |
 | `assist_engine_sha` (manifest 字段) | `s01-delivery.json` 中固定元数据字段（来自 prepare 模板） | `7626a389e00c766822bf0e32a8339e8aa0a0e076ea63b3dfecf9295aff63c639` |
 | `src/back/reader_assist/engine.rs` (磁盘实际 SHA) | 实际源码字节 SHA-256（与 `ws/s01` 一致） | `ad1c794697714180820cadd5feaf43e1d95e639b88049c89839f2e63226e9cef` |
