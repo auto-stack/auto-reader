@@ -74,3 +74,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - V-02 增补：batch-refresh apply 后 b1 的 override `人工丛书`/cover_hidden 保留、parsed 仍星河；`export-original` 的 sha 等于 `managed_path` 源文件 sha（原件未被导出修改）；不存在书 refresh 返回 ok:false、metadata bytes 不变；把 metadata 写坏为 `{not-json` 后 GET/save 都拒绝且 bytes 保持，复原后 GET 正常。
 - 最新 gate-run12（profile vue）**8/8 PASS**：V-01 4.475s、V-01b 4.702s、V-02 3.999s、V-03 5.616s、V-04 2.258s、V-05 1.946s、V-06 4.730s、V-07 4.390s，总 32.116s；summary `docs/plans/evidence/018/gate-prelim-r9/`。§6 的审计未尽项仍全部保留；本节不改变“gate 通过 ≠ AC 通过”。
+
+## 8. 第 28 轮修订：exchange 重放幂等
+
+- 修复 gap audit 的“导入可重放”缺口：`exchange_import_json` 原每次 `str.uuid()`，重导同文件会加重复标注；现用 `ax_import_id(book_id,e)="xch-"+ac_sha256(book_id|ext_type|ext_id)`（Readest export id / Moon+ entry id / ReadEra note_uri），重导同格式同 ID。开发检查：首次 added=2；同 payload 再 import(skip) `dups:2,added:0` 且 annotations 仍 2 条同 ID；import(replace) 仍 2 条同 ID；Moon+/ReadEra 回归 PASS。
+- gate V-06 加入同 payload 重导后条数/ID 稳定断言。最新 gate-run13（profile vue）**8/8 PASS**：V-01 4.458s、V-01b 4.666s、V-02 3.941s、V-03 5.786s、V-04 2.201s、V-05 1.935s、V-06 5.988s、V-07 4.358s，总 33.333s；summary `docs/plans/evidence/018/gate-prelim-r10/`。
+- 仍未测：同 ID 内容变更时 replace 的冲突路径、错书、截断容器、人工选候选、位图/二维码。§6 的其它审计未尽项保持不变，不能以 8/8 gate 通过替代 AC。
