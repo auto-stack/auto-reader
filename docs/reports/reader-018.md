@@ -186,3 +186,8 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - V-05b 增 stale 修订冲突断言：update 到 rev2 后，以 expected_revision=1 调 note/update → ok:false + err_code revision_conflict；随后 note/get body 仍为 `gate live note revised`。单叶 `--case V-05b` PASS 3.605s（summary `docs/plans/evidence/018/v05b-stale-conflict-try5/`）。
 - 统一 gate-run33 失败（证据保留 `docs/plans/evidence/018/gate-run33-failed-occupancy/summary.json`）：V-01d elapsed 12.532s（>10s，断言未失败），其余叶 PASS。运行时发现外部 6-7 个 rustc/cargo 作业（auto-ui-tools build、ace-a2x-ts/ace-av-core test 等）；连续 4 次 ≤55s 占用等待仍 busy，按 test-discipline 未擅自停止他人的作业，也不将此次 union 当通过；全量重跑 pending。此次属于环境占用/计时待办，不是断言回归。
+
+## 26. 第 47 轮修订：占用清空后 gate-run34 重跑通过
+
+- 外部 rustc/cargo 占用经多次 ≤60s 有界等待后清空（最后一次等待 31.3s 后 remaining=0）；随即重跑统一 gate → **gate-run34 14/14 PASS**：V-01 5.862s、V-01b 1.660s、V-01c 5.110s、V-01d 3.605s、V-02 3.984s、V-03 5.751s、V-03b 4.501s、V-04 3.342s、V-04b 4.723s、V-05 2.472s、V-05b 4.690s、V-06 1.790s、V-06b 1.659s、V-07 4.548s，总 53.697s；summary `docs/plans/evidence/018/gate-prelim-r27/`。
+- 该 run 覆盖 V-05b 新增 stale revision_conflict 断言；gate-run33 的超时失败记录保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`。此前的 gate-run32 是上一完整 pass；r1 findings 仍未修完，Review 仍 needs_fix。
