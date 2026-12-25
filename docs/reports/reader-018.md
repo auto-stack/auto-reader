@@ -160,3 +160,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 三格式 payload 结果增 `source_author`（Readest book.author；ReadEra user_authors→doc_authors；Moon+ 无作者留空）。preview/import：source_title 空 → `wrong book: payload source title missing`；标题不等 → wrong book；非空 author 与 rec.author 不等 → `wrong book: payload source author does not match book`。Readest/Moon+/ReadEra 原样例仍通过。
 - test_exchange_api 增空标题 preview 失败、Wrong Author preview 失败；gate V-06 同。gate-run29（profile vue）12/12 PASS：V-01 4.814s、V-01b 1.799s、V-02 3.975s、V-03 6.174s、V-03b 6.896s、V-04 2.713s、V-04b 5.722s、V-05 2.070s、V-05b 4.375s、V-06 1.813s、V-06b 1.784s、V-07 4.672s，总 46.807s；summary `docs/plans/evidence/018/gate-prelim-r23/`。
 - 残留：同 title 同 author 的两本书在 payload 无 unique ID 时仍无法区分（错书保护非无条件），需另设 unique provenance；其余 r1 findings 未修。
+
+## 22. 第 43 轮修订：多歧义条目累计选择 UI
+
+- reading_page 增 `ex_choices str`：DoExchangePreview 清空；DoExchangeManual 每次追加候选 {index,chapter_number,para_idx,occurrence}，以 `[`+ex_choices+`]` 调 import-manual-file；若仍 manual_required 显示「仍需人工匹配」且候选按钮保留；成功时清空 ex_choices/ex_manual 并 reload。
+- Vue 冒烟：2 条歧义 `a` entries → preview 歧义 2 → 点第一条候选 → 仍需人工匹配且候选按钮仍在 → 点第二条候选 → 「人工匹配导入完成：已导入 2 条」→ API annotations 两条 ('highlight','a','amb one'/'amb two')，pageerrors[]；证据 `docs/plans/evidence/018/t06-exchange-multi-ui-smoke/`。
+- gate-run30（profile vue）12/12 PASS：V-01 4.396s、V-01b 1.710s、V-02 4.117s、V-03 6.380s、V-03b 4.656s、V-04 2.694s、V-04b 4.528s、V-05 2.521s、V-05b 4.082s、V-06 1.934s、V-06b 1.719s、V-07 4.345s，总 43.082s；summary `docs/plans/evidence/018/gate-prelim-r24/`。
+- r1 其余 findings（Jade、PNG/QR、高级搜索、在线元数据、全序 oracle、vm AV 等）仍开放；不宣称 AC-05 闭合。
