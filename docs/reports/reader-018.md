@@ -104,3 +104,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 新 leaf V-05b：gate 启动预编译 notes-service.exe（NOTES_TEST_MODE=1、隔离 NOTES_DATA_DIR、policy cred scope 仅 `book:<bid>`），确认 health notes.fpack/1；通过 Backend 的 NOTES_DAEMON/NOTES_FP_CRED：bid capture 成功得 nid/rev1，bid2 capture `permission_denied`；list 见 nid/body；update expected_revision=1 后 get body=revised；bid2 list 拒/空；Backend 冷重启后同一 nid/revised body 仍读到。
 - gate-run19（profile vue）**10/10 PASS**：V-01 5.222s、V-01b 5.253s、V-02 4.219s、V-03 6.353s、V-04 2.626s、V-05 2.069s、V-05b 2.943s、V-06 1.926s、V-06b 1.887s、V-07 4.863s，总 37.361s；summary `docs/plans/evidence/018/gate-prelim-r15/`。
 - 补了“永久 gate 只有 synthetic note id”的缺口；真 Notes 的 UI 多页签/冲突仍是 scratch（t05-nbtabs-smoke）。Jade 前置仍阻塞，AC-04 未闭合；§6 审计其它未尽项保持不变。
+
+## 13. 第 33 轮修订：V-03b Vue 跨书搜索点击回访 gate
+
+- V-03b（3 本 md 缩库）：API 建索引 search-all total=3 → Vue 书架跨书搜索面板，摘要「命中 3 处」→ 点 API 第一结果标题《…》→ URL 含 /chapter/，等待「已跳转：第 1 章 …」，`.para-marked`≥1，sessionStorage jump 槽清空，pageerrors[]。修：第一结果原为 txt 书致阅读页停在“正在打开…”→ 3 本全选 md，点击按 API 标题匹配，等待 15s。
+- gate-run20（profile vue）**11/11 PASS**：V-01 4.613s、V-01b 5.628s、V-02 4.176s、V-03 5.840s、V-03b 4.763s、V-04 2.323s、V-05 1.981s、V-05b 2.807s、V-06 1.953s、V-06b 1.840s、V-07 4.267s，总 40.191s；summary 与 v03b 截图 `docs/plans/evidence/018/gate-prelim-r16/`。
+- 仍未做：Notes 授权检索在 gate 内没有（Notes UI 为 scratch）、V-03 stale/removed 不经 UI 点击、scanned/旧修订等；不宣称 AC-02 闭合。
