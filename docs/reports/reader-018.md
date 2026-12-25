@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 81 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run62（23/23，86.716s；含 V-05b 真 Notes policy 撤销→search/get 拒绝→恢复→重新授权）。此前 gate-run61（23/23，84.824s；pretty-printed trash 接受修复）与 gate-run59（23/23，79.542s）为上一 pass；gate-run60 曾因外部占用 V-06c timing-only 失败（summary 保留 `gate-run60-failed-occupancy/`）后由 gate61 重跑关闭。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 均保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r5.md`）。修复见 §19–§57；仍未修的 findings 见 §19/§25/r2–r5。**不是最终验收报告。**
+> **最新速览（第 82 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run63（23/23，105.817s；含 V-01i schema-level valid_catalog snapshot-entry preflight 与 r6 B 回归；在重负载下 V-01e 9.197s、V-05c 8.306s 仍全 PASS）。此前 gate-run62（23/23，86.716s；V-05b policy 撤销→拒绝→恢复）与 gate-run61（23/23，84.824s；pretty trash 修复）为上一 pass；gate-run60 外部占用 V-06c timing-only 失败 summary 保留，后由 gate61 关闭。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI unsafe port 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused / r6 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r6.md`）；r6 B（schema-incomplete snapshot entry 绕过）已在本轮 §59 修复并 gate 回归。修复见 §19–§59；仍未修的 findings 见 §19/§25/r2–r6。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -389,3 +389,16 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-05b 增动态 revocation：保存 policy raw → 写 entries[] → `/api/fp/note/search` 与 note/get 必须 ok:false → 写回原 policy → 同 search 必须 ok:true 且 items 含 nid。验证 Notes 每次请求读 policy（不以缓存冒充撤销）；单叶 PASS 2.157s（含此前真服务重启/stale conflict/授权搜索）。
 - gate-run62（profile vue）**23/23 PASS**：V-01 4.795s、V-01b 1.626s、V-01c 2.775s、V-01d 4.668s、V-01e 4.168s、V-01f 3.519s、V-01g 3.405s、V-01h 3.215s、V-01i 2.137s、V-01j 4.112s、V-02 4.028s、V-03 5.942s、V-03b 4.166s、V-04 2.772s、V-04b 4.779s、V-04c 4.785s、V-05 1.925s、V-05b 3.319s、V-05c 7.648s、V-06 1.882s、V-06b 1.631s、V-06c 5.078s、V-07 4.341s，总 86.716s；summary `docs/plans/evidence/018/gate-prelim-r51/`。
 - r1 #2 的 revocation 现已真服务/API gate 覆盖；Notes UI 的 revoked 视图、multi-tab、in-flight/late receipt 仍未覆盖；V-05c 7.648s 接近 10s，flake 风险。其它 findings 未修。
+
+## 58. 第 82 轮：独立 r6 focused re-review（B new issue，A/C/E validated，final 仍 needs_fix）
+
+- reviewer-018-r6（独立只读，reviewed_commit `2fd5508…`）review doc `docs/reviews/reader-018-r6.md`，证据 `docs/plans/evidence/018/review-r6/summary.json`（probe_ab.json）。A VALIDATED：结构化 pending；reordered/spaces/CRLF 与空 trash → snapshot missing，retry 恢复；非 entry JSON 小伪阳性零副作用。C VALIDATED：policy entries[] 后 search/get/list permission_denied 无 marker，恢复 policy reauthorize；仍缺 UI revoked/multi-tab/in-flight。E 描述性 perf 未变。D 身份/证据相符但 reviewer fresh replay **21/23,142.226s**：V-01d 19.402s、V-05c 10.868s 仅 elapsed>10 失败，功能标签全完成且占用起零后有 cargo；非 fresh pass；再证 timing 脆弱。
+- **B NEW ISSUE**：语法合法但 schema-incomplete `{"version":1,"books":[{"book_id":T}]}`（缺 cover 等）通过 has_target → restore_book 已先成功、catalog commit 才失败（missing cover），留下 book present/catalog 缺 target/removed.jsonl 清空/trash 不变的半状态。要求 snapshot entry 在 restore_book 前通过完整 catalog-entry schema validation。
+- final 仍 needs_fix（Jade、unique provenance、PNG/QR/OS、online metadata、advanced search、vm/AV、Notes multi-tab/revoke UI/in-flight、range-edit transaction、sort/undo）。
+
+## 59. 第 82 轮修订：V-01i schema-level valid_catalog preflight + r6 B 回归
+
+- `db.library_restore` 导入 `valid_catalog`；catalog ok 后解析 cg 得 groups/prefs（用 `json.encode`，后端无 stringify），遍历 trash trb；对匹配 id 的 entry 构造临时 catalog `{version:1,groups,gbooks:[entry],prefs}`，调用 `valid_catalog(cand)`。仅 err=="" 才 set has_target；否则 trbad→在 restore_book 前返回 `snapshot invalid`（零副作用）。
+- V-01i fault6：DELETE 后把 trash 写成 `{"version":1,"books":[{"book_id":target}]}`（syntax 合法缺 cover 等）→ restore ok:false 'snapshot invalid'；书仍 hidden、catalog 无 target、removed.jsonl 仍含 target；写回 goodtrash→retry ok、entry==target_entry/封面字节一致、trash 清 target。light gen 后一次 vite crash 3221225477 → 删除 ui 目录、仅重跑 vite 成功；cargo 初因 stringify 不存在失败→改 json.encode 后成功；binary sha d50ba160…；V-01i 单叶 PASS 2.017s。
+- gate-run63（profile vue）**23/23 PASS（重负载，时间紧）**：V-01 4.279s、V-01b 1.864s、V-01c 5.224s、V-01d 7.496s、V-01e 9.197s、V-01f 4.175s、V-01g 3.973s、V-01h 4.364s、V-01i 1.972s、V-01j 4.021s、V-02 4.071s、V-03 5.432s、V-03b 6.169s、V-04 2.760s、V-04b 5.120s、V-04c 5.299s、V-05 1.965s、V-05b 3.976s、V-05c 8.306s、V-06 3.125s、V-06b 2.184s、V-06c 6.389s、V-07 4.456s，总 105.817s；summary `docs/plans/evidence/018/gate-prelim-r52/`。
+- r6 B 绕过已 gate 回归；V-01e 9.197s、V-05c 8.306s 接近 10s，timing flake 风险升高；其它 r1–r6 findings 仍开放。
