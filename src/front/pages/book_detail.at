@@ -685,6 +685,19 @@ var br str = ""
                 let raw = unwrap_resp(Http.post_json("/api/library/metadata/apply-fields", json.from_value({ book_id: .route_id, source: src_s, fields_json: fields_s, keep_overrides: true })))
                 let r = json.parse(raw)
                 if r.ok == true {
+                    try {
+                        let me = r.metadata.effective
+                        .meta_series = "" + me.series
+                        .meta_index = "" + me.series_index
+                        .meta_published = "" + me.published
+                        .meta_publisher = "" + me.publisher
+                        .meta_pages = me.pages
+                        .meta_words = me.words
+                        .meta_language = "" + me.language
+                        .meta_isbn = "" + me.isbn
+                        .meta_desc = "" + me.description
+                        .cover_hidden = me.cover_hidden
+                    } catch { }
                     .online_note = "已按字段应用来源：" + src_s + "（已保留人工覆盖）"
                 } else {
                     .online_note = "应用失败：" + ("" + r.error)

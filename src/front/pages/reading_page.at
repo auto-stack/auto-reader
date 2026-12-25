@@ -1636,45 +1636,45 @@ widget reading_page {
                                         text a.comment { style: "text-xs text-muted-foreground truncate w-full" }
                                     }
                                     row {
-                                        style: "gap-2"
+                                        style: "gap-1.5 flex-wrap items-center"
                                         button {
                                             onclick: .AnnEdit(a.annotation_id)
-                                            style: "px-2 py-1 text-xs text-foreground hover:bg-accent rounded transition-colors"
+                                            style: "px-2 py-1 text-xs text-foreground hover:bg-accent rounded transition-colors whitespace-nowrap"
                                             text "编辑" {}
                                         }
                                         button {
                                             onclick: .AnnDelete(a.annotation_id)
-                                            style: "px-2 py-1 text-xs text-destructive hover:bg-destructive/10 rounded transition-colors"
+                                            style: "px-2 py-1 text-xs text-destructive hover:bg-destructive/10 rounded transition-colors whitespace-nowrap"
                                             text "删除" {}
                                         }
                                         button {
                                             onclick: .AnnRevisit(a.annotation_id)
-                                            style: "px-2 py-1 text-xs text-primary hover:bg-accent rounded transition-colors"
+                                            style: "px-2 py-1 text-xs text-primary hover:bg-accent rounded transition-colors whitespace-nowrap"
                                             text "回访" {}
                                         }
                                         button {
                                             onclick: .QcSave(a.annotation_id, "classic")
-                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent"
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
                                             text "卡·经典" {}
                                         }
                                         button {
                                             onclick: .QcSave(a.annotation_id, "centered")
-                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent"
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
                                             text "卡·居中" {}
                                         }
                                         button {
                                             onclick: .QcSave(a.annotation_id, "cover")
-                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent"
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
                                             text "卡·封面" {}
                                         }
                                         button {
                                             onclick: .QcSave(a.annotation_id, "page")
-                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent"
+                                            style: "px-2 py-1 text-xs border border-border rounded hover:bg-accent whitespace-nowrap"
                                             text "卡·册页" {}
                                         }
                                         button {
                                             onclick: .QcSavePng(a.annotation_id, "classic")
-                                            style: "px-2 py-1 text-xs border border-primary/50 text-primary rounded hover:bg-accent"
+                                            style: "px-2 py-1 text-xs border border-primary/50 text-primary rounded hover:bg-accent whitespace-nowrap"
                                             text "PNG 卡" {}
                                         }
                                     }

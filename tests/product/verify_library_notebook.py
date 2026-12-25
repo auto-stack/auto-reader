@@ -2063,11 +2063,33 @@ def case_v07(ctx):
                 ow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 assert ow <= 1, ow
                 page.screenshot(path=str(ctx['out'] / 'v07-desktop-1200x800.png'))
-                # Dark mode check + screenshot
-                page.evaluate("document.documentElement.classList.add('dark')")
-                page.wait_for_timeout(150)
-                page.screenshot(path=str(ctx['out'] / 'v07-dark-1200x800.png'))
-                page.evaluate("document.documentElement.classList.remove('dark')")
+                # Real dark mode check + screenshot (via prefers-color-scheme: dark before load so design theme binds dark vars)
+                dark_page = browser.new_page(viewport={'width': 1200, 'height': 800}, color_scheme='dark')
+                dark_page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                dark_page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                for _ in range(18):
+                    dark_page.wait_for_timeout(300)
+                    try:
+                        if '共 3 本' in dark_page.evaluate("document.body ? document.body.innerText : ''"):
+                            break
+                    except Exception:
+                        continue
+                dark_page.wait_for_timeout(350)
+                bg_rgb = dark_page.evaluate("""() => {
+                    const el = document.querySelector('#app > div > div') || document.body;
+                    const bg = getComputedStyle(el).backgroundColor;
+                    const m = bg.match(/\\d+/g);
+                    return m ? m.slice(0, 3).map(Number) : [255, 255, 255];
+                }""")
+                assert (sum(bg_rgb) / 3.0) < 80, f'dark mode app container is not dark: rgb={bg_rgb}'
+                dark_shot = ctx['out'] / 'v07-dark-1200x800.png'
+                dark_page.screenshot(path=str(dark_shot))
+                from PIL import Image as _PILImage
+                _dim = _PILImage.open(dark_shot).convert('RGB')
+                for _pt in ((20, 20), (600, 400)):
+                    _px = _dim.getpixel(_pt)
+                    assert (sum(_px) / 3.0) < 80, f'dark screenshot pixel at {_pt} is not dark: rgb={_px}'
+                dark_page.close()
                 # CJK IME composition events on global search input
                 page.get_by_role('button', name='跨书搜索').first.click()
                 gs_in = page.get_by_placeholder('搜索全库原文（子串，≤200 字节）')

@@ -811,6 +811,7 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
     var af_n int = 0
     var skipped_overrides str = "["
     var so_n int = 0
+    var src_fields str = ""
     var src_label str = source
     if src_label == "" { src_label = "online" }
     // series
@@ -823,7 +824,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_series = "" + pv
-                me_save_field_source(book_id, "series", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "series"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"series\""
                 af_n = af_n + 1
@@ -840,7 +842,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_sidx = "" + pv
-                me_save_field_source(book_id, "series_index", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "series_index"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"series_index\""
                 af_n = af_n + 1
@@ -857,7 +860,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_pub = "" + pv
-                me_save_field_source(book_id, "published", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "published"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"published\""
                 af_n = af_n + 1
@@ -874,7 +878,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_publisher = "" + pv
-                me_save_field_source(book_id, "publisher", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "publisher"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"publisher\""
                 af_n = af_n + 1
@@ -893,7 +898,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ni_pages = pv
-                me_save_field_source(book_id, "pages", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "pages"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"pages\""
                 af_n = af_n + 1
@@ -910,7 +916,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_lang = "" + pv
-                me_save_field_source(book_id, "language", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "language"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"language\""
                 af_n = af_n + 1
@@ -927,7 +934,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_isbn = "" + pv
-                me_save_field_source(book_id, "isbn", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "isbn"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"isbn\""
                 af_n = af_n + 1
@@ -944,7 +952,8 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
                 so_n = so_n + 1
             } else {
                 ns_desc = "" + pv
-                me_save_field_source(book_id, "description", src_label)
+                if src_fields != "" { src_fields = src_fields + "\n" }
+                src_fields = src_fields + "description"
                 if af_n > 0 { applied_fields = applied_fields + "," }
                 applied_fields = applied_fields + "\"description\""
                 af_n = af_n + 1
@@ -960,6 +969,15 @@ pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep
     new_parsed = new_parsed + ",\"description\":" + me_jstr(ns_desc) + "}"
     let werr str = me_set_parsed(book_id, new_parsed, time.now_sec())
     if werr != "" { return me_err(werr) }
+    if src_fields != "" {
+        let sfl = src_fields.split("\n")
+        for sf in sfl {
+            let fn_s str = "" + sf
+            if fn_s != "" {
+                me_save_field_source(book_id, fn_s, src_label)
+            }
+        }
+    }
     var out str = "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"source\":" + me_jstr(src_label)
     out = out + ",\"applied_fields\":" + applied_fields + ",\"skipped_overrides\":" + skipped_overrides
     out = out + ",\"metadata\":" + metadata_get_json(book_id)

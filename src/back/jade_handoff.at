@@ -414,7 +414,10 @@ pub fn jade_handoff_send_json(book_id str, note_id str, operation_id str, confir
         stored_quote = ""
     }
     let item str = jh_rec_new(rcpt_id, intake_id, op_id, "" + p.note_id, "" + p.book_id, "" + p.source_hash, p.chapter, p.para_idx, p.occurrence, stored_quote, cite_ref_id, rstate, c_at, rev_at)
-    let _wr int = jh_upsert_ledger(item, rcpt_id)
+    let wr int = jh_upsert_ledger(item, rcpt_id)
+    if wr != 0 {
+        return jh_err("ledger_write_failed", "failed to persist local handoff ledger")
+    }
     let replay bool = r.idempotent_replay == true
     var out str = "{\"ok\":true,\"status\":\"ok\",\"idempotent_replay\":" + jh_bt(replay)
     out = out + ",\"receipt_id\":" + json.encode(rcpt_id)

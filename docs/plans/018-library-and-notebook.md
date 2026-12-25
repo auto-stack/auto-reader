@@ -1,10 +1,10 @@
 ---
 plan_id: READER-018
-status: drafting
+status: review
 feature_name: 高级书库与知识笔记
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 plan_revision: 1
 current_step: 0
 total_steps: 10

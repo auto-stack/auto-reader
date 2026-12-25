@@ -311,7 +311,15 @@ def make_case_v01k(h, call, prepare_library, shrink_library, wf):
                 assert sp.get('ok') is True, (key, sp)
                 got_p = call(base, '/api/library/catalog')['catalog']['prefs']
                 assert got_p['sort_by'] == key and got_p['sort_asc'] is False, (key, got_p)
-        return {'checked': ['batch-undo-token-restores-exact-catalog', 'consumed-undo-token-rejected', 'extended-desc-sort-prefs-5-keys']}
+            # Fresh-library (no library-catalog.json yet) first batch undo must succeed with valid schema!
+            cat_file = work / 'library' / 'library-catalog.json'
+            if cat_file.exists():
+                cat_file.unlink()
+            op_f = call(base, '/api/library/catalog/books', {'op': 'set_status', 'book_ids_json': json.dumps(sel[:1]), 'arg': 'reading'})
+            assert op_f.get('ok') and op_f.get('undo_token') and op_f.get('undo_saved') is True, op_f
+            und_f = call(base, '/api/library/catalog/undo', {'undo_token': op_f['undo_token']})
+            assert und_f.get('ok') and und_f.get('restored') is True, und_f
+        return {'checked': ['batch-undo-token-restores-exact-catalog', 'consumed-undo-token-rejected', 'fresh-library-first-batch-undo', 'extended-desc-sort-prefs-5-keys']}
     return case_v01k
 
 
@@ -420,7 +428,7 @@ def make_case_v03c(h, call, prepare_library, shrink_library):
         shrink_library(work, [b_ok['book_id'], b_skip['book_id']])
         # Import an isolated sample MD file (NEVER mutate shared fixture managed_path!).
         sample_md = ctx['out'] / 'v03c-sample.md'
-        sample_md.write_text('# 第一章 山雨\n山色空蒙雨亦奇，café reader token.\n', encoding='utf-8')
+        sample_md.write_text('# 第一章 山雨\n山色空蒙雨亦奇，café reader token.\n' + ('a' * 28) + 'c\n', encoding='utf-8')
         inp = ctx['inputs']
         with h.Backend(inp, work, data_root=work / 'library') as b:
             base = b.base
@@ -445,9 +453,11 @@ def make_case_v03c(h, call, prepare_library, shrink_library):
             assert bad.get('ok') is False and bad.get('code') == 'invalid_regex', bad
             recov = call(base, '/api/library/search-all-v2', {'query': 'token', 'match_case': 0, 'offset': 0, 'limit': 20, 'book_ids_json': '', 'mode': 'literal', 'budget': 50000})
             assert recov.get('ok') and recov.get('total', 0) >= 1, recov
-            # 3) Budget exceeded -> regex_budget_exceeded cleanly
+            # 3) Budget exceeded -> must return regex_budget_exceeded cleanly, then normal search succeeds
             bgt = call(base, '/api/library/search-all-v2', {'query': '(a+)+b', 'match_case': 0, 'offset': 0, 'limit': 20, 'book_ids_json': '', 'mode': 'regex', 'budget': 100})
-            assert bgt.get('ok') is False or bgt.get('total', 0) == 0, bgt
+            assert bgt.get('ok') is False and bgt.get('code') == 'regex_budget_exceeded', bgt
+            recov2 = call(base, '/api/library/search-all-v2', {'query': '山色', 'match_case': 0, 'offset': 0, 'limit': 20, 'book_ids_json': '', 'mode': 'literal', 'budget': 50000})
+            assert recov2.get('ok') and recov2.get('total', 0) >= 1, recov2
             # 4) Diacritic-insensitive: cafe matches café
             di = call(base, '/api/library/search-all-v2', {'query': 'cafe', 'match_case': 0, 'offset': 0, 'limit': 20, 'book_ids_json': '', 'mode': 'diacritic', 'budget': 50000})
             assert di.get('ok') and di.get('total', 0) >= 1, di
@@ -680,18 +690,30 @@ def make_case_v05e(h, call, prepare_library, shrink_library):
                             if '命中 1 条' in page.evaluate('document.body.innerText'):
                                 break
                         assert '命中 1 条' in page.evaluate('document.body.innerText')
-                        # Multi-tab switch check (keep unsaved draft when switching notes)
-                        if page.get_by_role('button', name='original').count() >= 2:
-                            page.get_by_role('button', name='original').first.click()
+                        # Multi-tab switch check: search both notes and verify draft survives tab switch cleanly
+                        page.get_by_placeholder('检索全部笔记…').fill('BODY')
+                        page.get_by_role('button', name='检索').first.click()
+                        for _ in range(25):
                             page.wait_for_timeout(150)
-                            page.get_by_placeholder('FP body').last.fill('DRAFT-SWITCH-KEEP')
-                            page.get_by_role('button', name='original').nth(1).click()
+                            if page.get_by_role('button', name='original').count() >= 2:
+                                break
+                        assert page.get_by_role('button', name='original').count() >= 2, 'expected 2 matching note tabs'
+                        page.get_by_role('button', name='original').first.click()
+                        page.wait_for_timeout(150)
+                        page.get_by_placeholder('FP body').last.fill('DRAFT-SWITCH-KEEP')
+                        page.get_by_role('button', name='original').nth(1).click()
+                        page.wait_for_timeout(150)
+                        page.get_by_role('button', name='original').first.click()
+                        page.wait_for_timeout(150)
+                        _val = page.get_by_placeholder('FP body').last.input_value()
+                        assert _val == 'DRAFT-SWITCH-KEEP', f'draft lost on tab switch: got {_val!r}'
+                        # Re-narrow search to SECRET-TAB-ONE before revocation test
+                        page.get_by_placeholder('检索全部笔记…').fill('SECRET-TAB-ONE')
+                        page.get_by_role('button', name='检索').first.click()
+                        for _ in range(20):
                             page.wait_for_timeout(150)
-                            page.get_by_role('button', name='original').first.click()
-                            page.wait_for_timeout(150)
-                            # Draft must still be intact or already persisted cleanly
-                            _val = page.get_by_placeholder('FP body').last.input_value()
-                            assert _val in ('DRAFT-SWITCH-KEEP', 'SECRET-TAB-ONE-BODY', 'TAB-TWO-BODY'), _val
+                            if '命中 1 条' in page.evaluate('document.body.innerText'):
+                                break
                         # Dynamically revoke policy -> search must display revocation banner and clear results!
                         policy_path.write_text('{"entries":[]}', encoding='utf-8')
                         page.get_by_role('button', name='检索').first.click()

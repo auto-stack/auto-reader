@@ -9,3 +9,7 @@ fn shelfSessionGet(key str) str {
 fn shelfSessionSet(key str, value str) str {
     return "ok"
 }
+
+fn systemThemeMode() str {
+    return ""
+}

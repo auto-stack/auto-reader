@@ -1,8 +1,8 @@
 {
   "plan": "READER-018",
   "suite": "notebook-interop-api+anchor+cfi-rich",
-  "inputs_sha256": "",
-  "backend_sha256": "f0dda317f7e38d9376396554b855f5fdc963919c7d0d21c9921fe7bbf9ab82de",
+  "inputs_sha256": "f0cc88d707d0b171bfc78bf883f6093125adac749c73c17304718642d26cd00e",
+  "backend_sha256": "2d8767bb75709d22b099c67dca3bb0d96c206a6307b480ea8d52e428a26f01ea",
   "note": "Legacy verify_notebook_interop.py hardcodes --server=vm (retired on Windows); executed API/anchor/cfi-rich legs directly against prepared n01-delivery.json backend.",
   "total": 110,
   "passed": 110,
@@ -12,7 +12,7 @@
     "anchor_legs": 0,
     "cfi_rich_api": 0
   },
-  "total_elapsed_s": 9.777,
+  "total_elapsed_s": 9.867,
   "all_ok": true,
   "failures": [],
   "records": [
@@ -20,37 +20,37 @@
       "case": "N-01.api-reject-blink-red",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0298
+      "secs": 0.0093
     },
     {
       "case": "N-01.api-reject-underline-pink",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0158
+      "secs": 0.0192
     },
     {
       "case": "N-01.api-reject-squiggly-#12345",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0026
+      "secs": 0.0154
     },
     {
       "case": "N-01.api-reject-squiggly-#zzzzzz",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0126
+      "secs": 0.0035
     },
     {
       "case": "N-01.api-reject-highlight-",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0154
+      "secs": 0.0279
     },
     {
       "case": "N-01.api-bookmark-no-style",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0162
+      "secs": 0.0152
     },
     {
       "case": "N-01.api-zero-write-after-rejects",
@@ -62,31 +62,31 @@
       "case": "N-01.api-create-underline-blue",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0315
+      "secs": 0.0197
     },
     {
       "case": "N-01.api-custom-hex-normalized",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0076
+      "secs": 0.0078
     },
     {
       "case": "N-01.api-old-endpoint-record-no-style",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0289
+      "secs": 0.0083
     },
     {
       "case": "N-01.api-file-version-3",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0002
+      "secs": 0.0001
     },
     {
       "case": "N-01.api-update-style",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0307
+      "secs": 0.0268
     },
     {
       "case": "N-01.api-anchor-immutable-on-style-update",
@@ -98,25 +98,25 @@
       "case": "N-01.api-keep-style-plain-update",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0265
+      "secs": 0.008
     },
     {
       "case": "N-01.api-old-endpoint-update-keeps-style",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0316
+      "secs": 0.0079
     },
     {
       "case": "N-01.api-bookmark-with-stored-style-rejected",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0033
+      "secs": 0.0034
     },
     {
       "case": "N-01.api-invalid-update-zero-write",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.003
+      "secs": 0.0039
     },
     {
       "case": "N-01.api-styles-survive-rewrite",
@@ -128,127 +128,127 @@
       "case": "N-01.api-bad-style-refused",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0264
+      "secs": 0.0268
     },
     {
       "case": "N-01.api-bad-file-untouched",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0001
+      "secs": 0.0002
     },
     {
       "case": "N-01.api-restore-green",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0164
+      "secs": 0.0157
     },
     {
       "case": "N-01.api-version-fallback",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0326
+      "secs": 0.0372
     },
     {
       "case": "N-03.api-multi-hit-ordered",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.003
+      "secs": 0.0038
     },
     {
       "case": "N-03.api-case-fold",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0429
+      "secs": 0.0217
     },
     {
       "case": "N-03.api-match-case-exact",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.031
+      "secs": 0.0071
     },
     {
       "case": "N-03.api-whole-word-bounded",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0308
+      "secs": 0.0275
     },
     {
       "case": "N-03.api-contains",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0153
+      "secs": 0.0036
     },
     {
       "case": "N-03.api-whole-word-inside-han-run-excluded",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0153
+      "secs": 0.0035
     },
     {
       "case": "N-03.api-contains-multi",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0039
+      "secs": 0.02
     },
     {
       "case": "N-03.api-chapter-range-exclude",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0419
+      "secs": 0.0295
     },
     {
       "case": "N-03.api-chapter-range-include",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0161
+      "secs": 0.0033
     },
     {
       "case": "N-03.api-paging-limit-total",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0326
+      "secs": 0.0074
     },
     {
       "case": "N-03.api-paging-continues",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0032
+      "secs": 0.0199
     },
     {
       "case": "N-03.api-paging-last-no-next",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0283
+      "secs": 0.0037
     },
     {
       "case": "N-03.api-reject-empty-query",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0142
+      "secs": 0.0031
     },
     {
       "case": "N-03.api-reject-long-query",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0157
+      "secs": 0.003
     },
     {
       "case": "N-03.api-reject-limit-over-200",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0028
+      "secs": 0.0196
     },
     {
       "case": "N-04.api-clean-slate",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0192
+      "secs": 0.0299
     },
     {
       "case": "N-04.api-export-json",
       "outcome": "PASS",
       "detail": "",
-      "secs": 2.1344
+      "secs": 2.1099
     },
     {
       "case": "N-04.api-export-json-shape",
@@ -260,121 +260,121 @@
       "case": "N-04.api-export-txt",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0292
+      "secs": 0.0278
     },
     {
       "case": "N-04.api-export-md",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0171
+      "secs": 0.0152
     },
     {
       "case": "N-04.api-export-unknown-format-rejected",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.012
+      "secs": 0.0144
     },
     {
       "case": "N-04.api-reimport-duplicates-zero-write",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0066
+      "secs": 0.0165
     },
     {
       "case": "N-04.api-import-preserves-ids",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0406
+      "secs": 0.0299
     },
     {
       "case": "N-04.api-import-keeps-style-anchor",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0146
+      "secs": 0.0153
     },
     {
       "case": "N-04.api-conflict-skip",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0178
+      "secs": 0.0167
     },
     {
       "case": "N-04.api-conflict-replace",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0583
+      "secs": 0.0297
     },
     {
       "case": "N-04.api-reject-wrong-book",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0151
+      "secs": 0.015
     },
     {
       "case": "N-04.api-reject-source-hash",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0164
+      "secs": 0.0152
     },
     {
       "case": "N-04.api-reject-forged-quote",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0175
+      "secs": 0.0173
     },
     {
       "case": "N-04.api-reject-chapter-out-of-range",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0149
+      "secs": 0.0147
     },
     {
       "case": "N-04.api-reject-invalid-style",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0159
+      "secs": 0.0151
     },
     {
       "case": "N-04.api-reject-dup-id-in-payload",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0174
+      "secs": 0.0179
     },
     {
       "case": "N-04.api-reject-unknown-version",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0045
+      "secs": 0.0283
     },
     {
       "case": "N-04.api-reject-foreign-schema",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0227
+      "secs": 0.0047
     },
     {
       "case": "N-04.api-reject-truncated",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.016
+      "secs": 0.0261
     },
     {
       "case": "N-04.api-reject-forged-cfi",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0185
+      "secs": 0.0182
     },
     {
       "case": "N-01.api-anchor-chapter-cache-effective",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.3123
+      "secs": 0.3481
     },
     {
       "case": "N-01.api-anchor-real-match",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.018
+      "secs": 0.0189
     },
     {
       "case": "N-01.api-anchor-real-match-under-2s",
@@ -386,193 +386,193 @@
       "case": "N-01.api-anchor-forged-quote",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0294
+      "secs": 0.0301
     },
     {
       "case": "N-01.api-anchor-mutated-before",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0162
+      "secs": 0.0296
     },
     {
       "case": "N-01.api-anchor-mutated-after",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0066
+      "secs": 0.0156
     },
     {
       "case": "N-01.api-anchor-spine-without-quote",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0064
+      "secs": 0.0148
     },
     {
       "case": "N-01.api-anchor-href-mismatch",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0164
+      "secs": 0.0141
     },
     {
       "case": "N-01.api-anchor-bad-cfi-shape",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0039
+      "secs": 0.0147
     },
     {
       "case": "N-01.api-anchor-missing-context",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0036
+      "secs": 0.0161
     },
     {
       "case": "N-01.api-anchor-cfi-start-node-changed",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.026
+      "secs": 0.0078
     },
     {
       "case": "N-01.api-anchor-cfi-end-offset-changed",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0304
+      "secs": 0.0261
     },
     {
       "case": "N-01.api-anchor-cfi-start-offset-drifted",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0309
+      "secs": 0.0308
     },
     {
       "case": "N-01.api-anchor-cfi-other-spine-doc",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.031
+      "secs": 0.0306
     },
     {
       "case": "N-01.api-anchor-cfi-range-end-forged",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0066
+      "secs": 0.0315
     },
     {
       "case": "N-01.api-anchor-cfi-cross-node-real-match",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.1659
+      "secs": 0.1439
     },
     {
       "case": "N-01.api-anchor-cfi-cross-end-offset-changed",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0076
+      "secs": 0.0298
     },
     {
       "case": "N-01.api-anchor-cfi-engine-cross-form-real-match",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.1338
+      "secs": 0.1709
     },
     {
       "case": "N-01.api-anchor-cfi-engine-cross-end-other-element",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0309
+      "secs": 0.0079
     },
     {
       "case": "N-01.api-anchor-cfi-engine-cross-end-offset-changed",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0076
+      "secs": 0.0231
     },
     {
       "case": "N-01.api-anchor-cfi-engine-cross-start-node-changed",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0076
+      "secs": 0.0298
     },
     {
       "case": "N-01.api-anchor-cfi-cross-end-other-spine",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0301
+      "secs": 0.0302
     },
     {
       "case": "N-01.api-anchor-cfi-headless-chapter-real-match",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.1735
+      "secs": 0.1722
     },
     {
       "case": "N-01.api-anchor-anchored-create-under-2s",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.034
+      "secs": 0.0342
     },
     {
       "case": "N-01.api-anchor-file-version-styled-anchored",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0004
+      "secs": 0.0003
     },
     {
       "case": "N-01.api-anchor-anchored-added-keeps-3",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0121
+      "secs": 0.0324
     },
     {
       "case": "N-01.api-anchor-version-fallback-3-to-2-anchored-remains",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0325
+      "secs": 0.0276
     },
     {
       "case": "N-01.api-anchor-delete-anchored-keeps-2-while-anchor-remains",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0622
+      "secs": 0.0629
     },
     {
       "case": "N-01.api-anchor-delete-last-anchored-falls-to-1",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.029
+      "secs": 0.0303
     },
     {
       "case": "N-01.api-anchor-local-import-deleted-before-restore",
       "outcome": "PASS",
       "detail": "",
-      "secs": 2.1486
+      "secs": 2.1229
     },
     {
       "case": "N-01.api-anchor-local-import-forged-cfi-rejected-zero-write",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0689
+      "secs": 0.0827
     },
     {
       "case": "N-01.api-anchor-local-import-real-cfi-restored",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0389
+      "secs": 0.0382
     },
     {
       "case": "N-01.api-anchor-cfi-local-slate-clean",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.0345
+      "secs": 0.033
     },
     {
       "case": "N-01.api-anchor-proposal-monotonic",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.2812
+      "secs": 0.2522
     },
     {
       "case": "N-01.api-anchor-creation-context-first-occurrence",
       "outcome": "PASS",
       "detail": "",
-      "secs": 0.1588
+      "secs": 0.1584
     },
     {
       "case": "N-01.api-cfirich-engine-cfi-plain",

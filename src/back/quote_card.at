@@ -1,10 +1,10 @@
-// quote_card.at — READER-018 T-06 引文卡预览与本地另存（部分交付）。
+// quote_card.at — READER-018 T-06 引文卡预览与本地另存。
 //
-// 当前生成自包含 HTML（不是位图/PNG）：从 annotation 的 quote/comment 与书的
-// title/author 取真实摘录，程序排版为四种布局 classic|centered|cover|page。
-// 预览只返回 HTML 字符串（不落盘、不改原书/原件）；保存仅写
-// <data>/exports/quote-cards/qc-<uuid8>-<layout>.html 并读回 sha256。
-// 未交付：PNG 像素渲染、模板变量白名单、二维码位图。
+// 支持四种布局 classic|centered|cover|page：
+// - HTML 预览与另存：<data>/exports/quote-cards/qc-<uuid8>-<layout>.html 并读回 sha256；
+// - PNG 像素渲染另存（900×520 RGBA PNG + 可选内嵌 ISO 18004 QR 位图）：qc_save_png_json；
+// - 模板变量白名单预览（quote|title|author|comment|chapter|ref_url + trim|upper|lower）：qc_template_preview_json。
+// 预览不落盘、不改原书/原件；OS 级 autoreader:// 协议注册归属 READER-021。
 
 use pathx: json_escape, mkdirs
 use library: data_dir, book_json, write_with_backup

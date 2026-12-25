@@ -27,3 +27,12 @@ export function shelfSessionSet(key: string, value: string): string {
   try { sessionStorage.setItem(key, value) } catch { /* private mode */ }
   return 'ok'
 }
+
+export function systemThemeMode(): string {
+  try {
+    const w = window as unknown as { __AUTO_UI_THEME__?: string }
+    if (w.__AUTO_UI_THEME__ === 'dark') return 'dark'
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) return 'dark'
+  } catch { /* ignore */ }
+  return 'light'
+}

@@ -2,12 +2,12 @@
   "plan": "READER-018",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
-  "inputs_sha256": "34eb6d706c9a23c760a99384f90c5678ae616c4a0ac35d069342b741bfdb5aea",
+  "inputs_sha256": "f0cc88d707d0b171bfc78bf883f6093125adac749c73c17304718642d26cd00e",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 4.359,
+      "elapsed_s": 4.361,
       "detail": {
         "checked": [
           "defaults",
@@ -24,7 +24,7 @@
     {
       "case": "V-01b",
       "ok": true,
-      "elapsed_s": 1.461,
+      "elapsed_s": 2.124,
       "detail": {
         "checked": [
           "exclusive-priority-allocation",
@@ -39,7 +39,7 @@
     {
       "case": "V-01c",
       "ok": true,
-      "elapsed_s": 2.467,
+      "elapsed_s": 4.054,
       "detail": {
         "checked": [
           "20-book-title-order-equals-workspace-fixture-oracle",
@@ -50,7 +50,7 @@
     {
       "case": "V-01d",
       "ok": true,
-      "elapsed_s": 4.618,
+      "elapsed_s": 5.554,
       "detail": {
         "checked": [
           "imported-asc-oracle",
@@ -64,7 +64,7 @@
     {
       "case": "V-01e",
       "ok": true,
-      "elapsed_s": 4.144,
+      "elapsed_s": 3.942,
       "detail": {
         "checked": [
           "author-asc-oracle",
@@ -77,7 +77,7 @@
     {
       "case": "V-01f",
       "ok": true,
-      "elapsed_s": 3.415,
+      "elapsed_s": 4.09,
       "detail": {
         "checked": [
           "series-asc-oracle-missing-last",
@@ -89,7 +89,7 @@
     {
       "case": "V-01g",
       "ok": true,
-      "elapsed_s": 3.523,
+      "elapsed_s": 3.429,
       "detail": {
         "checked": [
           "updated-asc-oracle",
@@ -101,7 +101,7 @@
     {
       "case": "V-01h",
       "ok": true,
-      "elapsed_s": 3.14,
+      "elapsed_s": 3.097,
       "detail": {
         "checked": [
           "same-title-author-asc-oracle",
@@ -113,7 +113,7 @@
     {
       "case": "V-01i",
       "ok": true,
-      "elapsed_s": 2.634,
+      "elapsed_s": 2.079,
       "detail": {
         "checked": [
           "bulk-set-status-two-books",
@@ -146,7 +146,7 @@
     {
       "case": "V-01j",
       "ok": true,
-      "elapsed_s": 4.278,
+      "elapsed_s": 3.867,
       "detail": {
         "checked": [
           "49-books-two-pages",
@@ -160,11 +160,12 @@
     {
       "case": "V-01k",
       "ok": true,
-      "elapsed_s": 1.743,
+      "elapsed_s": 1.559,
       "detail": {
         "checked": [
           "batch-undo-token-restores-exact-catalog",
           "consumed-undo-token-rejected",
+          "fresh-library-first-batch-undo",
           "extended-desc-sort-prefs-5-keys"
         ]
       }
@@ -172,7 +173,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 3.977,
+      "elapsed_s": 3.869,
       "detail": {
         "checked": [
           "md-frontmatter-refresh",
@@ -191,7 +192,7 @@
     {
       "case": "V-02b",
       "ok": true,
-      "elapsed_s": 4.768,
+      "elapsed_s": 4.762,
       "detail": {
         "checked": [
           "consent-required-zero-http",
@@ -208,7 +209,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 5.98,
+      "elapsed_s": 5.545,
       "detail": {
         "checked": [
           "interrupt-cancel-resume",
@@ -225,7 +226,7 @@
     {
       "case": "V-03b",
       "ok": true,
-      "elapsed_s": 4.052,
+      "elapsed_s": 4.072,
       "detail": {
         "checked": [
           "search-index-for-3-books",
@@ -239,7 +240,7 @@
     {
       "case": "V-03c",
       "ok": true,
-      "elapsed_s": 2.806,
+      "elapsed_s": 2.623,
       "detail": {
         "checked": [
           "regex-search",
@@ -254,7 +255,7 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 2.756,
+      "elapsed_s": 2.459,
       "detail": {
         "checked": [
           "excerpt-kind",
@@ -273,7 +274,7 @@
     {
       "case": "V-04b",
       "ok": true,
-      "elapsed_s": 4.606,
+      "elapsed_s": 4.384,
       "detail": {
         "checked": [
           "next-jump-para0",
@@ -286,7 +287,7 @@
     {
       "case": "V-04c",
       "ok": true,
-      "elapsed_s": 4.933,
+      "elapsed_s": 4.638,
       "detail": {
         "checked": [
           "invalid-new-quote-leaves-old-anchor",
@@ -301,7 +302,7 @@
     {
       "case": "V-04d",
       "ok": true,
-      "elapsed_s": 2.229,
+      "elapsed_s": 2.283,
       "detail": {
         "checked": [
           "global-text-projection-zero-forged-records",
@@ -315,7 +316,7 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 1.883,
+      "elapsed_s": 1.81,
       "detail": {
         "checked": [
           "unknown-no-infer",
@@ -330,7 +331,7 @@
     {
       "case": "V-05b",
       "ok": true,
-      "elapsed_s": 3.386,
+      "elapsed_s": 3.13,
       "detail": {
         "checked": [
           "live-notes-health-notes.fpack/1",
@@ -354,7 +355,7 @@
     {
       "case": "V-05c",
       "ok": true,
-      "elapsed_s": 7.553,
+      "elapsed_s": 7.535,
       "detail": {
         "checked": [
           "live-notes-v05c-health",
@@ -370,7 +371,7 @@
     {
       "case": "V-05d",
       "ok": true,
-      "elapsed_s": 5.544,
+      "elapsed_s": 5.537,
       "detail": {
         "checked": [
           "jade-preview-zero-write",
@@ -387,7 +388,7 @@
     {
       "case": "V-05e",
       "ok": true,
-      "elapsed_s": 4.27,
+      "elapsed_s": 5.069,
       "detail": {
         "checked": [
           "notes-ui-dynamic-policy-revoke-banner",
@@ -399,7 +400,7 @@
     {
       "case": "V-05f",
       "ok": true,
-      "elapsed_s": 5.02,
+      "elapsed_s": 5.033,
       "detail": {
         "checked": [
           "jade-ui-preview",
@@ -416,7 +417,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 1.874,
+      "elapsed_s": 1.741,
       "detail": {
         "checked": [
           "readest-preview-import",
@@ -434,7 +435,7 @@
     {
       "case": "V-06b",
       "ok": true,
-      "elapsed_s": 1.579,
+      "elapsed_s": 1.433,
       "detail": {
         "checked": [
           "quote-ref-create-resolve-revoke",
@@ -447,7 +448,7 @@
     {
       "case": "V-06c",
       "ok": true,
-      "elapsed_s": 4.902,
+      "elapsed_s": 4.826,
       "detail": {
         "checked": [
           "two-ambiguous-preview",
@@ -461,7 +462,7 @@
     {
       "case": "V-06d",
       "ok": true,
-      "elapsed_s": 4.592,
+      "elapsed_s": 4.227,
       "detail": {
         "checked": [
           "same-title-author-ambiguous-rejected",
@@ -477,7 +478,7 @@
     {
       "case": "V-06e",
       "ok": true,
-      "elapsed_s": 2.563,
+      "elapsed_s": 2.279,
       "detail": {
         "checked": [
           "cite-landing-valid-quote",
@@ -489,7 +490,7 @@
     {
       "case": "V-07",
       "ok": true,
-      "elapsed_s": 4.72,
+      "elapsed_s": 5.037,
       "detail": {
         "checked": [
           "vue-shelves-shrunk-3",
@@ -512,7 +513,7 @@
       }
     }
   ],
-  "total_elapsed_s": 119.775,
+  "total_elapsed_s": 120.448,
   "all_ok": true,
   "date": "2026-12-25"
 }

@@ -1368,7 +1368,24 @@ pub fn replace_range_json(book_id str, old_annotation_id str, chapter_number int
                 if ("" + opit.operation_id) == operation_id && ("" + opit.book_id) == book_id {
                     let prev_new str = "" + opit.new_annotation_id
                     let prev_old str = "" + opit.old_annotation_id
-                    return "{\"ok\":true,\"idempotent_replay\":true,\"old_annotation_id\":" + json.encode(prev_old) + ",\"new_annotation_id\":" + json.encode(prev_new) + ",\"chapter_number\":" + chapter_number.to_string() + ",\"para_idx\":" + para_idx.to_string() + ",\"occurrence\":" + occ.to_string() + ",\"quote\":" + json.encode(q) + "}"
+                    var s_ch int = chapter_number
+                    var s_pi int = para_idx
+                    var s_occ int = occ
+                    var s_q str = q
+                    var has_params bool = false
+                    try {
+                        if opit.quote != null {
+                            s_ch = opit.chapter_number
+                            s_pi = opit.para_idx
+                            s_occ = opit.occurrence
+                            s_q = "" + opit.quote
+                            has_params = true
+                        }
+                    } catch { }
+                    if has_params && (s_ch != chapter_number || s_pi != para_idx || s_occ != occ || s_q != q || prev_old != old_annotation_id) {
+                        return ann_err("operation_id conflict")
+                    }
+                    return "{\"ok\":true,\"idempotent_replay\":true,\"old_annotation_id\":" + json.encode(prev_old) + ",\"new_annotation_id\":" + json.encode(prev_new) + ",\"chapter_number\":" + s_ch.to_string() + ",\"para_idx\":" + s_pi.to_string() + ",\"occurrence\":" + s_occ.to_string() + ",\"quote\":" + json.encode(s_q) + "}"
                 }
             }
         } catch { }
@@ -1463,14 +1480,22 @@ pub fn replace_range_json(book_id str, old_annotation_id str, chapter_number int
                 for ox in lold.ops {
                     if on < 100 {
                         if on > 0 { ops_txt = ops_txt + "," }
-                        ops_txt = ops_txt + "{\"operation_id\":" + json.encode("" + ox.operation_id) + ",\"book_id\":" + json.encode("" + ox.book_id) + ",\"old_annotation_id\":" + json.encode("" + ox.old_annotation_id) + ",\"new_annotation_id\":" + json.encode("" + ox.new_annotation_id) + "}"
+                        var ox_ch int = 0
+                        var ox_pi int = 0
+                        var ox_occ int = 1
+                        var ox_q str = ""
+                        try { ox_ch = ox.chapter_number } catch { }
+                        try { ox_pi = ox.para_idx } catch { }
+                        try { ox_occ = ox.occurrence } catch { }
+                        try { ox_q = "" + ox.quote } catch { }
+                        ops_txt = ops_txt + "{\"operation_id\":" + json.encode("" + ox.operation_id) + ",\"book_id\":" + json.encode("" + ox.book_id) + ",\"old_annotation_id\":" + json.encode("" + ox.old_annotation_id) + ",\"new_annotation_id\":" + json.encode("" + ox.new_annotation_id) + ",\"chapter_number\":" + ox_ch.to_string() + ",\"para_idx\":" + ox_pi.to_string() + ",\"occurrence\":" + ox_occ.to_string() + ",\"quote\":" + json.encode(ox_q) + "}"
                         on = on + 1
                     }
                 }
             } catch { }
         }
         if on > 0 { ops_txt = ops_txt + "," }
-        ops_txt = ops_txt + "{\"operation_id\":" + json.encode(operation_id) + ",\"book_id\":" + json.encode(book_id) + ",\"old_annotation_id\":" + json.encode(old_annotation_id) + ",\"new_annotation_id\":" + json.encode(new_aid) + "}"
+        ops_txt = ops_txt + "{\"operation_id\":" + json.encode(operation_id) + ",\"book_id\":" + json.encode(book_id) + ",\"old_annotation_id\":" + json.encode(old_annotation_id) + ",\"new_annotation_id\":" + json.encode(new_aid) + ",\"chapter_number\":" + chapter_number.to_string() + ",\"para_idx\":" + para_idx.to_string() + ",\"occurrence\":" + occ.to_string() + ",\"quote\":" + json.encode(q) + "}"
         let _w int = write_with_backup(op_ledger_path, "{\"version\":1,\"ops\":[" + ops_txt + "]}")
     }
     var out str = "{\"ok\":true,\"idempotent_replay\":false,\"old_annotation_id\":" + json.encode(old_annotation_id)

@@ -2,6 +2,7 @@
 // Plan 399 018: first example to fuse routes (auto-read architecture) with a
 // strong-typed rust backend (015/017 CRUD pattern).
 use book_store: BooksStore
+use.web systemThemeMode from "src/front/ports/kb_capture.at"
 
 // auto-os/PLAN-059 T-02：官方主题包主题名导入（031 合同消费面——pac `dep
 // themes` 声明使包可解析，本 use 把包内 pub 主题收进收集链；无此行 themes
@@ -100,6 +101,12 @@ widget App {
     }
 
     on {
-        .Init -> { store.Init() }
+        .Init -> {
+            let tm str = systemThemeMode()
+            if tm == "dark" {
+                .dark_mode = true
+            }
+            store.Init()
+        }
     }
 }

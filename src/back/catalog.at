@@ -1386,18 +1386,24 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
     if raw != "" {
         prev_snap = raw
     } else {
-        prev_snap = "{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{\"sort_by\":\"title\",\"sort_asc\":true,\"view\":\"grid\",\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"filter_tag\":\"\"}}"
+        prev_snap = assemble("[]", "[]", prefs_default_text())
     }
     let undo_doc str = "{\"version\":1,\"token\":" + json.encode(undo_token) + ",\"created_at\":" + time.now_sec().to_string() + ",\"catalog\":" + prev_snap + "}"
     let undo_path str = join(data_dir(), "catalog-undo.json")
-    let _uw int = write_with_backup(undo_path, undo_doc)
     let g str = groups_text(raw)
     let pf str = prefs_text(raw)
     let werr str = catalog_commit(g, books_t, pf)
     if werr != "" {
         return err_json(werr)
     }
-    var res str = "{\"ok\":true,\"undo_token\":" + json.encode(undo_token) + ",\"results\":"
+    let uw int = write_with_backup(undo_path, undo_doc)
+    var out_tok str = undo_token
+    var undo_saved_s str = "true"
+    if uw != 0 {
+        out_tok = ""
+        undo_saved_s = "false"
+    }
+    var res str = "{\"ok\":true,\"undo_token\":" + json.encode(out_tok) + ",\"undo_saved\":" + undo_saved_s + ",\"results\":"
     res = res + results
     res = res + "}"
     return res
