@@ -135,3 +135,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - scratch Vue smoke（md 书 2 annotations：para0 excerpt、para1 highlight）：打开注释抽屉点「下一条」→ `已跳转：第 1 章 ¶0`；重开抽屉再点「下一条」→ `¶1`；重开点「上一条」→ `¶0`；pageerrors[]。截图/summary `docs/plans/evidence/018/t04-prevnext-smoke/`。
 - 仍未并入永久 gate；真实选区拖改/范围编辑器、动作排序、颜色不透明度、复制保换行仍缺。此前 gate-run23 结果未变。
+
+## 18. 第 38 轮修订：V-04b 上下条实点回访进入永久 gate
+
+- V-04b（3 本缩库）：API 建 para0 excerpt 与 para1 highlight → Vue 注释抽屉「下一条」→ `已跳转：第 1 章 ¶0`；重开抽屉「下一条」→ `¶1`；重开「上一条」→ `¶0`；pageerrors[]。
+- gate-run24（profile vue）**12/12 PASS**：V-01 4.256s、V-01b 5.115s、V-02 3.955s、V-03 5.797s、V-03b 4.693s、V-04 2.706s、V-04b 4.546s、V-05 1.895s、V-05b 2.736s、V-06 1.753s、V-06b 1.584s、V-07 4.255s，总 43.291s；summary `docs/plans/evidence/018/gate-prelim-r20/`。
+- 仍缺：真实鼠标选区拖改/范围编辑器 UI、动作排序、颜色不透明度、复制保换行；AC-03 未闭合，其余审计项不变。
