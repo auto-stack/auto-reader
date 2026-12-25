@@ -1,0 +1,187 @@
+// source_abs.at — READER-019 T-04 Audiobookshelf 媒体目录、会话、离线缓存与分集进度。
+// 严格按 (server_id, item_id, episode_id) 三元组去重与回传位置。凭据存 host-creds.json。
+
+use pathx: join, mkdirs
+use library: write_with_backup
+use assist_common: ac_engine
+use source_transfers: src_root_dir, src_staging_dir, tr_create_or_get, tr_set_state
+use source_opds: host_cred_set, host_cred_get_json
+
+fn abs_path() str { return join(src_root_dir(), "abs.json") }
+fn abs_state_path() str { return join(src_root_dir(), "abs-state.json") }
+fn abs_offline_dir() str { return join(src_root_dir(), "abs-offline") }
+
+fn abs_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+pub fn abs_servers_json() str {
+    let p str = abs_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"servers\":[]}" }
+    return fs.read_text(p)
+}
+
+pub fn abs_add_server_json(name str, url str, bearer str) str {
+    let u str = url.trim()
+    if !u.starts_with("http://") && !u.starts_with("https://") {
+        return abs_err("invalid_url", "ABS server URL must be http(s)")
+    }
+    let _md int = mkdirs(src_root_dir())
+    let sid str = "abs-" + str.uuid()
+    var cref str = ""
+    if bearer != "" {
+        cref = "cred-" + sid
+        host_cred_set(cref, "", "", bearer)
+    }
+    var ha_s str = "false"
+    if cref != "" { ha_s = "true" }
+    let rec str = "{\"id\":" + json.encode(sid) + ",\"name\":" + json.encode(name) + ",\"url\":" + json.encode(u) + ",\"cred_ref\":" + json.encode(cref) + ",\"has_auth\":" + ha_s + "}"
+    let p str = abs_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.servers {
+                if n > 0 { items = items + "," }
+                var ha2 str = "false"
+                if it.has_auth == true { ha2 = "true" }
+                items = items + "{\"id\":" + json.encode("" + it.id) + ",\"name\":" + json.encode("" + it.name) + ",\"url\":" + json.encode("" + it.url) + ",\"cred_ref\":" + json.encode("" + it.cred_ref) + ",\"has_auth\":" + ha2 + "}"
+                n = n + 1
+            }
+        } catch { }
+    }
+    if n > 0 { items = items + "," }
+    items = items + rec
+    let _w int = write_with_backup(p, "{\"ok\":true,\"version\":1,\"servers\":[" + items + "]}")
+    return "{\"ok\":true,\"server\":" + rec + "}"
+}
+
+fn abs_find_server_json(sid str) str {
+    let p str = abs_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.servers {
+            if ("" + it.id) == sid {
+                return "{\"id\":" + json.encode("" + it.id) + ",\"url\":" + json.encode("" + it.url) + ",\"cred_ref\":" + json.encode("" + it.cred_ref) + "}"
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn abs_sync_json(sid str) str {
+    let sraw str = abs_find_server_json(sid)
+    if sraw == "" { return abs_err("server_not_found", "ABS server not found") }
+    let s = json.parse(sraw)
+    let cr = json.parse(host_cred_get_json("" + s.cred_ref))
+    let target str = ("" + s.url) + "/api/libraries"
+    let opts str = "{\"method\":\"GET\",\"auth_bearer\":" + json.encode("" + cr.bearer) + "}"
+    return ac_engine("abs_http", target, opts)
+}
+
+pub fn abs_play_session_json(sid str, item_id str, episode_id str) str {
+    let sraw str = abs_find_server_json(sid)
+    if sraw == "" { return abs_err("server_not_found", "ABS server not found") }
+    let s = json.parse(sraw)
+    let cr = json.parse(host_cred_get_json("" + s.cred_ref))
+    var target str = ("" + s.url) + "/api/items/" + item_id + "/play"
+    if episode_id != "" {
+        target = target + "/" + episode_id
+    }
+    let body str = "{\"deviceInfo\":{\"clientName\":\"auto-reader\"}}"
+    let opts str = "{\"method\":\"POST\",\"auth_bearer\":" + json.encode("" + cr.bearer) + ",\"body_json\":" + json.encode(body) + "}"
+    return ac_engine("abs_http", target, opts)
+}
+
+pub fn abs_download_offline_json(sid str, item_id str, episode_id str, audio_url str, title str) str {
+    let sraw str = abs_find_server_json(sid)
+    if sraw == "" { return abs_err("server_not_found", "ABS server not found") }
+    let s = json.parse(sraw)
+    let cr = json.parse(host_cred_get_json("" + s.cred_ref))
+    let key str = sid + ":" + item_id + ":" + episode_id
+    let trec str = tr_create_or_get("abs", sid, item_id + ":" + episode_id, audio_url, title)
+    let tobj = json.parse(trec)
+    let tid str = "" + tobj.id
+    let _md int = mkdirs(abs_offline_dir())
+    let dest str = join(abs_offline_dir(), tid + ".mp3")
+    let opts str = "{\"dest_path\":" + json.encode(dest) + ",\"auth_bearer\":" + json.encode("" + cr.bearer) + "}"
+    let dl_raw str = ac_engine("http_download", audio_url, opts)
+    let dl = json.parse(dl_raw)
+    if dl.ok != true {
+        let _u str = tr_set_state(tid, "failed", 0, "", "" + dl.code, "" + dl.message, "", "", "", "")
+        return dl_raw
+    }
+    let sha str = "" + dl.sha256
+    let _u str = tr_set_state(tid, "committed", 100, "", "", "", dest, sha, "", "offline_audio")
+    let _sp str = abs_save_ep_state(key, sid, item_id, episode_id, 0, dest, sha)
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(tid) + ",\"server_id\":" + json.encode(sid) + ",\"item_id\":" + json.encode(item_id) + ",\"episode_id\":" + json.encode(episode_id) + ",\"offline_path\":" + json.encode(dest) + ",\"sha256\":" + json.encode(sha) + "}"
+}
+
+fn abs_save_ep_state(key str, sid str, item_id str, ep_id str, pos_sec int, offline_path str, sha str) str {
+    let _md int = mkdirs(src_root_dir())
+    let p str = abs_state_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.episodes {
+                if n > 0 { items = items + "," }
+                if ("" + it.key) == key {
+                    var op str = offline_path
+                    if op == "" { op = "" + it.offline_path }
+                    var sh str = sha
+                    if sh == "" { sh = "" + it.sha256 }
+                    items = items + "{\"key\":" + json.encode(key) + ",\"server_id\":" + json.encode(sid) + ",\"item_id\":" + json.encode(item_id) + ",\"episode_id\":" + json.encode(ep_id) + ",\"position_sec\":" + pos_sec.to_string() + ",\"offline_path\":" + json.encode(op) + ",\"sha256\":" + json.encode(sh) + "}"
+                    replaced = true
+                } else {
+                    items = items + "{\"key\":" + json.encode("" + it.key) + ",\"server_id\":" + json.encode("" + it.server_id) + ",\"item_id\":" + json.encode("" + it.item_id) + ",\"episode_id\":" + json.encode("" + it.episode_id) + ",\"position_sec\":" + ("" + it.position_sec) + ",\"offline_path\":" + json.encode("" + it.offline_path) + ",\"sha256\":" + json.encode("" + it.sha256) + "}"
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + "{\"key\":" + json.encode(key) + ",\"server_id\":" + json.encode(sid) + ",\"item_id\":" + json.encode(item_id) + ",\"episode_id\":" + json.encode(ep_id) + ",\"position_sec\":" + pos_sec.to_string() + ",\"offline_path\":" + json.encode(offline_path) + ",\"sha256\":" + json.encode(sha) + "}"
+    }
+    let _w int = write_with_backup(p, "{\"version\":1,\"episodes\":[" + items + "]}")
+    return "{\"ok\":true,\"key\":" + json.encode(key) + ",\"position_sec\":" + pos_sec.to_string() + "}"
+}
+
+pub fn abs_progress_set_json(sid str, item_id str, episode_id str, position_sec int) str {
+    if position_sec < 0 { return abs_err("invalid_position", "position_sec must be >= 0") }
+    let key str = sid + ":" + item_id + ":" + episode_id
+    let saved str = abs_save_ep_state(key, sid, item_id, episode_id, position_sec, "", "")
+    // Also best-effort sync to server if reachable
+    let sraw str = abs_find_server_json(sid)
+    if sraw != "" {
+        let s = json.parse(sraw)
+        let cr = json.parse(host_cred_get_json("" + s.cred_ref))
+        var target str = ("" + s.url) + "/api/me/progress/" + item_id
+        if episode_id != "" { target = target + "/" + episode_id }
+        let body str = "{\"currentTime\":" + position_sec.to_string() + "}"
+        let _r str = ac_engine("abs_http", target, "{\"method\":\"PATCH\",\"auth_bearer\":" + json.encode("" + cr.bearer) + ",\"body_json\":" + json.encode(body) + "}")
+    }
+    return saved
+}
+
+pub fn abs_progress_get_json(sid str, item_id str, episode_id str) str {
+    let key str = sid + ":" + item_id + ":" + episode_id
+    let p str = abs_state_path()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"found\":false,\"position_sec\":0,\"offline_path\":\"\"}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.episodes {
+            if ("" + it.key) == key {
+                return "{\"ok\":true,\"found\":true,\"server_id\":" + json.encode(sid) + ",\"item_id\":" + json.encode(item_id) + ",\"episode_id\":" + json.encode(episode_id) + ",\"position_sec\":" + ("" + it.position_sec) + ",\"offline_path\":" + json.encode("" + it.offline_path) + ",\"sha256\":" + json.encode("" + it.sha256) + "}"
+            }
+        }
+    } catch { }
+    return "{\"ok\":true,\"found\":false,\"position_sec\":0,\"offline_path\":\"\"}"
+}

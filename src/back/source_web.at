@@ -1,0 +1,150 @@
+// source_web.at — READER-019 T-04 网页/多章小说剪藏导入与系统分享一次性收件箱（供 READER-021）。
+// 生成无脚本、无事件处理器、无跨域凭证的纯净 EPUB 3，任一选中章节失败零写入。
+
+use pathx: join, mkdirs
+use library: write_with_backup, import_book_named_json
+use assist_common: ac_engine
+use source_transfers: src_root_dir, src_staging_dir, tr_create_or_get, tr_set_state
+
+fn inbox_path() str { return join(src_root_dir(), "share-inbox.json") }
+
+fn wb_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+pub fn web_clip_preview_json(url str) str {
+    let u str = url.trim()
+    if !u.starts_with("http://") && !u.starts_with("https://") {
+        return wb_err("invalid_url", "URL must start with http:// or https://")
+    }
+    return ac_engine("web_clip_preview", u, "{}")
+}
+
+pub fn web_clip_import_json(source_url str, title str, author str, chapters_json str) str {
+    let u str = source_url.trim()
+    if u != "" && !u.starts_with("http://") && !u.starts_with("https://") {
+        return wb_err("invalid_url", "URL must start with http:// or https://")
+    }
+    var nm str = title.trim()
+    if nm == "" { nm = "Web Clip" }
+    var au str = author.trim()
+    if au == "" { au = "Web" }
+    let trec str = tr_create_or_get("web_clip", "web", u, chapters_json, nm)
+    let tobj = json.parse(trec)
+    let tid str = "" + tobj.id
+    if ("" + tobj.state) == "committed" {
+        return "{\"ok\":true,\"idempotent\":true,\"transfer_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode("" + tobj.book_id) + "}"
+    }
+    let _md int = mkdirs(src_staging_dir())
+    let staged str = join(src_staging_dir(), tid + ".epub")
+    var opts str = "{\"title\":" + json.encode(nm)
+    opts = opts + ",\"author\":" + json.encode(au)
+    opts = opts + ",\"source_url\":" + json.encode(u)
+    if chapters_json.trim() != "" && chapters_json.trim() != "[]" {
+        opts = opts + ",\"chapters\":" + chapters_json
+    }
+    opts = opts + "}"
+    let built_raw str = ac_engine("web_clip_epub", staged, opts)
+    let built = json.parse(built_raw)
+    if built.ok != true {
+        let _u str = tr_set_state(tid, "failed", 0, "", "" + built.code, "" + built.message, "", "", "", "")
+        return built_raw
+    }
+    let sha str = "" + built.sha256
+    let ch_cnt int = built.chapter_count
+    let im_raw str = import_book_named_json(staged, au, false, nm + ".epub", nm)
+    let im = json.parse(im_raw)
+    let _del int = File.delete(staged)
+    var bid str = ""
+    if im.code == "ok" {
+        bid = "" + im.book_id
+    } else {
+        if im.code == "duplicate" {
+            bid = "" + im.existing_id
+        } else {
+            let _u str = tr_set_state(tid, "failed", 80, "", "" + im.code, "" + im.message, "", sha, "", "")
+            return im_raw
+        }
+    }
+    let _u str = tr_set_state(tid, "committed", 100, bid, "", "", "", sha, "", "clipped")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode(bid) + ",\"sha256\":" + json.encode(sha) + ",\"chapter_count\":" + ch_cnt.to_string() + ",\"state\":\"committed\"}"
+}
+
+// ── System Share One-Shot Inbox (consumed by READER-021) ──────────────────
+
+pub fn inbox_enqueue_json(url str, title str, operation_id str) str {
+    let u str = url.trim()
+    if !u.starts_with("http://") && !u.starts_with("https://") {
+        return wb_err("invalid_url", "share inbox URL must be http(s)")
+    }
+    var op_id str = operation_id.trim()
+    if op_id == "" { op_id = "sh-" + str.uuid() }
+    let _md int = mkdirs(src_root_dir())
+    let p str = inbox_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.items {
+                if ("" + it.operation_id) == op_id {
+                    var dr_s str = "false"
+                    if it.drained == true { dr_s = "true" }
+                    return "{\"ok\":true,\"idempotent\":true,\"operation_id\":" + json.encode(op_id) + ",\"drained\":" + dr_s + "}"
+                }
+                if n > 0 { items = items + "," }
+                var ds str = "false"
+                if it.drained == true { ds = "true" }
+                items = items + "{\"operation_id\":" + json.encode("" + it.operation_id) + ",\"url\":" + json.encode("" + it.url) + ",\"title\":" + json.encode("" + it.title) + ",\"drained\":" + ds + ",\"book_id\":" + json.encode("" + it.book_id) + "}"
+                n = n + 1
+            }
+        } catch { }
+    }
+    if n > 0 { items = items + "," }
+    items = items + "{\"operation_id\":" + json.encode(op_id) + ",\"url\":" + json.encode(u) + ",\"title\":" + json.encode(title) + ",\"drained\":false,\"book_id\":\"\"}"
+    let _w int = write_with_backup(p, "{\"version\":1,\"items\":[" + items + "]}")
+    return "{\"ok\":true,\"idempotent\":false,\"operation_id\":" + json.encode(op_id) + ",\"url\":" + json.encode(u) + "}"
+}
+
+pub fn inbox_list_json() str {
+    let p str = inbox_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"items\":[]}" }
+    return fs.read_text(p)
+}
+
+pub fn inbox_drain_json() str {
+    let p str = inbox_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"drained\":0,\"items\":[]}" }
+    var d = null
+    try { d = json.parse(fs.read_text(p)) } catch { return wb_err("corrupt_inbox", "share inbox unreadable") }
+    var new_items str = ""
+    var n int = 0
+    var drained int = 0
+    var results str = ""
+    var rn int = 0
+    for it in d.items {
+        var was_d bool = it.drained == true
+        var bid str = "" + it.book_id
+        if !was_d {
+            let cr_raw str = web_clip_import_json("" + it.url, "" + it.title, "Share Inbox", "[]")
+            let cr = json.parse(cr_raw)
+            if cr.ok == true {
+                was_d = true
+                bid = "" + cr.book_id
+                drained = drained + 1
+            }
+            if rn > 0 { results = results + "," }
+            var ok_s str = "false"
+            if cr.ok == true { ok_s = "true" }
+            results = results + "{\"operation_id\":" + json.encode("" + it.operation_id) + ",\"ok\":" + ok_s + ",\"book_id\":" + json.encode(bid) + "}"
+            rn = rn + 1
+        }
+        if n > 0 { new_items = new_items + "," }
+        var ds str = "false"
+        if was_d { ds = "true" }
+        new_items = new_items + "{\"operation_id\":" + json.encode("" + it.operation_id) + ",\"url\":" + json.encode("" + it.url) + ",\"title\":" + json.encode("" + it.title) + ",\"drained\":" + ds + ",\"book_id\":" + json.encode(bid) + "}"
+        n = n + 1
+    }
+    let _w int = write_with_backup(p, "{\"version\":1,\"items\":[" + new_items + "]}")
+    return "{\"ok\":true,\"drained\":" + drained.to_string() + ",\"results\":[" + results + "]}"
+}

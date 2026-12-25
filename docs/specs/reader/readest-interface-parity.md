@@ -178,3 +178,13 @@ Vue 等待文档挂载的请求保留 1200 毫秒，PDF 宿主页首次装载超
 - 双端与视口：`--profile vue` 覆盖 1200×800 明暗、375×812 窄屏无横向溢出及 CJK IME 组合事件；`--profile vm` 驱动真实桌面 AV（WebView2）预编译路由并留存 `av-evidence.json` 与实机截图。
 
 **已知边界（Plan §10）**：手写笔迹锚、校对正则替换与 OS 级深链协议注册分别保留至后续专项与 `READER-021`。
+
+## READER-019 SD-03 图 12 与图 20 书源、传输与恢复界面
+
+- **书架（`bookshelf.at`）**：实现 `#sources-panel`（文件夹导入 / 在线书库 / 传输与剪藏）、`#folder-grant-modal` 目录授权确认与 `#transfer-cancel-modal` 取消传输确认，支持桌面 1200×800（明暗双主题）、窄屏 480×900 无横向溢出及中文 IME 组合输入。
+- **偏好设置（`settings.at`）**：实现 `#backup-panel`（备份、恢复与数据管理），包含创建整库备份、预检备份、确认恢复到新目录、失败警示横幅 `#backup-preflight-error`（固定文案「校验失败 · 原书库未改动」）、查看当前数据根、迁移预检/确认及可重建缓存扫描/清理。明确注明「共享笔记由 Notes 管理，凭据与缓存不进入备份」。
+- **双端与实机证据**：
+  - Vue：`docs/plans/evidence/019/gate-vue/`（9/9 PASS，10.088s，含 `v06-sources-desktop-1200x800.png`、`v06-sources-dark-1200x800.png`、`v06-sources-narrow-480x900.png`、`v06-backup-desktop-1200x800.png`、`v06-backup-dark-1200x800.png`）。
+  - VM 桌面 AV（WebView2）：`docs/plans/evidence/019/gate-vm/`（`V-06c PASS`，6.266s，含 `av-evidence.json` 与 `v06-vm-av-desktop.png`）。
+  - 既有导入回归：`docs/plans/evidence/019/gate-import/results.json`（30/30 PASS）。
+- **已知边界（Plan §10）**：维持受管副本语义；登录态剪藏、浏览器扩展、邮件、Calibre 直推插件、付费可信配对、凭据同步与 OS 级系统分享接收端（由 `READER-021` 接管）仍为显式后续差距。

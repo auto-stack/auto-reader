@@ -289,7 +289,7 @@ fn zip_batch_result_lines(resp_str str) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsMode(str), GsSearch, GsOpen(str, int, int), RefreshMeta, UndoLastBatch }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsMode(str), GsSearch, GsOpen(str, int, int), RefreshMeta, UndoLastBatch, ToggleSources, SrcTab(str), SrcFolderPath(str), SrcFolderGrantAsk, SrcFolderGrantCancel, SrcFolderGrantConfirm, SrcFolderToggleSub, SrcFolderPreview(str), SrcFolderImport(str), SrcFolderWatch(str, bool), SrcFolderRevoke(str), SrcRetryGroup(str), SrcOpdsName(str), SrcOpdsUrl(str), SrcOpdsAdd, SrcOpdsBrowse(str, str), SrcOpdsDownload(str, str, str, str, str), SrcOpdsSubSync(str), SrcWebUrl(str), SrcWebPreview, SrcWebImport, SrcTrRefresh, SrcTrCancelAsk(str), SrcTrCancelAbort, SrcTrCancelOk, SrcTrRetry(str), SrcLsAccept(str), SrcLsReject(str) }
 
     model {
         var picker_open bool = false
@@ -348,6 +348,25 @@ widget bookshelf {
         var gs_note str = ""
         var meta_refresh_note str = ""
         var last_undo_token str = ""
+        var src_open bool = false
+        var src_tab str = "folders"
+        var src_folder_path str = ""
+        var src_folder_sub bool = true
+        var src_grant_modal bool = false
+        var src_folders = []
+        var src_note str = ""
+        var src_opds_name str = ""
+        var src_opds_url str = ""
+        var src_opds_list = []
+        var src_opds_entries = []
+        var src_opds_cur_cid str = ""
+        var src_opds_next str = ""
+        var src_web_url str = ""
+        var src_web_title str = ""
+        var src_web_chapters = []
+        var src_web_skip_urls str = ""
+        var src_transfers = []
+        var src_cancel_tid str = ""
     }
 
     view {
@@ -369,6 +388,11 @@ widget bookshelf {
                 }
                 row {
                     style: "items-center gap-2 flex-wrap max-w-full"
+                    button {
+                        onclick: .ToggleSources
+                        style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent whitespace-nowrap"
+                        text "书源与传输" {}
+                    }
                     button {
                         onclick: .ToggleGlobalSearch
                         style: "px-3 py-2 border border-border rounded-lg text-sm text-foreground hover:bg-accent"
@@ -413,6 +437,309 @@ widget bookshelf {
 
             if .meta_refresh_note != "" {
                 text .meta_refresh_note { style: "text-xs text-muted-foreground shrink-0" }
+            }
+            if .src_open {
+                col {
+                    id: "sources-panel"
+                    style: "p-4 rounded-xl border border-border bg-card text-card-foreground gap-3 shadow-lg shrink-0"
+                    row {
+                        style: "items-center justify-between gap-2 flex-wrap"
+                        text "书源与传输" { style: "text-base font-serif font-semibold text-foreground" }
+                        row {
+                            style: "gap-2 flex-wrap"
+                            button {
+                                onclick: .SrcTab("folders")
+                                style: if .src_tab == "folders" { "px-3 py-1 rounded-lg text-xs bg-primary text-primary-foreground" } else { "px-3 py-1 rounded-lg text-xs border border-border text-foreground hover:bg-accent" }
+                                text "文件夹导入" {}
+                            }
+                            button {
+                                onclick: .SrcTab("opds")
+                                style: if .src_tab == "opds" { "px-3 py-1 rounded-lg text-xs bg-primary text-primary-foreground" } else { "px-3 py-1 rounded-lg text-xs border border-border text-foreground hover:bg-accent" }
+                                text "在线书库" {}
+                            }
+                            button {
+                                onclick: .SrcTab("transfers")
+                                style: if .src_tab == "transfers" { "px-3 py-1 rounded-lg text-xs bg-primary text-primary-foreground" } else { "px-3 py-1 rounded-lg text-xs border border-border text-foreground hover:bg-accent" }
+                                text "传输与剪藏" {}
+                            }
+                        }
+                    }
+                    if .src_note != "" {
+                        text .src_note { style: "text-xs text-muted-foreground" }
+                    }
+                    if .src_tab == "folders" {
+                        col {
+                            style: "gap-2"
+                            row {
+                                style: "gap-2 items-center flex-wrap"
+                                input {
+                                    value: .src_folder_path
+                                    oninput: .SrcFolderPath
+                                    placeholder: "输入要授权的本地文件夹路径"
+                                    style: "flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-border bg-background text-sm text-foreground"
+                                }
+                                button {
+                                    onclick: .SrcFolderToggleSub
+                                    style: "px-2.5 py-1.5 rounded-lg border border-border text-xs text-foreground"
+                                    if .src_folder_sub {
+                                        text "包含子目录：开" {}
+                                    } else {
+                                        text "包含子目录：关" {}
+                                    }
+                                }
+                                button {
+                                    onclick: .SrcFolderGrantAsk
+                                    style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+                                    text "授权目录" {}
+                                }
+                            }
+                            if .src_grant_modal {
+                                col {
+                                    id: "folder-grant-modal"
+                                    style: "p-3 rounded-lg border border-border bg-muted/40 gap-2"
+                                    text "目录授权（只读副本，绝不删除原目录文件）" { style: "text-sm font-medium text-foreground" }
+                                    text .src_folder_path { style: "text-xs text-muted-foreground break-all" }
+                                    row {
+                                        style: "gap-2"
+                                        button {
+                                            onclick: .SrcFolderGrantConfirm
+                                            style: "px-3 py-1 rounded-lg text-xs bg-primary text-primary-foreground"
+                                            text "允许访问" {}
+                                        }
+                                        button {
+                                            onclick: .SrcFolderGrantCancel
+                                            style: "px-3 py-1 rounded-lg text-xs border border-border text-foreground"
+                                            text "取消" {}
+                                        }
+                                    }
+                                }
+                            }
+                            for fd in .src_folders {
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
+                                    col {
+                                        text fd.name { style: "text-sm font-medium text-foreground" }
+                                        text fd.root { style: "text-xs text-muted-foreground break-all" }
+                                    }
+                                    row {
+                                        style: "gap-1.5 flex-wrap items-center"
+                                        button {
+                                            onclick: .SrcFolderPreview(fd.id)
+                                            style: "px-2 py-1 rounded border border-border text-xs text-foreground whitespace-nowrap"
+                                            text "预览" {}
+                                        }
+                                        button {
+                                            onclick: .SrcFolderImport(fd.id)
+                                            style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs whitespace-nowrap"
+                                            text "开始导入" {}
+                                        }
+                                        if fd.watch == true {
+                                            button {
+                                                onclick: .SrcFolderWatch(fd.id, false)
+                                                style: "px-2 py-1 rounded border border-border text-xs text-foreground whitespace-nowrap"
+                                                text "关闭监视" {}
+                                            }
+                                        } else {
+                                            button {
+                                                onclick: .SrcFolderWatch(fd.id, true)
+                                                style: "px-2 py-1 rounded border border-border text-xs text-foreground whitespace-nowrap"
+                                                text "开启监视" {}
+                                            }
+                                        }
+                                        button {
+                                            onclick: .SrcFolderRevoke(fd.id)
+                                            style: "px-2 py-1 rounded border border-destructive/50 text-xs text-destructive whitespace-nowrap"
+                                            text "撤销授权" {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if .src_tab == "opds" {
+                        col {
+                            style: "gap-2"
+                            row {
+                                style: "gap-2 items-center flex-wrap"
+                                input {
+                                    value: .src_opds_name
+                                    oninput: .SrcOpdsName
+                                    placeholder: "书库名称（如 Calibre）"
+                                    style: "w-44 px-3 py-1.5 rounded-lg border border-border bg-background text-sm text-foreground"
+                                }
+                                input {
+                                    value: .src_opds_url
+                                    oninput: .SrcOpdsUrl
+                                    placeholder: "OPDS / Calibre URL (http://...)"
+                                    style: "flex-1 min-w-[200px] px-3 py-1.5 rounded-lg border border-border bg-background text-sm text-foreground"
+                                }
+                                button {
+                                    onclick: .SrcOpdsAdd
+                                    style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+                                    text "添加书库" {}
+                                }
+                            }
+                            for cat in .src_opds_list {
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
+                                    col {
+                                        text cat.name { style: "text-sm font-medium text-foreground" }
+                                        text cat.url { style: "text-xs text-muted-foreground break-all" }
+                                    }
+                                    row {
+                                        style: "gap-1.5"
+                                        button {
+                                            onclick: .SrcOpdsBrowse(cat.id, "")
+                                            style: "px-2 py-1 rounded border border-border text-xs text-foreground"
+                                            text "浏览" {}
+                                        }
+                                        button {
+                                            onclick: .SrcOpdsSubSync(cat.id)
+                                            style: "px-2 py-1 rounded border border-border text-xs text-foreground"
+                                            text "订阅更新" {}
+                                        }
+                                    }
+                                }
+                            }
+                            for en in .src_opds_entries {
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg bg-muted/30"
+                                    col {
+                                        text en.title { style: "text-sm text-foreground" }
+                                        text en.author { style: "text-xs text-muted-foreground" }
+                                    }
+                                    if en.pse_url != "" {
+                                        text "在线流式" { style: "text-xs px-2 py-0.5 rounded border border-border text-muted-foreground" }
+                                    } else {
+                                        button {
+                                            onclick: .SrcOpdsDownload(.src_opds_cur_cid, en.id, en.title, en.acquisition_url, en.acquisition_type)
+                                            style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                            text "下载入库" {}
+                                        }
+                                    }
+                                }
+                            }
+                            if .src_opds_next != "" {
+                                row {
+                                    style: "justify-end"
+                                    button {
+                                        onclick: .SrcOpdsBrowse(.src_opds_cur_cid, .src_opds_next)
+                                        style: "px-3 py-1 rounded-lg border border-border text-xs text-foreground hover:bg-accent"
+                                        text "下一页" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if .src_tab == "transfers" {
+                        col {
+                            style: "gap-2"
+                            row {
+                                style: "gap-2 items-center flex-wrap"
+                                input {
+                                    value: .src_web_url
+                                    oninput: .SrcWebUrl
+                                    placeholder: "网页或小说目录 URL (http://...)"
+                                    style: "flex-1 min-w-[220px] px-3 py-1.5 rounded-lg border border-border bg-background text-sm text-foreground"
+                                }
+                                button {
+                                    onclick: .SrcWebPreview
+                                    style: "px-2.5 py-1.5 rounded-lg border border-border text-xs text-foreground"
+                                    text "预览网页" {}
+                                }
+                                button {
+                                    onclick: .SrcWebImport
+                                    style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground"
+                                    text "剪藏入库" {}
+                                }
+                                button {
+                                    onclick: .SrcTrRefresh
+                                    style: "px-2.5 py-1.5 rounded-lg border border-border text-xs text-foreground"
+                                    text "刷新队列" {}
+                                }
+                            }
+                            for ch in .src_web_chapters {
+                                row {
+                                    style: "items-center justify-between gap-2 px-2 py-1 rounded border border-border/60"
+                                    button {
+                                        onclick: .SrcWebToggleChapter(ch.url)
+                                        style: if .src_web_skip_urls.find("|" + ch.url + "|") >= 0 { "px-2 py-0.5 rounded border border-border text-xs text-muted-foreground" } else { "px-2 py-0.5 rounded bg-primary/15 border border-primary/40 text-xs text-foreground" }
+                                        if .src_web_skip_urls.find("|" + ch.url + "|") >= 0 {
+                                            text f"未选 · ${ch.title}" {}
+                                        } else {
+                                            text f"已选 · ${ch.title}" {}
+                                        }
+                                    }
+                                }
+                            }
+                            if .src_cancel_tid != "" {
+                                col {
+                                    id: "transfer-cancel-modal"
+                                    style: "p-3 rounded-lg border border-destructive/40 bg-destructive/10 gap-2"
+                                    text "取消传输？已完成的书籍仍会保留在书架。" { style: "text-sm text-foreground" }
+                                    row {
+                                        style: "gap-2"
+                                        button {
+                                            onclick: .SrcTrCancelOk
+                                            style: "px-3 py-1 rounded-lg text-xs bg-destructive text-destructive-foreground"
+                                            text "确认取消" {}
+                                        }
+                                        button {
+                                            onclick: .SrcTrCancelAbort
+                                            style: "px-3 py-1 rounded-lg text-xs border border-border text-foreground"
+                                            text "继续传输" {}
+                                        }
+                                    }
+                                }
+                            }
+                            for tr in .src_transfers {
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
+                                    col {
+                                        text tr.title { style: "text-sm text-foreground font-medium" }
+                                        text f"${tr.source_kind} · ${tr.state} · ${tr.progress}%" { style: "text-xs text-muted-foreground" }
+                                    }
+                                    row {
+                                        style: "gap-1.5 flex-wrap"
+                                        if tr.state == "verified" && tr.source_kind == "localsend" {
+                                            button {
+                                                onclick: .SrcLsAccept(tr.id)
+                                                style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                                text "接收" {}
+                                            }
+                                            button {
+                                                onclick: .SrcLsReject(tr.id)
+                                                style: "px-2 py-1 rounded border border-destructive/50 text-xs text-destructive"
+                                                text "拒收" {}
+                                            }
+                                        }
+                                        if tr.state == "imported_group_pending" {
+                                            button {
+                                                onclick: .SrcRetryGroup(tr.id)
+                                                style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                                text "重试分组" {}
+                                            }
+                                        }
+                                        if tr.state == "failed" || tr.state == "paused" {
+                                            button {
+                                                onclick: .SrcTrRetry(tr.id)
+                                                style: "px-2 py-1 rounded border border-border text-xs text-foreground"
+                                                text "重试" {}
+                                            }
+                                        }
+                                        if tr.state != "committed" && tr.state != "cancelled" && tr.state != "rejected" {
+                                            button {
+                                                onclick: .SrcTrCancelAsk(tr.id)
+                                                style: "px-2 py-1 rounded border border-border text-xs text-muted-foreground"
+                                                text "取消" {}
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             if .gs_open {
                 col {
@@ -1880,6 +2207,257 @@ widget bookshelf {
         }
         .DeleteReal(book_id str) -> {
             store.RemoveReal(book_id)
+        }
+        .ToggleSources -> {
+            .src_open = !.src_open
+            if .src_open {
+                try {
+                    let fr = json.parse(unwrap_resp(Http.get("/api/library/sources/folders")))
+                    if fr.ok == true { .src_folders = fr.folders }
+                } catch { }
+                try {
+                    let or1 = json.parse(unwrap_resp(Http.get("/api/library/sources/opds")))
+                    if or1.ok == true { .src_opds_list = or1.catalogs }
+                } catch { }
+                try {
+                    let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                    if tr1.ok == true { .src_transfers = tr1.transfers }
+                } catch { }
+            }
+        }
+        .SrcTab(tab str) -> {
+            .src_tab = tab
+        }
+        .SrcFolderPath(v str) -> {
+            .src_folder_path = v
+        }
+        .SrcFolderToggleSub -> {
+            .src_folder_sub = !.src_folder_sub
+        }
+        .SrcFolderGrantAsk -> {
+            if .src_folder_path.trim() == "" {
+                .src_note = "请先填写文件夹路径"
+                return
+            }
+            .src_grant_modal = true
+        }
+        .SrcFolderGrantCancel -> {
+            .src_grant_modal = false
+        }
+        .SrcFolderGrantConfirm -> {
+            .src_grant_modal = false
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/grant", json.from_value({ root: .src_folder_path, name: "", include_subfolders: .src_folder_sub, watch: false, formats_json: "[]" }))))
+                if r.ok == true {
+                    .src_note = "已授权目录：" + ("" + r.folder.root)
+                    let fr = json.parse(unwrap_resp(Http.get("/api/library/sources/folders")))
+                    if fr.ok == true { .src_folders = fr.folders }
+                } else {
+                    .src_note = "授权失败：" + ("" + r.message)
+                }
+            } catch {
+                .src_note = "授权请求失败"
+            }
+        }
+        .SrcFolderPreview(fid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/preview", json.from_value({ folder_id: fid, formats_json: "[]" }))))
+                if r.ok == true {
+                    .src_note = f"预览完成：发现 ${r.candidates.len()} 个可导入项目，跳过 ${r.skipped.len()} 项"
+                } else {
+                    .src_note = "预览失败：" + ("" + r.message)
+                }
+            } catch {
+                .src_note = "预览请求失败"
+            }
+        }
+        .SrcFolderImport(fid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/import", json.from_value({ folder_id: fid, formats_json: "[]", group_by_tree: true }))))
+                if r.ok == true {
+                    .src_note = f"导入完成：新增 ${r.imported}，重复 ${r.duplicates}，失败 ${r.failed}，分组待重试 ${r.group_pending}"
+                    store.Reload()
+                    let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                    if tr1.ok == true { .src_transfers = tr1.transfers }
+                } else {
+                    .src_note = "导入失败：" + ("" + r.message)
+                }
+            } catch {
+                .src_note = "导入请求失败"
+            }
+        }
+        .SrcFolderWatch(fid str, w bool) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/watch", json.from_value({ folder_id: fid, watch: w }))))
+                if r.ok == true {
+                    let fr = json.parse(unwrap_resp(Http.get("/api/library/sources/folders")))
+                    if fr.ok == true { .src_folders = fr.folders }
+                    .src_note = if w { "已开启文件夹监视" } else { "已关闭文件夹监视" }
+                } else {
+                    .src_note = "切换监视失败：" + ("" + r.message)
+                }
+            } catch { }
+        }
+        .SrcFolderRevoke(fid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/revoke", json.from_value({ folder_id: fid }))))
+                if r.ok == true {
+                    let fr = json.parse(unwrap_resp(Http.get("/api/library/sources/folders")))
+                    if fr.ok == true { .src_folders = fr.folders }
+                    .src_note = "已撤销目录授权（已入库书籍与原件保留）"
+                }
+            } catch { }
+        }
+        .SrcRetryGroup(tid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/retry-group", json.from_value({ transfer_id: tid }))))
+                if r.ok == true {
+                    .src_note = "分组重试成功"
+                    let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                    if tr1.ok == true { .src_transfers = tr1.transfers }
+                } else {
+                    .src_note = "分组重试失败：" + ("" + r.message)
+                }
+            } catch { }
+        }
+        .SrcOpdsName(v str) -> { .src_opds_name = v }
+        .SrcOpdsUrl(v str) -> { .src_opds_url = v }
+        .SrcOpdsAdd -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/opds/add", json.from_value({ name: .src_opds_name, url: .src_opds_url, kind: "opds", auth_user: "", auth_pass: "", auth_bearer: "", subscribed: false }))))
+                if r.ok == true {
+                    .src_note = "已添加在线书库"
+                    let or1 = json.parse(unwrap_resp(Http.get("/api/library/sources/opds")))
+                    if or1.ok == true { .src_opds_list = or1.catalogs }
+                } else {
+                    .src_note = "添加失败：" + ("" + r.message)
+                }
+            } catch { }
+        }
+        .SrcOpdsBrowse(cid str, purl str) -> {
+            .src_opds_cur_cid = cid
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/opds/browse", json.from_value({ catalog_id: cid, page_url: purl, seen_urls_json: "[]" }))))
+                if r.ok == true {
+                    .src_opds_entries = r.entries
+                    .src_opds_next = "" + r.next_url
+                    .src_note = "已加载目录：" + ("" + r.title)
+                } else {
+                    .src_note = "加载失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .SrcOpdsDownload(cid str, eid str, title str, aurl str, aty str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/opds/download", json.from_value({ catalog_id: cid, entry_id: eid, title: title, acquisition_url: aurl, acquisition_type: aty }))))
+                if r.ok == true {
+                    .src_note = "已下载入库：" + title
+                    store.Reload()
+                } else {
+                    .src_note = "下载失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .SrcOpdsSubSync(cid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/opds/subscribe-sync", json.from_value({ catalog_id: cid }))))
+                if r.ok == true {
+                    .src_note = f"订阅同步完成：新增 ${r.added}，跳过 ${r.skipped}，失败 ${r.failed}"
+                    store.Reload()
+                } else {
+                    .src_note = "同步失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .SrcWebUrl(v str) -> { .src_web_url = v }
+        .SrcWebPreview -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/web/preview", json.from_value({ url: .src_web_url }))))
+                if r.ok == true {
+                    .src_web_title = "" + r.title
+                    .src_web_chapters = r.chapters
+                    .src_web_skip_urls = ""
+                    .src_note = "网页预览：" + .src_web_title
+                } else {
+                    .src_note = "预览失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .SrcWebToggleChapter(u str) -> {
+            let tok str = "|" + u + "|"
+            if .src_web_skip_urls.find(tok) >= 0 {
+                .src_web_skip_urls = .src_web_skip_urls.replace(tok, "")
+            } else {
+                .src_web_skip_urls = .src_web_skip_urls + tok
+            }
+        }
+        .SrcWebImport -> {
+            var ch_items str = ""
+            var ch_n int = 0
+            for ch in .src_web_chapters {
+                let cu str = "" + ch.url
+                if .src_web_skip_urls.find("|" + cu + "|") < 0 {
+                    if ch_n > 0 { ch_items = ch_items + "," }
+                    ch_items = ch_items + json.stringify(json.from_value({ title: ch.title, url: cu }), null, 0)
+                    ch_n = ch_n + 1
+                }
+            }
+            var ch_json str = "[]"
+            if ch_n > 0 { ch_json = "[" + ch_items + "]" }
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/web/import", json.from_value({ source_url: .src_web_url, title: .src_web_title, author: "Web", chapters_json: ch_json }))))
+                if r.ok == true {
+                    .src_note = "已剪藏入库"
+                    store.Reload()
+                    let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                    if tr1.ok == true { .src_transfers = tr1.transfers }
+                } else {
+                    .src_note = "剪藏失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .SrcTrRefresh -> {
+            try {
+                let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                if tr1.ok == true { .src_transfers = tr1.transfers }
+            } catch { }
+        }
+        .SrcTrCancelAsk(tid str) -> { .src_cancel_tid = tid }
+        .SrcTrCancelAbort -> { .src_cancel_tid = "" }
+        .SrcTrCancelOk -> {
+            let tid str = .src_cancel_tid
+            .src_cancel_tid = ""
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/transfers/cancel", json.from_value({ transfer_id: tid }))))
+                .src_note = if r.ok == true { "已取消传输（已完成书籍保留）" } else { "取消失败：" + ("" + r.message) }
+                let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                if tr1.ok == true { .src_transfers = tr1.transfers }
+            } catch { }
+        }
+        .SrcTrRetry(tid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/transfers/retry", json.from_value({ transfer_id: tid }))))
+                .src_note = if r.ok == true { "已重新加入队列" } else { "重试失败：" + ("" + r.message) }
+                let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                if tr1.ok == true { .src_transfers = tr1.transfers }
+            } catch { }
+        }
+        .SrcLsAccept(tid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/localsend/accept", json.from_value({ transfer_id: tid }))))
+                .src_note = if r.ok == true { "已接收并入库" } else { "接收失败：" + ("" + r.message) }
+                store.Reload()
+                let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                if tr1.ok == true { .src_transfers = tr1.transfers }
+            } catch { }
+        }
+        .SrcLsReject(tid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/localsend/reject", json.from_value({ transfer_id: tid }))))
+                .src_note = if r.ok == true { "已拒收（未入库）" } else { "拒收失败：" + ("" + r.message) }
+                let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
+                if tr1.ok == true { .src_transfers = tr1.transfers }
+            } catch { }
         }
     }
 }

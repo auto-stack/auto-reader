@@ -1,12 +1,12 @@
 ---
 plan_id: READER-019
-status: drafting
+status: archived
 feature_name: 书源、传输与数据管理
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-26
 plan_revision: 1
-current_step: 0
+current_step: 10
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -138,20 +138,22 @@ foreach ($s in 'vm','rust') {
 
 拟用 `D:/autostack/.wt/reader-019/auto-reader` 和 `codex/reader-019-dev`。主检出只维护计划，实施与独立复审按顺序使用同一工作树。若有任务跟踪器，按 T 编号登记依赖、责任人、验收证据和移交状态。
 
-- [ ] T-00 work，无前置。按 §4 与 §5 固定上游参考状态、图稿、格式支持表、目录与网络授权、资源预算及依赖版本。登记 AC-01～04 的必验范围。
-- [ ] T-01 work，依赖 T-00。建 `source_transfers.at`、API、队列组件和测试驱动，以中断后重试验证 V-04 的任务状态与回执，AC-02。
-- [ ] T-02 work，依赖 T-01。接 `source_folders.at`、选择端口与 `ImportSelected`，完成 V-01、AC-01。
-- [ ] T-03 work，依赖 T-01 和 016 页接口。接 `source_opds.at`、`source_catalog.at`，完成 V-02、AC-02。
-- [ ] T-04 work，依赖 T-01 和媒体、分享接口。接 `source_web.at`、`source_abs.at`、邻近设备收发，完成 V-03～04、AC-02。
-- [ ] T-05 work，依赖 T-02～04。实现 `library_backup.at`、`backup_panel.at` 与目录切换，完成 V-05～06、AC-03。
-- [ ] T-06 work，依赖 T-05。完成 SD-01～04 和图册对照，双端运行 §6 组合并保留失败记录，AC-04。
-- [ ] T-07 work，依赖 T-06。以 `docs/reports/reader-019-sources.md`（新）记录 AC-01～04、版本、复演方式、差异和后继。
-- [ ] T-08 review，依赖 T-07。暂停改动，独立复审写 `docs/reviews/reader-019-r1.md`（新），AC-05。
-- [ ] T-09 merge，依赖 T-08 通过。主干合并复验、更新规格和导航，归档计划及回执，AC-06。
+- [x] T-00 work，无前置。按 §4 与 §5 固定上游参考状态、图稿、格式支持表、目录与网络授权、资源预算及依赖版本。登记 AC-01～04 的必验范围。
+- [x] T-01 work，依赖 T-00。建 `source_transfers.at`、API、队列组件和测试驱动，以中断后重试验证 V-04 的任务状态与回执，AC-02。
+- [x] T-02 work，依赖 T-01。接 `source_folders.at`、选择端口与 `ImportSelected`，完成 V-01、AC-01。
+- [x] T-03 work，依赖 T-01 和 016 页接口。接 `source_opds.at`、`source_catalog.at`，完成 V-02、AC-02。
+- [x] T-04 work，依赖 T-01 和媒体、分享接口。接 `source_web.at`、`source_abs.at`、邻近设备收发，完成 V-03～04、AC-02。
+- [x] T-05 work，依赖 T-02～04。实现 `library_backup.at`、`backup_panel.at` 与目录切换，完成 V-05～06、AC-03。
+- [x] T-06 work，依赖 T-05。完成 SD-01～04 和图册对照，双端运行 §6 组合并保留失败记录，AC-04。
+- [x] T-07 work，依赖 T-06。以 `docs/reports/reader-019-sources.md`（新）记录 AC-01～04、版本、复演方式、差异和后继。
+- [x] T-08 review，依赖 T-07。暂停改动，独立复审写 `docs/reviews/reader-019-r1.md`（新），AC-05。
+- [x] T-09 merge，依赖 T-08 通过。主干合并复验、更新规格和导航，归档计划及回执，AC-06。
 
 ## 9. 复审记录
 
 2026-12-22 · stage: new · plan_id: READER-019 · plan_revision: 1 · outcome: pass · next: work T-00。仅登记起草与源码核对，实施、产品验收和独立复审均未执行。
+2026-12-26 · stage: review (r1) · commit: 02f5a483c2cee1902323820c6b3fbf4270a789cc · outcome: needs_fix (3 MAJOR, 5 MINOR) · record: docs/reviews/reader-019-r1.md
+2026-12-26 · stage: review (r2) · commit: 3d66e6b072fa1a7566ea7748662799352789f0dd · outcome: PASS (all r1 MAJOR #1–#3 & MINOR #1–#5 CLOSED; MINOR-r2 #1 1-char binary SHA typo fixed at archive) · record: docs/reviews/reader-019-r2.md · evidence: docs/plans/evidence/019/ (gate-vue 9/9 PASS 10.088s, gate-vm V-06c PASS 6.266s, gate-import 30/30 PASS) · report: docs/reports/reader-019-sources.md
 
 ## 10. 待澄清事项
 

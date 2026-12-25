@@ -140,7 +140,7 @@ fn sd_voice_label_of(rows List, vid str) str {
     return ""
 }
 widget settings {
-    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep }
+    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep, BkZipPath(str), BkTargetDir(str), BkCreate, BkPreflight, BkRestore, BkRootRefresh, BkMigratePreview, BkMigrateConfirm, BkCacheScan, BkCacheClear }
 
     model {
         var font_size str = "medium"
@@ -209,6 +209,14 @@ widget settings {
         var vc_sleep_label str = "睡眠定时：无"
         var vc_status str = ""
         var vc_audio_url str = ""
+        var bk_zip_path str = ""
+        var bk_target_dir str = ""
+        var bk_status str = ""
+        var bk_preflight_summary str = ""
+        var bk_preflight_ok bool = false
+        var bk_preflight_err str = ""
+        var bk_root_info str = ""
+        var bk_cache_info str = ""
     }
 
     view {
@@ -797,6 +805,108 @@ widget settings {
                         }
                     }
                     text .vc_status { style: "text-xs text-muted-foreground" }
+                }
+            }
+
+            // READER-019 T-05: 备份、恢复与数据管理（图 12 右下 + 图 20 左下）
+            col {
+                id: "backup-panel"
+                style: "gap-4 pt-6 border-t border-border"
+                col {
+                    text "备份、恢复与数据管理" { style: "text-xl font-serif font-bold text-foreground" }
+                    text "仅备份 Reader 持有数据（受管原件、分组、进度、书签、本地批注与偏好）。共享笔记由 Notes 管理，凭据与缓存不进入备份。" { style: caption_text }
+                }
+                col {
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "整库备份与隔离恢复" { style: settings_label }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        input {
+                            value: .bk_zip_path
+                            oninput: .BkZipPath
+                            placeholder: "备份 ZIP 文件路径（创建时留空使用默认目录）"
+                            style: "flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        button {
+                            onclick: .BkCreate
+                            style: "px-3 py-2 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+                            text "创建整库备份" {}
+                        }
+                    }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        input {
+                            value: .bk_target_dir
+                            oninput: .BkTargetDir
+                            placeholder: "恢复或迁移的新空目录路径（不覆盖原库）"
+                            style: "flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        button {
+                            onclick: .BkPreflight
+                            style: kb_row_btn
+                            text "预检备份" {}
+                        }
+                        button {
+                            onclick: .BkRestore
+                            style: "px-3 py-2 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+                            text "确认恢复到新目录" {}
+                        }
+                    }
+                    if .bk_preflight_summary != "" {
+                        text .bk_preflight_summary { style: "text-xs text-foreground" }
+                    }
+                    if .bk_preflight_err != "" {
+                        col {
+                            id: "backup-preflight-error"
+                            style: "p-3 rounded-lg border border-destructive/40 bg-destructive/10 gap-1"
+                            text "校验失败 · 原书库未改动" { style: "text-sm font-semibold text-destructive" }
+                            text .bk_preflight_err { style: "text-xs text-foreground break-all" }
+                        }
+                    }
+                    if .bk_status != "" {
+                        text .bk_status { style: "text-xs text-muted-foreground break-all" }
+                    }
+                }
+                col {
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    row {
+                        style: "items-center justify-between flex-wrap gap-2"
+                        text "数据目录迁移与可重建缓存" { style: settings_label }
+                        button {
+                            onclick: .BkRootRefresh
+                            style: kb_row_btn
+                            text "查看当前数据根" {}
+                        }
+                    }
+                    if .bk_root_info != "" {
+                        text .bk_root_info { style: "text-xs text-muted-foreground break-all" }
+                    }
+                    row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .BkMigratePreview
+                            style: kb_row_btn
+                            text "迁移预检" {}
+                        }
+                        button {
+                            onclick: .BkMigrateConfirm
+                            style: kb_row_btn
+                            text "确认迁移（保留原库）" {}
+                        }
+                        button {
+                            onclick: .BkCacheScan
+                            style: kb_row_btn
+                            text "扫描可重建缓存" {}
+                        }
+                        button {
+                            onclick: .BkCacheClear
+                            style: "px-3 py-1.5 rounded-lg text-xs border border-border text-foreground hover:bg-accent"
+                            text "清理缓存" {}
+                        }
+                    }
+                    if .bk_cache_info != "" {
+                        text .bk_cache_info { style: "text-xs text-muted-foreground" }
+                    }
                 }
             }
 
@@ -1458,5 +1568,97 @@ widget settings {
             __ap_432_1 = __ap_432_1 + sl.to_string()
             __ap_432_1 = __ap_432_1 + "}"
             let _s str = sd_post_ij("/api/reader/assist/settings", __ap_432_1)
-        }    }
+        }
+        .BkZipPath(v str) -> { .bk_zip_path = v }
+        .BkTargetDir(v str) -> { .bk_target_dir = v }
+        .BkCreate -> {
+            .bk_preflight_err = ""
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/backup/create", json.from_value({ dest_zip_path: .bk_zip_path }))))
+                if r.ok == true {
+                    .bk_zip_path = "" + r.path
+                    .bk_status = "备份完成：" + ("" + r.path) + "（不含共享笔记与凭据）"
+                } else {
+                    .bk_status = "备份失败：" + ("" + r.message)
+                }
+            } catch {
+                .bk_status = "备份请求失败"
+            }
+        }
+        .BkPreflight -> {
+            .bk_preflight_ok = false
+            .bk_preflight_err = ""
+            .bk_preflight_summary = ""
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/backup/preflight", json.from_value({ zip_path: .bk_zip_path, target_dir: .bk_target_dir, simulated_free_bytes: -1 }))))
+                if r.ok == true {
+                    .bk_preflight_ok = true
+                    .bk_preflight_summary = f"预检通过：图书 ${r.counts.books} 本，本地标注文件 ${r.counts.annotations_files} 个，重复 ${r.duplicate_books} 本（保留两份，不覆盖原库；共享笔记由 Notes 管理）"
+                } else {
+                    .bk_preflight_err = ("" + r.code) + ": " + ("" + r.message)
+                }
+            } catch {
+                .bk_preflight_err = "预检请求失败"
+            }
+        }
+        .BkRestore -> {
+            .bk_preflight_err = ""
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/backup/restore", json.from_value({ zip_path: .bk_zip_path, target_dir: .bk_target_dir, conflict_mode: "keep_both", fail_stage: "", simulated_free_bytes: -1 }))))
+                if r.ok == true {
+                    .bk_status = "已恢复至新目录：" + ("" + r.target_dir) + "（原书库未改动）"
+                } else {
+                    .bk_preflight_err = ("" + r.code) + ": " + ("" + r.message)
+                }
+            } catch {
+                .bk_preflight_err = "恢复请求失败"
+            }
+        }
+        .BkRootRefresh -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.get("/api/library/backup/data-root")))
+                if r.ok == true {
+                    var ov_s str = "否"
+                    if r.env_override == true { ov_s = "是（AUTO_READER_DATA 环境变量优先生效）" }
+                    .bk_root_info = "当前数据根：" + ("" + r.active_root) + " · 环境变量覆盖：" + ov_s
+                }
+            } catch { }
+        }
+        .BkMigratePreview -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/backup/migrate", json.from_value({ target_dir: .bk_target_dir, confirm: false }))))
+                if r.ok == true {
+                    .bk_root_info = f"迁移预检：${r.file_count} 个文件，${r.total_bytes} 字节 → " + ("" + r.target_dir)
+                } else {
+                    .bk_root_info = "迁移不可执行：" + ("" + r.code) + " — " + ("" + r.message)
+                }
+            } catch { }
+        }
+        .BkMigrateConfirm -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/backup/migrate", json.from_value({ target_dir: .bk_target_dir, confirm: true }))))
+                if r.ok == true {
+                    .bk_root_info = "迁移完成（旧库已保留）：" + ("" + r.active_root)
+                } else {
+                    .bk_root_info = "迁移未执行：" + ("" + r.code) + " — " + ("" + r.message)
+                }
+            } catch { }
+        }
+        .BkCacheScan -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.get("/api/library/backup/cache/scan")))
+                if r.ok == true {
+                    .bk_cache_info = f"可重建缓存合计：${r.total_bytes} 字节（不含原件、批注与备份）"
+                }
+            } catch { }
+        }
+        .BkCacheClear -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/backup/cache/clear", json.from_value({ categories_json: "[]" }))))
+                if r.ok == true {
+                    .bk_cache_info = f"已清理可重建缓存：释放 ${r.freed_bytes} 字节（原件、批注与备份未改动）"
+                }
+            } catch { }
+        }
+    }
 }

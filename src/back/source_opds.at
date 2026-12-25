@@ -1,0 +1,434 @@
+use auto.json: JsonValue
+// source_opds.at — READER-019 T-03 OPDS / Calibre-Web 在线书库、订阅与 PSE 在线流式。
+// 凭据仅存于 <data>/sources-v1/host-creds.json（永不写入备份清单或队列日志）。
+
+use pathx: join, mkdirs, ext_of
+use library: write_with_backup, import_book_named_json
+use assist_common: ac_engine
+use source_transfers: src_root_dir, src_staging_dir, tr_create_or_get, tr_set_state
+
+fn opds_path() str { return join(src_root_dir(), "opds.json") }
+fn creds_path() str { return join(src_root_dir(), "host-creds.json") }
+fn pse_path() str { return join(src_root_dir(), "pse-streams.json") }
+
+fn opds_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+pub fn host_cred_set(ref_key str, user str, pass str, bearer str) {
+    if ref_key == "" { return }
+    let _md int = mkdirs(src_root_dir())
+    let p str = creds_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.creds {
+                if n > 0 { items = items + "," }
+                if ("" + it.key) == ref_key {
+                    items = items + "{\"key\":" + json.encode(ref_key) + ",\"user\":" + json.encode(user) + ",\"pass\":" + json.encode(pass) + ",\"bearer\":" + json.encode(bearer) + "}"
+                    replaced = true
+                } else {
+                    items = items + "{\"key\":" + json.encode("" + it.key) + ",\"user\":" + json.encode("" + it.user) + ",\"pass\":" + json.encode("" + it.pass) + ",\"bearer\":" + json.encode("" + it.bearer) + "}"
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + "{\"key\":" + json.encode(ref_key) + ",\"user\":" + json.encode(user) + ",\"pass\":" + json.encode(pass) + ",\"bearer\":" + json.encode(bearer) + "}"
+    }
+    let _w int = write_with_backup(p, "{\"version\":1,\"creds\":[" + items + "]}")
+}
+
+pub fn host_cred_get_json(ref_key str) str {
+    let p str = creds_path()
+    if !fs.exists(p) || ref_key == "" { return "{\"user\":\"\",\"pass\":\"\",\"bearer\":\"\"}" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.creds {
+            if ("" + it.key) == ref_key {
+                return "{\"user\":" + json.encode("" + it.user) + ",\"pass\":" + json.encode("" + it.pass) + ",\"bearer\":" + json.encode("" + it.bearer) + "}"
+            }
+        }
+    } catch { }
+    return "{\"user\":\"\",\"pass\":\"\",\"bearer\":\"\"}"
+}
+
+fn opds_rec_json(cid str, name str, url str, kind str, subscribed bool, last_sync int, cred_ref str) str {
+    var sub_s str = "false"
+    if subscribed { sub_s = "true" }
+    var ha_s str = "false"
+    if cred_ref != "" { ha_s = "true" }
+    var out str = "{\"id\":" + json.encode(cid)
+    out = out + ",\"name\":" + json.encode(name)
+    out = out + ",\"url\":" + json.encode(url)
+    out = out + ",\"kind\":" + json.encode(kind)
+    out = out + ",\"subscribed\":" + sub_s
+    out = out + ",\"last_sync_at\":" + last_sync.to_string()
+    out = out + ",\"has_auth\":" + ha_s
+    out = out + ",\"cred_ref\":" + json.encode(cred_ref) + "}"
+    return out
+}
+
+fn opds_obj_to_json(it JsonValue) str {
+    var cid str = ""
+    var nm str = ""
+    var url str = ""
+    var kind str = "opds"
+    var sub bool = false
+    var ls int = 0
+    var cr str = ""
+    try { cid = "" + it.id } catch { }
+    try { nm = "" + it.name } catch { }
+    try { url = "" + it.url } catch { }
+    try { kind = "" + it.kind } catch { }
+    try { sub = it.subscribed == true } catch { }
+    try { ls = it.last_sync_at } catch { }
+    try { cr = "" + it.cred_ref } catch { }
+    var sub_s str = "false"
+    if sub { sub_s = "true" }
+    var ha_s str = "false"
+    if cr != "" { ha_s = "true" }
+    return "{\"id\":" + json.encode(cid) + ",\"name\":" + json.encode(nm) + ",\"url\":" + json.encode(url) + ",\"kind\":" + json.encode(kind) + ",\"subscribed\":" + sub_s + ",\"last_sync_at\":" + ls.to_string() + ",\"has_auth\":" + ha_s + ",\"cred_ref\":" + json.encode(cr) + "}"
+}
+
+fn opds_upsert(cid str, new_json str) int {
+    let _md int = mkdirs(src_root_dir())
+    let p str = opds_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.catalogs {
+                if n > 0 { items = items + "," }
+                if ("" + it.id) == cid {
+                    items = items + new_json
+                    replaced = true
+                } else {
+                    items = items + opds_obj_to_json(it)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_json
+    }
+    return write_with_backup(p, "{\"version\":1,\"catalogs\":[" + items + "]}")
+}
+
+fn opds_get_json(cid str) str {
+    let p str = opds_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.catalogs {
+            if ("" + it.id) == cid { return opds_obj_to_json(it) }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn opds_list_json() str {
+    let p str = opds_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"catalogs\":[]}" }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.catalogs {
+            if n > 0 { items = items + "," }
+            items = items + opds_obj_to_json(it)
+            n = n + 1
+        }
+    } catch { return opds_err("corrupt_opds", "opds.json unreadable") }
+    return "{\"ok\":true,\"catalogs\":[" + items + "]}"
+}
+
+pub fn opds_add_json(name str, url str, kind str, auth_user str, auth_pass str, auth_bearer str, subscribed bool) str {
+    let u str = url.trim()
+    if !u.starts_with("http://") && !u.starts_with("https://") {
+        return opds_err("invalid_url", "OPDS URL must be http:// or https://")
+    }
+    let cid str = "opds-" + str.uuid()
+    var k str = kind.trim()
+    if k == "" { k = "opds" }
+    var nm str = name.trim()
+    if nm == "" { nm = u }
+    var cref str = ""
+    if auth_user != "" || auth_pass != "" || auth_bearer != "" {
+        cref = "cred-" + cid
+        host_cred_set(cref, auth_user, auth_pass, auth_bearer)
+    }
+    var sub_s str = "false"
+    if subscribed { sub_s = "true" }
+    var ha_s str = "false"
+    if cref != "" { ha_s = "true" }
+    let rec str = "{\"id\":" + json.encode(cid) + ",\"name\":" + json.encode(nm) + ",\"url\":" + json.encode(u) + ",\"kind\":" + json.encode(k) + ",\"subscribed\":" + sub_s + ",\"last_sync_at\":0,\"has_auth\":" + ha_s + ",\"cred_ref\":" + json.encode(cref) + "}"
+    let _w int = opds_upsert(cid, rec)
+    return "{\"ok\":true,\"catalog\":" + rec + "}"
+}
+
+pub fn opds_remove_json(cid str) str {
+    let p str = opds_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"removed\":false}" }
+    var items str = ""
+    var n int = 0
+    var removed bool = false
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.catalogs {
+            if ("" + it.id) == cid {
+                removed = true
+            } else {
+                if n > 0 { items = items + "," }
+                items = items + opds_obj_to_json(it)
+                n = n + 1
+            }
+        }
+    } catch { }
+    let _w int = write_with_backup(p, "{\"version\":1,\"catalogs\":[" + items + "]}")
+    var rs str = "false"
+    if removed { rs = "true" }
+    return "{\"ok\":true,\"removed\":" + rs + "}"
+}
+
+pub fn opds_browse_json(cid str, page_url str, seen_urls_json str) str {
+    let craw str = opds_get_json(cid)
+    if craw == "" { return opds_err("catalog_not_found", "OPDS catalog not found") }
+    let c = json.parse(craw)
+    var target str = page_url.trim()
+    if target == "" { target = "" + c.url }
+    let cr = json.parse(host_cred_get_json("" + c.cred_ref))
+    var seen_s str = "[]"
+    if seen_urls_json.trim() != "" { seen_s = seen_urls_json }
+    var opts str = "{\"auth_user\":" + json.encode("" + cr.user)
+    opts = opts + ",\"auth_pass\":" + json.encode("" + cr.pass)
+    opts = opts + ",\"auth_bearer\":" + json.encode("" + cr.bearer)
+    opts = opts + ",\"seen_urls\":" + seen_s + "}"
+    return ac_engine("opds_fetch", target, opts)
+}
+
+pub fn opds_download_json(cid str, entry_id str, title str, acq_url str, acq_type str) str {
+    let craw str = opds_get_json(cid)
+    if craw == "" { return opds_err("catalog_not_found", "OPDS catalog not found") }
+    if !acq_url.starts_with("http://") && !acq_url.starts_with("https://") {
+        return opds_err("invalid_url", "acquisition URL invalid")
+    }
+    let c = json.parse(craw)
+    let cr = json.parse(host_cred_get_json("" + c.cred_ref))
+    let trec str = tr_create_or_get("opds", cid, entry_id, acq_url, title)
+    let tobj = json.parse(trec)
+    let tid str = "" + tobj.id
+    if ("" + tobj.state) == "committed" {
+        return "{\"ok\":true,\"idempotent\":true,\"transfer_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode("" + tobj.book_id) + "}"
+    }
+    let _md int = mkdirs(src_staging_dir())
+    var fext str = ".epub"
+    if acq_type.contains("pdf") || acq_url.lower().ends_with(".pdf") { fext = ".pdf" }
+    if acq_type.contains("plain") || acq_url.lower().ends_with(".txt") { fext = ".txt" }
+    if acq_type.contains("cbz") || acq_url.lower().ends_with(".cbz") { fext = ".cbz" }
+    let staged str = join(src_staging_dir(), tid + fext)
+    var opts str = "{\"dest_path\":" + json.encode(staged)
+    opts = opts + ",\"auth_user\":" + json.encode("" + cr.user)
+    opts = opts + ",\"auth_pass\":" + json.encode("" + cr.pass)
+    opts = opts + ",\"auth_bearer\":" + json.encode("" + cr.bearer) + "}"
+    let dl_raw str = ac_engine("http_download", acq_url, opts)
+    let dl = json.parse(dl_raw)
+    if dl.ok != true {
+        let _u str = tr_set_state(tid, "failed", 0, "", "" + dl.code, "" + dl.message, "", "", "", "")
+        return dl_raw
+    }
+    let sha str = "" + dl.sha256
+    var fname str = title
+    if fname == "" { fname = entry_id }
+    let fname_low str = fname.lower()
+    if !fname_low.ends_with(fext) { fname = fname + fext }
+    let im_raw str = import_book_named_json(staged, "", false, fname, "")
+    let im = json.parse(im_raw)
+    let _del int = File.delete(staged)
+    var bid str = ""
+    if im.code == "ok" {
+        bid = "" + im.book_id
+    } else {
+        if im.code == "duplicate" {
+            bid = "" + im.existing_id
+        } else {
+            let _u str = tr_set_state(tid, "failed", 80, "", "" + im.code, "" + im.message, "", sha, "", "")
+            return im_raw
+        }
+    }
+    let _u str = tr_set_state(tid, "committed", 100, bid, "", "", "", sha, "", "downloaded")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode(bid) + ",\"sha256\":" + json.encode(sha) + ",\"state\":\"committed\"}"
+}
+
+pub fn opds_subscribe_sync_json(cid str) str {
+    let craw str = opds_get_json(cid)
+    if craw == "" { return opds_err("catalog_not_found", "OPDS catalog not found") }
+    let c = json.parse(craw)
+    let br_raw str = opds_browse_json(cid, "" + c.url, "[]")
+    let br = json.parse(br_raw)
+    if br.ok != true { return br_raw }
+    var added int = 0
+    var skipped int = 0
+    var failed int = 0
+    for en in br.entries {
+        let au str = "" + en.acquisition_url
+        let aty str = "" + en.acquisition_type
+        if au != "" && !aty.contains("atom+xml") {
+            let dl_raw str = opds_download_json(cid, "" + en.id, "" + en.title, au, aty)
+            let dl = json.parse(dl_raw)
+            if dl.ok == true {
+                if dl.idempotent == true {
+                    skipped = skipped + 1
+                } else {
+                    added = added + 1
+                }
+            } else {
+                failed = failed + 1
+            }
+        }
+    }
+    var ha_u str = "false"
+    if c.has_auth == true { ha_u = "true" }
+    let updated str = "{\"id\":" + json.encode(cid) + ",\"name\":" + json.encode("" + c.name) + ",\"url\":" + json.encode("" + c.url) + ",\"kind\":" + json.encode("" + c.kind) + ",\"subscribed\":true,\"last_sync_at\":" + time.now_sec().to_string() + ",\"has_auth\":" + ha_u + ",\"cred_ref\":" + json.encode("" + c.cred_ref) + "}"
+    let _w int = opds_upsert(cid, updated)
+    return "{\"ok\":true,\"catalog_id\":" + json.encode(cid) + ",\"added\":" + added.to_string() + ",\"skipped\":" + skipped.to_string() + ",\"failed\":" + failed.to_string() + "}"
+}
+
+// ── OPDS-PSE Online Stream (explicitly NOT an offline managed original) ────
+
+fn pse_obj_to_json(s JsonValue) str {
+    var sid str = ""
+    var cid str = ""
+    var eid str = ""
+    var title str = ""
+    var pu str = ""
+    var pc int = 0
+    var can bool = false
+    try { sid = "" + s.stream_id } catch { }
+    try { cid = "" + s.catalog_id } catch { }
+    try { eid = "" + s.entry_id } catch { }
+    try { title = "" + s.title } catch { }
+    try { pu = "" + s.pse_url } catch { }
+    try { pc = s.page_count } catch { }
+    try { can = s.cancelled == true } catch { }
+    var can_s str = "false"
+    if can { can_s = "true" }
+    return "{\"stream_id\":" + json.encode(sid) + ",\"catalog_id\":" + json.encode(cid) + ",\"entry_id\":" + json.encode(eid) + ",\"title\":" + json.encode(title) + ",\"pse_url\":" + json.encode(pu) + ",\"page_count\":" + pc.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":" + can_s + "}"
+}
+
+fn pse_upsert(sid str, new_json str) int {
+    let _md int = mkdirs(src_root_dir())
+    let p str = pse_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for s in d.streams {
+                if n > 0 { items = items + "," }
+                if ("" + s.stream_id) == sid {
+                    items = items + new_json
+                    replaced = true
+                } else {
+                    items = items + pse_obj_to_json(s)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_json
+    }
+    return write_with_backup(p, "{\"version\":1,\"streams\":[" + items + "]}")
+}
+
+pub fn opds_pse_open_json(cid str, entry_id str, title str, pse_url str, page_count int) str {
+    let sid str = "pse-" + str.uuid()
+    let rec str = "{\"stream_id\":" + json.encode(sid) + ",\"catalog_id\":" + json.encode(cid) + ",\"entry_id\":" + json.encode(entry_id) + ",\"title\":" + json.encode(title) + ",\"pse_url\":" + json.encode(pse_url) + ",\"page_count\":" + page_count.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":false}"
+    let _w int = pse_upsert(sid, rec)
+    return "{\"ok\":true,\"stream\":" + rec + "}"
+}
+
+pub fn opds_pse_page_json(stream_id str, page_index int) str {
+    if !fs.exists(pse_path()) { return opds_err("stream_not_found", "PSE stream not found") }
+    let d = json.parse(fs.read_text(pse_path()))
+    for s in d.streams {
+        if ("" + s.stream_id) == stream_id {
+            if s.cancelled == true {
+                return opds_err("stream_cancelled", "PSE stream cancelled")
+            }
+            var pc int = 0
+            try { pc = s.page_count } catch { }
+            if page_index < 0 || (pc > 0 && page_index >= pc) {
+                return opds_err("page_out_of_range", "PSE page index out of range")
+            }
+            var pu str = "" + s.pse_url
+            var target str = pu
+            if pu.contains("{pageNumber}") {
+                target = pu.replace("{pageNumber}", page_index.to_string())
+            } else {
+                if pu.contains("?") {
+                    target = pu + "&page=" + page_index.to_string()
+                } else {
+                    target = pu + "?page=" + page_index.to_string()
+                }
+            }
+            let _md int = mkdirs(src_staging_dir())
+            let tmp_p str = join(src_staging_dir(), stream_id + "-p" + page_index.to_string() + ".img")
+            var auser str = ""
+            var apass str = ""
+            var abearer str = ""
+            let craw str = opds_get_json("" + s.catalog_id)
+            if craw != "" {
+                let c = json.parse(craw)
+                let cr = json.parse(host_cred_get_json("" + c.cred_ref))
+                try { auser = "" + cr.user } catch { }
+                try { apass = "" + cr.pass } catch { }
+                try { abearer = "" + cr.bearer } catch { }
+            }
+            var opts str = "{\"dest_path\":" + json.encode(tmp_p)
+            opts = opts + ",\"auth_user\":" + json.encode(auser)
+            opts = opts + ",\"auth_pass\":" + json.encode(apass)
+            opts = opts + ",\"auth_bearer\":" + json.encode(abearer) + "}"
+            let dl_raw str = ac_engine("http_download", target, opts)
+            let dl = json.parse(dl_raw)
+            if dl.ok != true { return dl_raw }
+            return "{\"ok\":true,\"stream_id\":" + json.encode(stream_id) + ",\"page_index\":" + page_index.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"bytes\":" + ("" + dl.bytes) + ",\"sha256\":" + json.encode("" + dl.sha256) + "}"
+        }
+    }
+    return opds_err("stream_not_found", "PSE stream not found")
+}
+
+pub fn opds_pse_cancel_json(stream_id str) str {
+    if !fs.exists(pse_path()) { return opds_err("stream_not_found", "PSE stream not found") }
+    let d = json.parse(fs.read_text(pse_path()))
+    for s in d.streams {
+        if ("" + s.stream_id) == stream_id {
+            var pc int = 0
+            try { pc = s.page_count } catch { }
+            let rec str = "{\"stream_id\":" + json.encode(stream_id) + ",\"catalog_id\":" + json.encode("" + s.catalog_id) + ",\"entry_id\":" + json.encode("" + s.entry_id) + ",\"title\":" + json.encode("" + s.title) + ",\"pse_url\":" + json.encode("" + s.pse_url) + ",\"page_count\":" + pc.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":true}"
+            let _w int = pse_upsert(stream_id, rec)
+            var i int = 0
+            while i < pc {
+                let sp str = join(src_staging_dir(), stream_id + "-p" + i.to_string() + ".img")
+                if fs.exists(sp) {
+                    let _del int = File.delete(sp)
+                }
+                i = i + 1
+            }
+            return "{\"ok\":true,\"cancelled\":true,\"stream_id\":" + json.encode(stream_id) + "}"
+        }
+    }
+    return opds_err("stream_not_found", "PSE stream not found")
+}

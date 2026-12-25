@@ -1,0 +1,318 @@
+{
+  "server": "rust",
+  "root": "D:\\autostack\\.wt\\reader-019\\auto-reader",
+  "required": [
+    "bad_epub",
+    "bad_utf8",
+    "begin_rejections",
+    "book_size_boundary",
+    "book_wire_limit",
+    "cancel_inflight",
+    "cancel_late_receive",
+    "cancel_pending",
+    "cancel_received",
+    "corrupt_bytes",
+    "corrupt_ticket",
+    "cover_bad_magic",
+    "cover_catalog_write_failure",
+    "cover_clear",
+    "cover_clear_write_failure",
+    "cover_jpeg",
+    "cover_png",
+    "cover_size_boundary",
+    "cover_webp",
+    "cover_wire_limit",
+    "disconnect",
+    "duplicate",
+    "epub",
+    "expiry",
+    "markdown",
+    "orphan_expiry",
+    "size_mismatch",
+    "ticket_reuse",
+    "txt",
+    "unknown_handle"
+  ],
+  "records": {
+    "txt": {
+      "outcome": "PASS",
+      "book_id": "18f4952c-fdc7-4d90-a33f-55161b20d0e0",
+      "seconds": 0.03440979999140836,
+      "sha256": "0c9d74174121b40dabb012e28c3c89b9cd441b8294616a65bbd7d6da905feb3c",
+      "bytes": 36
+    },
+    "markdown": {
+      "outcome": "PASS",
+      "book_id": "18f4952c-fece-4d28-9cdf-1f695a51a134",
+      "seconds": 0.017347799992421642,
+      "sha256": "9aae45e16d8b231831a2990d1b947671ca65f536db67cb91541fb8d821eb09ee",
+      "bytes": 29
+    },
+    "epub": {
+      "outcome": "PASS",
+      "book_id": "18f4952d-01d9-43ea-b6ab-748a07d5481b",
+      "seconds": 0.04749470000388101,
+      "sha256": "0e6dbd77449b561389926fe94a355ae1f675dff77c694f86b072defe3329f9b0",
+      "bytes": 1670
+    },
+    "book_size_boundary": {
+      "outcome": "PASS",
+      "book_id": "18f4952d-8a84-4ebb-87fb-1c915d779096",
+      "seconds": 2.3830096000019694,
+      "sha256": "f70523088c8cf513ff6b708b516b3902ec0e68b08f703825a886d05b1de999e8",
+      "bytes": 31457280
+    },
+    "duplicate": {
+      "outcome": "PASS",
+      "existing_id": "18f4952d-01d9-43ea-b6ab-748a07d5481b"
+    },
+    "bad_utf8": {
+      "outcome": "PASS",
+      "code": "decode_error",
+      "persistent_files_unchanged": true
+    },
+    "bad_epub": {
+      "outcome": "PASS",
+      "code": "epub_invalid",
+      "persistent_files_unchanged": true
+    },
+    "begin_rejections": {
+      "outcome": "PASS",
+      "rejected": 6
+    },
+    "book_wire_limit": {
+      "outcome": "PASS",
+      "status": 413,
+      "persistent_files_unchanged": true
+    },
+    "cover_wire_limit": {
+      "outcome": "PASS",
+      "status": 413,
+      "persistent_files_unchanged": true
+    },
+    "size_mismatch": {
+      "outcome": "PASS",
+      "status": 422
+    },
+    "cancel_pending": {
+      "outcome": "PASS",
+      "status": 409
+    },
+    "cancel_received": {
+      "outcome": "PASS",
+      "persistent_files_unchanged": true
+    },
+    "cancel_inflight": {
+      "outcome": "PASS",
+      "persistent_files_unchanged": true,
+      "staging_empty": true
+    },
+    "cancel_late_receive": {
+      "outcome": "PASS",
+      "persistent_files_unchanged": true,
+      "staging_empty": true
+    },
+    "disconnect": {
+      "outcome": "PASS",
+      "persistent_files_unchanged": true,
+      "staging_empty": true
+    },
+    "ticket_reuse": {
+      "outcome": "PASS",
+      "result": "upload_not_ready"
+    },
+    "unknown_handle": {
+      "outcome": "PASS",
+      "result": "upload_not_ready"
+    },
+    "corrupt_ticket": {
+      "outcome": "PASS",
+      "unknown_version_preserved": true
+    },
+    "corrupt_bytes": {
+      "outcome": "PASS",
+      "same_length_corruption_rejected": true
+    },
+    "expiry": {
+      "outcome": "PASS",
+      "owned_expired_state_removed": true
+    },
+    "orphan_expiry": {
+      "outcome": "PASS",
+      "unknown_preserved_then_restored": true,
+      "owned_crash_files_reclaimed": true
+    },
+    "cover_png": {
+      "outcome": "PASS",
+      "sha256": "5f665b06e2a14e951401f70c735aa7891763ba408ecebe5da09b4af99a8d6c47",
+      "bytes": 74
+    },
+    "cover_jpeg": {
+      "outcome": "PASS",
+      "sha256": "041b92cecea0ecee05a6060ace45c00d9fe8f8aa789f55bc34988f2121bf38a4",
+      "bytes": 633
+    },
+    "cover_webp": {
+      "outcome": "PASS",
+      "sha256": "420669379efb15a6e6e7dc4786ce46828e291feae35c6411f545e32d11e74769",
+      "bytes": 66
+    },
+    "cover_size_boundary": {
+      "outcome": "PASS",
+      "bytes": 8388608,
+      "seconds": 1.3260971999989124,
+      "sha256": "99ba2592e43c7a00aa65e96228ac58a9e19aebd3cce15fe9ea539870599f7588"
+    },
+    "cover_bad_magic": {
+      "outcome": "PASS",
+      "old_cover_unchanged": true
+    },
+    "cover_catalog_write_failure": {
+      "outcome": "PASS",
+      "catalog_and_old_cover_unchanged": true
+    },
+    "cover_clear_write_failure": {
+      "outcome": "PASS",
+      "catalog_and_old_cover_unchanged": true
+    },
+    "cover_clear": {
+      "outcome": "PASS",
+      "old_cover_removed_after_success": true
+    }
+  },
+  "mode": "prebuilt-binary",
+  "binary_sha256": "12fc68161cea8e8102edbc39e7525eb384c719c09bb4a3e2ebd3189f44b2419b",
+  "auto_sha256": null,
+  "passed": true,
+  "source_before": {
+    "commit": "02f5a483c2cee1902323820c6b3fbf4270a789cc",
+    "files": {
+      "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
+      "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
+      "src/back/api.at": "38125d0ba5bca9f2885f53903d29f1b35e82e481c653836372902b1bb2dc2853",
+      "src/back/assist_common.at": "7a2986d23c26f4e4a0ff68f2a2f3038a62541fbbae964a8d87e68dbe7acdc4db",
+      "src/back/assist_hub.at": "417cfa97adead5bee669836a45304e3d13c1b973a1f5891d6bca6fab43307ba7",
+      "src/back/assist_settings.at": "617cdf2b2faa70e4fa6d9f85dacafcfc720ebdc0b79020b1b0f09d07280f9509",
+      "src/back/audio_pairing.at": "f040f1c9f0d1ac4385378892c32055f5c5e937eb247211ed6e1f0ae33c1613ff",
+      "src/back/bookpack.at": "b458612f7a85603dc7f13504ec2090056bbec8d0508cd44842f375ea78fd02cd",
+      "src/back/catalog.at": "e76a1ec2a03524314b43bc1baf0244d090bb3d59f158d7dcb4f44fdff51f7b0a",
+      "src/back/cficheck.at": "c64bc73eb16c29deeb2595819043dada35314adc1016bbe52f09968dd2613d1f",
+      "src/back/comic.at": "9219e8154d670a0e0429b2defd31b91ec02ff18c749476492041ae85addcd9ac",
+      "src/back/db.at": "62bbba5183c1bc938d2799e9ba759f2d3ccd1904de227a9f591fbac8f47c7b10",
+      "src/back/dictionaries.at": "fa6fc516f4467e10de166f8eed990a202c5b80b7cf961775bae311851b9a73fe",
+      "src/back/epub.at": "379a92da97ec9f0f3622d6096e572357d40c543b143ecd06b277a82b16074c4a",
+      "src/back/exportv2.at": "5f712fa7f1d4bab2f9e8623c0bd432aca0a1741c1d605dd36d016d03e6e88535",
+      "src/back/formats.at": "c849c44addf53942df98636006da6db0b09be06659198f6a9cddef70ff85d125",
+      "src/back/hashx.at": "872ab7b59835378303be5b29a283fc36addfc5005e2db2e633563f039eafe80f",
+      "src/back/importann.at": "9a23c861c412738293cbb9e7b3c6d2b9950e302ba0d50dcbabe3c0660ed341c6",
+      "src/back/importers.at": "ca4b147c0fdb0e30717e657564edf151380a1e8c60a733336dddac569f5ad357",
+      "src/back/inflatex.at": "61a914e9c558cc024fcee7fd4b5d23460f56a7746f9afcbbede46795b99132b8",
+      "src/back/jade_handoff.at": "cf6717f318d1b652d9e67233d59c6aef86580acb59507759348ac74e7a9bc0df",
+      "src/back/jsonx.at": "2b1f9249ae44b5cd9b9851d7bfe887cb765a424e3bf1853a17b9e048b682e53d",
+      "src/back/libmeta.at": "9fd277cbc63da159df56528aea6b902f2c720ff4e465f6c72ac4df921f2d7d04",
+      "src/back/library.at": "0405c018a96411aef4d0b5ef5902f2bb51576373ac0081130820fa4aecf34061",
+      "src/back/library_backup.at": "0fa1972ced5de225fb2a1a3c3e7652b288a16590b96af7a8e486453081718156",
+      "src/back/library_search.at": "60a64559e9b142852cacda05909cb3f77a48007679145a7640d781162a2c6bbd",
+      "src/back/locator.at": "d2f1366d2d7a5b7779f1fc88b400286afad799400a640bc19590b7c9fa2a3ac5",
+      "src/back/notebook_source.at": "8b22618058339a3ad67ae2ff7b43e17f4fdab270fdf0d2797e4736cd037d8394",
+      "src/back/pathx.at": "0967a8530cb7ff9caa81f5d4d50acf7695b65ab6c6717690f803982adf19162b",
+      "src/back/pdf.at": "c9e43867abb47830a1b138b73652fb6ac63dc709b749350ff49207f96c11826c",
+      "src/back/prefs.at": "aba4a2dbf3435dee20ff7911f71834d6650f01ba72e9453961480cda72d9c260",
+      "src/back/quote_card.at": "cba17c1b808897d21935062b710d34d016b72d654a2c18c673d0d0d7e66782f2",
+      "src/back/quote_ref.at": "e01f13e8e6260f37bc781de8e87a7ed8fc365c1994b521fa05da664fe98dc8ee",
+      "src/back/reading_focus.at": "9ed8142dcfb9891617512a9d3bcee5006f4521231140f8a222e2a2e90bd3bff0",
+      "src/back/reading_panes.at": "a6f825207d7e573ce0623bbccb105d7f25eecd44a8f70d4990dc47f1b726685c",
+      "src/back/reading_query.at": "5c7cbafa72596ef72179c49cac4bdfd5f15a97e6b1c3abdeaf54632243b2376e",
+      "src/back/reading_stats.at": "6b10466ccfa03d65db62b2221ab506195c62e8b1b655b6d05dd82572b15f3e51",
+      "src/back/reflow_formats.at": "d8af5df2b508685669280104152b255da9c5ce7be6c05e58d5800eefe2f2ffcf",
+      "src/back/searchv2.at": "48735850b72521cda564e2b9a5bd53a86c2e5d42360cb70214bc23ccd131ca83",
+      "src/back/sharedio.at": "624386bdfe3c04b7ca0691f00067b0d6c3c9fff3dd914fc15e9f42e4be939b17",
+      "src/back/shelves.at": "7627a560c90a3dfd3d04de90743f85624261b8f13087b92a869483315947764d",
+      "src/back/source_abs.at": "997520ad30e2fbe1696c5bce1913ff59d4cb1cc5c4f6967e50283b648f7e7507",
+      "src/back/source_folders.at": "f6bd40281c1aa32f6a3484fd4e137f2c1ee6fe326467ff2f50444b8f7eabb1da",
+      "src/back/source_opds.at": "0942a8776af6c0e7359844951bb054eb6a6ad7a211577f87598722ef08704f40",
+      "src/back/source_transfers.at": "19a9bbbfacab03bd4e2687409ad2f492d19d6dbc8a82789cb6da9b29b2a2b0b6",
+      "src/back/source_web.at": "8fdb386a5f3bfa25f1e75792077fef4c77715a29eb2087e3ebdbccb837280355",
+      "src/back/translation.at": "28889bb57ec4e2609ddf11ccad21b6cae5730e1d2780ddda9ae8c24f3476038f",
+      "src/back/uploads.at": "3071758fd6481ec2baf5eb76fd34d6fbdb193f5bcbc58c7e169202576cb267cd",
+      "src/back/vocabulary.at": "5edbdbfc17b12e4fd30b1501628357ca532046ffc5dcd457d157bee41f68c9b3",
+      "src/back/web_archive.at": "f1784565a7a66098bfce6fbcfa7e508e93bde3d1c7646d51f897890da5d4753f",
+      "pac.at": "9b8b6423fbbf2b24e9b12adcdf6578489e12353e1adfa6508e196af2e10efb21",
+      "tests/product/verify_import_transport.py": "6117251d5b8ebdd3e3ce5918c2a2797b33cd73feae24eb6d88b9dc87bcf82554",
+      "tests/product/verify_readest_workspace.py": "9851392e3ce59e2a7d374964d367204154e095c11aa77310181bf6231d6dd27e"
+    },
+    "dependencies": {
+      "auto-lang": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-lang",
+      "auto-ui": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-ui",
+      "auto-man": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-man",
+      "auto-web": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-web",
+      "auto-down": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-down"
+    }
+  },
+  "source_after": {
+    "commit": "02f5a483c2cee1902323820c6b3fbf4270a789cc",
+    "files": {
+      "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
+      "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
+      "src/back/api.at": "38125d0ba5bca9f2885f53903d29f1b35e82e481c653836372902b1bb2dc2853",
+      "src/back/assist_common.at": "7a2986d23c26f4e4a0ff68f2a2f3038a62541fbbae964a8d87e68dbe7acdc4db",
+      "src/back/assist_hub.at": "417cfa97adead5bee669836a45304e3d13c1b973a1f5891d6bca6fab43307ba7",
+      "src/back/assist_settings.at": "617cdf2b2faa70e4fa6d9f85dacafcfc720ebdc0b79020b1b0f09d07280f9509",
+      "src/back/audio_pairing.at": "f040f1c9f0d1ac4385378892c32055f5c5e937eb247211ed6e1f0ae33c1613ff",
+      "src/back/bookpack.at": "b458612f7a85603dc7f13504ec2090056bbec8d0508cd44842f375ea78fd02cd",
+      "src/back/catalog.at": "e76a1ec2a03524314b43bc1baf0244d090bb3d59f158d7dcb4f44fdff51f7b0a",
+      "src/back/cficheck.at": "c64bc73eb16c29deeb2595819043dada35314adc1016bbe52f09968dd2613d1f",
+      "src/back/comic.at": "9219e8154d670a0e0429b2defd31b91ec02ff18c749476492041ae85addcd9ac",
+      "src/back/db.at": "62bbba5183c1bc938d2799e9ba759f2d3ccd1904de227a9f591fbac8f47c7b10",
+      "src/back/dictionaries.at": "fa6fc516f4467e10de166f8eed990a202c5b80b7cf961775bae311851b9a73fe",
+      "src/back/epub.at": "379a92da97ec9f0f3622d6096e572357d40c543b143ecd06b277a82b16074c4a",
+      "src/back/exportv2.at": "5f712fa7f1d4bab2f9e8623c0bd432aca0a1741c1d605dd36d016d03e6e88535",
+      "src/back/formats.at": "c849c44addf53942df98636006da6db0b09be06659198f6a9cddef70ff85d125",
+      "src/back/hashx.at": "872ab7b59835378303be5b29a283fc36addfc5005e2db2e633563f039eafe80f",
+      "src/back/importann.at": "9a23c861c412738293cbb9e7b3c6d2b9950e302ba0d50dcbabe3c0660ed341c6",
+      "src/back/importers.at": "ca4b147c0fdb0e30717e657564edf151380a1e8c60a733336dddac569f5ad357",
+      "src/back/inflatex.at": "61a914e9c558cc024fcee7fd4b5d23460f56a7746f9afcbbede46795b99132b8",
+      "src/back/jade_handoff.at": "cf6717f318d1b652d9e67233d59c6aef86580acb59507759348ac74e7a9bc0df",
+      "src/back/jsonx.at": "2b1f9249ae44b5cd9b9851d7bfe887cb765a424e3bf1853a17b9e048b682e53d",
+      "src/back/libmeta.at": "9fd277cbc63da159df56528aea6b902f2c720ff4e465f6c72ac4df921f2d7d04",
+      "src/back/library.at": "0405c018a96411aef4d0b5ef5902f2bb51576373ac0081130820fa4aecf34061",
+      "src/back/library_backup.at": "0fa1972ced5de225fb2a1a3c3e7652b288a16590b96af7a8e486453081718156",
+      "src/back/library_search.at": "60a64559e9b142852cacda05909cb3f77a48007679145a7640d781162a2c6bbd",
+      "src/back/locator.at": "d2f1366d2d7a5b7779f1fc88b400286afad799400a640bc19590b7c9fa2a3ac5",
+      "src/back/notebook_source.at": "8b22618058339a3ad67ae2ff7b43e17f4fdab270fdf0d2797e4736cd037d8394",
+      "src/back/pathx.at": "0967a8530cb7ff9caa81f5d4d50acf7695b65ab6c6717690f803982adf19162b",
+      "src/back/pdf.at": "c9e43867abb47830a1b138b73652fb6ac63dc709b749350ff49207f96c11826c",
+      "src/back/prefs.at": "aba4a2dbf3435dee20ff7911f71834d6650f01ba72e9453961480cda72d9c260",
+      "src/back/quote_card.at": "cba17c1b808897d21935062b710d34d016b72d654a2c18c673d0d0d7e66782f2",
+      "src/back/quote_ref.at": "e01f13e8e6260f37bc781de8e87a7ed8fc365c1994b521fa05da664fe98dc8ee",
+      "src/back/reading_focus.at": "9ed8142dcfb9891617512a9d3bcee5006f4521231140f8a222e2a2e90bd3bff0",
+      "src/back/reading_panes.at": "a6f825207d7e573ce0623bbccb105d7f25eecd44a8f70d4990dc47f1b726685c",
+      "src/back/reading_query.at": "5c7cbafa72596ef72179c49cac4bdfd5f15a97e6b1c3abdeaf54632243b2376e",
+      "src/back/reading_stats.at": "6b10466ccfa03d65db62b2221ab506195c62e8b1b655b6d05dd82572b15f3e51",
+      "src/back/reflow_formats.at": "d8af5df2b508685669280104152b255da9c5ce7be6c05e58d5800eefe2f2ffcf",
+      "src/back/searchv2.at": "48735850b72521cda564e2b9a5bd53a86c2e5d42360cb70214bc23ccd131ca83",
+      "src/back/sharedio.at": "624386bdfe3c04b7ca0691f00067b0d6c3c9fff3dd914fc15e9f42e4be939b17",
+      "src/back/shelves.at": "7627a560c90a3dfd3d04de90743f85624261b8f13087b92a869483315947764d",
+      "src/back/source_abs.at": "997520ad30e2fbe1696c5bce1913ff59d4cb1cc5c4f6967e50283b648f7e7507",
+      "src/back/source_folders.at": "f6bd40281c1aa32f6a3484fd4e137f2c1ee6fe326467ff2f50444b8f7eabb1da",
+      "src/back/source_opds.at": "0942a8776af6c0e7359844951bb054eb6a6ad7a211577f87598722ef08704f40",
+      "src/back/source_transfers.at": "19a9bbbfacab03bd4e2687409ad2f492d19d6dbc8a82789cb6da9b29b2a2b0b6",
+      "src/back/source_web.at": "8fdb386a5f3bfa25f1e75792077fef4c77715a29eb2087e3ebdbccb837280355",
+      "src/back/translation.at": "28889bb57ec4e2609ddf11ccad21b6cae5730e1d2780ddda9ae8c24f3476038f",
+      "src/back/uploads.at": "3071758fd6481ec2baf5eb76fd34d6fbdb193f5bcbc58c7e169202576cb267cd",
+      "src/back/vocabulary.at": "5edbdbfc17b12e4fd30b1501628357ca532046ffc5dcd457d157bee41f68c9b3",
+      "src/back/web_archive.at": "f1784565a7a66098bfce6fbcfa7e508e93bde3d1c7646d51f897890da5d4753f",
+      "pac.at": "9b8b6423fbbf2b24e9b12adcdf6578489e12353e1adfa6508e196af2e10efb21",
+      "tests/product/verify_import_transport.py": "6117251d5b8ebdd3e3ce5918c2a2797b33cd73feae24eb6d88b9dc87bcf82554",
+      "tests/product/verify_readest_workspace.py": "9851392e3ce59e2a7d374964d367204154e095c11aa77310181bf6231d6dd27e"
+    },
+    "dependencies": {
+      "auto-lang": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-lang",
+      "auto-ui": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-ui",
+      "auto-man": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-man",
+      "auto-web": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-web",
+      "auto-down": "non-git-or-unavailable:D:\\autostack\\.wt\\reader-019\\auto-down"
+    }
+  },
+  "source_unchanged": true
+}

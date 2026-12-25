@@ -419,3 +419,9 @@ native 结果先绑定局部变量再传入多参数 helper；当前 VM 在嵌�
 - `.zip` 通用容器：单本书成员自动选入；多本返回 `need_selection` 和已核验 `members`（name/size/sha256/format），书架弹出可编辑勾选列表（支持全选/清空/每行成员路径/取消），提交到 `/api/library/import-zip-members` 或上传保留票据接口 `/api/library/import-upload-members`；遇到 `need_selection` 的上传票据状态退回 `received` 保留字节直到选定或过期清理。逐成员独立暂存解压、按成员字节 sha256 核对与去重、记录外层来源（`original_path` 形如 `zip:<外层>!<成员>`）；失败项不撤销已成功项，取消停止后续项。嵌套通用 ZIP 拒绝 `nested_zip`。
 - 受管原件写入 `books/<hash>/original.<ext>` 并以 sha256 读回核对，可重建投影写入 `<data>/format-proj/<bid>/` 与边车 `<data>/format-books/<bid>.json`（`verified_write`），全部成功后才追加 `library.json`；投影/元数据/索引任一写失败即清理并回滚，拒写后重启不产生幽灵书目。容器内独立书按内层成员字节摘要与独立导入互相去重。
 - `GET /api/library/books/:id/capabilities`（及冻结别名 `GET /api/library/books/:id/formats-capabilities`）返回顶层元信息与 `capabilities` 子对象 `{read,toc,search,text_selection,annotation,page_bookmark,spread_rtl,webtoon,narration,pairing}`。服务端在写端点再次核验：漫画纯图像页拒绝文字高亮/批注（`capability_denied`），只允许带 `page_image` 定位的页书签。
+
+## READER-019 SD-01 多源汇入、数据目录解析与整库快照身份
+
+- 授权文件夹导入（`source_folders.at`）、OPDS/Calibre 下载（`source_opds.at`）、网页剪藏 EPUB（`source_web.at`）与 LocalSend 接收确认（`source_transfers.at`）全部汇入既有 `library.import_book_named_json` 事务与去重规则；AutoDown 书包目录传 `source_name = ""` 以保持整包单书导入，绝不拆分章节。
+- `library.data_dir()` 解析顺序升级为：`AUTO_READER_DATA` 环境变量 > 经验证的 `~/.autoreader-root.json`（要求 `migrated_verified == true` 且目标目录存在 `restore-verified.json` 或 `library.json`）> 默认 `~/.autoreader`（或 `./.autoreader-data`）。`data_dir_info_json()` 公开 `env_override` 状态，防止环境变量激活时发生虚假迁移。
+- 整库备份与隔离恢复使用 `reader-backup/v1` ZIP 与相对 `managed_path` 重写（详规见 [sources-and-backup.md](sources-and-backup.md)），禁止用普通导入重建整库 ID，也不以单文件 `.bak` 冒充整库恢复。

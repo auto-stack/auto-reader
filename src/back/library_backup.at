@@ -1,0 +1,62 @@
+// library_backup.at — READER-019 T-05 整库备份（reader-backup/v1）、预检、隔离恢复、数据目录迁移与可重建缓存清理。
+// 绝不打包凭据、临时文件或 Notes 正文；恢复永远写入隔离新目录，不覆盖原库。
+
+use pathx: join, mkdirs
+use library: data_dir, data_root_config_path, data_dir_info_json
+use assist_common: ac_engine
+
+pub fn backup_create_json(dest_zip_path str) str {
+    var dst str = dest_zip_path.trim()
+    if dst == "" {
+        let bdir str = join(data_dir(), "exports")
+        let _md int = mkdirs(bdir)
+        dst = join(bdir, "reader-backup-" + time.now_sec().to_string() + ".zip")
+    }
+    let opts str = "{\"dest_zip_path\":" + json.encode(dst) + ",\"app_version\":\"0.1.0\"}"
+    return ac_engine("backup_create", data_dir(), opts)
+}
+
+pub fn backup_preflight_json(zip_path str, target_dir str, simulated_free_bytes int) str {
+    var opts str = "{\"target_dir\":" + json.encode(target_dir.trim())
+    opts = opts + ",\"current_data_dir\":" + json.encode(data_dir())
+    opts = opts + ",\"simulated_free_bytes\":" + simulated_free_bytes.to_string() + "}"
+    return ac_engine("backup_preflight", zip_path.trim(), opts)
+}
+
+pub fn backup_restore_json(zip_path str, target_dir str, conflict_mode str, fail_stage str, simulated_free_bytes int) str {
+    var cm str = conflict_mode.trim()
+    if cm == "" { cm = "keep_both" }
+    var opts str = "{\"target_dir\":" + json.encode(target_dir.trim())
+    opts = opts + ",\"current_data_dir\":" + json.encode(data_dir())
+    opts = opts + ",\"conflict_mode\":" + json.encode(cm)
+    opts = opts + ",\"fail_stage\":" + json.encode(fail_stage.trim())
+    opts = opts + ",\"simulated_free_bytes\":" + simulated_free_bytes.to_string() + "}"
+    return ac_engine("backup_restore", zip_path.trim(), opts)
+}
+
+pub fn data_root_status_json() str {
+    return data_dir_info_json()
+}
+
+pub fn data_root_migrate_json(target_dir str, confirm bool) str {
+    let env str = Env.get("AUTO_READER_DATA")
+    var env_s str = "false"
+    if env != "" { env_s = "true" }
+    var c_s str = "false"
+    if confirm { c_s = "true" }
+    var opts str = "{\"target_dir\":" + json.encode(target_dir.trim())
+    opts = opts + ",\"config_path\":" + json.encode(data_root_config_path())
+    opts = opts + ",\"confirm\":" + c_s
+    opts = opts + ",\"env_override\":" + env_s + "}"
+    return ac_engine("data_root_migrate", data_dir(), opts)
+}
+
+pub fn cache_scan_json() str {
+    return ac_engine("cache_scan", data_dir(), "{}")
+}
+
+pub fn cache_clear_json(categories_json str) str {
+    var cats str = "[]"
+    if categories_json.trim() != "" { cats = categories_json.trim() }
+    return ac_engine("cache_clear", data_dir(), "{\"categories\":" + cats + "}")
+}
