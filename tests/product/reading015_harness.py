@@ -510,7 +510,13 @@ class StaticUI:
             daemon_threads = True
             def handle_error(self, request, client_address):
                 pass
-        self.httpd = QuietHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(self.ui_dir)))
+        for _ in range(200):
+            self.httpd = QuietHTTPServer(("127.0.0.1", 0), partial(Handler, directory=str(self.ui_dir)))
+            if self.httpd.server_port not in CHROMIUM_RESTRICTED_PORTS:
+                break
+            self.httpd.server_close()
+        else:
+            raise RuntimeError("failed to allocate non-restricted StaticUI port")
         self.url = f"http://127.0.0.1:{self.httpd.server_port}"
 
     def __enter__(self):

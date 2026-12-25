@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-01i', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-01i', 'V-01j', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -716,6 +716,80 @@ def case_v01i(ctx):
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
                         "restore-cover-bytes-preserved", "trash-entry-cleared",
                         "cold-restart-entry-and-cover-persisted"]}
+
+
+# ──────────────────────────────────────────────────────────── V-01j
+def case_v01j(ctx):
+    """Vue selection stays across pages: select-all 49, go page 2, batch mark reading -> catalog 49 reading."""
+    work, books, cat = prepare_library(ctx, 'v01j')
+    inp = ctx['inputs']
+    keep = [b_['book_id'] for b_ in books[:49]]
+    shrink_library(work, keep)
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 900})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(30):
+                    page.wait_for_timeout(250)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if '跨书搜索' in txt and '共 49 本' in txt:
+                        break
+                assert '共 49 本' in txt, txt[:400]
+                assert '第 1 / 2 页' in txt, [l for l in txt.split('\n') if '页' in l][:4]
+                page.get_by_role('button', name='选择', exact=True).first.click()
+                for _ in range(15):
+                    page.wait_for_timeout(200)
+                    if '已选 0 本' in page.evaluate("document.body.innerText"):
+                        break
+                page.get_by_role('button', name='全选当前结果', exact=True).first.click()
+                txt = ''
+                for _ in range(20):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '已选 49 本' in txt:
+                        break
+                assert '已选 49 本' in txt, txt[:500]
+                page.get_by_role('button', name='下一页', exact=True).first.click()
+                for _ in range(20):
+                    page.wait_for_timeout(250)
+                    txt = page.evaluate("document.body.innerText")
+                    if '第 2 / 2 页' in txt:
+                        break
+                assert '第 2 / 2 页' in txt and '已选 49 本' in txt, txt[:600]
+                page.get_by_role('button', name='标为在读', exact=True).first.click()
+                for _ in range(20):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '确认对 49 本书执行：标为在读' in txt:
+                        break
+                assert '确认对 49 本书执行：标为在读' in txt, txt[:600]
+                page.get_by_role('button', name='确认操作', exact=True).first.click()
+                cur = []
+                for _ in range(30):
+                    page.wait_for_timeout(250)
+                    cur = call(base, '/api/library/catalog')['catalog']['books']
+                    if len([x for x in cur if x.get('status') == 'reading']) == 49:
+                        break
+                assert len([x for x in cur if x.get('status') == 'reading']) == 49, [x.get('status') for x in cur][:10]
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["49-books-two-pages", "select-all-49", "selection-persists-page2",
+                        "batch-confirm-49", "catalog-49-reading"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -1818,6 +1892,7 @@ CASES = {
     'V-01g': case_v01g,
     'V-01h': case_v01h,
     'V-01i': case_v01i,
+    'V-01j': case_v01j,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-03b': case_v03b,
