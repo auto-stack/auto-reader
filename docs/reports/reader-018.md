@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 47 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run36（14/14，52.087s，含 V-05b stale-conflict/Notes search、V-01c/d 有序 oracle 及 V-01d 五个 asc/desc 场景）。gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 分别保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过（summary `gate-prelim-r28`）。独立 r1 review verdict 为 needs_fix（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；之后修复见 §19–§25：V-06b 死代码/标签、真 Notes 重启与 stale revision conflict、Notes 授权搜索、title/author 错书校验、多歧义累计选择、V-01c/d 有序 oracle 等。仍未修的 r1 findings 见 §19/§25。**不是最终验收报告。**
+> **最新速览（第 49 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run36（14/14，52.087s，含 V-05b stale-conflict/Notes search、V-01c/d 有序 oracle 及 V-01d 五个 asc/desc 场景）。gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 分别保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过（summary `gate-prelim-r28`）。独立 **r1 full review** verdict `needs_fix`（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；独立 **r2 focused re-review**（reviewed_commit `30f4be6…`；`docs/reviews/reader-018-r2.md`）验证了 A–F 修复（V-06b labels、真 Notes 重启/search/stale、title/author 错书部分、多歧义累计选择、V-01c/d 五个有序 oracle、gate-run36），但 final 仍 `needs_fix`。修复见 §19–§27；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -184,7 +184,7 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 ## 25. 第 46 轮修订：V-05b 真 Notes stale-revision 冲突与统一批占用失败记录
 
-- V-05b 增 stale 修订冲突断言：update 到 rev2 后，以 expected_revision=1 调 note/update → ok:false + err_code revision_conflict；随后 note/get body 仍为 `gate live note revised`。单叶 `--case V-05b` PASS 3.605s（summary `docs/plans/evidence/018/v05b-stale-conflict-try5/`）。
+- V-05b 增 stale 修订冲突断言：update 到 rev2 后，以 expected_revision=1 调 note/update → ok:false + err_code revision_conflict；随后 note/get body 仍为 `gate live note revised`。单叶 `--case V-05b` PASS 3.605s（**更正（r2）**：try5 summary 生成早于 checked 标签更新，故该 summary 的 checked 列表未列 stale-conflict label；实际断言已执行并通过。含该 label 的可信证据为后续 gate-run34/36 r27/r28 与 reviewer r2 replay）。
 - 统一 gate-run33 失败（证据保留 `docs/plans/evidence/018/gate-run33-failed-occupancy/summary.json`）：V-01d elapsed 12.532s（>10s，断言未失败），其余叶 PASS。运行时发现外部 6-7 个 rustc/cargo 作业（auto-ui-tools build、ace-a2x-ts/ace-av-core test 等）；连续 4 次 ≤55s 占用等待仍 busy，按 test-discipline 未擅自停止他人的作业，也不将此次 union 当通过；全量重跑 pending。此次属于环境占用/计时待办，不是断言回归。
 
 ## 26. 第 47 轮修订：占用清空后 gate-run34 重跑通过
@@ -197,3 +197,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01d 场景扩为 imported asc、recent asc、title desc、imported desc、recent desc；单叶 PASS 6.271s。
 - gate-run35 出现计时型失败：V-01c 10.666s、V-01d 23.846s（均 elapsed>10，断言未失败）；失败 summary 保留 `docs/plans/evidence/018/gate-run35-failed-occupancy/`。占用回落 0 后立即重跑 **gate-run36 14/14 PASS**：V-01 4.420s、V-01b 1.602s、V-01c 2.727s、V-01d 5.303s、V-02 3.972s、V-03 6.442s、V-03b 4.323s、V-04 2.877s、V-04b 6.172s、V-05 2.285s、V-05b 3.556s、V-06 1.780s、V-06b 1.786s、V-07 4.842s，总 52.087s；summary `docs/plans/evidence/018/gate-prelim-r28/`。
 - 共享机器占用已两次导致计时失败；最终复审前仍需降负载敏感度。r1 findings 其他项未修，Review 仍 needs_fix。
+
+## 28. 第 49 轮：独立 r2 focused re-review（修复验证，final 仍 needs_fix）
+
+- reviewer-018-r2（独立只读、冻结 reviewed_commit `30f4be6…`）只复核 r1 修复项 A–F；未改文件/未提交。他观察 rustc/cargo 占用=0 后重跑 gate：**14/14 PASS，47.827s，最大 case 6.035s**（`docs/plans/evidence/018/review-r2/summary.json`），与 r28 标签一致。结论：**A–F 修复多数已验证，但 final r2 仍 `needs_fix`**（r1 其余 finding 未修）。
+- 分项：A V-06b 死代码/标签 **CLOSED**；B 真 Notes 重启+授权搜索+stale conflict 断言 VALIDATED，但 r1 #2 仍 partial（API-only，无 Notes UI click/revoked）；C 空标题/作者校验 PARTIAL（仅 Readest preview 负例；同 title 同/空 author 可绕过；Moon+ author 恒空）; D 多歧义累计/原子流程 VALIDATED，r1 #11 literal partial（仍 scratch 非 gate；on_conflict 固定 skip；同 index 重复点击 last-wins 无提示）；E V-01d 五场景 VALIDATED，r1 #7 partial（仅 primary secondary none，10 键/批量/撤销/测时未覆盖）；F gate-run36 VERIFIED（47.827s replay，run33/35 timing-only 保留）。
+- 报告 Top block 的轮次/节号已修正（第49轮、§19–§27、r2）；§25 单叶 summary 标签 overclaim 已更正指向 r28/review-r2。r2 文档：`docs/reviews/reader-018-r2.md`。
+- 下一步建议：先解决 Jade 前置/范围决策（外部 API 或新 revision）；可行动实现优先 range-edit workflow、unique provenance、深链/元数据/高级搜索/vm AV/其余排序和批量。
