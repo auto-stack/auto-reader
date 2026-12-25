@@ -141,3 +141,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-04b（3 本缩库）：API 建 para0 excerpt 与 para1 highlight → Vue 注释抽屉「下一条」→ `已跳转：第 1 章 ¶0`；重开抽屉「下一条」→ `¶1`；重开「上一条」→ `¶0`；pageerrors[]。
 - gate-run24（profile vue）**12/12 PASS**：V-01 4.256s、V-01b 5.115s、V-02 3.955s、V-03 5.797s、V-03b 4.693s、V-04 2.706s、V-04b 4.546s、V-05 1.895s、V-05b 2.736s、V-06 1.753s、V-06b 1.584s、V-07 4.255s，总 43.291s；summary `docs/plans/evidence/018/gate-prelim-r20/`。
 - 仍缺：真实鼠标选区拖改/范围编辑器 UI、动作排序、颜色不透明度、复制保换行；AC-03 未闭合，其余审计项不变。
+
+## 19. 第 39～40 轮：独立 r1 正式复审 needs_fix 与首轮修复
+
+- 独立 reviewer-018-r1 对 `bfbba2ef8ba316fcc7c13f6fc22d1b17e6840ba8` 给出 final verdict **needs_fix**（AC-01～05 均 FAIL/partial；Jade 前置阻塞；详见 `docs/reviews/reader-018-r1.md`）。重跑已提交 gate：12/12 PASS 44.011s。
+- 首轮修复（`49bb367`）：删除 V-06b duplicate/dead return + 虚假 checked 标签；V-05b 现在真重启 Notes 服务（terminate→重开同 NOTES_DATA_DIR/新端口→health→新 Backend）并冷读同一 nid revised body 成功。gate-run25（profile vue）12/12 PASS：V-01 4.537s、V-01b 4.774s、V-02 4.012s、V-03 5.798s、V-03b 5.391s、V-04 2.687s、V-04b 4.325s、V-05 1.771s、V-05b 3.202s、V-06 1.773s、V-06b 1.614s、V-07 4.102s，总 43.986s；summary `docs/plans/evidence/018/gate-prelim-r21/`。
+- r1 其余 findings 未修：Jade、授权 Notes 搜索、range-edit 工作流、同名书/错书加强、PNG/QR、在线元数据、全序 oracle/撤销、高级搜索、vm AV、多歧义 UI 累积。当前仍需再次修订/复审。
