@@ -1,0 +1,253 @@
+{
+  "plan": "READER-018",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-018\\build\\n01-delivery.json",
+  "inputs_sha256": "ae1ea9147d404b9008e16c3a3b7edc29c52266e2639f65db220b05a8d8297d4d",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 4.854,
+      "detail": {
+        "checked": [
+          "defaults",
+          "nested-rule-preview",
+          "save/eval",
+          "exclusive",
+          "invalid-rule-rejected-no-write",
+          "parent-cycle-rejected-no-write",
+          "set-sort",
+          "view-extras-1000"
+        ]
+      }
+    },
+    {
+      "case": "V-01b",
+      "ok": true,
+      "elapsed_s": 1.629,
+      "detail": {
+        "checked": [
+          "exclusive-priority-allocation",
+          "lower-exclusive-empty",
+          "regular-rule-overlap",
+          "exclusive-union-no-overlap",
+          "total-match",
+          "total=40"
+        ]
+      }
+    },
+    {
+      "case": "V-01c",
+      "ok": true,
+      "elapsed_s": 3.072,
+      "detail": {
+        "checked": [
+          "20-book-title-order-equals-workspace-fixture-oracle",
+          "dom-card-order"
+        ]
+      }
+    },
+    {
+      "case": "V-01d",
+      "ok": true,
+      "elapsed_s": 5.659,
+      "detail": {
+        "checked": [
+          "imported-asc-oracle",
+          "recent-asc-oracle",
+          "title-desc-oracle",
+          "imported-desc-oracle",
+          "recent-desc-oracle"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 4.096,
+      "detail": {
+        "checked": [
+          "md-frontmatter-refresh",
+          "parsed-vs-override",
+          "cover-hidden-view-extras",
+          "batch-refresh",
+          "override-survives-batch-apply",
+          "export-original-sha256",
+          "managed-source-sha-unchanged",
+          "missing-book-refresh-refused-no-write",
+          "corrupt-metadata-read-write-refused-bytes-kept",
+          "restore-after-corrupt"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 5.352,
+      "detail": {
+        "checked": [
+          "interrupt-cancel-resume",
+          "1000-ready",
+          "pagination-200-offset",
+          "utf8-byte-positions-30-38",
+          "book-filter-2",
+          "stale-skip",
+          "removed-book-no-leak",
+          "restore"
+        ]
+      }
+    },
+    {
+      "case": "V-03b",
+      "ok": true,
+      "elapsed_s": 4.406,
+      "detail": {
+        "checked": [
+          "search-index-for-3-books",
+          "cross-book-panel-summary-hit-3",
+          "click-result-opens-book-chapter",
+          "landed-para-highlight",
+          "jump-slot-cleared"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 2.189,
+      "detail": {
+        "checked": [
+          "excerpt-kind",
+          "clear-count-no-write",
+          "clear-confirm",
+          "bookmark-excerpt-kept",
+          "ids-stable",
+          "no-op-second-clear",
+          "update-does-not-move-original-anchor",
+          "replacement-new-id-distinct",
+          "old-record-anchor-valid-after-replacement",
+          "bad-range-rejected-zero-write"
+        ]
+      }
+    },
+    {
+      "case": "V-04b",
+      "ok": true,
+      "elapsed_s": 4.104,
+      "detail": {
+        "checked": [
+          "next-jump-para0",
+          "next-jump-para1",
+          "prev-jump-para0",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-04c",
+      "ok": true,
+      "elapsed_s": 5.019,
+      "detail": {
+        "checked": [
+          "invalid-new-quote-leaves-old-anchor",
+          "valid-new-quote-creates-new-id",
+          "verify-before-delete",
+          "old-id-withdrawn-new-anchor-survives",
+          "chapter-paragraph-move-new-id-survives",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 1.971,
+      "detail": {
+        "checked": [
+          "unknown-no-infer",
+          "linked-observed",
+          "deleted-after-prior-link",
+          "relink",
+          "direct-stays",
+          "persist-across-restart"
+        ]
+      }
+    },
+    {
+      "case": "V-05b",
+      "ok": true,
+      "elapsed_s": 4.046,
+      "detail": {
+        "checked": [
+          "live-notes-health-notes.fpack/1",
+          "scoped-capture-ok",
+          "other-book-capture-permission-denied",
+          "list-by-book-has-live-note",
+          "update-then-get",
+          "other-book-list-empty-or-denied",
+          "backend-cold-restart-note-body-persisted",
+          "notes-service-restart-same-note-body-persisted",
+          "notes-search-authorised-hit",
+          "notes-search-no-hit",
+          "notes-search-other-book-denied",
+          "stale-revision-conflict-rejected-body-kept"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 1.903,
+      "detail": {
+        "checked": [
+          "readest-preview-import",
+          "reimport-skip-and-replace-idempotent",
+          "wrong-book-preview-import-refused",
+          "conflict-replace",
+          "ambiguity-manual-zero-write",
+          "manual-choice-import",
+          "moonplus-mrexpt",
+          "readera-bak-zip",
+          "truncated-container-zero-write"
+        ]
+      }
+    },
+    {
+      "case": "V-06b",
+      "ok": true,
+      "elapsed_s": 1.666,
+      "detail": {
+        "checked": [
+          "quote-ref-create-resolve-revoke",
+          "tamper-anchor-mismatch",
+          "quote-card-preview-4-layouts",
+          "quote-card-save-readback-sha"
+        ]
+      }
+    },
+    {
+      "case": "V-07",
+      "ok": true,
+      "elapsed_s": 4.722,
+      "detail": {
+        "checked": [
+          "vue-shelves-shrunk-3",
+          "desktop-screenshot",
+          "phone-screenshot",
+          "no-horizontal-overflow-desktop",
+          "no-horizontal-overflow-phone",
+          "vue-reading-page-loads",
+          "pageerrors-empty"
+        ],
+        "screenshots": [
+          "v07-desktop-1200x800.png",
+          "v07-phone-375x812.png",
+          "v07-reading-1200x800.png"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 54.688,
+  "all_ok": true,
+  "date": "2026-12-25"
+}
