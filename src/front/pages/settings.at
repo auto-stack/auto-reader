@@ -140,7 +140,7 @@ fn sd_voice_label_of(rows List, vid str) str {
     return ""
 }
 widget settings {
-    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep, BkZipPath(str), BkTargetDir(str), BkCreate, BkPreflight, BkRestore, BkRootRefresh, BkMigratePreview, BkMigrateConfirm, BkCacheScan, BkCacheClear }
+    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep, BkZipPath(str), BkTargetDir(str), BkCreate, BkPreflight, BkRestore, BkRootRefresh, BkMigratePreview, BkMigrateConfirm, BkCacheScan, BkCacheClear, PfRefresh, PfToggle(str), PfLocale(str), PfPinInput(str), PfSetPin, PfLockNow, PfClearPin, PfDiagToggle, PfDiagPreview, PfUpdateCheck(bool) }
 
     model {
         var font_size str = "medium"
@@ -238,6 +238,17 @@ widget settings {
         var ko_status str = "未连接"
         var rw_url str = ""
         var rw_status str = "单向导出（预览确认后发送，不写回正文）"
+        var pf_eink bool = false
+        var pf_hc bool = false
+        var pf_rm bool = false
+        var pf_sr bool = false
+        var pf_locale str = "zh-CN"
+        var pf_pin str = ""
+        var pf_lock_configured bool = false
+        var pf_lock_status str = "未设置应用锁"
+        var pf_diag_on bool = false
+        var pf_diag_preview str = ""
+        var pf_update_status str = "本地开发版本 0.6.0-r21（未接入在线自动更新）"
     }
 
     view {
@@ -1188,6 +1199,133 @@ widget settings {
                 }
             }
 
+            // READER-021: 全平台适配、无障碍、电子墨水、应用锁、更新与诊断隐私（图 14 + 图 22）
+            col {
+                id: "platform-panel"
+                style: "gap-4 pt-6 border-t border-border"
+                col {
+                    text "平台适配、无障碍与隐私" { style: "text-xl font-serif font-bold text-foreground" }
+                    text "本机为 Windows 桌面/浏览器环境：无电子墨水硬件全刷与系统生物识别接口，仅提供软件层样式与 4 位 PIN。" { style: caption_text }
+                }
+                col {
+                    id: "a11y-panel"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "无障碍与电子墨水显示" { style: settings_label }
+                    row {
+                        style: "p-3 rounded-lg border border-border bg-muted/40"
+                        text "这是阅读效果预览：山里的生活很简单，却也格外让人心安。" { style: "text-sm text-foreground" }
+                    }
+                    row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .PfToggle("hc")
+                            style: if .pf_hc { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            if .pf_hc { text "高对比度：开" {} } else { text "高对比度：关" {} }
+                        }
+                        button {
+                            onclick: .PfToggle("rm")
+                            style: if .pf_rm { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            if .pf_rm { text "减少动画：开" {} } else { text "减少动画：关" {} }
+                        }
+                        button {
+                            onclick: .PfToggle("eink")
+                            style: if .pf_eink { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            if .pf_eink { text "电子墨水模式：开" {} } else { text "电子墨水模式：关" {} }
+                        }
+                        button {
+                            onclick: .PfToggle("sr")
+                            style: if .pf_sr { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            if .pf_sr { text "屏幕朗读提示：开" {} } else { text "屏幕朗读提示：关" {} }
+                        }
+                    }
+                    row {
+                        style: "gap-2 flex-wrap items-center"
+                        text "界面语言：" { style: "text-xs text-muted-foreground" }
+                        button {
+                            onclick: .PfLocale("zh-CN")
+                            style: if .pf_locale == "zh-CN" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "简体中文" {}
+                        }
+                        button {
+                            onclick: .PfLocale("en-US")
+                            style: if .pf_locale == "en-US" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "English" {}
+                        }
+                        button {
+                            onclick: .PfLocale("ar")
+                            style: if .pf_locale == "ar" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "العربية (RTL)" {}
+                        }
+                    }
+                }
+                col {
+                    id: "applock-panel"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "应用锁（4 位 PIN）" { style: settings_label }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        input {
+                            value: .pf_pin
+                            oninput: .PfPinInput
+                            placeholder: "输入 4 位数字 PIN"
+                            style: "w-44 px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        button {
+                            onclick: .PfSetPin
+                            style: "px-3 py-2 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+                            text "设置应用锁" {}
+                        }
+                        button {
+                            onclick: .PfLockNow
+                            style: kb_row_btn
+                            text "立即锁定" {}
+                        }
+                        button {
+                            onclick: .PfClearPin
+                            style: kb_row_btn
+                            text "清除应用锁" {}
+                        }
+                    }
+                    text .pf_lock_status { style: "text-xs text-muted-foreground" }
+                }
+                col {
+                    id: "diagnostics-panel"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "软件更新与诊断设置" { style: settings_label }
+                    row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .PfUpdateCheck(false)
+                            style: kb_row_btn
+                            text "检查更新" {}
+                        }
+                        button {
+                            onclick: .PfUpdateCheck(true)
+                            style: kb_row_btn
+                            text "模拟更新失败（保留当前版本）" {}
+                        }
+                    }
+                    text .pf_update_status { style: "text-xs text-muted-foreground" }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        button {
+                            onclick: .PfDiagToggle
+                            style: if .pf_diag_on { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            if .pf_diag_on { text "发送匿名诊断：开" {} } else { text "发送匿名诊断：关" {} }
+                        }
+                        button {
+                            onclick: .PfDiagPreview
+                            style: kb_row_btn
+                            text "查看内容" {}
+                        }
+                        text "不包含正文、书名或笔记" { style: "text-xs text-muted-foreground" }
+                    }
+                    if .pf_diag_preview != "" {
+                        text .pf_diag_preview { style: "text-xs font-mono text-muted-foreground break-all p-2 rounded bg-muted/40 border border-border/60" }
+                    }
+                }
+            }
+
         }
     }
 
@@ -1234,7 +1372,8 @@ widget settings {
             } catch { }
         
             .SdLoadAll()
-            .SyRefresh()}
+            .SyRefresh()
+            .PfRefresh()}
         .SetFont(s str) -> {
             .font_size = s
             storage.set("br-font-size", s)
@@ -2071,6 +2210,113 @@ widget settings {
                 }
                 let cr = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=")))
                 if cr.ok == true { .sy_conflicts = cr.conflicts }
+            } catch { }
+        }
+        .PfRefresh -> {
+            try {
+                let pr = json.parse(unwrap_resp(Http.get("/api/library/platform/prefs")))
+                if pr.ok == true {
+                    .pf_eink = pr.eink_mode == true
+                    .pf_hc = pr.high_contrast == true
+                    .pf_rm = pr.reduced_motion == true
+                    .pf_sr = pr.screen_reader_hints == true
+                    try { .pf_locale = "" + pr.locale } catch { }
+                }
+            } catch { }
+            try {
+                let lr = json.parse(unwrap_resp(Http.get("/api/library/platform/lock")))
+                if lr.ok == true {
+                    .pf_lock_configured = lr.configured == true
+                    .pf_lock_status = if lr.configured == true { "已设置 4 位 PIN（未锁定）" } else { "未设置应用锁" }
+                }
+            } catch { }
+            try {
+                let dr = json.parse(unwrap_resp(Http.get("/api/library/platform/diagnostics")))
+                if dr.ok == true { .pf_diag_on = dr.enabled == true }
+            } catch { }
+        }
+        .PfToggle(k str) -> {
+            if k == "eink" { .pf_eink = !.pf_eink }
+            if k == "hc" { .pf_hc = !.pf_hc }
+            if k == "rm" { .pf_rm = !.pf_rm }
+            if k == "sr" { .pf_sr = !.pf_sr }
+            try {
+                let _r = Http.post_json("/api/library/platform/prefs", json.from_value({
+                    eink_mode: .pf_eink, high_contrast: .pf_hc, reduced_motion: .pf_rm,
+                    screen_reader_hints: .pf_sr, locale: .pf_locale,
+                    keep_awake: false, always_show_status_bar: true,
+                    safe_area_top: 0, safe_area_bottom: 0, safe_area_left: 0, safe_area_right: 0
+                }))
+            } catch { }
+        }
+        .PfLocale(loc str) -> {
+            .pf_locale = loc
+            try {
+                let _r = Http.post_json("/api/library/platform/prefs", json.from_value({
+                    eink_mode: .pf_eink, high_contrast: .pf_hc, reduced_motion: .pf_rm,
+                    screen_reader_hints: .pf_sr, locale: .pf_locale,
+                    keep_awake: false, always_show_status_bar: true,
+                    safe_area_top: 0, safe_area_bottom: 0, safe_area_left: 0, safe_area_right: 0
+                }))
+            } catch { }
+        }
+        .PfPinInput(v str) -> { .pf_pin = v }
+        .PfSetPin -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/set", json.from_value({ pin: .pf_pin, current_pin: "" }))))
+                if r.ok == true {
+                    .pf_lock_configured = true
+                    .pf_lock_status = "已设置 4 位 PIN（未锁定）"
+                    .pf_pin = ""
+                } else {
+                    .pf_lock_status = "设置失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .PfLockNow -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/state", json.from_value({ locked: true }))))
+                if r.ok == true {
+                    .pf_lock_status = "已锁定（重新载入即进入锁屏）"
+                } else {
+                    .pf_lock_status = "无法锁定：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .PfClearPin -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/set", json.from_value({ pin: "", current_pin: .pf_pin }))))
+                if r.ok == true {
+                    .pf_lock_configured = false
+                    .pf_lock_status = "已清除应用锁"
+                    .pf_pin = ""
+                } else {
+                    .pf_lock_status = "清除失败：" + ("" + r.code)
+                }
+            } catch { }
+        }
+        .PfDiagToggle -> {
+            .pf_diag_on = !.pf_diag_on
+            try {
+                let _r = Http.post_json("/api/library/platform/diagnostics", json.from_value({ enabled: .pf_diag_on }))
+            } catch { }
+        }
+        .PfDiagPreview -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.get("/api/library/platform/diagnostics/preview")))
+                if r.ok == true {
+                    .pf_diag_preview = json.stringify(r.payload, null, 0)
+                }
+            } catch { }
+        }
+        .PfUpdateCheck(sim_fail bool) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/update-check", json.from_value({ simulate_failure: sim_fail }))))
+                if r.ok == true {
+                    .pf_update_status = "当前版本 " + ("" + r.current_version) + " 已是最新（渠道：" + ("" + r.channel) + "）"
+                } else {
+                    .pf_update_status = "更新失败 · 已保留当前版本 " + ("" + r.current_version)
+                }
             } catch { }
         }
     }

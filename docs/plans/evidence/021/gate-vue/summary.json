@@ -1,0 +1,146 @@
+{
+  "plan": "READER-021",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-021\\build\\s01-delivery.json",
+  "inputs_sha256": "94d4baa6703d9a7c97ea89db58f8ba3bbf697c8cc9503c5829b21ee15b7ee8da",
+  "backend_sha256": "352c4b0d798b48eaceb59a1d77f402d48fe9b11dda9d19765722fc7b2ea0b1cb",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 4.021,
+      "detail": {
+        "checked": [
+          "desktop-1200x800-light-and-dark",
+          "narrow-480x900-375x812-360x620-no-overflow",
+          "mobile-bottom-nav-visibility-toggle",
+          "negative-overflow-control-caught",
+          "pageerrors-empty"
+        ],
+        "narrow_viewports_layout_only": true,
+        "screenshots": [
+          "v01-portrait-375x812.png",
+          "v01-desktop-dark-1200x800.png"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 3.034,
+      "detail": {
+        "checked": [
+          "honest-windows-capabilities-no-hardware-overclaim",
+          "safe-area-clamped-0-120",
+          "invalid-locale-rejected-non-destructive",
+          "cjk-ime-composition-no-unintended-nav",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 4.763,
+      "detail": {
+        "checked": [
+          "eink-hc-reduced-motion-toggled-and-persisted",
+          "app-shell-root-classes-applied-on-reload",
+          "toggled-off-classes-cleanly-removed",
+          "eink-hardware-refresh-honestly-false",
+          "pageerrors-empty"
+        ],
+        "eink_hardware_refresh": false,
+        "software_css_only": true,
+        "screenshots": [
+          "v03-eink-settings-1200x800.png"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 3.992,
+      "detail": {
+        "checked": [
+          "keyboard-tab-focus-moves-inside-doc",
+          "all-visible-buttons-named-home-and-settings",
+          "negative-unnamed-button-control-caught",
+          "locale-zh-en-ar-switch-persisted",
+          "invalid-locale-zz-rejected",
+          "pageerrors-empty"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 0.328,
+      "detail": {
+        "checked": [
+          "monotonic-window-epoch-1-then-2",
+          "current-window-save-persisted",
+          "stale-window-epoch-1-rejected",
+          "cold-restart-preserves-progress-and-epoch-fence"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 3.938,
+      "detail": {
+        "checked": [
+          "pin-salted-sha256-no-plaintext-on-disk",
+          "lock-screen-hides-book-title-and-rejects-wrong-pin",
+          "lock-bypass-blocked-without-pin",
+          "open-with-import-dedup-and-missing-file-error",
+          "offline-manifest-excludes-api-and-detects-missing-file",
+          "diagnostics-default-off-opt-in-revoke-strict-allowlist",
+          "update-check-failure-preserves-current-version",
+          "pageerrors-empty"
+        ],
+        "screenshots": [
+          "v06-applock-1200x800.png"
+        ]
+      }
+    },
+    {
+      "case": "V-07",
+      "ok": true,
+      "elapsed_s": 0.01,
+      "detail": {
+        "audit": {
+          "total": 257,
+          "primary": 242,
+          "xref": 15,
+          "by_status": {
+            "主操作已有": 48,
+            "未见入口": 52,
+            "部分实现": 136,
+            "需复验": 16,
+            "范围待定": 5
+          },
+          "per_plan": {
+            "015": 55,
+            "016": 13,
+            "017": 26,
+            "018": 59,
+            "019": 37,
+            "020": 43,
+            "021": 24
+          }
+        },
+        "negative_controls": {
+          "missing_row_256_rejected": true,
+          "duplicate_row_rejected": true,
+          "same_count_duplicate_id_rejected": true,
+          "simulator_as_hardware_rejected": true
+        }
+      }
+    }
+  ],
+  "total_elapsed_s": 20.086,
+  "all_ok": true,
+  "date": "2026-12-26"
+}
