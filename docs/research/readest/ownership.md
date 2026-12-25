@@ -14,7 +14,7 @@
 | [018 高级书库与知识笔记](../../plans/archived/018-library-and-notebook.md) | 59 | 17 | 31 | 11 | 0 | 0 | 0 |
 | [019 书源、传输与数据管理](../../plans/archived/019-sources-and-backup.md) | 37 | 8 | 17 | 12 | 0 | 0 | 7 |
 | [020 跨设备同步与开放生态](../../plans/archived/020-sync-and-integrations.md) | 43 | 2 | 16 | 21 | 0 | 4 | 3 |
-| [021 全平台适配与产品终验](../../plans/021-platforms-and-parity.md) | 24 | 0 | 12 | 0 | 12 | 0 | 1 |
+| [021 全平台适配与产品终验](../../plans/archived/021-platforms-and-parity.md) | 24 | 0 | 12 | 0 | 12 | 0 | 1 |
 | 合计 | 257 | 48 | 136 | 52 | 16 | 5 | 15 |
 
 2026-12-26 READER-021 终验刷新：按 018（r10 PASS）、019（r2 PASS）、020（r3 PASS）与 021（Windows Vue/AV 实测）更新各行现状与分类；硬件/OS/商业未交付项严格保留为 `需复验` / `未见入口` / `范围待定`（零虚假硬件签收）。
@@ -303,7 +303,7 @@
 
 <a id="reader-021"></a>
 
-## [021 全平台适配与产品终验](../../plans/021-platforms-and-parity.md)
+## [021 全平台适配与产品终验](../../plans/archived/021-platforms-and-parity.md)
 
 | RDT 编号 | 对标能力 | 静态分类 | 现状与差距 | 主行 |
 |---|---|---|---|---|
