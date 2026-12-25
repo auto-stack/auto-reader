@@ -1,0 +1,345 @@
+use auto.json: JsonValue
+// source_folders.at — READER-019 T-02 授权文件夹导入、监视、撤销与分组失败重试。
+// 只保留受管副本，永不删除或修改原目录文件。
+
+use pathx: join, mkdirs, normalize
+use library: data_dir, write_with_backup, import_book_named_json
+use catalog: catalog_groups_json, catalog_books_op_json, catalog_get_json
+use assist_common: ac_engine
+use source_transfers: src_root_dir, tr_create_or_get, tr_set_state, tr_get_json
+
+fn fd_path() str {
+    return join(src_root_dir(), "folders.json")
+}
+
+fn fd_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+fn fd_read_raw() str {
+    let p str = fd_path()
+    if !fs.exists(p) { return "" }
+    return fs.read_text(p)
+}
+
+fn fd_rec_json(fid str, root str, name str, include_sub bool, watch bool, revoked bool, formats_json str, last_scan int, last_count int, granted_at int) str {
+    var inc_s str = "false"
+    if include_sub { inc_s = "true" }
+    var w_s str = "false"
+    if watch { w_s = "true" }
+    var r_s str = "false"
+    if revoked { r_s = "true" }
+    var out str = "{\"id\":" + json.encode(fid)
+    out = out + ",\"root\":" + json.encode(root)
+    out = out + ",\"name\":" + json.encode(name)
+    out = out + ",\"include_subfolders\":" + inc_s
+    out = out + ",\"watch\":" + w_s
+    out = out + ",\"revoked\":" + r_s
+    out = out + ",\"formats\":" + formats_json
+    out = out + ",\"last_scan_at\":" + last_scan.to_string()
+    out = out + ",\"last_file_count\":" + last_count.to_string()
+    out = out + ",\"granted_at\":" + granted_at.to_string() + "}"
+    return out
+}
+
+fn fd_obj_to_json(it JsonValue) str {
+    var fid str = ""
+    var root str = ""
+    var name str = ""
+    var inc bool = true
+    var w bool = false
+    var rv bool = false
+    var fmts str = "[]"
+    var ls int = 0
+    var lc int = 0
+    var ga int = 0
+    try { fid = "" + it.id } catch { }
+    try { root = "" + it.root } catch { }
+    try { name = "" + it.name } catch { }
+    try { inc = it.include_subfolders == true } catch { }
+    try { w = it.watch == true } catch { }
+    try { rv = it.revoked == true } catch { }
+    try { fmts = json.encode(it.formats) } catch { }
+    try { ls = it.last_scan_at } catch { }
+    try { lc = it.last_file_count } catch { }
+    try { ga = it.granted_at } catch { }
+    return fd_rec_json(fid, root, name, inc, w, rv, fmts, ls, lc, ga)
+}
+
+fn fd_upsert(fid str, new_json str) int {
+    let _md int = mkdirs(src_root_dir())
+    let raw str = fd_read_raw()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for it in d.folders {
+                if n > 0 { items = items + "," }
+                if ("" + it.id) == fid {
+                    items = items + new_json
+                    replaced = true
+                } else {
+                    items = items + fd_obj_to_json(it)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_json
+    }
+    return write_with_backup(fd_path(), "{\"version\":1,\"folders\":[" + items + "]}")
+}
+
+fn fd_get_json(fid str) str {
+    let raw str = fd_read_raw()
+    if raw == "" { return "" }
+    try {
+        let d = json.parse(raw)
+        for it in d.folders {
+            if ("" + it.id) == fid {
+                return fd_obj_to_json(it)
+            }
+        }
+    } catch { }
+    return ""
+}
+
+fn fd_ensure_group_id(gname str) str {
+    if gname == "" { return "" }
+    let cg_raw str = catalog_get_json()
+    try {
+        let cg = json.parse(cg_raw)
+        if cg.ok == true {
+            for g in cg.catalog.groups {
+                if ("" + g.name) == gname {
+                    return "" + g.id
+                }
+            }
+        }
+    } catch { }
+    let cr_raw str = catalog_groups_json("create", "", gname)
+    try {
+        let cr = json.parse(cr_raw)
+        if cr.ok == true {
+            return "" + cr.group_id
+        }
+    } catch { }
+    return ""
+}
+
+fn fd_assign_group(book_id str, gname str) str {
+    if gname == "" { return "" }
+    if Env.get("AUTO_READER_FAIL_GROUP_WRITE") == "1" {
+        return "group_write_failed"
+    }
+    let gid str = fd_ensure_group_id(gname)
+    if gid == "" { return "group_create_failed" }
+    let res_raw str = catalog_books_op_json("add_groups", "[" + json.encode(book_id) + "]", "[" + json.encode(gid) + "]")
+    try {
+        let r = json.parse(res_raw)
+        if r.ok == true { return "" }
+    } catch { }
+    return "group_assign_failed"
+}
+
+pub fn folders_list_json() str {
+    let raw str = fd_read_raw()
+    if raw == "" { return "{\"ok\":true,\"folders\":[]}" }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(raw)
+        for it in d.folders {
+            if n > 0 { items = items + "," }
+            items = items + fd_obj_to_json(it)
+            n = n + 1
+        }
+    } catch { return fd_err("corrupt_folders", "folders.json unreadable") }
+    return "{\"ok\":true,\"folders\":[" + items + "]}"
+}
+
+pub fn folders_grant_json(root str, name str, include_sub bool, watch bool, formats_json str) str {
+    let nr str = normalize(root.trim())
+    if nr == "" || !fs.is_dir(nr) {
+        return fd_err("folder_not_found", "folder does not exist")
+    }
+    var fmts str = "[\"epub\",\"txt\",\"md\",\"markdown\",\"pdf\",\"ad\",\"cbz\",\"cbr\",\"mobi\",\"azw\",\"azw3\",\"fb2\",\"fbz\",\"html\",\"htm\",\"mhtml\",\"mht\",\"zip\"]"
+    if formats_json.trim() != "" && formats_json.trim() != "[]" {
+        fmts = formats_json
+    }
+    var label str = name.trim()
+    if label == "" { label = nr }
+    let fid str = "fld-" + str.uuid()
+    let rec str = fd_rec_json(fid, nr, label, include_sub, watch, false, fmts, 0, 0, time.now_sec())
+    let wr int = fd_upsert(fid, rec)
+    if wr != 0 { return fd_err("write_failed", "failed to save folder lease") }
+    return "{\"ok\":true,\"folder\":" + rec + "}"
+}
+
+pub fn folders_preview_json(fid str, formats_override_json str) str {
+    let fraw str = fd_get_json(fid)
+    if fraw == "" { return fd_err("folder_not_found", "folder lease not found") }
+    let f = json.parse(fraw)
+    if f.revoked == true {
+        return fd_err("folder_revoked", "folder authorization has been revoked")
+    }
+    var fmts str = json.encode(f.formats)
+    if formats_override_json.trim() != "" && formats_override_json.trim() != "[]" {
+        fmts = formats_override_json
+    }
+    var inc_s str = "false"
+    if f.include_subfolders == true { inc_s = "true" }
+    let opts str = "{\"include_subfolders\":" + inc_s + ",\"formats\":" + fmts + "}"
+    let scan_raw str = ac_engine("folder_scan", "" + f.root, opts)
+    return scan_raw
+}
+
+pub fn folders_import_json(fid str, formats_override_json str, group_by_tree bool) str {
+    let fraw str = fd_get_json(fid)
+    if fraw == "" { return fd_err("folder_not_found", "folder lease not found") }
+    let f = json.parse(fraw)
+    if f.revoked == true {
+        return fd_err("folder_revoked", "folder authorization has been revoked")
+    }
+    let scan_raw str = folders_preview_json(fid, formats_override_json)
+    let sr = json.parse(scan_raw)
+    if sr.ok != true { return scan_raw }
+    var results str = ""
+    var rn int = 0
+    var imported int = 0
+    var duplicates int = 0
+    var failed int = 0
+    var group_pending int = 0
+    for c in sr.candidates {
+        let cp str = "" + c.path
+        let cname str = "" + c.name
+        let csha str = "" + c.sha256
+        let cgrp str = "" + c.rel_group
+        let trec str = tr_create_or_get("folder", fid, "" + c.rel_path, csha, cname)
+        let tobj = json.parse(trec)
+        let tid str = "" + tobj.id
+        var bid str = ""
+        var status_s str = "committed"
+        var err_s str = ""
+        var is_dir bool = false
+        try { is_dir = c.is_dir == true } catch { }
+        var im_raw str = ""
+        if is_dir {
+            im_raw = import_book_named_json(cp, "", false, "", "")
+        } else {
+            im_raw = import_book_named_json(cp, "", false, cname, "")
+        }
+        let im = json.parse(im_raw)
+        if im.code == "ok" {
+            bid = "" + im.book_id
+            imported = imported + 1
+        } else {
+            if im.code == "duplicate" {
+                bid = "" + im.existing_id
+                duplicates = duplicates + 1
+                status_s = "duplicate"
+            } else {
+                failed = failed + 1
+                status_s = "failed"
+                err_s = "" + im.message
+                let _u str = tr_set_state(tid, "failed", 0, "", "" + im.code, err_s, "", csha, "", "")
+            }
+        }
+        var gp str = ""
+        if bid != "" && group_by_tree && cgrp != "" {
+            let gerr str = fd_assign_group(bid, cgrp)
+            if gerr != "" {
+                gp = cgrp
+                group_pending = group_pending + 1
+                status_s = "imported_group_pending"
+                let _u str = tr_set_state(tid, "imported_group_pending", 95, bid, gerr, "book imported; group assignment pending retry", "", csha, gp, "")
+            } else {
+                let _u str = tr_set_state(tid, "committed", 100, bid, "", "", "", csha, "", "")
+            }
+        } else {
+            if bid != "" {
+                let _u str = tr_set_state(tid, "committed", 100, bid, "", "", "", csha, "", "")
+            }
+        }
+        if rn > 0 { results = results + "," }
+        results = results + "{\"name\":" + json.encode(cname) + ",\"rel_path\":" + json.encode("" + c.rel_path) + ",\"transfer_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode(bid) + ",\"status\":" + json.encode(status_s) + ",\"group\":" + json.encode(cgrp) + ",\"error\":" + json.encode(err_s) + "}"
+        rn = rn + 1
+    }
+    let updated str = fd_rec_json(fid, "" + f.root, "" + f.name, f.include_subfolders == true, f.watch == true, false, json.encode(f.formats), time.now_sec(), rn, f.granted_at)
+    let _uw int = fd_upsert(fid, updated)
+    var out str = "{\"ok\":true,\"folder_id\":" + json.encode(fid)
+    out = out + ",\"imported\":" + imported.to_string()
+    out = out + ",\"duplicates\":" + duplicates.to_string()
+    out = out + ",\"failed\":" + failed.to_string()
+    out = out + ",\"group_pending\":" + group_pending.to_string()
+    out = out + ",\"results\":[" + results + "]"
+    out = out + ",\"skipped\":" + json.encode(sr.skipped) + "}"
+    return out
+}
+
+pub fn folders_set_watch_json(fid str, watch bool) str {
+    let fraw str = fd_get_json(fid)
+    if fraw == "" { return fd_err("folder_not_found", "folder lease not found") }
+    let f = json.parse(fraw)
+    if f.revoked == true && watch {
+        return fd_err("folder_revoked", "cannot enable watch on revoked folder")
+    }
+    let updated str = fd_rec_json(fid, "" + f.root, "" + f.name, f.include_subfolders == true, watch, f.revoked == true, json.encode(f.formats), f.last_scan_at, f.last_file_count, f.granted_at)
+    let _uw int = fd_upsert(fid, updated)
+    return "{\"ok\":true,\"folder\":" + updated + "}"
+}
+
+pub fn folders_revoke_json(fid str) str {
+    let fraw str = fd_get_json(fid)
+    if fraw == "" { return fd_err("folder_not_found", "folder lease not found") }
+    let f = json.parse(fraw)
+    let updated str = fd_rec_json(fid, "" + f.root, "" + f.name, f.include_subfolders == true, false, true, json.encode(f.formats), f.last_scan_at, f.last_file_count, f.granted_at)
+    let _uw int = fd_upsert(fid, updated)
+    return "{\"ok\":true,\"revoked\":true,\"folder\":" + updated + "}"
+}
+
+pub fn folders_rescan_json() str {
+    let raw str = fd_read_raw()
+    if raw == "" { return "{\"ok\":true,\"scanned_folders\":0,\"imported\":0}" }
+    var scanned int = 0
+    var tot_im int = 0
+    try {
+        let d = json.parse(raw)
+        for it in d.folders {
+            if it.watch == true && it.revoked != true {
+                let rr str = folders_import_json("" + it.id, "", true)
+                scanned = scanned + 1
+                try {
+                    let ro = json.parse(rr)
+                    if ro.ok == true {
+                        var rim int = 0
+                        try { rim = ro.imported } catch { }
+                        tot_im = tot_im + rim
+                    }
+                } catch { }
+            }
+        }
+    } catch { }
+    return "{\"ok\":true,\"scanned_folders\":" + scanned.to_string() + ",\"imported\":" + tot_im.to_string() + "}"
+}
+
+pub fn folders_retry_group_json(tid str) str {
+    let traw str = tr_get_json(tid)
+    if traw == "" { return fd_err("transfer_not_found", "transfer not found") }
+    let t = json.parse(traw)
+    let bid str = "" + t.book_id
+    let gp str = "" + t.group_pending
+    if bid == "" || gp == "" {
+        return fd_err("nothing_to_retry", "no pending group assignment for transfer")
+    }
+    let gerr str = fd_assign_group(bid, gp)
+    if gerr != "" {
+        return fd_err(gerr, "group retry failed; book remains imported")
+    }
+    let _u str = tr_set_state(tid, "committed", 100, bid, "", "", "", "" + t.sha256, "", "group_assigned")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode(bid) + ",\"group\":" + json.encode(gp) + ",\"state\":\"committed\"}"
+}

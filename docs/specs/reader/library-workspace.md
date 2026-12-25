@@ -107,3 +107,11 @@ family+mode theme chain (READER-009 §12.2 registry).
 - **性能基线**：千书固定样本 3 轮干净测量记录见 `docs/plans/evidence/018/perf-acceptance/summary.json`（核对 009 移交预算：冷载 ≤15s，热查/排序 ≤3s）。
 
 **已知边界**：规则树图形化拖拽编辑器仍为后续体验优化项；当前通过 API 与书架规则入口操作。
+
+## READER-019 SD-02 书源与传输面板、授权确认与队列恢复
+
+- 书架新增「书源与传输」面板（`#sources-panel`），含三页签：
+  - **文件夹导入**：路径输入、包含子目录开关、目录授权确认弹层（`#folder-grant-modal`，明确只读副本不删原文件）、候选预览、按树分组导入、开启/关闭监视、撤销授权。分组写入失败时保留已入库书籍并标 `imported_group_pending`，支持通过 `retry-group` 仅重试分组写入。
+  - **在线书库**：添加/浏览 OPDS 或 Calibre-Web 目录、订阅更新、逐本下载入库；PSE 在线流式条目显式标为「在线流式」，不误报为离线已下载原件。
+  - **传输与剪藏**：网页/小说 URL 预览与剪藏入库、持久化传输队列刷新、取消传输二次确认（`#transfer-cancel-modal`，说明已完成书籍保留在书架）、失败重试及 LocalSend 接收/拒收动作。
+- 详情与后端契约见 [sources-and-backup.md](sources-and-backup.md)。

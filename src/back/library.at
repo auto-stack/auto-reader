@@ -69,11 +69,37 @@ fn content_equal(path str, text str) int {
 // 路径
 // ═══════════════════════════════════════════════════════════
 
-/// 数据目录解析（每次调用重算，AUTO_READER_DATA 可在启动前注入）。
+pub fn data_root_config_path() str {
+    var home str = Env.get("USERPROFILE")
+    if home == "" {
+        home = Env.get("HOME")
+    }
+    if home != "" {
+        let nh str = normalize(home)
+        return nh + "/.autoreader-root.json"
+    }
+    return "./.autoreader-root.json"
+}
+
+/// 数据目录解析（每次调用重算：AUTO_READER_DATA env > 已验证的 .autoreader-root.json > 默认 ~/.autoreader）。
 pub fn data_dir() str {
     let env str = Env.get("AUTO_READER_DATA")
     if env != "" {
         return normalize(env)
+    }
+    let cfg_p str = data_root_config_path()
+    if fs.exists(cfg_p) {
+        try {
+            let cfg = json.parse(fs.read_text(cfg_p))
+            if cfg.migrated_verified == true {
+                let ar str = normalize("" + cfg.active_root)
+                if ar != "" && fs.is_dir(ar) {
+                    if fs.exists(join(ar, "restore-verified.json")) || fs.exists(join(ar, "library.json")) {
+                        return ar
+                    }
+                }
+            }
+        } catch { }
     }
     var home str = Env.get("USERPROFILE")
     if home == "" {
@@ -84,6 +110,24 @@ pub fn data_dir() str {
         return nh + "/.autoreader"
     }
     return "./.autoreader-data"
+}
+
+/// 返回当前生效数据目录及环境变量覆盖状态（供设置面板与迁移预检）。
+pub fn data_dir_info_json() str {
+    let env str = Env.get("AUTO_READER_DATA")
+    let has_env bool = env != ""
+    let active str = data_dir()
+    let cfg_p str = data_root_config_path()
+    var prev str = ""
+    if fs.exists(cfg_p) {
+        try {
+            let cfg = json.parse(fs.read_text(cfg_p))
+            prev = "" + cfg.previous_root
+        } catch { }
+    }
+    var env_s str = "false"
+    if has_env { env_s = "true" }
+    return "{\"ok\":true,\"active_root\":" + json.encode(active) + ",\"env_override\":" + env_s + ",\"config_path\":" + json.encode(cfg_p) + ",\"previous_root\":" + json.encode(prev) + "}"
 }
 
 fn lib_path() str {

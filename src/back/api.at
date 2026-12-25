@@ -34,6 +34,12 @@ use library_search: search_all_json, search_all_v2_json, search_index_manage_jso
 use jade_handoff: jade_authorize_json, jade_handoff_preview_json, jade_handoff_send_json, jade_handoff_receipt_json, jade_handoff_revoke_json, jade_handoffs_list_json
 use catalog: catalog_undo_json
 use annotations: replace_range_json, annotation_toolbar_get_json, annotation_toolbar_set_json, annotations_project_json
+use source_transfers: transfers_list_json, transfer_cancel_json, transfer_retry_json, transfer_reconcile_on_boot_json, localsend_prepare_json, localsend_upload_json, localsend_accept_json, localsend_reject_json, localsend_send_json
+use source_folders: folders_list_json, folders_grant_json, folders_preview_json, folders_import_json, folders_set_watch_json, folders_revoke_json, folders_rescan_json, folders_retry_group_json
+use source_opds: opds_list_json, opds_add_json, opds_remove_json, opds_browse_json, opds_download_json, opds_subscribe_sync_json, opds_pse_open_json, opds_pse_page_json, opds_pse_cancel_json
+use source_web: web_clip_preview_json, web_clip_import_json, inbox_enqueue_json, inbox_list_json, inbox_drain_json
+use source_abs: abs_servers_json, abs_add_server_json, abs_sync_json, abs_play_session_json, abs_download_offline_json, abs_progress_set_json, abs_progress_get_json
+use library_backup: backup_create_json, backup_preflight_json, backup_restore_json, data_root_status_json, data_root_migrate_json, cache_scan_json, cache_clear_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
 pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
@@ -1835,4 +1841,234 @@ pub fn library_annotation_toolbar_set(order_json str, opacity float) str {
 #[api(method = "GET", path = "/api/library/annotations-project")]
 pub fn library_annotations_project(book_id str, chapter int) str {
     return annotations_project_json(book_id, chapter)
+}
+
+// ═══════════════════════════════════════════════════════════
+// READER-019: Sources, Transfers, Web Clip, LocalSend, ABS, Backup & Cache
+// ═══════════════════════════════════════════════════════════
+
+#[api(method = "GET", path = "/api/library/sources/transfers")]
+pub fn r19_transfers_list() str {
+    return transfers_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/transfers/cancel")]
+pub fn r19_transfer_cancel(transfer_id str) str {
+    return transfer_cancel_json(transfer_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/transfers/retry")]
+pub fn r19_transfer_retry(transfer_id str) str {
+    return transfer_retry_json(transfer_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/transfers/reconcile")]
+pub fn r19_transfer_reconcile() str {
+    return transfer_reconcile_on_boot_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/localsend/prepare")]
+pub fn r19_localsend_prepare(peer_id str, item_id str, revision str, name str, sha256 str) str {
+    let p str = "{\"peer_id\":" + json.encode(peer_id) + ",\"item_id\":" + json.encode(item_id) + ",\"revision\":" + json.encode(revision) + ",\"name\":" + json.encode(name) + ",\"sha256\":" + json.encode(sha256) + "}"
+    return localsend_prepare_json(p)
+}
+
+#[api(method = "POST", path = "/api/library/sources/localsend/upload")]
+pub fn r19_localsend_upload(transfer_id str, sha256 str, bytes_b64 str) str {
+    return localsend_upload_json(transfer_id, sha256, bytes_b64)
+}
+
+#[api(method = "POST", path = "/api/library/sources/localsend/accept")]
+pub fn r19_localsend_accept(transfer_id str) str {
+    return localsend_accept_json(transfer_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/localsend/reject")]
+pub fn r19_localsend_reject(transfer_id str) str {
+    return localsend_reject_json(transfer_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/localsend/send")]
+pub fn r19_localsend_send(peer_url str, book_id str, sender_id str) str {
+    return localsend_send_json(peer_url, book_id, sender_id)
+}
+
+#[api(method = "GET", path = "/api/library/sources/folders")]
+pub fn r19_folders_list() str {
+    return folders_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/grant")]
+pub fn r19_folders_grant(root str, name str, include_subfolders bool, watch bool, formats_json str) str {
+    return folders_grant_json(root, name, include_subfolders, watch, formats_json)
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/preview")]
+pub fn r19_folders_preview(folder_id str, formats_json str) str {
+    return folders_preview_json(folder_id, formats_json)
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/import")]
+pub fn r19_folders_import(folder_id str, formats_json str, group_by_tree bool) str {
+    return folders_import_json(folder_id, formats_json, group_by_tree)
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/watch")]
+pub fn r19_folders_watch(folder_id str, watch bool) str {
+    return folders_set_watch_json(folder_id, watch)
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/revoke")]
+pub fn r19_folders_revoke(folder_id str) str {
+    return folders_revoke_json(folder_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/rescan")]
+pub fn r19_folders_rescan() str {
+    return folders_rescan_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/folders/retry-group")]
+pub fn r19_folders_retry_group(transfer_id str) str {
+    return folders_retry_group_json(transfer_id)
+}
+
+#[api(method = "GET", path = "/api/library/sources/opds")]
+pub fn r19_opds_list() str {
+    return opds_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/add")]
+pub fn r19_opds_add(name str, url str, kind str, auth_user str, auth_pass str, auth_bearer str, subscribed bool) str {
+    return opds_add_json(name, url, kind, auth_user, auth_pass, auth_bearer, subscribed)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/remove")]
+pub fn r19_opds_remove(catalog_id str) str {
+    return opds_remove_json(catalog_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/browse")]
+pub fn r19_opds_browse(catalog_id str, page_url str, seen_urls_json str) str {
+    return opds_browse_json(catalog_id, page_url, seen_urls_json)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/download")]
+pub fn r19_opds_download(catalog_id str, entry_id str, title str, acquisition_url str, acquisition_type str) str {
+    return opds_download_json(catalog_id, entry_id, title, acquisition_url, acquisition_type)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/subscribe-sync")]
+pub fn r19_opds_subscribe_sync(catalog_id str) str {
+    return opds_subscribe_sync_json(catalog_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/pse/open")]
+pub fn r19_opds_pse_open(catalog_id str, entry_id str, title str, pse_url str, page_count int) str {
+    return opds_pse_open_json(catalog_id, entry_id, title, pse_url, page_count)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/pse/page")]
+pub fn r19_opds_pse_page(stream_id str, page_index int) str {
+    return opds_pse_page_json(stream_id, page_index)
+}
+
+#[api(method = "POST", path = "/api/library/sources/opds/pse/cancel")]
+pub fn r19_opds_pse_cancel(stream_id str) str {
+    return opds_pse_cancel_json(stream_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/web/preview")]
+pub fn r19_web_preview(url str) str {
+    return web_clip_preview_json(url)
+}
+
+#[api(method = "POST", path = "/api/library/sources/web/import")]
+pub fn r19_web_import(source_url str, title str, author str, chapters_json str) str {
+    return web_clip_import_json(source_url, title, author, chapters_json)
+}
+
+#[api(method = "POST", path = "/api/library/sources/inbox/enqueue")]
+pub fn r19_inbox_enqueue(url str, title str, operation_id str) str {
+    return inbox_enqueue_json(url, title, operation_id)
+}
+
+#[api(method = "GET", path = "/api/library/sources/inbox")]
+pub fn r19_inbox_list() str {
+    return inbox_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/inbox/drain")]
+pub fn r19_inbox_drain() str {
+    return inbox_drain_json()
+}
+
+#[api(method = "GET", path = "/api/library/sources/abs")]
+pub fn r19_abs_servers() str {
+    return abs_servers_json()
+}
+
+#[api(method = "POST", path = "/api/library/sources/abs/add")]
+pub fn r19_abs_add(name str, url str, bearer str) str {
+    return abs_add_server_json(name, url, bearer)
+}
+
+#[api(method = "POST", path = "/api/library/sources/abs/sync")]
+pub fn r19_abs_sync(server_id str) str {
+    return abs_sync_json(server_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/abs/play")]
+pub fn r19_abs_play(server_id str, item_id str, episode_id str) str {
+    return abs_play_session_json(server_id, item_id, episode_id)
+}
+
+#[api(method = "POST", path = "/api/library/sources/abs/offline")]
+pub fn r19_abs_offline(server_id str, item_id str, episode_id str, audio_url str, title str) str {
+    return abs_download_offline_json(server_id, item_id, episode_id, audio_url, title)
+}
+
+#[api(method = "POST", path = "/api/library/sources/abs/progress")]
+pub fn r19_abs_progress_set(server_id str, item_id str, episode_id str, position_sec int) str {
+    return abs_progress_set_json(server_id, item_id, episode_id, position_sec)
+}
+
+#[api(method = "GET", path = "/api/library/sources/abs/progress")]
+pub fn r19_abs_progress_get(server_id str, item_id str, episode_id str) str {
+    return abs_progress_get_json(server_id, item_id, episode_id)
+}
+
+#[api(method = "POST", path = "/api/library/backup/create")]
+pub fn r19_backup_create(dest_zip_path str) str {
+    return backup_create_json(dest_zip_path)
+}
+
+#[api(method = "POST", path = "/api/library/backup/preflight")]
+pub fn r19_backup_preflight(zip_path str, target_dir str, simulated_free_bytes int) str {
+    return backup_preflight_json(zip_path, target_dir, simulated_free_bytes)
+}
+
+#[api(method = "POST", path = "/api/library/backup/restore")]
+pub fn r19_backup_restore(zip_path str, target_dir str, conflict_mode str, fail_stage str, simulated_free_bytes int) str {
+    return backup_restore_json(zip_path, target_dir, conflict_mode, fail_stage, simulated_free_bytes)
+}
+
+#[api(method = "GET", path = "/api/library/backup/data-root")]
+pub fn r19_data_root_status() str {
+    return data_root_status_json()
+}
+
+#[api(method = "POST", path = "/api/library/backup/migrate")]
+pub fn r19_data_root_migrate(target_dir str, confirm bool) str {
+    return data_root_migrate_json(target_dir, confirm)
+}
+
+#[api(method = "GET", path = "/api/library/backup/cache/scan")]
+pub fn r19_cache_scan() str {
+    return cache_scan_json()
+}
+
+#[api(method = "POST", path = "/api/library/backup/cache/clear")]
+pub fn r19_cache_clear(categories_json str) str {
+    return cache_clear_json(categories_json)
 }

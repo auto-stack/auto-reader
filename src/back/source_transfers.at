@@ -1,0 +1,373 @@
+use auto.json: JsonValue
+// source_transfers.at — READER-019 T-01 持久化传输队列与 LocalSend 兼容邻近收发。
+// 所有凭据与正文不入队列日志；任务按 (source_id, item_id, revision, target_library) 幂等去重。
+// 状态机：queued → transferring → verified → importing → committed
+// 辅态：paused | waiting_auth | cancelled | failed | imported_group_pending | cleanup_warning | rejected
+
+use pathx: join, mkdirs, json_escape, ext_of
+use library: data_dir, write_with_backup, import_book_named_json, book_json
+use assist_common: ac_engine
+
+pub fn src_root_dir() str {
+    return join(data_dir(), "sources-v1")
+}
+
+pub fn src_staging_dir() str {
+    return join(src_root_dir(), "staging")
+}
+
+fn tr_path() str {
+    return join(src_root_dir(), "transfers.json")
+}
+
+fn tr_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+fn tr_read_raw() str {
+    let p str = tr_path()
+    if !fs.exists(p) { return "" }
+    return fs.read_text(p)
+}
+
+fn tr_rec_json(id str, source_kind str, source_id str, item_id str, revision str, title str, state str, progress int, book_id str, err_code str, err_msg str, staged_path str, sha256 str, group_pending str, peer_receipt str, created_at int, updated_at int) str {
+    var out str = "{\"id\":" + json.encode(id)
+    out = out + ",\"source_kind\":" + json.encode(source_kind)
+    out = out + ",\"source_id\":" + json.encode(source_id)
+    out = out + ",\"item_id\":" + json.encode(item_id)
+    out = out + ",\"revision\":" + json.encode(revision)
+    out = out + ",\"title\":" + json.encode(title)
+    out = out + ",\"state\":" + json.encode(state)
+    out = out + ",\"progress\":" + progress.to_string()
+    out = out + ",\"book_id\":" + json.encode(book_id)
+    out = out + ",\"error_code\":" + json.encode(err_code)
+    out = out + ",\"error_message\":" + json.encode(err_msg)
+    out = out + ",\"staged_path\":" + json.encode(staged_path)
+    out = out + ",\"sha256\":" + json.encode(sha256)
+    out = out + ",\"group_pending\":" + json.encode(group_pending)
+    out = out + ",\"peer_receipt\":" + json.encode(peer_receipt)
+    out = out + ",\"created_at\":" + created_at.to_string()
+    out = out + ",\"updated_at\":" + updated_at.to_string() + "}"
+    return out
+}
+
+fn tr_obj_to_json(it JsonValue) str {
+    var id str = ""
+    var sk str = ""
+    var sid str = ""
+    var iid str = ""
+    var rev str = ""
+    var tit str = ""
+    var st str = ""
+    var prog int = 0
+    var bid str = ""
+    var ec str = ""
+    var em str = ""
+    var sp str = ""
+    var sha str = ""
+    var gp str = ""
+    var pr str = ""
+    var ca int = 0
+    var ua int = 0
+    try { id = "" + it.id } catch { }
+    try { sk = "" + it.source_kind } catch { }
+    try { sid = "" + it.source_id } catch { }
+    try { iid = "" + it.item_id } catch { }
+    try { rev = "" + it.revision } catch { }
+    try { tit = "" + it.title } catch { }
+    try { st = "" + it.state } catch { }
+    try { prog = it.progress } catch { }
+    try { bid = "" + it.book_id } catch { }
+    try { ec = "" + it.error_code } catch { }
+    try { em = "" + it.error_message } catch { }
+    try { sp = "" + it.staged_path } catch { }
+    try { sha = "" + it.sha256 } catch { }
+    try { gp = "" + it.group_pending } catch { }
+    try { pr = "" + it.peer_receipt } catch { }
+    try { ca = it.created_at } catch { }
+    try { ua = it.updated_at } catch { }
+    return tr_rec_json(id, sk, sid, iid, rev, tit, st, prog, bid, ec, em, sp, sha, gp, pr, ca, ua)
+}
+
+pub fn tr_upsert(new_id str, new_json str) int {
+    let _md int = mkdirs(src_root_dir())
+    let raw str = tr_read_raw()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for it in d.transfers {
+                if n > 0 { items = items + "," }
+                if ("" + it.id) == new_id {
+                    items = items + new_json
+                    replaced = true
+                } else {
+                    items = items + tr_obj_to_json(it)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_json
+    }
+    let doc str = "{\"version\":1,\"transfers\":[" + items + "]}"
+    return write_with_backup(tr_path(), doc)
+}
+
+pub fn tr_create_or_get(source_kind str, source_id str, item_id str, revision str, title str) str {
+    let raw str = tr_read_raw()
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for it in d.transfers {
+                if ("" + it.source_id) == source_id && ("" + it.item_id) == item_id && ("" + it.revision) == revision {
+                    return tr_obj_to_json(it)
+                }
+            }
+        } catch { }
+    }
+    let now int = time.now_sec()
+    let tid str = "tr-" + str.uuid()
+    let rec str = tr_rec_json(tid, source_kind, source_id, item_id, revision, title, "queued", 0, "", "", "", "", "", "", "", now, now)
+    let _w int = tr_upsert(tid, rec)
+    return rec
+}
+
+pub fn tr_get_json(tid str) str {
+    let raw str = tr_read_raw()
+    if raw == "" { return "" }
+    try {
+        let d = json.parse(raw)
+        for it in d.transfers {
+            if ("" + it.id) == tid {
+                return tr_obj_to_json(it)
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn tr_set_state(tid str, state str, progress int, book_id str, err_code str, err_msg str, staged_path str, sha256 str, group_pending str, peer_receipt str) str {
+    let existing str = tr_get_json(tid)
+    if existing == "" { return tr_err("transfer_not_found", "transfer not found") }
+    let it = json.parse(existing)
+    var ca int = 0
+    try { ca = it.created_at } catch { }
+    let updated str = tr_rec_json(tid, "" + it.source_kind, "" + it.source_id, "" + it.item_id, "" + it.revision, "" + it.title, state, progress, book_id, err_code, err_msg, staged_path, sha256, group_pending, peer_receipt, ca, time.now_sec())
+    let wr int = tr_upsert(tid, updated)
+    if wr != 0 { return tr_err("write_failed", "failed to persist transfer state") }
+    return "{\"ok\":true,\"transfer\":" + updated + "}"
+}
+
+pub fn transfers_list_json() str {
+    let raw str = tr_read_raw()
+    if raw == "" {
+        return "{\"ok\":true,\"transfers\":[]}"
+    }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(raw)
+        for it in d.transfers {
+            if n > 0 { items = items + "," }
+            items = items + tr_obj_to_json(it)
+            n = n + 1
+        }
+    } catch {
+        return tr_err("corrupt_transfers", "transfers.json unreadable")
+    }
+    return "{\"ok\":true,\"transfers\":[" + items + "]}"
+}
+
+pub fn transfer_cancel_json(tid str) str {
+    let existing str = tr_get_json(tid)
+    if existing == "" { return tr_err("transfer_not_found", "transfer not found") }
+    let it = json.parse(existing)
+    let st str = "" + it.state
+    if st == "committed" {
+        return tr_err("already_committed", "committed transfer cannot be cancelled; book remains in library")
+    }
+    let sp str = "" + it.staged_path
+    if sp != "" && fs.exists(sp) {
+        let _d int = File.delete(sp)
+    }
+    return tr_set_state(tid, "cancelled", it.progress, "" + it.book_id, "", "cancelled by user", "", "" + it.sha256, "" + it.group_pending, "" + it.peer_receipt)
+}
+
+pub fn transfer_retry_json(tid str) str {
+    let existing str = tr_get_json(tid)
+    if existing == "" { return tr_err("transfer_not_found", "transfer not found") }
+    let it = json.parse(existing)
+    let st str = "" + it.state
+    if st == "committed" {
+        return "{\"ok\":true,\"idempotent\":true,\"transfer\":" + existing + "}"
+    }
+    return tr_set_state(tid, "queued", 0, "" + it.book_id, "", "", "" + it.staged_path, "" + it.sha256, "" + it.group_pending, "" + it.peer_receipt)
+}
+
+pub fn transfer_reconcile_on_boot_json() str {
+    let raw str = tr_read_raw()
+    if raw == "" { return "{\"ok\":true,\"reconciled\":0}" }
+    var fixed int = 0
+    try {
+        let d = json.parse(raw)
+        for it in d.transfers {
+            let st str = "" + it.state
+            let bid str = "" + it.book_id
+            if (st == "transferring" || st == "importing" || st == "verified") {
+                if bid != "" && book_json(bid) != "" {
+                    let _s str = tr_set_state("" + it.id, "committed", 100, bid, "", "", "", "" + it.sha256, "" + it.group_pending, "" + it.peer_receipt)
+                    fixed = fixed + 1
+                } else {
+                    let _s str = tr_set_state("" + it.id, "paused", it.progress, bid, "interrupted", "interrupted by restart", "" + it.staged_path, "" + it.sha256, "" + it.group_pending, "" + it.peer_receipt)
+                    fixed = fixed + 1
+                }
+            }
+        }
+    } catch { }
+    return "{\"ok\":true,\"reconciled\":" + fixed.to_string() + "}"
+}
+
+// ── LocalSend-compatible nearby peer transfer ──────────────────────────────
+
+pub fn localsend_prepare_json(payload str) str {
+    var d = null
+    try { d = json.parse(payload) } catch { return tr_err("bad_request", "invalid JSON") }
+    var peer_id str = "peer"
+    var item_id str = ""
+    var rev str = "1"
+    var name str = ""
+    var sha str = ""
+    try { if d.peer_id != null { peer_id = "" + d.peer_id } } catch { }
+    try { if d.item_id != null { item_id = "" + d.item_id } } catch { }
+    try { if d.revision != null { rev = "" + d.revision } } catch { }
+    try { if d.name != null { name = "" + d.name } } catch { }
+    try { if d.sha256 != null { sha = "" + d.sha256 } } catch { }
+    if name == "" { return tr_err("bad_request", "file name required") }
+    if item_id == "" { item_id = name + ":" + sha }
+    let rec str = tr_create_or_get("localsend", "localsend:" + peer_id, item_id, rev, name)
+    let robj = json.parse(rec)
+    let tid str = "" + robj.id
+    let st str = "" + robj.state
+    if st == "committed" {
+        return "{\"ok\":true,\"transfer_id\":" + json.encode(tid) + ",\"state\":\"committed\",\"idempotent\":true,\"book_id\":" + json.encode("" + robj.book_id) + "}"
+    }
+    let _u str = tr_set_state(tid, "queued", 0, "", "", "", "", sha, "", "offered")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(tid) + ",\"state\":\"queued\",\"requires_accept\":true}"
+}
+
+pub fn localsend_upload_json(transfer_id str, sha256 str, bytes_b64 str) str {
+    let existing str = tr_get_json(transfer_id)
+    if existing == "" { return tr_err("transfer_not_found", "transfer not found") }
+    let it = json.parse(existing)
+    if ("" + it.state) == "rejected" || ("" + it.state) == "cancelled" {
+        return tr_err("transfer_closed", "transfer was rejected or cancelled")
+    }
+    if ("" + it.state) == "committed" {
+        return "{\"ok\":true,\"idempotent\":true,\"transfer_id\":" + json.encode(transfer_id) + ",\"state\":\"committed\",\"book_id\":" + json.encode("" + it.book_id) + "}"
+    }
+    let _md int = mkdirs(src_staging_dir())
+    let title str = "" + it.title
+    let fext str = ext_of(title).lower()
+    var safe_ext str = ".epub"
+    if fext != "" { safe_ext = fext }
+    let staged str = join(src_staging_dir(), transfer_id + safe_ext)
+    let req str = "{\"dest_path\":" + json.encode(staged) + ",\"bytes_b64\":" + json.encode(bytes_b64) + ",\"expected_sha256\":" + json.encode(sha256) + "}"
+    // Decode base64 safely through existing helper or write directly if we add decode op:
+    // Use File.write_base64 if available; otherwise stage via engine op.
+    let decoded str = ac_engine("b64_write_file", staged, req)
+    let dr = json.parse(decoded)
+    if dr.ok != true {
+        let _u str = tr_set_state(transfer_id, "failed", 0, "", "" + dr.code, "" + dr.message, "", sha256, "", "")
+        return decoded
+    }
+    let verified_sha str = "" + dr.sha256
+    let _u str = tr_set_state(transfer_id, "verified", 80, "", "", "", staged, verified_sha, "", "received")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(transfer_id) + ",\"state\":\"verified\",\"sha256\":" + json.encode(verified_sha) + ",\"requires_accept\":true}"
+}
+
+pub fn localsend_accept_json(transfer_id str) str {
+    let existing str = tr_get_json(transfer_id)
+    if existing == "" { return tr_err("transfer_not_found", "transfer not found") }
+    let it = json.parse(existing)
+    if ("" + it.state) == "committed" {
+        return "{\"ok\":true,\"idempotent\":true,\"transfer_id\":" + json.encode(transfer_id) + ",\"state\":\"committed\",\"book_id\":" + json.encode("" + it.book_id) + ",\"receipt\":\"committed\"}"
+    }
+    let sp str = "" + it.staged_path
+    if sp == "" || !fs.exists(sp) {
+        return tr_err("staging_missing", "staged file missing; please re-send")
+    }
+    let im_raw str = import_book_named_json(sp, "", false, "" + it.title, "")
+    let im = json.parse(im_raw)
+    var bid str = ""
+    if im.code == "ok" {
+        bid = "" + im.book_id
+    } else {
+        if im.code == "duplicate" {
+            bid = "" + im.existing_id
+        } else {
+            let _u str = tr_set_state(transfer_id, "failed", 80, "", "" + im.code, "" + im.message, sp, "" + it.sha256, "", "")
+            return im_raw
+        }
+    }
+    let _del int = File.delete(sp)
+    let _u str = tr_set_state(transfer_id, "committed", 100, bid, "", "", "", "" + it.sha256, "", "accepted")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(transfer_id) + ",\"state\":\"committed\",\"book_id\":" + json.encode(bid) + ",\"sha256\":" + json.encode("" + it.sha256) + ",\"receipt\":\"accepted\"}"
+}
+
+pub fn localsend_reject_json(transfer_id str) str {
+    let existing str = tr_get_json(transfer_id)
+    if existing == "" { return tr_err("transfer_not_found", "transfer not found") }
+    let it = json.parse(existing)
+    if ("" + it.state) == "committed" {
+        return tr_err("already_committed", "cannot reject already committed book")
+    }
+    let sp str = "" + it.staged_path
+    if sp != "" && fs.exists(sp) {
+        let _d int = File.delete(sp)
+    }
+    let _u str = tr_set_state(transfer_id, "rejected", 0, "", "", "rejected by receiver", "", "" + it.sha256, "", "rejected")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(transfer_id) + ",\"state\":\"rejected\",\"imported\":false}"
+}
+
+pub fn localsend_send_json(peer_url str, book_id str, sender_id str) str {
+    let bj str = book_json(book_id)
+    if bj == "" { return tr_err("book_not_found", "book not found") }
+    let b = json.parse(bj)
+    let mp str = "" + b.managed_path
+    if mp == "" || !fs.exists(mp) { return tr_err("file_missing", "managed original missing") }
+    let sha_r = json.parse(ac_engine("sha256_file", mp, "{}"))
+    if sha_r.ok != true { return tr_err("hash_failed", "failed to hash managed file") }
+    let sha str = "" + sha_r.sha256
+    let fext str = "." + ("" + b.format)
+    let fname str = ("" + b.title) + fext
+    let local_tr str = tr_create_or_get("localsend_send", "send:" + peer_url, book_id, sha, fname)
+    let lobj = json.parse(local_tr)
+    let ltid str = "" + lobj.id
+    let prep_body str = "{\"peer_id\":" + json.encode(sender_id) + ",\"item_id\":" + json.encode(book_id) + ",\"revision\":" + json.encode(sha) + ",\"name\":" + json.encode(fname) + ",\"sha256\":" + json.encode(sha) + "}"
+    let prep_req str = "{\"action\":\"prepare\",\"payload_json\":" + json.encode(prep_body) + "}"
+    let pr_raw str = ac_engine("localsend_http", peer_url, prep_req)
+    let pr = json.parse(pr_raw)
+    if pr.ok != true {
+        let _u str = tr_set_state(ltid, "failed", 0, book_id, "" + pr.code, "" + pr.message, "", sha, "", "prepare_failed")
+        return pr_raw
+    }
+    let peer_tid str = "" + pr.transfer_id
+    if ("" + pr.state) == "committed" {
+        let _u str = tr_set_state(ltid, "committed", 100, book_id, "", "", "", sha, "", "peer_committed")
+        return "{\"ok\":true,\"transfer_id\":" + json.encode(ltid) + ",\"peer_transfer_id\":" + json.encode(peer_tid) + ",\"state\":\"committed\",\"idempotent\":true,\"sha256\":" + json.encode(sha) + "}"
+    }
+    let up_req str = "{\"action\":\"upload\",\"file_path\":" + json.encode(mp) + ",\"transfer_id\":" + json.encode(peer_tid) + "}"
+    let ur_raw str = ac_engine("localsend_http", peer_url, up_req)
+    let ur = json.parse(ur_raw)
+    if ur.ok != true {
+        let _u str = tr_set_state(ltid, "failed", 30, book_id, "" + ur.code, "" + ur.message, "", sha, "", "upload_failed")
+        return ur_raw
+    }
+    let _u str = tr_set_state(ltid, "verified", 80, book_id, "", "", "", sha, "", "awaiting_peer_accept")
+    return "{\"ok\":true,\"transfer_id\":" + json.encode(ltid) + ",\"peer_transfer_id\":" + json.encode(peer_tid) + ",\"state\":\"verified\",\"sha256\":" + json.encode(sha) + ",\"receipt\":\"uploaded_awaiting_accept\"}"
+}
