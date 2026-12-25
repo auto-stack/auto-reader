@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 69 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run53（23/23，82.756s，含 V-01j 全选跨页+批量确认；另修复 StaticUI 随机端口撞 Chrome unsafe port）。此前 gate-run51（22/22，84.259s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败；gate-run52 因 StaticUI 选到 5060 的 ERR_UNSAFE_PORT 失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`、`gate-run52-failed-unsafeport/`），修复后 gate-run53 重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择/冲突覆盖/候选移除、V-01e/f/g/h 排序 oracle、V-01i 可逆生命周期与 V-01j 跨页全选批量；修复见 §19–§44；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 70 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**已提交完整通过**是 gate-run53（23/23，82.756s），独立 r3 focused replay 于 reviewed_commit `c96c6f0…` 复验 **23/23 PASS，86.580s，最大 6.074s**。此前 gate-run33/35 因外部占用超时、gate-run52 因 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败，失败 summary 分别保留在 `gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`、`gate-run52-failed-unsafeport/`，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`；r3 验证 V-04c 章/段、V-05c Notes UI 搜索+next_cursor、V-06c 手动冲突/候选、V-01e–j 排序与生命周期/跨页 gate，同时发现 restore 失败路径新问题）。修复见 §19–§45；仍未修的 r1/r2/r3 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -305,3 +305,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - gate-run52 新基础设施问题：V-03b StaticUI 随机端口为 5060 → Chromium `net::ERR_UNSAFE_PORT`（2.093s ERROR，非断言）。修 `reading015_harness.StaticUI`：bind 若 port 在 CHROMIUM_RESTRICTED_PORTS 则 close 重选，最多 200 次；失败 raise。失败 summary 保留 `docs/plans/evidence/018/gate-run52-failed-unsafeport/`。
 - gate-run53（profile vue）**23/23 PASS**：V-01 4.547s、V-01b 1.611s、V-01c 2.703s、V-01d 4.787s、V-01e 4.280s、V-01f 3.590s、V-01g 3.588s、V-01h 3.172s、V-01i 1.726s、V-01j 4.020s、V-02 3.940s、V-03 5.774s、V-03b 4.073s、V-04 2.583s、V-04b 4.599s、V-04c 4.724s、V-05 2.045s、V-05b 3.300s、V-05c 4.944s、V-06 1.812s、V-06b 1.564s、V-06c 5.123s、V-07 4.251s，总 82.756s；summary `docs/plans/evidence/018/gate-prelim-r43/`。
 - 全选跨页结果+批量确认已 gate 验证；仍缺冷载/热查/索引/峰值测时及其他 r1 findings；AC-01 未闭合。
+
+## 45. 第 70 轮：独立 r3 focused re-review（修复验证，final 仍 needs_fix，新失败路径 bug）
+
+- reviewer-018-r3（独立只读，reviewed_commit `c96c6f0…`）重跑 gate → **23/23 PASS，86.580s，最大 6.074s**；证据 `docs/plans/evidence/018/review-r3/summary.json`，文档 `docs/reviews/reader-018-r3.md`。结论：r2 后修复多数验证，final 仍 `needs_fix`。
+- 分项：range-edit ch/pi 正常流程 VALIDATED 但 #3 partial（只测 paragraph move；无 mouse drag；非事务）；Notes UI 搜索 + next_cursor guard VALIDATED（revoked/locator/NbMore UI 未测）；手动冲突 toggle/候选移除 VALIDATED（#11 core；skip 路径与 transport failure caveat）；sort oracles VALIDATED（13 primary asc、desc 子集、secondary author/none；partial-progress time_remaining 未测）；V-01j/StaticUI safe-port VALIDATED；gate-run53 VERIFIED。
+- **New issue**：catalog 在 DELETE 后损坏时 restore：书已恢复且 removed.jsonl 记录已清，却返 `ok:false`；修好 catalog 后重试返 `no removed records`，catalog 条目仍缺失。需要生命周期失败顺序修复和 fault/retry test。
+- 仍开放：Jade PREREQ（公共 API/范围修订决策）、生命周期失败顺序、#4 unique provenance、#5 PNG/QR/OS 深链、#6 在线元数据、#8 高级搜索、#9 vm/AV、#10 Notes UI conflict/multi-tab/revocation、#7 true undo/全矩阵/冷热测时。
