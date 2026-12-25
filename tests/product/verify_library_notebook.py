@@ -726,16 +726,35 @@ def case_v01i(ctx):
         assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
         assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
     with h.Backend(inp, work, data_root=work / 'library') as b:
-        assert target in [x['book_id'] for x in call(b.base, '/api/library/books').get('books', [])]
-        cat_cold = {x['book_id']: x for x in call(b.base, '/api/library/catalog')['catalog']['books']}
+        base = b.base
+        assert target in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        cat_cold = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat_cold.get(target) == target_entry
         assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
+        # Fault injection 2: corrupt the trash snapshot; restore must fail before restoring/clearing.
+        dr3 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr3.get('ok') is True, dr3
+        goodtrash = trash.read_bytes()
+        trash.write_text('{broken', encoding='utf-8')
+        rf3 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rf3.get('ok') is False, rf3
+        assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        assert target not in [x['book_id'] for x in call(base, '/api/library/catalog')['catalog']['books']]
+        trash.write_bytes(goodtrash)
+        rr3 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr3.get('ok') is True, rr3
+        cat3 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat3.get(target) == target_entry
+        assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
+        assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
                         "restore-cover-bytes-preserved", "trash-entry-cleared",
                         "fault-invalid-catalog-restore-fails-before-side-effects",
                         "retry-after-catalog-repair-restores-entry-cover",
+                        "fault-invalid-trash-restore-fails-before-side-effects",
+                        "retry-after-trash-repair-restores-entry-cover",
                         "cold-restart-entry-and-cover-persisted"]}
 
 
