@@ -204,3 +204,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 分项：A V-06b 死代码/标签 **CLOSED**；B 真 Notes 重启+授权搜索+stale conflict 断言 VALIDATED，但 r1 #2 仍 partial（API-only，无 Notes UI click/revoked）；C 空标题/作者校验 PARTIAL（仅 Readest preview 负例；同 title 同/空 author 可绕过；Moon+ author 恒空）; D 多歧义累计/原子流程 VALIDATED，r1 #11 literal partial（仍 scratch 非 gate；on_conflict 固定 skip；同 index 重复点击 last-wins 无提示）；E V-01d 五场景 VALIDATED，r1 #7 partial（仅 primary secondary none，10 键/批量/撤销/测时未覆盖）；F gate-run36 VERIFIED（47.827s replay，run33/35 timing-only 保留）。
 - 报告 Top block 的轮次/节号已修正（第49轮、§19–§27、r2）；§25 单叶 summary 标签 overclaim 已更正指向 r28/review-r2。r2 文档：`docs/reviews/reader-018-r2.md`。
 - 下一步建议：先解决 Jade 前置/范围决策（外部 API 或新 revision）；可行动实现优先 range-edit workflow、unique provenance、深链/元数据/高级搜索/vm AV/其余排序和批量。
+
+## 29. 第 54 轮修订：T-04 range-edit 替代工作流（partial）
+
+- reading_page 增 `ann_orig_quote`/`ann_orig_occ`、编辑态按钮「另存新范围（替代旧锚）」与 `.AnnReplaceRange`：校验 occ/quote（范围未变则提示用保存注释）→ 用当前 .ann_ch/.ann_pi 与新 quote/occ 创建新记录 → 回读 GET 核验 new id+quote+occurrence → 成功后才 delete 旧 `.ann_edit_id` 并重载。无效 quote 失败路径显示「新范围保存被拒，旧锚保留：quote not found in paragraph (occurrence)」，API 仍 1 条且 old id/quote 原样；合法新 quote 后 1 条为新 id，旧 id 不在列表，comment/occ 保留；pageerrors[]；证据 `docs/plans/evidence/018/t04-range-replace-smoke/`（scratch）。
+- 此前两轮因他人 rustc/cargo 占用挂起 rebuild；占用清零后首次 light rebuild 的页面报 `source.syntax: unexpected token in an on handler assignment <field> = <expr>`：定位为 handler 内 `try { let de = ...; dok = ... } catch` 分号复合语句（属前端源码语法限制）→ 改多行并修 PowerShell 引号拼接 → 第二次 rebuild 成功，smoke PASS。
+- gate-run37（profile vue）**14/14 PASS**：V-01 4.229s、V-01b 1.352s、V-01c 2.579s、V-01d 4.498s、V-02 3.910s、V-03 5.840s、V-03b 4.130s、V-04 2.717s、V-04b 4.501s、V-05 1.861s、V-05b 3.944s、V-06 1.731s、V-06b 1.581s、V-07 4.244s，总 47.117s；summary `docs/plans/evidence/018/gate-prelim-r29/`。
+- 仍 partial：只支持同章同段 quote/occurrence 调整（无章/段移动 UI、无鼠标选区拖拽），仍 scratch 非永久 gate；r1 #3/AC-03 未闭合。
