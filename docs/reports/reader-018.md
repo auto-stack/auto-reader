@@ -117,3 +117,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - scratch test_exchange_api：歧义 preview/import（零写仍 2 条）→ 选 candidates[0] 后 import-manual ok:true added=1 → annotations 3 条含 quote='a'；其它 replay/错书/冲突/截断回归 PASS。gate V-06 增加 manual-choice 成功断言。
 - gate-run21（profile vue）**11/11 PASS**：V-01 4.250s、V-01b 4.656s、V-02 3.912s、V-03 5.736s、V-03b 6.753s、V-04 2.249s、V-05 1.982s、V-05b 3.340s、V-06 1.847s、V-06b 1.654s、V-07 4.530s，总 40.909s；summary `docs/plans/evidence/018/gate-prelim-r17/`。
 - 仍缺：人工选候选 UI、错误 choice 拒绝/多候选端到端 UI；§6 其余审计项不改变；不宣称 AC-05 通过。
+
+## 15. 第 35 轮修订：人工选候选 UI 闭环
+
+- 新 route `import-manual-file {book_id,path,on_conflict,choices_json}`；reading_page 增 `ex_manual List`：DoExchangePreview 对非 matched 条目把前 8 个 candidates 展示为按钮（选第 N 条 · 章/段/序 · 标题），点击 `.DoExchangeManual` 构造 choices_json 调 import-manual-file，成功显示“人工匹配导入完成：已导入 N 条…”并重载 anns。
+- Vue 冒烟：歧义 payload('a') preview 显示歧义 1 与 3 个候选按钮 → 点第一候选 → 完成已导入 1 条 → API annotations ('highlight','a','manual amb')；pageerrors[]；证据 `docs/plans/evidence/018/t06-exchange-manual-ui-smoke/`。
+- gate-run22（profile vue）11/11 PASS：V-01 4.254s、V-01b 4.767s、V-02 3.924s、V-03 5.768s、V-03b 4.320s、V-04 2.234s、V-05 1.893s、V-05b 3.348s、V-06 1.826s、V-06b 1.608s、V-07 4.028s，总 37.970s；summary `docs/plans/evidence/018/gate-prelim-r18/`。
+- 仍缺：多歧义条目的累计选择/UI（当前一个按钮只提交单个 choice，若仍 manual_required 会提示但选择上下文清空）、PNG/二维码。§6 审计其余项继续保持；不宣称 AC-05 通过。
