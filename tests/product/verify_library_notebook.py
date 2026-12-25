@@ -1048,8 +1048,6 @@ def case_v05c(ctx):
                         txt = page.evaluate("document.body.innerText")
                         if '命中 1 条' in txt:
                             break
-                    print('V05C DEBUG', [l for l in txt.split('\n') if '检索' in l or '命中' in l or '失败' in l][-12:])
-                    print('V05C ERRS', errs[:5], 'btncount', page.get_by_role('button', name='检索', exact=True).count())
                     assert '命中 1 条' in txt, txt[-500:]
                     # Result item is titled by the captured quote ('original'); click to open its edit surface.
                     item = page.get_by_role('button', name='original', exact=True)
@@ -1066,6 +1064,7 @@ def case_v05c(ctx):
                             break
                         page.wait_for_timeout(200)
                     assert vb == 'gate ui search note', vb
+                    page.screenshot(path=str(ctx['out'] / 'v05c-notes-ui-search.png'))
                     assert not errs, errs[:3]
                 finally:
                     h.kill_browser_fast(browser)
