@@ -1302,7 +1302,7 @@ def case_v04c(ctx):
                 h.kill_browser_fast(browser)
     return {"checked": ["invalid-new-quote-leaves-old-anchor", "valid-new-quote-creates-new-id",
                         "verify-before-delete", "old-id-withdrawn-new-anchor-survives",
-                        "chapter-paragraph-move-new-id-survives", "pageerrors-empty"]}
+                        "paragraph-move-new-id-survives", "pageerrors-empty"]}
 
 
 # ──────────────────────────────────────────────────────────── V-05
@@ -1625,9 +1625,14 @@ def case_v06(ctx):
         wd2 = json.loads(p); wd2['book']['title'] = ''
         wprev2 = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': json.dumps(wd2, ensure_ascii=False)})
         assert wprev2.get('ok') is False and 'title missing' in str(wprev2).lower(), wprev2
+        wimp2 = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': json.dumps(wd2, ensure_ascii=False), 'on_conflict': 'skip'})
+        assert wimp2.get('ok') is False and 'title missing' in str(wimp2).lower(), wimp2
         wd3 = json.loads(p); wd3['book']['author'] = 'Wrong Author'
         wprev3 = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': json.dumps(wd3, ensure_ascii=False)})
         assert wprev3.get('ok') is False and 'author' in str(wprev3).lower(), wprev3
+        wimp3 = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': json.dumps(wd3, ensure_ascii=False), 'on_conflict': 'skip'})
+        assert wimp3.get('ok') is False and 'author' in str(wimp3).lower(), wimp3
+        assert len(call(base, '/api/library/annotations?book_id=' + bid)['annotations']) == 2
         amb = payload([{"id": "x", "type": "annotation", "cfi": "x", "text": "a", "note": "amb"}])
         pa = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': amb})
         assert pa.get('ambiguous', 0) >= 1
