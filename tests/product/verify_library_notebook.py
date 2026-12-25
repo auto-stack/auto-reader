@@ -777,6 +777,28 @@ def case_v01i(ctx):
         cat5 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat5.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
         assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        # Fault injection 5: valid removed-log JSON with whitespace/reordered keys is still pending.
+        dr6 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr6.get('ok') is True, dr6
+        goodtrash6 = trash.read_bytes()
+        trash.write_text('{"version":1,"books":[]}', encoding='utf-8')
+        removed_p = work / 'library' / 'removed.jsonl'
+        rlines6 = [ln for ln in removed_p.read_text('utf-8').splitlines() if ln.strip()]
+        assert len(rlines6) == 1
+        rec6 = json.loads(rlines6[0])
+        reordered6 = {k: rec6[k] for k in reversed(list(rec6.keys()))}
+        spaced6 = json.dumps(reordered6, ensure_ascii=False, separators=(', ', ': '))
+        removed_p.write_text(spaced6 + '\n', encoding='utf-8')
+        rf6 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rf6.get('ok') is False and 'snapshot missing' in str(rf6).lower(), rf6
+        assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        assert target not in [x['book_id'] for x in call(base, '/api/library/catalog')['catalog']['books']]
+        trash.write_bytes(goodtrash6)
+        rr7 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr7.get('ok') is True, rr7
+        cat6 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat6.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
+        assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
@@ -789,6 +811,8 @@ def case_v01i(ctx):
                         "retry-after-empty-snapshot-repair-restores",
                         "fault-missing-trash-file-refused",
                         "retry-after-missing-trash-repair-restores",
+                        "whitespace-reordered-removed-log-pending-detected",
+                        "retry-with-reordered-removed-log-restores",
                         "cold-restart-entry-and-cover-persisted"]}
 
 

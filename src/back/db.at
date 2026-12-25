@@ -255,7 +255,16 @@ pub fn library_restore(id str) str {
     var pending bool = false
     if fs.exists(rp) {
         let rraw str = fs.read_text(rp)
-        if rraw.find("{\"book_id\":\"" + id + "\",\"removed_at\":") >= 0 { pending = true }
+        let rlines = rraw.split("\n")
+        for ln in rlines {
+            let lt str = ln.trim()
+            if lt != "" {
+                try {
+                    let e = json.parse(lt)
+                    if ("" + e.book_id) == id { pending = true }
+                } catch { }
+            }
+        }
     }
     if pending && !has_target {
         return "{\"ok\":false,\"error\":\"removed catalog snapshot missing before restore\"}"
