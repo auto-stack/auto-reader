@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 72 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run55（23/23，86.964s；含 V-01i restore 前 catalog+trash snapshot 双预检与两种故障→修复→重试 gate）。此前 gate-run54（23/23，85.311s）与 r3 focused replay（23/23，86.580s，最大 6.074s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 分别保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`；r3 验证 V-04c 章/段、V-05c Notes UI 搜索+next_cursor、V-06c 手动冲突/候选、V-01e–j 排序与生命周期/跨页 gate，并指出 restore 失败路径问题；现已加 V-01i catalog/trash 两种 fault+retry）。修复见 §19–§47；仍未修的 r1/r2/r3 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
+> **最新速览（第 73 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run55（23/23，86.964s；含 V-01i restore 前 catalog+trash snapshot 双预检与两种故障→修复→重试 gate）；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run54（23/23，85.311s）与 r3 focused replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`；r3 验证 V-04c 章/段、V-05c Notes UI 搜索+next_cursor、V-06c 手动冲突/候选、V-01e–j 排序与生命周期/跨页 gate，并指出 restore 失败路径问题；现已加 V-01i catalog/trash 两种 fault+retry）。修复见 §19–§48；仍未修的 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -326,3 +326,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01i 新增第三循环：正常 restore+冷重启后再 DELETE → 写坏 trash → restore false、书 hidden、catalog 无 target → 修好 trash → retry ok、catalog entry==target_entry、封面字节一致、trash target 清除；原 catalog invalid 故障/重试仍保留。单叶 PASS 1.667s。
 - gate-run55（profile vue）**23/23 PASS**：V-01 4.221s、V-01b 1.857s、V-01c 5.025s、V-01d 5.417s、V-01e 5.073s、V-01f 3.399s、V-01g 3.562s、V-01h 3.292s、V-01i 1.860s、V-01j 3.906s、V-02 3.859s、V-03 5.598s、V-03b 4.141s、V-04 2.555s、V-04b 4.439s、V-04c 4.701s、V-05 1.806s、V-05b 3.860s、V-05c 4.999s、V-06 1.888s、V-06b 1.729s、V-06c 5.251s、V-07 4.526s，总 86.964s；summary `docs/plans/evidence/018/gate-prelim-r45/`。
 - r3 的 catalog invalid、trash invalid 两个故障路径均已 gate 闭合；仍开放：冷载/热查/测时、Jade、unique provenance、PNG/QR/OS 深链、在线元数据、高级搜索、vm、Notes conflict/revoke 等；AC-01 未闭合。
+
+## 48. 第 73 轮修订：1000 书冷/热/峰值描述性测量
+
+- 占用=0 时测一次（`measure_v01_perf.py`，1000 书 fixture；无 SLA、非 gate 时限断言）：backend startup 0.2547s；cold books 0.0792 / warm median 0.0853s；cold/warm catalog 0.0604/0.0576s；view-extras 0.6584/0.9854s；shelves 0.0046/0.0038s；index build 4.0212s；search cold 0.5524/warm 0.5573s（total/searched_books=1000）；peak RSS 20.94MB；单次共享机器、噪声明显。
+- evidence `docs/plans/evidence/018/perf-v01-r1/summary.json`；补上测量记录但**不声明预算通过**，不加入永久 gate；仍然需要稳定多轮/预算裁决定义才能作性能接受。
+- r1/r2/r3 其他 findings 仍开放。
