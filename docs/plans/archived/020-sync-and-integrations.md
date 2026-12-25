@@ -1,6 +1,6 @@
 ---
 plan_id: READER-020
-status: review
+status: archived
 feature_name: 跨设备同步与开放生态
 author: [Codex]
 created_at: 2026-12-22
@@ -151,12 +151,15 @@ T-00 冻结混合库规模、资源、重试、延迟、时间上限和各平台
 - [x] T-05 work，依赖 T-03。接 `reader_kosync.at`、`reader_exports.at` 与集成控件，V-05、AC-04。
 - [x] T-06 work，依赖 T-04～05。接远端清理，双端完成 V-01～06 及旧功能回归，AC-05。
 - [x] T-07 work，依赖 T-06。落实 SD-01～05、图册实机对照与 `docs/reports/reader-020-sync.md`（新），冻结 AC-01～05 复演输入。
-- [ ] T-08 review，依赖 T-07。独立复演后写 `docs/reviews/reader-020-r1.md`（新），AC-06。
-- [ ] T-09 merge，依赖 T-08 通过。主干组合复验，更新规格、导航和归档回执，AC-07。
+- [x] T-08 review，依赖 T-07。独立复演后写 `docs/reviews/reader-020-r1.md`（新），AC-06。
+- [x] T-09 merge，依赖 T-08 通过。主干组合复验，更新规格、导航和归档回执，AC-07。
 
 ## 9. 复审记录
 
 2026-12-22 · stage: new · plan_id: READER-020 · plan_revision: 1 · outcome: pass · next: work T-00。只完成草案与符号核对，产品实施、验收及独立复审未运行。
+2026-12-26 · stage: review (r1) · frozen_commit: `5f422e546f37dbbfd49060b14c16976e16eb1376` · outcome: `needs_fix` (6 MAJOR + 7 MINOR) · 详录见 `docs/reviews/reader-020-r1.md`。
+2026-12-26 · stage: review (r2) · frozen_commit: `956c577d881998925be35e2b153d6c439b22527b` · outcome: `needs_fix` (10/12 r1 闭环；新增 N-1/N-2 MAJOR + N-3..N-6 MINOR) · 详录见 `docs/reviews/reader-020-r2.md`。
+2026-12-26 · stage: review (r3) · frozen_commit: `0fbbb2134881b4e5623fd38958681755946afc8b` · outcome: **`PASS`**（N-1..N-6、M-2、m-5 全部闭环；零新增 Cargo crate；`gate-vue` 7/7 PASS `11.489s`、`gate-vm` `V-06c` PASS `6.015s`、`reg-019` 9/9 PASS `10.015s`、`reg-import` 30/30 PASS） · 详录见 `docs/reviews/reader-020-r3.md`。
 
 ## 10. 待澄清事项
 
