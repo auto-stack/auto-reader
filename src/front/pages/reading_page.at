@@ -807,7 +807,7 @@ fn nb_tab_remove(tabs List, nid str) List {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnReplaceRange, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str), DoExchangeManual(int, int, int, int) }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnRangeChInput(str), AnnRangePiInput(str), AnnSubmit, AnnReplaceRange, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str), DoExchangeManual(int, int, int, int) }
 
     model {
         var book_id int = 0
@@ -914,6 +914,10 @@ widget reading_page {
         var ann_edit_id str = ""  // ""=新建；非空=编辑该 id
         var ann_orig_quote str = ""
         var ann_orig_occ int = 0
+        var ann_orig_ch int = 0
+        var ann_orig_pi int = -1
+        var ann_ch_input str = ""
+        var ann_pi_input str = ""
         var ann_kind str = "highlight"
         // READER-011 T-02：样式工具条（三式 + 五预设/自定义色）与已绘 overlay 登记。
         var ann_style str = "highlight"
@@ -2836,6 +2840,26 @@ widget reading_page {
                             style: "w-16 px-2 py-1.5 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
                         }
                         text "处（同段重复句序号）" { style: "text-xs text-muted-foreground" }
+                    }
+                    if .ann_edit_id != "" {
+                        text "替代范围：章 / 段（改动后点「另存新范围」）" { style: "text-xs text-muted-foreground" }
+                        row {
+                            style: "gap-2 items-center"
+                            input {
+                                value: .ann_ch_input
+                                oninput: .AnnRangeChInput
+                                placeholder: "章"
+                                style: "w-16 px-2 py-1.5 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
+                            }
+                            text "章" { style: "text-xs text-muted-foreground" }
+                            input {
+                                value: .ann_pi_input
+                                oninput: .AnnRangePiInput
+                                placeholder: "段"
+                                style: "w-16 px-2 py-1.5 bg-background border border-border rounded-lg text-sm text-foreground outline-none focus:border-primary"
+                            }
+                            text "段（段下标）" { style: "text-xs text-muted-foreground" }
+                        }
                     }
                     text "批注" { style: "text-xs text-muted-foreground" }
                     textarea {
@@ -5715,6 +5739,8 @@ widget reading_page {
             .ann_dlg_title = "添加注释"
             .ann_ch = .chapter_num
             .ann_pi = idx
+            .ann_ch_input = "" + .chapter_num
+            .ann_pi_input = "" + idx
             var i int = 0
             while i < .paragraphs.len() {
                 let p = .paragraphs[i]
@@ -5759,6 +5785,10 @@ widget reading_page {
                     .ann_dlg_title = "编辑注释"
                     .ann_ch = a.chapter_number
                     .ann_pi = a.para_idx
+                    .ann_orig_ch = a.chapter_number
+                    .ann_orig_pi = a.para_idx
+                    .ann_ch_input = "" + a.chapter_number
+                    .ann_pi_input = "" + a.para_idx
                     .ann_quote = "" + a.quote
                     .ann_occ_str = "" + a.occurrence
                     .ann_comment = "" + a.comment
@@ -7888,12 +7918,28 @@ widget reading_page {
             .img_viewer = false
             .img_note = ""
         }
+        .AnnRangeChInput(v str) -> { .ann_ch_input = v }
+        .AnnRangePiInput(v str) -> { .ann_pi_input = v }
         .AnnReplaceRange -> {
             let occv int = .ann_occ_str.trim().to_int()
+            let chv int = .ann_ch_input.trim().to_int()
+            let piv int = .ann_pi_input.trim().to_int()
             var pre_ok bool = true
             if occv < 1 {
                 pre_ok = false
                 .ann_dlg_note = "出现序需为正整数"
+            }
+            if pre_ok {
+                if chv < 1 {
+                    pre_ok = false
+                    .ann_dlg_note = "章需为正整数"
+                }
+            }
+            if pre_ok {
+                if piv < 0 {
+                    pre_ok = false
+                    .ann_dlg_note = "段下标需为非负整数"
+                }
             }
             if pre_ok {
                 if .ann_kind != "bookmark" {
@@ -7903,7 +7949,7 @@ widget reading_page {
                     }
                 }
             }
-            if pre_ok && .ann_quote == .ann_orig_quote && occv == .ann_orig_occ {
+            if pre_ok && .ann_quote == .ann_orig_quote && occv == .ann_orig_occ && chv == .ann_orig_ch && piv == .ann_orig_pi {
                 pre_ok = false
                 .ann_dlg_note = "范围未变：要只改批注/样式请点「保存注释」"
             }
@@ -7917,7 +7963,7 @@ widget reading_page {
                 }
                 var cresp str = ""
                 try {
-                    cresp = unwrap_resp(Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: "create", annotation_id: "", kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: "", style: sty, color: col })))
+                    cresp = unwrap_resp(Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: "create", annotation_id: "", kind: .ann_kind, chapter_number: chv, para_idx: piv, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: "", style: sty, color: col })))
                 } catch {
                     cresp = ""
                 }
@@ -7950,7 +7996,9 @@ widget reading_page {
                                     if xi == nid {
                                         let xq str = "" + x.quote
                                         let xo int = x.occurrence
-                                        if xq == .ann_quote && xo == occv {
+                                        let xc int = x.chapter_number
+                                        let xp int = x.para_idx
+                                        if xq == .ann_quote && xo == occv && xc == chv && xp == piv {
                                             vok = true
                                         }
                                     }

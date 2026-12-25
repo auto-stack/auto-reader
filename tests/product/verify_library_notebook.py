@@ -791,12 +791,35 @@ def case_v04c(ctx):
                 assert new['annotation_id'] != old_id and new['quote'] == 'Fixture book 0001'
                 assert new.get('comment') == 'range test' and new.get('occurrence') == 1
                 assert old_id not in [a['annotation_id'] for a in ann2['annotations']]
+                new_id = new['annotation_id']
+                # Second replacement moves the range to paragraph 1, quote 'original', via new ch/pi fields.
+                page.get_by_role('button', name='编辑', exact=True).first.click()
+                page.wait_for_timeout(250)
+                chf = page.get_by_placeholder('章')
+                pif = page.get_by_placeholder('段')
+                assert chf.first.input_value() == '1' and pif.first.input_value() == '0'
+                page.get_by_placeholder('摘录原文').first.fill('original')
+                pif.first.fill('1')
+                page.get_by_role('button', name='另存新范围（替代旧锚）', exact=True).first.click()
+                ann3 = {}
+                for _ in range(30):
+                    page.wait_for_timeout(200)
+                    ann3 = call(base, '/api/library/annotations?book_id=' + bid)
+                    if len(ann3['annotations']) == 1 and ann3['annotations'][0].get('para_idx') == 1 and ann3['annotations'][0].get('quote') == 'original':
+                        break
+                assert len(ann3['annotations']) == 1, ann3
+                new2 = ann3['annotations'][0]
+                assert new2['annotation_id'] not in (old_id, new_id)
+                assert new2['quote'] == 'original' and new2.get('para_idx') == 1 and new2.get('chapter_number') == 1
+                assert new2.get('comment') == 'range test' and new2.get('occurrence') == 1
+                assert page.get_by_placeholder('章').count() == 0
                 page.screenshot(path=str(ctx['out'] / 'v04c-range-replaced.png'))
                 assert not errs, errs[:3]
             finally:
                 h.kill_browser_fast(browser)
     return {"checked": ["invalid-new-quote-leaves-old-anchor", "valid-new-quote-creates-new-id",
-                        "verify-before-delete", "old-id-withdrawn-new-anchor-survives", "pageerrors-empty"]}
+                        "verify-before-delete", "old-id-withdrawn-new-anchor-survives",
+                        "chapter-paragraph-move-new-id-survives", "pageerrors-empty"]}
 
 
 # ──────────────────────────────────────────────────────────── V-05
