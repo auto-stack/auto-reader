@@ -807,7 +807,7 @@ fn nb_tab_remove(tabs List, nid str) List {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str), DoExchangeManual(int, int, int, int) }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnReplaceRange, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh, QcSave(str, str), DoExchangeManual(int, int, int, int) }
 
     model {
         var book_id int = 0
@@ -912,6 +912,8 @@ widget reading_page {
         // ── 注释对话框（创建/编辑）──
         var ann_dialog bool = false
         var ann_edit_id str = ""  // ""=新建；非空=编辑该 id
+        var ann_orig_quote str = ""
+        var ann_orig_occ int = 0
         var ann_kind str = "highlight"
         // READER-011 T-02：样式工具条（三式 + 五预设/自定义色）与已绘 overlay 登记。
         var ann_style str = "highlight"
@@ -2857,6 +2859,13 @@ widget reading_page {
                         onclick: .AnnSubmit
                         style: "px-4 py-2 text-sm bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
                         text "保存注释" {}
+                    }
+                    if .ann_edit_id != "" {
+                        button {
+                            onclick: .AnnReplaceRange
+                            style: "px-4 py-2 text-sm border border-border rounded-lg text-foreground hover:bg-accent transition-colors"
+                            text "另存新范围（替代旧锚）" {}
+                        }
                     }
                 }
             }
@@ -5700,6 +5709,8 @@ widget reading_page {
         .OpenAnnDialog(idx int) -> {
             .ann_dialog = true
             .ann_edit_id = ""
+            .ann_orig_quote = ""
+            .ann_orig_occ = 0
             .ann_locator = ""
             .ann_dlg_title = "添加注释"
             .ann_ch = .chapter_num
@@ -5743,6 +5754,8 @@ widget reading_page {
                 if tid == aid {
                     .ann_dialog = true
                     .ann_edit_id = aid
+                    .ann_orig_quote = "" + a.quote
+                    .ann_orig_occ = a.occurrence
                     .ann_dlg_title = "编辑注释"
                     .ann_ch = a.chapter_number
                     .ann_pi = a.para_idx
@@ -7874,6 +7887,107 @@ widget reading_page {
         .ImgClose -> {
             .img_viewer = false
             .img_note = ""
+        }
+        .AnnReplaceRange -> {
+            let occv int = .ann_occ_str.trim().to_int()
+            var pre_ok bool = true
+            if occv < 1 {
+                pre_ok = false
+                .ann_dlg_note = "出现序需为正整数"
+            }
+            if pre_ok {
+                if .ann_kind != "bookmark" {
+                    if .ann_quote.trim() == "" {
+                        pre_ok = false
+                        .ann_dlg_note = "摘录不能为空（逐字锚必填）"
+                    }
+                }
+            }
+            if pre_ok && .ann_quote == .ann_orig_quote && occv == .ann_orig_occ {
+                pre_ok = false
+                .ann_dlg_note = "范围未变：要只改批注/样式请点「保存注释」"
+            }
+            if pre_ok {
+                let tj str = editor_tags_json(.ann_tags, .ann_initial_tags, .ann_original_tags_json, true)
+                var sty str = ""
+                var col str = ""
+                if .ann_kind != "bookmark" {
+                    sty = .ann_style
+                    col = .ann_color
+                }
+                var cresp str = ""
+                try {
+                    cresp = unwrap_resp(Http.post_json("/api/library/annotations-styled", json.from_value({ book_id: .route_id, op: "create", annotation_id: "", kind: .ann_kind, chapter_number: .ann_ch, para_idx: .ann_pi, occurrence: occv, comment: .ann_comment, tags_json: tj, quote: .ann_quote, locator_json: "", style: sty, color: col })))
+                } catch {
+                    cresp = ""
+                }
+                if cresp == "" {
+                    .ann_dlg_note = "新范围保存失败：后端不可达，旧锚保留"
+                } else {
+                    var creok bool = false
+                    var nid str = ""
+                    var cemsg str = ""
+                    try {
+                        let ce = json.parse(cresp)
+                        creok = ce.ok == true
+                        if creok {
+                            nid = "" + ce.annotation_id
+                        } else {
+                            cemsg = "" + ce.message
+                        }
+                    } catch { creok = false }
+                    if !creok || nid == "" {
+                        .ann_dlg_note = "新范围保存被拒，旧锚保留：" + cemsg
+                    } else {
+                        var vok bool = false
+                        var gv str = ""
+                        try { gv = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id)) } catch { gv = "" }
+                        if gv != "" {
+                            try {
+                                let gj = json.parse(gv)
+                                for x in gj.annotations {
+                                    let xi str = "" + x.annotation_id
+                                    if xi == nid {
+                                        let xq str = "" + x.quote
+                                        let xo int = x.occurrence
+                                        if xq == .ann_quote && xo == occv {
+                                            vok = true
+                                        }
+                                    }
+                                }
+                            } catch { vok = false }
+                        }
+                        if !vok {
+                            .ann_dlg_note = "新范围回读核验失败，旧锚保留"
+                        } else {
+                            var dresp str = ""
+                            try {
+                                dresp = unwrap_resp(Http.post_json("/api/library/annotations", json.from_value({ book_id: .route_id, op: "delete", annotation_id: .ann_edit_id, kind: "", chapter_number: 0, para_idx: 0, occurrence: 0, comment: "", tags_json: "[]", quote: "" })))
+                            } catch { dresp = "" }
+                            var dok bool = false
+                            if dresp != "" {
+                                try {
+                                    let de = json.parse(dresp)
+                                    dok = de.ok == true
+                                } catch { dok = false }
+                            }
+                            if !dok {
+                                .ann_dlg_note = "新范围已核验（新 ID " + nid + "），但旧锚撤下失败，请重试"
+                            } else {
+                                .ann_dialog = false
+                                .ann_edit_id = ""
+                                .ann_locator = ""
+                                .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
+                                .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
+                                .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
+                                .show_anns = true
+                                .ann_note = "已另存新范围（新 ID " + nid + "）并撤下旧锚"
+                                .AnnRedraw()
+                            }
+                        }
+                    }
+                }
+            }
         }
         .AnnSubmit -> {
             let occv int = .ann_occ_str.trim().to_int()

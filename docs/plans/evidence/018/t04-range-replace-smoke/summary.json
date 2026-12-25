@@ -1,0 +1,14 @@
+{
+  "plan": "READER-018",
+  "task": "T-04 scratch Vue smoke: range-edit replacement quote occurrence",
+  "date": "2026-12-25",
+  "observed": {
+    "invalid_quote": "新范围保存被拒，旧锚保留：quote not found in paragraph (occurrence)",
+    "after_invalid": "annotations still 1 with original id and original quote",
+    "valid_quote": "已另存新范围（新 ID 18f4630c-3035-4ae5-b1eb-3c0b75cbc4b0）并撤下旧锚",
+    "after_valid": "annotations 1; new id different; quote 'Fixture book 0001'; old id absent",
+    "pageerrors": []
+  },
+  "screenshot": "ann-range-replaced.png",
+  "note": "Scratch UI smoke. Range edit currently changes quote/occurrence within the same chapter/paragraph (no chapter/paragraph move fields); create new validated anchor, GET verify, then delete old. Not yet a permanent gate leaf."
+}
