@@ -79,7 +79,9 @@ fn ax_readest_entries(payload str) str {
     out = out + "]"
     var src_title str = ""
     try { src_title = "" + doc.book.title } catch { src_title = "" }
-    return "{\"error\":\"\",\"format\":\"readest\",\"source_title\":" + ax_jstr(src_title) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    var src_author str = ""
+    try { src_author = "" + doc.book.author } catch { src_author = "" }
+    return "{\"error\":\"\",\"format\":\"readest\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 在本书正文里找 quote 的全部候选 (chapter, para, occurrence)。
@@ -180,7 +182,7 @@ fn ax_mrexpt_entries(payload str) str {
         bi = bi + 1
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"mrexpt\",\"source_title\":" + ax_jstr(src_title) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"mrexpt\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":\"\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 自动识别 JSON 的 Readest 导出或明文 Moon+ .mrexpt。
@@ -198,10 +200,17 @@ fn ax_readera_entries(payload str) str {
     var n int = 0
     var di int = 0
     var src_title str = ""
+    var src_author str = ""
     while di < docs.len() {
         let d = docs[di]
         if src_title == "" {
             try { src_title = "" + d.data.user_title } catch { src_title = "" }
+        }
+        if src_author == "" {
+            try { src_author = "" + d.data.user_authors } catch { src_author = "" }
+            if src_author == "" {
+                try { src_author = "" + d.data.doc_authors } catch { src_author = "" }
+            }
         }
         var cs = null
         var cs_ok bool = false
@@ -252,7 +261,7 @@ fn ax_readera_entries(payload str) str {
         di = di + 1
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"readera\",\"source_title\":" + ax_jstr(src_title) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"readera\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 从 ReadEra .bak zip 中取 library.json（根或子目录内）；失败回 ""。
@@ -316,9 +325,18 @@ pub fn exchange_preview_json(book_id str, payload str) str {
     let cur_title str = "" + rec.title
     var stitle str = ""
     try { stitle = "" + l.source_title } catch { stitle = "" }
-    if stitle != "" {
-        if stitle.lower() != cur_title.lower() {
-            return ax_err("wrong book: payload source title does not match book")
+    if stitle == "" {
+        return ax_err("wrong book: payload source title missing")
+    }
+    if stitle.lower() != cur_title.lower() {
+        return ax_err("wrong book: payload source title does not match book")
+    }
+    var sauthor str = ""
+    try { sauthor = "" + l.source_author } catch { sauthor = "" }
+    if sauthor != "" {
+        let cur_author str = "" + rec.author
+        if sauthor.lower() != cur_author.lower() {
+            return ax_err("wrong book: payload source author does not match book")
         }
     }
     let entries = l.entries
@@ -376,9 +394,18 @@ fn exchange_import_core_json(book_id str, payload str, on_conflict str, choices_
     let cur_title str = "" + rec.title
     var stitle str = ""
     try { stitle = "" + l.source_title } catch { stitle = "" }
-    if stitle != "" {
-        if stitle.lower() != cur_title.lower() {
-            return ax_err("wrong book: payload source title does not match book")
+    if stitle == "" {
+        return ax_err("wrong book: payload source title missing")
+    }
+    if stitle.lower() != cur_title.lower() {
+        return ax_err("wrong book: payload source title does not match book")
+    }
+    var sauthor str = ""
+    try { sauthor = "" + l.source_author } catch { sauthor = "" }
+    if sauthor != "" {
+        let cur_author str = "" + rec.author
+        if sauthor.lower() != cur_author.lower() {
+            return ax_err("wrong book: payload source author does not match book")
         }
     }
     let entries = l.entries

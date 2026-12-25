@@ -799,6 +799,12 @@ def case_v06(ctx):
         wimp = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': wp, 'on_conflict': 'skip'})
         assert wimp.get('ok') is False and 'wrong book' in str(wimp).lower(), wimp
         assert len(call(base, '/api/library/annotations?book_id=' + bid)['annotations']) == 2
+        wd2 = json.loads(p); wd2['book']['title'] = ''
+        wprev2 = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': json.dumps(wd2, ensure_ascii=False)})
+        assert wprev2.get('ok') is False and 'title missing' in str(wprev2).lower(), wprev2
+        wd3 = json.loads(p); wd3['book']['author'] = 'Wrong Author'
+        wprev3 = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': json.dumps(wd3, ensure_ascii=False)})
+        assert wprev3.get('ok') is False and 'author' in str(wprev3).lower(), wprev3
         amb = payload([{"id": "x", "type": "annotation", "cfi": "x", "text": "a", "note": "amb"}])
         pa = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': amb})
         assert pa.get('ambiguous', 0) >= 1
