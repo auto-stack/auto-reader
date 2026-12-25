@@ -154,3 +154,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01b 把 fixture 先筛为 80 书（40 reading），再验 exclusive 分配；计时抖动仍大（上轮 1.705s，本轮 9.169s 仍 PASS）。
 - gate-run28（profile vue）12/12 PASS：V-01 5.334s、V-01b 9.169s、V-02 5.805s、V-03 7.200s、V-03b 4.372s、V-04 2.647s、V-04b 4.623s、V-05 2.365s、V-05b 3.994s、V-06 2.080s、V-06b 1.854s、V-07 4.313s，总 53.756s；summary `docs/plans/evidence/018/gate-prelim-r22/`。
 - 仍缺：主 `search_all_json` 仅原文索引，Notes UI 搜索仍 scratch；r1 其余 findings 保持未修，不宣称 AC-02 闭合。
+
+## 21. 第 42 轮修订：错书保护加强（空标题/作者）
+
+- 三格式 payload 结果增 `source_author`（Readest book.author；ReadEra user_authors→doc_authors；Moon+ 无作者留空）。preview/import：source_title 空 → `wrong book: payload source title missing`；标题不等 → wrong book；非空 author 与 rec.author 不等 → `wrong book: payload source author does not match book`。Readest/Moon+/ReadEra 原样例仍通过。
+- test_exchange_api 增空标题 preview 失败、Wrong Author preview 失败；gate V-06 同。gate-run29（profile vue）12/12 PASS：V-01 4.814s、V-01b 1.799s、V-02 3.975s、V-03 6.174s、V-03b 6.896s、V-04 2.713s、V-04b 5.722s、V-05 2.070s、V-05b 4.375s、V-06 1.813s、V-06b 1.784s、V-07 4.672s，总 46.807s；summary `docs/plans/evidence/018/gate-prelim-r23/`。
+- 残留：同 title 同 author 的两本书在 payload 无 unique ID 时仍无法区分（错书保护非无条件），需另设 unique provenance；其余 r1 findings 未修。
