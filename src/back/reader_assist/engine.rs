@@ -5683,6 +5683,19 @@ fn r20_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
+fn r20_sigv4_encode(s: &str, encode_slash: bool) -> String {
+    let mut out = String::with_capacity(s.len());
+    for b in s.bytes() {
+        let keep = b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') || (b == b'/' && !encode_slash);
+        if keep {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
 fn r20_s3_sign_headers(
     method: &str,
     url: &str,
@@ -5697,13 +5710,32 @@ fn r20_s3_sign_headers(
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))?;
-    let (host, path_q) = match rest.find('/') {
+    let (host_raw, path_q) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
-    let (path, query) = match path_q.find('?') {
+    let host = host_raw.to_ascii_lowercase();
+    let (raw_path, raw_query) = match path_q.find('?') {
         Some(i) => (&path_q[..i], &path_q[i + 1..]),
         None => (path_q, ""),
+    };
+    let path = if raw_path.is_empty() { "/".to_string() } else { r20_sigv4_encode(raw_path, false) };
+    let query = if raw_query.is_empty() {
+        String::new()
+    } else {
+        let mut pairs: Vec<(String, String)> = raw_query
+            .split('&')
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                let (k, v) = match p.find('=') {
+                    Some(i) => (&p[..i], &p[i + 1..]),
+                    None => (p, ""),
+                };
+                (r20_sigv4_encode(k, true), r20_sigv4_encode(v, true))
+            })
+            .collect();
+        pairs.sort();
+        pairs.into_iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("&")
     };
     let reg = if region.trim().is_empty() { "us-east-1" } else { region.trim() };
     let now_s = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
@@ -5941,13 +5973,50 @@ fn r20_is_secret_key(k: &str) -> bool {
         || kl == "s3_secret_key"
 }
 
+fn r20_is_local_only_key(k: &str) -> bool {
+    let kl = k.to_ascii_lowercase();
+    kl.starts_with("viewport_")
+        || kl.starts_with("window_")
+        || kl == "host_mode"
+        || kl == "managed_path"
+        || kl == "original_path"
+        || kl == "local_path"
+        || kl == "body"
+        || kl == "note_body"
+        || kl == "shared_body"
+        || kl == "content_text"
+        || kl == "data_root"
+}
+
+fn r20_sanitize_value(v: &serde_json::Value, stripped: &mut Vec<String>) -> serde_json::Value {
+    match v {
+        serde_json::Value::Object(m) => {
+            let mut out = serde_json::Map::new();
+            for (k, val) in m {
+                if r20_is_secret_key(k) || r20_is_local_only_key(k) {
+                    stripped.push(k.clone());
+                    continue;
+                }
+                out.insert(k.clone(), r20_sanitize_value(val, stripped));
+            }
+            serde_json::Value::Object(out)
+        }
+        serde_json::Value::Array(arr) => {
+            serde_json::Value::Array(arr.iter().map(|x| r20_sanitize_value(x, stripped)).collect())
+        }
+        _ => v.clone(),
+    }
+}
+
 fn r20_sync_wire_sanitize_op(kind: &str, input: &serde_json::Value) -> String {
     let Some(obj) = input.as_object() else {
         return err_json("invalid_payload", "wire sanitize input must be JSON object");
     };
     let allowed: &[&str] = match kind {
         "prefs" => &["font_size", "line_height", "theme", "text_align", "margin", "paragraph_spacing", "letter_spacing", "writing_mode", "cjk_variant", "page_turn_mode", "updated_at"],
-        "book_meta" => &["remote_key", "source_hash", "title", "author", "format", "edition", "work", "size", "chapter_count", "cover_sha256", "updated_at"],
+        "book_meta" => &["remote_key", "source_hash", "file_sha256", "title", "author", "format", "edition", "work", "size", "chapter_count", "cover_sha256", "updated_at"],
+        "progress" => &["book_id", "chapter_number", "paragraph_index", "para_hash", "para_text", "locator", "updated_at"],
+        "annotation" => &["annotation_id", "kind", "chapter_number", "para_idx", "occurrence", "quote", "comment", "tags", "style", "color", "version", "deleted", "updated_at"],
         "opds" => &["id", "name", "url", "kind", "subscribed"],
         "notes_map" => &["note_id", "book_id", "source_hash", "locator", "updated_at"],
         "catalog" => &["groups", "group_tombstones", "books", "updated_at"],
@@ -5958,26 +6027,24 @@ fn r20_sync_wire_sanitize_op(kind: &str, input: &serde_json::Value) -> String {
     let mut unknown = serde_json::Map::new();
     let mut stripped: Vec<String> = Vec::new();
     for (k, v) in obj {
-        let kl = k.to_ascii_lowercase();
-        let is_local_only = kl.starts_with("viewport_") || kl.starts_with("window_") || kl == "host_mode"
-            || kl == "managed_path" || kl == "original_path" || kl == "local_path" || kl == "body"
-            || kl == "note_body" || kl == "shared_body" || kl == "content_text" || kl == "data_root";
-        if r20_is_secret_key(k) || is_local_only {
+        if r20_is_secret_key(k) || r20_is_local_only_key(k) {
             stripped.push(k.clone());
             continue;
         }
         if allowed.contains(&k.as_str()) {
-            out.insert(k.clone(), v.clone());
+            out.insert(k.clone(), r20_sanitize_value(v, &mut stripped));
         } else if k == "_unknown" {
             if let Some(um) = v.as_object() {
                 for (uk, uv) in um {
-                    if !r20_is_secret_key(uk) {
-                        unknown.insert(uk.clone(), uv.clone());
+                    if r20_is_secret_key(uk) || r20_is_local_only_key(uk) {
+                        stripped.push(uk.clone());
+                        continue;
                     }
+                    unknown.insert(uk.clone(), r20_sanitize_value(uv, &mut stripped));
                 }
             }
         } else {
-            unknown.insert(k.clone(), v.clone());
+            unknown.insert(k.clone(), r20_sanitize_value(v, &mut stripped));
         }
     }
     if !unknown.is_empty() {
@@ -6117,6 +6184,30 @@ fn r20_sync_three_way_merge_op(kind: &str, input: &serde_json::Value) -> String 
             serde_json::json!({
                 "ok": true, "merged": merged, "tombstones": out_tombs, "conflicts": conflicts
             }).to_string()
+        }
+        "prefs" => {
+            let mut merged = match input.get("local").and_then(|v| v.as_object()) {
+                Some(m) => m.clone(),
+                None => serde_json::Map::new(),
+            };
+            let allowed: &[&str] = &[
+                "font_size", "line_height", "theme", "text_align", "margin",
+                "paragraph_spacing", "letter_spacing", "writing_mode",
+                "cjk_variant", "page_turn_mode", "updated_at",
+            ];
+            let mut stripped: Vec<String> = Vec::new();
+            if let Some(rem) = input.get("remote").and_then(|v| v.as_object()) {
+                for (k, v) in rem {
+                    if r20_is_secret_key(k) || r20_is_local_only_key(k) {
+                        stripped.push(k.clone());
+                        continue;
+                    }
+                    if allowed.contains(&k.as_str()) {
+                        merged.insert(k.clone(), r20_sanitize_value(v, &mut stripped));
+                    }
+                }
+            }
+            serde_json::json!({"ok": true, "merged": serde_json::Value::Object(merged), "stripped_keys": stripped}).to_string()
         }
         "catalog" => {
             let empty_arr = vec![];

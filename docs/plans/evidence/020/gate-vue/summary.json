@@ -2,13 +2,13 @@
   "plan": "READER-020",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-020\\build\\s01-delivery.json",
-  "inputs_sha256": "aa916f1abe6b291b76e7079e3c650f9e8c0356d6645d5afe2d8e1ecf3505a136",
-  "backend_sha256": "4a33f6eff7a2ec7ee484b3b4fafdc1d8a1406b3879196255539e7bae725e7a5f",
+  "inputs_sha256": "d85dc7ee3ee8d34b186703fd18ed58c2a7ae76a62487e0c925fcea8cbbe7b3b4",
+  "backend_sha256": "79fa54861fc3ee860f47cf15fda4acbed3a2b2a89c5d26f43d25922a3c34f647",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 1.04,
+      "elapsed_s": 1.144,
       "detail": {
         "checked": [
           "webdav-push-pull-sha-match",
@@ -18,6 +18,9 @@
           "s3-sigv4-push",
           "onedrive-bearer-push",
           "account-epoch-fence",
+          "empty-cats-preserved",
+          "remote-key-traversal-rejected",
+          "http-500-no-overwrite-no-cursor",
           "corrupt-index-zero-puts"
         ]
       }
@@ -25,7 +28,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 0.709,
+      "elapsed_s": 0.884,
       "detail": {
         "checked": [
           "per-target-failure-isolation-429",
@@ -38,7 +41,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 1.669,
+      "elapsed_s": 1.932,
       "detail": {
         "checked": [
           "progress-conflict-opened",
@@ -54,19 +57,21 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 0.679,
+      "elapsed_s": 0.791,
       "detail": {
         "checked": [
           "portable-prefs-synced",
           "forbidden-keys-and-secrets-stripped",
-          "opds-descriptor-cred-free"
+          "opds-descriptor-cred-free",
+          "poisoned-pull-sanitized",
+          "stats-deduped-on-pull"
         ]
       }
     },
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.866,
+      "elapsed_s": 0.946,
       "detail": {
         "checked": [
           "kosync-epub-push-pull",
@@ -82,7 +87,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 0.77,
+      "elapsed_s": 0.757,
       "detail": {
         "checked": [
           "remote-list-preview-confirm-delete",
@@ -95,7 +100,7 @@
     {
       "case": "V-06b",
       "ok": true,
-      "elapsed_s": 3.926,
+      "elapsed_s": 5.024,
       "detail": {
         "checked": [
           "sync-panel-provider-switch",
@@ -116,7 +121,7 @@
       }
     }
   ],
-  "total_elapsed_s": 9.659,
+  "total_elapsed_s": 11.478,
   "all_ok": true,
   "date": "2026-12-26"
 }

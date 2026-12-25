@@ -90,7 +90,7 @@ pub fn sync_journal_record(target_id str, object_kind str, object_id str, base_r
                 }
                 n = n + 1
             }
-        } catch { }
+        } catch { return sync_err("corrupt_journal", "journal.json unreadable") }
     }
     if !replaced {
         if n > 0 { items = items + "," }
@@ -98,6 +98,47 @@ pub fn sync_journal_record(target_id str, object_kind str, object_id str, base_r
     }
     let _w int = write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
     return "{\"ok\":true,\"operation_id\":" + json.encode(oid) + ",\"local_seq\":" + next_seq.to_string() + "}"
+}
+
+pub fn sync_journal_set_inflight(operation_id str, target_id str) int {
+    let p str = jr_path()
+    if !fs.exists(p) { return 1 }
+    var items str = ""
+    var n int = 0
+    let now int = time.now_sec()
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if n > 0 { items = items + "," }
+            if ("" + it.operation_id) == operation_id && ("" + it.target_id) == target_id {
+                var cseq int = 0
+                try { cseq = it.local_seq } catch { }
+                items = items + "{\"operation_id\":" + json.encode("" + it.operation_id) + ",\"device_id\":" + json.encode("" + it.device_id) + ",\"target_id\":" + json.encode(target_id) + ",\"object_kind\":" + json.encode("" + it.object_kind) + ",\"object_id\":" + json.encode("" + it.object_id) + ",\"base_rev\":" + json.encode("" + it.base_rev) + ",\"local_seq\":" + cseq.to_string() + ",\"op\":" + json.encode("" + it.op) + ",\"payload_sha256\":" + json.encode("" + it.payload_sha256) + ",\"state\":\"inflight\",\"error_code\":\"\",\"error_message\":\"\",\"updated_at\":" + now.to_string() + "}"
+            } else {
+                items = items + jr_obj_json(it)
+            }
+            n = n + 1
+        }
+    } catch { return -1 }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+pub fn sync_journal_purge_target(target_id str) int {
+    let p str = jr_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) != target_id {
+                if n > 0 { items = items + "," }
+                items = items + jr_obj_json(it)
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
 }
 
 pub fn sync_journal_ack(operation_id str, target_id str, acked_seq int, new_state str, err_code str, err_msg str) str {
@@ -203,11 +244,35 @@ pub fn sync_cursor_set(target_id str, epoch int, cursor_val int) int {
                 }
                 n = n + 1
             }
-        } catch { }
+        } catch { return -1 }
     }
     if !replaced {
         if n > 0 { items = items + "," }
         items = items + rec
     }
+    return write_with_backup(p, "{\"version\":1,\"cursors\":[" + items + "]}")
+}
+
+pub fn sync_cursor_purge_target(target_id str) int {
+    let p str = cur_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.cursors {
+            if ("" + it.target_id) != target_id {
+                var ep int = 0
+                try { ep = it.account_epoch } catch { }
+                var cv int = 0
+                try { cv = it.cursor } catch { }
+                var ua int = 0
+                try { ua = it.updated_at } catch { }
+                if n > 0 { items = items + "," }
+                items = items + "{\"target_id\":" + json.encode("" + it.target_id) + ",\"account_epoch\":" + ep.to_string() + ",\"cursor\":" + cv.to_string() + ",\"updated_at\":" + ua.to_string() + "}"
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
     return write_with_backup(p, "{\"version\":1,\"cursors\":[" + items + "]}")
 }

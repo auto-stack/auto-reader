@@ -75,7 +75,7 @@ pub fn sync_conflict_record(target_id str, book_id str, kind str, local_rev str,
                 }
                 n = n + 1
             }
-        } catch { }
+        } catch { return "" }
     }
     if !replaced {
         if n > 0 { items = items + "," }
@@ -83,6 +83,24 @@ pub fn sync_conflict_record(target_id str, book_id str, kind str, local_rev str,
     }
     let _w int = write_with_backup(p, "{\"version\":1,\"conflicts\":[" + items + "]}")
     return cid
+}
+
+pub fn sync_conflicts_purge_target(target_id str) int {
+    let p str = conflicts_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.conflicts {
+            if ("" + it.target_id) != target_id {
+                if n > 0 { items = items + "," }
+                items = items + conf_obj_json(it)
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
+    return write_with_backup(p, "{\"version\":1,\"conflicts\":[" + items + "]}")
 }
 
 fn sync_save_conflict_state(cid str, new_state str, resolution str) int {

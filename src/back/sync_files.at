@@ -6,7 +6,9 @@ use pathx: join, mkdirs
 use library: write_with_backup
 use assist_common: ac_engine
 use source_opds: host_cred_set, host_cred_get_json
-use sync_wire: sync_root_dir, sync_err, replica_map_get_by_remote, replica_map_upsert
+use sync_wire: sync_root_dir, sync_err, sync_valid_remote_key, sync_valid_rel_path, sync_replica_purge_target, replica_map_get_by_remote, replica_map_upsert
+use sync_journal: sync_journal_purge_target, sync_cursor_purge_target
+use sync_merge: sync_conflicts_purge_target
 
 fn targets_path() str { return join(sync_root_dir(), "targets.json") }
 
@@ -97,7 +99,7 @@ pub fn sync_target_save_raw(tid str, rec_json str) int {
                 }
                 n = n + 1
             }
-        } catch { }
+        } catch { return -1 }
     }
     if !replaced {
         if n > 0 { items = items + "," }
@@ -121,7 +123,7 @@ pub fn sync_target_upsert_json(target_id str, name str, provider str, url str, d
         dir = "bidirectional"
     }
     var cats str = categories_json.trim()
-    if cats == "" || cats == "[]" {
+    if cats == "" {
         cats = "[\"books\",\"progress\",\"annotations\",\"catalog\",\"prefs\",\"stats\",\"opds\",\"notes_map\"]"
     }
     var tid str = target_id.trim()
@@ -212,17 +214,22 @@ pub fn sync_target_disconnect_json(tid str) str {
                 n = n + 1
             }
         }
-    } catch { }
+    } catch { return sync_err("corrupt_targets", "targets.json unreadable") }
     if cref != "" {
         host_cred_set(cref, "", "", "")
     }
     let _w int = write_with_backup(p, "{\"version\":1,\"targets\":[" + items + "]}")
+    let _pj int = sync_journal_purge_target(tid)
+    let _pc int = sync_cursor_purge_target(tid)
+    let _pr int = sync_replica_purge_target(tid)
+    let _pf int = sync_conflicts_purge_target(tid)
     var rs str = "false"
     if removed { rs = "true" }
-    return "{\"ok\":true,\"disconnected\":" + rs + ",\"local_books_kept\":true}"
+    return "{\"ok\":true,\"disconnected\":" + rs + ",\"local_books_kept\":true,\"state_purged\":true}"
 }
 
 pub fn sync_remote_url(target_json str, rel_path str) str {
+    if !sync_valid_rel_path(rel_path) { return "" }
     let t = json.parse(target_json)
     var base str = "" + t.url
     if base.ends_with("/") { base = base.substr(0, base.len() - 1) }
@@ -243,30 +250,35 @@ fn sync_auth_opts_frag(target_json str) str {
 
 pub fn sync_remote_put_text(target_json str, rel_path str, body_text str, content_type str) str {
     let full_url str = sync_remote_url(target_json, rel_path)
+    if full_url == "" { return sync_err("invalid_remote_path", "invalid remote path") }
     var opts str = "{\"method\":\"PUT\",\"body_text\":" + json.encode(body_text) + ",\"content_type\":" + json.encode(content_type) + "," + sync_auth_opts_frag(target_json) + "}"
     return ac_engine("sync_http", full_url, opts)
 }
 
 pub fn sync_remote_get_text(target_json str, rel_path str) str {
     let full_url str = sync_remote_url(target_json, rel_path)
+    if full_url == "" { return sync_err("invalid_remote_path", "invalid remote path") }
     let opts str = "{\"method\":\"GET\"," + sync_auth_opts_frag(target_json) + "}"
     return ac_engine("sync_http", full_url, opts)
 }
 
 pub fn sync_remote_put_file(target_json str, rel_path str, src_path str) str {
     let full_url str = sync_remote_url(target_json, rel_path)
+    if full_url == "" { return sync_err("invalid_remote_path", "invalid remote path") }
     let opts str = "{\"method\":\"PUT\",\"src_path\":" + json.encode(src_path) + ",\"content_type\":\"application/octet-stream\"," + sync_auth_opts_frag(target_json) + "}"
     return ac_engine("sync_http", full_url, opts)
 }
 
 pub fn sync_remote_get_file(target_json str, rel_path str, dest_path str, expected_sha str) str {
     let full_url str = sync_remote_url(target_json, rel_path)
+    if full_url == "" { return sync_err("invalid_remote_path", "invalid remote path") }
     let opts str = "{\"method\":\"GET\",\"dest_path\":" + json.encode(dest_path) + ",\"expected_sha256\":" + json.encode(expected_sha) + "," + sync_auth_opts_frag(target_json) + "}"
     return ac_engine("sync_http", full_url, opts)
 }
 
 pub fn sync_remote_delete(target_json str, rel_path str) str {
     let full_url str = sync_remote_url(target_json, rel_path)
+    if full_url == "" { return sync_err("invalid_remote_path", "invalid remote path") }
     let opts str = "{\"method\":\"DELETE\"," + sync_auth_opts_frag(target_json) + "}"
     return ac_engine("sync_http", full_url, opts)
 }
@@ -286,18 +298,72 @@ pub fn sync_remote_list_json(tid str) str {
 }
 
 pub fn sync_remote_remove_book_json(tid str, remote_key str, confirm bool) str {
+    if !sync_valid_remote_key(remote_key) {
+        return sync_err("invalid_remote_key", "remote_key contains disallowed characters or traversal")
+    }
     let tj str = sync_target_get_json(tid)
     if tj == "" { return sync_err("target_not_found", "sync target not found") }
     let obj_rel str = "books/" + remote_key + "/original.bin"
     let meta_rel str = "books/" + remote_key + "/meta.json"
     let cov_rel str = "books/" + remote_key + "/cover.bin"
-    let paths_j str = "[" + json.encode("autoreader-sync-v1/" + obj_rel) + "," + json.encode("autoreader-sync-v1/" + meta_rel) + "," + json.encode("autoreader-sync-v1/" + cov_rel) + "]"
+    let prog_rel str = "books/" + remote_key + "/progress.json"
+    let ann_rel str = "books/" + remote_key + "/annotations.json"
+    let paths_j str = "[" + json.encode("autoreader-sync-v1/" + obj_rel) + "," + json.encode("autoreader-sync-v1/" + meta_rel) + "," + json.encode("autoreader-sync-v1/" + cov_rel) + "," + json.encode("autoreader-sync-v1/" + prog_rel) + "," + json.encode("autoreader-sync-v1/" + ann_rel) + "]"
     if !confirm {
         return "{\"ok\":true,\"preview\":true,\"namespace\":\"autoreader-sync-v1\",\"remote_key\":" + json.encode(remote_key) + ",\"objects\":" + paths_j + ",\"local_kept\":true}"
     }
     let d1 = json.parse(sync_remote_delete(tj, obj_rel))
-    let _d2 = json.parse(sync_remote_delete(tj, meta_rel))
-    let _d3 = json.parse(sync_remote_delete(tj, cov_rel))
+    let d2 = json.parse(sync_remote_delete(tj, meta_rel))
+    let d3 = json.parse(sync_remote_delete(tj, cov_rel))
+    let d4 = json.parse(sync_remote_delete(tj, prog_rel))
+    let d5 = json.parse(sync_remote_delete(tj, ann_rel))
+    var fail_code str = ""
+    if d1.ok != true && ("" + d1.code) != "not_found" { fail_code = "" + d1.code }
+    if fail_code == "" && d2.ok != true && ("" + d2.code) != "not_found" { fail_code = "" + d2.code }
+    if fail_code == "" && d3.ok != true && ("" + d3.code) != "not_found" { fail_code = "" + d3.code }
+    if fail_code == "" && d4.ok != true && ("" + d4.code) != "not_found" { fail_code = "" + d4.code }
+    if fail_code == "" && d5.ok != true && ("" + d5.code) != "not_found" { fail_code = "" + d5.code }
+    if fail_code != "" {
+        return sync_err(fail_code, "remote delete failed for one or more book objects")
+    }
+    // Remove entry from remote index.json if present
+    let idx_r = json.parse(sync_remote_get_text(tj, "index.json"))
+    if idx_r.ok == true {
+        try {
+            let idx = json.parse("" + idx_r.body_text)
+            var kept_books str = ""
+            var bn int = 0
+            for rb in idx.books {
+                if ("" + rb.remote_key) != remote_key {
+                    if bn > 0 { kept_books = kept_books + "," }
+                    kept_books = kept_books + json.encode(rb)
+                    bn = bn + 1
+                }
+            }
+            var kept_bg str = "[]"
+            try {
+                var bg_items str = ""
+                var gn int = 0
+                for bg in idx.book_groups {
+                    if ("" + bg.remote_key) != remote_key {
+                        if gn > 0 { bg_items = bg_items + "," }
+                        bg_items = bg_items + json.encode(bg)
+                        gn = gn + 1
+                    }
+                }
+                kept_bg = "[" + bg_items + "]"
+            } catch { }
+            var new_idx str = "{\"version\":1,\"device_id\":" + json.encode("" + idx.device_id) + ",\"updated_at\":" + time.now_sec().to_string()
+            new_idx = new_idx + ",\"books\":[" + kept_books + "]"
+            new_idx = new_idx + ",\"groups\":" + json.encode(idx.groups)
+            new_idx = new_idx + ",\"book_groups\":" + kept_bg
+            new_idx = new_idx + ",\"prefs\":" + json.encode(idx.prefs)
+            new_idx = new_idx + ",\"stats\":" + json.encode(idx.stats)
+            new_idx = new_idx + ",\"opds\":" + json.encode(idx.opds)
+            new_idx = new_idx + ",\"notes_map\":" + json.encode(idx.notes_map) + "}"
+            let _pw = json.parse(sync_remote_put_text(tj, "index.json", new_idx, "application/json"))
+        } catch { }
+    }
     // Mark remote_deleted_paused in replica-map so next sync does NOT auto-reupload
     let rm_raw str = replica_map_get_by_remote(tid, remote_key)
     if rm_raw != "" {
@@ -306,7 +372,5 @@ pub fn sync_remote_remove_book_json(tid str, remote_key str, confirm bool) str {
     } else {
         let _u int = replica_map_upsert(tid, remote_key, "", "", "", "", true)
     }
-    var ok_s str = "true"
-    if d1.ok != true && ("" + d1.code) != "not_found" { ok_s = "false" }
-    return "{\"ok\":" + ok_s + ",\"deleted\":true,\"remote_key\":" + json.encode(remote_key) + ",\"objects\":" + paths_j + ",\"local_kept\":true,\"auto_reupload_paused\":true}"
+    return "{\"ok\":true,\"deleted\":true,\"remote_key\":" + json.encode(remote_key) + ",\"objects\":" + paths_j + ",\"local_kept\":true,\"auto_reupload_paused\":true}"
 }

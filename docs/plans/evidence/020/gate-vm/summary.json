@@ -2,13 +2,13 @@
   "plan": "READER-020",
   "profile": "vm",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-020\\build\\s01-delivery.json",
-  "inputs_sha256": "aa916f1abe6b291b76e7079e3c650f9e8c0356d6645d5afe2d8e1ecf3505a136",
-  "backend_sha256": "4a33f6eff7a2ec7ee484b3b4fafdc1d8a1406b3879196255539e7bae725e7a5f",
+  "inputs_sha256": "d85dc7ee3ee8d34b186703fd18ed58c2a7ae76a62487e0c925fcea8cbbe7b3b4",
+  "backend_sha256": "79fa54861fc3ee860f47cf15fda4acbed3a2b2a89c5d26f43d25922a3c34f647",
   "cases": [
     {
       "case": "V-06c",
       "ok": true,
-      "elapsed_s": 6.093,
+      "elapsed_s": 6.097,
       "detail": {
         "checked": [
           "real-desktop-av-webview2-launched",
@@ -21,7 +21,7 @@
       }
     }
   ],
-  "total_elapsed_s": 6.093,
+  "total_elapsed_s": 6.097,
   "all_ok": true,
   "date": "2026-12-26"
 }

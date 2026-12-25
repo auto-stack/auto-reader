@@ -976,6 +976,39 @@ widget settings {
                         }
                     }
                     row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .SyDirection("bidirectional")
+                            style: if .sy_direction == "bidirectional" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "双向同步" {}
+                        }
+                        button {
+                            onclick: .SyDirection("push_only")
+                            style: if .sy_direction == "push_only" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "仅上传" {}
+                        }
+                        button {
+                            onclick: .SyDirection("pull_only")
+                            style: if .sy_direction == "pull_only" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "仅下载" {}
+                        }
+                    }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        input {
+                            value: .sy_user
+                            oninput: .SyUser
+                            placeholder: "可选用户名 / Access Key（仅存本机）"
+                            style: "flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        input {
+                            value: .sy_pass
+                            oninput: .SyPass
+                            placeholder: "可选密钥 / 密码（仅存本机）"
+                            style: "flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                    }
+                    row {
                         style: "gap-2 flex-wrap items-center"
                         button {
                             onclick: .SyToggleCat("books")
@@ -1198,7 +1231,8 @@ widget settings {
                 }
             } catch { }
         
-            .SdLoadAll()}
+            .SdLoadAll()
+            .SyRefresh()}
         .SetFont(s str) -> {
             .font_size = s
             storage.set("br-font-size", s)
@@ -1904,6 +1938,9 @@ widget settings {
             } catch { }
         }
         .SyProvider(p str) -> { .sy_provider = p }
+        .SyDirection(d str) -> { .sy_direction = d }
+        .SyUser(v str) -> { .sy_user = v }
+        .SyPass(v str) -> { .sy_pass = v }
         .SyUrl(v str) -> { .sy_url = v }
         .SyAccount(v str) -> { .sy_account = v }
         .SyToggleCat(c str) -> {
@@ -1946,6 +1983,28 @@ widget settings {
                 if lr.ok == true { .sy_targets = lr.targets }
                 let cr = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=")))
                 if cr.ok == true { .sy_conflicts = cr.conflicts }
+            } catch { }
+            try {
+                let kr = json.parse(unwrap_resp(Http.get("/api/library/kosync/config")))
+                if kr.ok == true && kr.configured == true && kr.enabled == true {
+                    .ko_status = "已连接 · " + ("" + kr.url)
+                } else {
+                    .ko_status = "未连接"
+                }
+            } catch { }
+            try {
+                let er = json.parse(unwrap_resp(Http.get("/api/library/exports/configs")))
+                if er.ok == true {
+                    var rw_on bool = false
+                    for c in er.configs {
+                        if ("" + c.service) == "readwise" && c.enabled == true { rw_on = true }
+                    }
+                    if rw_on {
+                        .rw_status = "已配置 Readwise（单向导出，须确认后发送）"
+                    } else {
+                        .rw_status = "单向导出（预览确认后发送，不写回正文）"
+                    }
+                }
             } catch { }
         }
         .SyRunAll -> {

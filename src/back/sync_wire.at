@@ -18,6 +18,34 @@ pub fn sync_err(code str, msg str) str {
     return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
 }
 
+pub fn sync_valid_remote_key(k str) bool {
+    let s str = k.trim()
+    if s == "" || s == "." || s == ".." { return false }
+    if s.contains("/") || s.contains("\\") || s.contains("%") || s.contains("?") || s.contains("#") || s.contains(" ") {
+        return false
+    }
+    if s.contains("..") { return false }
+    let ok_chars str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+    var i int = 0
+    let ln int = s.len()
+    while i < ln {
+        let ch str = s.substr(i, 1)
+        if !ok_chars.contains(ch) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn sync_valid_rel_path(rel str) bool {
+    let s str = rel.trim()
+    if s == "" { return false }
+    if s.starts_with("/") || s.starts_with("\\") { return false }
+    if s.contains("\\") || s.contains("?") || s.contains("#") { return false }
+    let sl str = s.lower()
+    if sl.contains("..") || sl.contains("%2e") || sl.contains("%2f") || sl.contains("%5c") { return false }
+    return true
+}
+
 pub fn sync_device_id() str {
     let p str = join(sync_root_dir(), "device-id.txt")
     if fs.exists(p) {
@@ -131,11 +159,29 @@ pub fn replica_map_upsert(target_id str, remote_key str, book_id str, source_has
                 }
                 n = n + 1
             }
-        } catch { }
+        } catch { return -1 }
     }
     if !replaced {
         if n > 0 { items = items + "," }
         items = items + rec
     }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+pub fn sync_replica_purge_target(target_id str) int {
+    let p str = rmap_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) != target_id {
+                if n > 0 { items = items + "," }
+                items = items + rmap_obj_json(it)
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
     return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
 }

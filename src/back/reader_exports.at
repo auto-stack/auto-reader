@@ -12,10 +12,20 @@ use sync_wire: sync_root_dir, sync_err
 fn exp_cfg_path() str { return join(sync_root_dir(), "export-configs.json") }
 fn exp_rcpt_path() str { return join(sync_root_dir(), "export-receipts.json") }
 
+fn valid_export_service(sv str) bool {
+    return sv == "readwise" || sv == "pagebound" || sv == "hardcover" || sv == "notion"
+}
+
 pub fn export_config_list_json() str {
     let p str = exp_cfg_path()
     if !fs.exists(p) { return "{\"ok\":true,\"configs\":[]}" }
-    return fs.read_text(p)
+    try {
+        let raw str = fs.read_text(p)
+        let _d = json.parse(raw)
+        return raw
+    } catch {
+        return sync_err("corrupt_export_configs", "export-configs.json unreadable")
+    }
 }
 
 pub fn export_config_set_json(service str, url str, token str, enabled bool) str {
@@ -137,16 +147,22 @@ fn build_export_payload(sv str, book_id str) str {
 
 pub fn export_preview_json(service str, book_id str) str {
     let sv str = service.trim().lower()
+    if !valid_export_service(sv) {
+        return sync_err("unsupported_service", "service must be readwise, pagebound, hardcover, or notion")
+    }
     let pld str = build_export_payload(sv, book_id)
     if pld == "" { return sync_err("book_not_found", "book not found") }
     return "{\"ok\":true,\"service\":" + json.encode(sv) + ",\"one_way\":true,\"preview\":true,\"payload\":" + pld + "}"
 }
 
 pub fn export_push_json(service str, book_id str, operation_id str, confirm bool) str {
+    let sv str = service.trim().lower()
+    if !valid_export_service(sv) {
+        return sync_err("unsupported_service", "service must be readwise, pagebound, hardcover, or notion")
+    }
     if !confirm {
         return sync_err("confirmation_required", "explicit confirmation required before external export")
     }
-    let sv str = service.trim().lower()
     var op_id str = operation_id.trim()
     if op_id == "" { op_id = "exp-" + str.uuid() }
     let prev str = exp_find_receipt(sv, op_id)
@@ -170,5 +186,11 @@ pub fn export_push_json(service str, book_id str, operation_id str, confirm bool
 pub fn export_receipts_json() str {
     let p str = exp_rcpt_path()
     if !fs.exists(p) { return "{\"ok\":true,\"receipts\":[]}" }
-    return fs.read_text(p)
+    try {
+        let raw str = fs.read_text(p)
+        let _d = json.parse(raw)
+        return raw
+    } catch {
+        return sync_err("corrupt_export_receipts", "export-receipts.json unreadable")
+    }
 }

@@ -104,6 +104,7 @@ def make_sync_server(
     webdav_user='wd', webdav_pass='wd-pass-1',
     onedrive_bearer='od-tok-1',
     force_429_prefix=None,
+    force_500_prefix=None,
 ):
     """Unified loopback server supporting /webdav, /s3 (AWS SigV4 check), and /onedrive."""
     expected_basic = 'Basic ' + base64.b64encode(f'{webdav_user}:{webdav_pass}'.encode('utf-8')).decode('ascii')
@@ -144,16 +145,20 @@ def make_sync_server(
                     'amz_sha': self.headers.get('x-amz-content-sha256', ''),
                 })
 
-        def _maybe_429(self):
+        def _maybe_fail(self):
             if force_429_prefix and self.path.startswith(force_429_prefix):
                 self.send_response(429)
+                self.end_headers()
+                return True
+            if force_500_prefix and self.path.startswith(force_500_prefix):
+                self.send_response(500)
                 self.end_headers()
                 return True
             return False
 
         def do_GET(self):
             self._record()
-            if self._maybe_429():
+            if self._maybe_fail():
                 return
             if not self._auth_check():
                 self.send_response(401)
@@ -173,7 +178,7 @@ def make_sync_server(
 
         def do_PUT(self):
             self._record()
-            if self._maybe_429():
+            if self._maybe_fail():
                 return
             if not self._auth_check():
                 self.send_response(401)
@@ -188,7 +193,7 @@ def make_sync_server(
 
         def do_DELETE(self):
             self._record()
-            if self._maybe_429():
+            if self._maybe_fail():
                 return
             if not self._auth_check():
                 self.send_response(401)
@@ -226,7 +231,7 @@ def case_v01(ctx):
     cov_p = work / 'cover.png'
     cov_p.write_bytes(tiny_png())
 
-    srv, sbase, st = make_sync_server()
+    srv, sbase, st = make_sync_server(force_500_prefix='/webdav/fail500/')
     try:
         with h.Backend(inp, work / 'a', data_root=lib_a) as ba, h.Backend(inp, work / 'b', data_root=lib_b) as bb:
             im_ep = call(ba.base, '/api/library/import', {
@@ -250,7 +255,7 @@ def case_v01(ctx):
             tu_a = call(ba.base, '/api/library/sync/targets/upsert', {
                 'target_id': 't-wd', 'name': 'LocalWD', 'provider': 'webdav',
                 'url': sbase + '/webdav', 'direction': 'bidirectional',
-                'categories_json': '[]', 'account_id': 'acct-1',
+                'categories_json': '', 'account_id': 'acct-1',
                 'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
             })
             assert tu_a.get('ok') is True, tu_a
@@ -261,7 +266,7 @@ def case_v01(ctx):
             tu_b = call(bb.base, '/api/library/sync/targets/upsert', {
                 'target_id': 't-wd', 'name': 'LocalWD', 'provider': 'webdav',
                 'url': sbase + '/webdav', 'direction': 'pull_only',
-                'categories_json': '[]', 'account_id': 'acct-1',
+                'categories_json': '', 'account_id': 'acct-1',
                 'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
             })
             assert tu_b.get('ok') is True, tu_b
@@ -316,7 +321,37 @@ def case_v01(ctx):
             stale = call(ba.base, '/api/library/sync/run', {'target_id': 't-wd', 'simulated_epoch': 1, 'fail_stage': ''})
             assert stale.get('ok') is False and stale.get('code') == 'stale_account_response', stale
 
-            # 4) Corrupt local library.json aborts with zero remote PUTs
+            # 4) Explicit empty categories "[]" stays empty (never expands to all 8)
+            tu_empty = call(ba.base, '/api/library/sync/targets/upsert', {
+                'target_id': 't-empty', 'name': 'EmptyCats', 'provider': 'webdav',
+                'url': sbase + '/webdav', 'direction': 'push_only',
+                'categories_json': '[]', 'account_id': 'e1',
+                'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
+            })
+            assert tu_empty.get('ok') is True and tu_empty['target']['categories'] == [], tu_empty
+            # Note: pass "" for default all-8 categories explicitly for t-wd below
+            # 5) remote_key path traversal rejected
+            trav = call(ba.base, '/api/library/sync/remote/delete', {
+                'target_id': 't-wd', 'remote_key': '../../evil', 'confirm': True,
+            })
+            assert trav.get('ok') is False and trav.get('code') == 'invalid_remote_key', trav
+
+            # 6) HTTP 500 on index.json aborts push/pull without overwriting or advancing cursor
+            tu_500 = call(ba.base, '/api/library/sync/targets/upsert', {
+                'target_id': 't-500', 'name': 'Fail500', 'provider': 'webdav',
+                'url': sbase + '/webdav/fail500', 'direction': 'bidirectional',
+                'categories_json': '', 'account_id': 'f5',
+                'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
+            })
+            assert tu_500.get('ok') is True, tu_500
+            r500 = call(ba.base, '/api/library/sync/run', {'target_id': 't-500', 'simulated_epoch': 0, 'fail_stage': ''})
+            assert r500.get('ok') is False, r500
+            assert not any(k.startswith('/webdav/fail500/') for k in st['store']), list(st['store'].keys())
+            cur_f = lib_a / 'sync-v1' / 'cursors.json'
+            if cur_f.exists():
+                assert 't-500' not in cur_f.read_text('utf-8'), cur_f.read_text('utf-8')
+
+            # 7) Corrupt local library.json aborts with zero remote PUTs
             puts_before = sum(1 for r in st['requests'] if r['method'] == 'PUT')
             (lib_a / 'library.json').write_text('{corrupt-json', encoding='utf-8')
             cor = call(ba.base, '/api/library/sync/run', {'target_id': 't-wd', 'simulated_epoch': 0, 'fail_stage': ''})
@@ -326,7 +361,9 @@ def case_v01(ctx):
     finally:
         stop_http(srv)
     return {'checked': ['webdav-push-pull-sha-match', 'ch1-opens', 'group-synced', 'second-pull-idempotent',
-                        's3-sigv4-push', 'onedrive-bearer-push', 'account-epoch-fence', 'corrupt-index-zero-puts']}
+                        's3-sigv4-push', 'onedrive-bearer-push', 'account-epoch-fence',
+                        'empty-cats-preserved', 'remote-key-traversal-rejected',
+                        'http-500-no-overwrite-no-cursor', 'corrupt-index-zero-puts']}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -361,9 +398,25 @@ def case_v02(ctx):
             assert tgs['t2-ok']['last_error_code'] == '' and tgs['t2-ok']['last_sync_at'] > 0, tgs['t2-ok']
             assert '/webdav/ok/autoreader-sync-v1/index.json' in st['store']
 
-            # offline fail_stage returns network_error
+            # Verify journal acked entries & offline fail_stage returns network_error
+            jl_ok = call(b.base, '/api/library/sync/journal?target_id=t2-ok')
+            assert any(e['state'] == 'acked' and e['object_kind'] == 'book' for e in jl_ok['entries']), jl_ok
             off = call(b.base, '/api/library/sync/run', {'target_id': 't2-ok', 'simulated_epoch': 0, 'fail_stage': 'offline'})
             assert off.get('ok') is False and off.get('code') == 'network_error', off
+
+        # Tampered remote original.bin triggers digest_mismatch on pull into fresh lib
+        obj_keys = [k for k in st['store'] if k.startswith('/webdav/ok/autoreader-sync-v1/books/') and k.endswith('/original.bin')]
+        assert obj_keys, list(st['store'].keys())
+        st['store'][obj_keys[0]] = b'CORRUPTED_BYTES_TAMPERED'
+        with h.Backend(inp, work / 'tamper-b', data_root=work / 'lib-tamper-b') as bt:
+            assert call(bt.base, '/api/library/sync/targets/upsert', {
+                'target_id': 't2-tamper', 'name': 'Tamper', 'provider': 'webdav',
+                'url': sbase + '/webdav/ok', 'direction': 'pull_only',
+                'categories_json': '["books"]', 'account_id': 'a2',
+                'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
+            }).get('ok') is True
+            tr = call(bt.base, '/api/library/sync/run', {'target_id': 't2-tamper', 'simulated_epoch': 0, 'fail_stage': ''})
+            assert tr.get('ok') is False and tr.get('code') == 'digest_mismatch', tr
 
         # Plant inflight journal entry -> restart -> /reconcile resets to pending
         jf = lib / 'sync-v1' / 'journal.json'
@@ -394,7 +447,7 @@ def case_v03(ctx):
     work.mkdir()
     lib_a = work / 'lib-a'
     lib_b = work / 'lib-b'
-    srv, sbase, st = make_sync_server()
+    srv, sbase, st = make_sync_server(force_500_prefix='/webdav/fail500/')
     try:
         with h.Backend(inp, work / 'a', data_root=lib_a) as ba, h.Backend(inp, work / 'b', data_root=lib_b) as bb:
             im_a = call(ba.base, '/api/library/import', {
@@ -412,7 +465,14 @@ def case_v03(ctx):
                 'para_text': pt_a,
             }).get('ok') is True
 
-            # Record tombstone v2 on A for an annotation
+            # Real highlight annotation on A (must actually sync & persist on B!)
+            assert call(ba.base, '/api/library/annotations', {
+                'book_id': bid_a, 'op': 'create', 'annotation_id': '', 'kind': 'highlight',
+                'chapter_number': 1, 'para_idx': 2, 'occurrence': 1,
+                'comment': 'SYNCED_ANN_FROM_A', 'tags_json': '["sync"]', 'quote': '温故而知新可以为师矣',
+            }).get('ok') is True
+
+            # Record tombstone v2 on A for a deleted annotation
             tb_a = call(ba.base, '/api/library/sync/tombstone-annotation', {
                 'book_id': bid_a, 'annotation_id': 'ann-del-1', 'version': 2,
             })
@@ -464,11 +524,18 @@ def case_v03(ctx):
             assert pl.get('ok') is True and pl['conflicts'] >= 1, pl
             assert pl.get('notes_status') == 'waiting_notes_service', pl
 
+            # Verify B actually received & persisted A's highlight annotation!
+            b_anns = call(bb.base, f'/api/library/annotations?book_id={bid_b}')
+            assert any(a.get('comment') == 'SYNCED_ANN_FROM_A' for a in b_anns.get('annotations', [])), b_anns
             # Verify tombstone persisted on B and deleted annotation was NOT resurrected
             b_tombs = json.loads((lib_b / 'sync-v1' / 'ann-tombstones.json').read_text('utf-8'))
             assert any(t['annotation_id'] == 'ann-del-1' and t['version'] == 2 for t in b_tombs['tombstones']), b_tombs
-            b_anns = call(bb.base, f'/api/library/annotations?book_id={bid_b}')
             assert not any(a.get('annotation_id') == 'ann-del-1' for a in b_anns.get('annotations', [])), b_anns
+            # Tombstone monotonicity: recording version 1 must NOT downgrade version 2!
+            tb_down = call(bb.base, '/api/library/sync/tombstone-annotation', {
+                'book_id': bid_b, 'annotation_id': 'ann-del-1', 'version': 1,
+            })
+            assert tb_down.get('ok') is True and tb_down['version'] == 2, tb_down
 
             # Exercise defer / stale revision_changed / take_remote preserving local font_size & line_height
             cfs = call(bb.base, f'/api/library/sync/conflicts?book_id={bid_b}')['conflicts']
@@ -495,7 +562,7 @@ def case_v03(ctx):
             assert pr_after['chapter_number'] == 2, pr_after
             assert pr_after['font_size'] == 'small' and pr_after['line_height'] == 'compact', pr_after
 
-            # Out-of-bounds chapter 999 -> needs_relocate
+            # Out-of-bounds chapter 999 on EPUB -> needs_relocate
             cf_file = lib_b / 'sync-v1' / 'conflicts.json'
             cf_doc = json.loads(cf_file.read_text('utf-8'))
             cf_doc['conflicts'].append({
@@ -505,12 +572,73 @@ def case_v03(ctx):
                 'remote': {'chapter_number': 999, 'paragraph_index': 0, 'para_hash': 'sig1:1:1', 'para_text': ''},
                 'state': 'open', 'resolution': '', 'updated_at': 1,
             })
+            # Out-of-bounds PDF page 99 -> needs_relocate
+            im_pdf = call(bb.base, '/api/library/import', {
+                'path': inp['fixtures']['cross']['path'], 'author': 'P', 'force': True,
+            })
+            bid_pdf = im_pdf['book_id']
+            cf_doc['conflicts'].append({
+                'conflict_id': 'cf-pdf-oob-1', 'target_id': 't-m', 'book_id': bid_pdf, 'kind': 'progress',
+                'local_rev': 'l-1', 'remote_rev': 'r-99',
+                'local': {'chapter_number': 1, 'paragraph_index': 0},
+                'remote': {'chapter_number': 99, 'paragraph_index': 0, 'para_hash': 'sig1:1:1', 'para_text': ''},
+                'state': 'open', 'resolution': '', 'updated_at': 1,
+            })
             cf_file.write_text(json.dumps(cf_doc), encoding='utf-8')
             oob = call(bb.base, '/api/library/sync/conflicts/resolve', {
                 'conflict_id': 'cf-oob-1', 'choice': 'take_remote',
                 'expected_local_rev': 'l-1', 'expected_remote_rev': 'r-999',
             })
             assert oob.get('ok') is False and oob.get('code') == 'needs_relocate', oob
+            oob_pdf = call(bb.base, '/api/library/sync/conflicts/resolve', {
+                'conflict_id': 'cf-pdf-oob-1', 'choice': 'take_remote',
+                'expected_local_rev': 'l-1', 'expected_remote_rev': 'r-99',
+            })
+            assert oob_pdf.get('ok') is False and oob_pdf.get('code') == 'needs_relocate', oob_pdf
+
+            # Real single-side 3-way fast-forward via progress-base.json (A advances alone -> B follows with 0 conflicts!)
+            pi_a2, pt_a2 = first_para_of_chapter(ba.base, bid_a, 2)
+            # First set B to match A's Ch2p0 via base
+            # Better: re-sync A -> B after moving A to Ch1p0 then B adopts base
+            pi_a1, pt_a1 = first_para_of_chapter(ba.base, bid_a, 1)
+            assert call(ba.base, '/api/library/progress', {
+                'book_id': bid_a,
+                'payload': json.dumps({
+                    'book_id': bid_a, 'chapter_number': 1, 'paragraph_index': pi_a1,
+                    'para_hash': 'sig1:1:1', 'font_size': 'large', 'line_height': 'comfy',
+                    'updated_at': 1716000300,
+                }),
+                'para_text': pt_a1,
+            }).get('ok') is True
+            # Converge B to Ch2p0 base by running pull on B with existing Ch2p0 (matches remote Ch2p0? Push A at Ch2p0 first!)
+            assert call(ba.base, '/api/library/progress', {
+                'book_id': bid_a,
+                'payload': json.dumps({
+                    'book_id': bid_a, 'chapter_number': 2, 'paragraph_index': pi_a2,
+                    'para_hash': 'sig1:1:1', 'font_size': 'large', 'line_height': 'comfy',
+                    'updated_at': 1716000400,
+                }),
+                'para_text': pt_a2,
+            }).get('ok') is True
+            assert call(ba.base, '/api/library/sync/run', {'target_id': 't-m', 'simulated_epoch': 0, 'fail_stage': ''}).get('ok') is True
+            # Pull into B -> converges on Ch2p0 and writes progress-base.json
+            conv_b = call(bb.base, '/api/library/sync/run', {'target_id': 't-m', 'simulated_epoch': 0, 'fail_stage': ''})
+            assert conv_b.get('ok') is True and conv_b['conflicts'] == 0, conv_b
+            # Now A alone moves to Ch1p0 -> B pulls -> fast-forwards with conflicts == 0 & keeps small/compact!
+            assert call(ba.base, '/api/library/progress', {
+                'book_id': bid_a,
+                'payload': json.dumps({
+                    'book_id': bid_a, 'chapter_number': 1, 'paragraph_index': pi_a1,
+                    'para_hash': 'sig1:1:1', 'font_size': 'large', 'line_height': 'comfy',
+                    'updated_at': 1716000500,
+                }),
+                'para_text': pt_a1,
+            }).get('ok') is True
+            assert call(ba.base, '/api/library/sync/run', {'target_id': 't-m', 'simulated_epoch': 0, 'fail_stage': ''}).get('ok') is True
+            ff_b = call(bb.base, '/api/library/sync/run', {'target_id': 't-m', 'simulated_epoch': 0, 'fail_stage': ''})
+            assert ff_b.get('ok') is True and ff_b['conflicts'] == 0, ff_b
+            pr_ff = call(bb.base, f'/api/library/progress?book_id={bid_b}')
+            assert pr_ff['chapter_number'] == 1 and pr_ff['font_size'] == 'small' and pr_ff['line_height'] == 'compact', pr_ff
 
         # Real Notes service reachability check (zero Notes bodies on remote)
         with h.notes_service(inp, work / 'notes', ['dummy-book']) as (nbase, ncred, _ncall):
@@ -533,7 +661,7 @@ def case_v04(ctx):
     lib = work / 'lib'
     txt_p = work / 'wire.txt'
     txt_p.write_text("第一章 协议\n白名单净化验证。\n", encoding='utf-8')
-    srv, sbase, st = make_sync_server()
+    srv, sbase, st = make_sync_server(force_500_prefix='/webdav/fail500/')
     try:
         with h.Backend(inp, work, data_root=lib) as b:
             assert call(b.base, '/api/library/import', {'path': txt_p.as_posix(), 'author': 'W', 'force': True}).get('code') == 'ok'
@@ -556,7 +684,7 @@ def case_v04(ctx):
             assert call(b.base, '/api/library/sync/targets/upsert', {
                 'target_id': 't-w', 'name': 'WireWD', 'provider': 'webdav',
                 'url': sbase + '/webdav', 'direction': 'push_only',
-                'categories_json': '[]', 'account_id': 'w1',
+                'categories_json': '', 'account_id': 'w1',
                 'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
             }).get('ok') is True
             rs = call(b.base, '/api/library/sync/run', {'target_id': 't-w', 'simulated_epoch': 0, 'fail_stage': ''})
@@ -575,9 +703,44 @@ def case_v04(ctx):
         assert idx['prefs'].get('theme') == 'sepia' and idx['prefs'].get('font_size') == 'large', idx['prefs']
         assert len(idx['opds']) == 1 and idx['opds'][0]['name'] == 'PrivateOPDS', idx['opds']
         assert 'auth_pass' not in idx['opds'][0] and 'cred_ref' not in idx['opds'][0], idx['opds'][0]
+
+        # Poisoned remote PULL sanitization + stats dedup + cred-free OPDS apply
+        idx['prefs'] = {
+            'theme': 'sepia',
+            'viewport_width': 9999,
+            'managed_path': 'C:/evil',
+            'auth_pass': 'LEAK_IN',
+            '_unknown': {'managed_path': 'C:/evil2', 'note_body': 'SECRET_IN'},
+        }
+        idx['stats'] = [
+            {'session_id': 'dup-s1', 'book_id': 'b1', 'day': '2026-12-26', 'duration_ms': 1000, 'pages_read': 2},
+            {'session_id': 'dup-s1', 'book_id': 'b1', 'day': '2026-12-26', 'duration_ms': 1000, 'pages_read': 2},
+        ]
+        st['store']['/webdav/autoreader-sync-v1/index.json'] = json.dumps(idx).encode('utf-8')
+        lib_b = work / 'lib-pull-w'
+        lib_b.mkdir()
+        (lib_b / 'preferences.json').write_text(json.dumps({'viewport_width': 1280, 'host_mode': 'local-b'}), encoding='utf-8')
+        with h.Backend(inp, work / 'bw', data_root=lib_b) as bw:
+            assert call(bw.base, '/api/library/sync/targets/upsert', {
+                'target_id': 't-w', 'name': 'WireWD', 'provider': 'webdav',
+                'url': sbase + '/webdav', 'direction': 'pull_only',
+                'categories_json': '', 'account_id': 'w1',
+                'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
+            }).get('ok') is True
+            assert call(bw.base, '/api/library/sync/run', {'target_id': 't-w', 'simulated_epoch': 0, 'fail_stage': ''}).get('ok') is True
+        pb_txt = (lib_b / 'preferences.json').read_text('utf-8')
+        pb_d = json.loads(pb_txt)
+        assert pb_d.get('theme') == 'sepia' and pb_d.get('viewport_width') == 1280 and pb_d.get('host_mode') == 'local-b', pb_d
+        for leak in ('9999', 'C:/evil', 'LEAK_IN', 'SECRET_IN', 'note_body'):
+            assert leak not in pb_txt, f'poisoned pull leaked {leak}: {pb_txt}'
+        ss_d = json.loads((lib_b / 'sync-v1' / 'synced-stats.json').read_text('utf-8'))
+        assert len(ss_d['sessions']) == 1 and ss_d['sessions'][0]['session_id'] == 'dup-s1', ss_d
+        opds_b = json.loads((lib_b / 'sources-v1' / 'opds.json').read_text('utf-8'))
+        assert any(c['name'] == 'PrivateOPDS' and c['has_auth'] is False for c in opds_b['catalogs']), opds_b
     finally:
         stop_http(srv)
-    return {'checked': ['portable-prefs-synced', 'forbidden-keys-and-secrets-stripped', 'opds-descriptor-cred-free']}
+    return {'checked': ['portable-prefs-synced', 'forbidden-keys-and-secrets-stripped',
+                        'opds-descriptor-cred-free', 'poisoned-pull-sanitized', 'stats-deduped-on-pull']}
 
 
 # ──────────────────────────────────────────────────────────── V-05
@@ -686,15 +849,34 @@ def case_v05(ctx):
             assert kp.get('ok') is True, kp
             assert ko_store[sh_ep]['progress'] == f'/body/DocFragment[1]/body/p[{pi_ep}]', ko_store[sh_ep]
 
-            # Pull Ch2p0 from KOSync
+            # Pull Ch2p0 from KOSync (preserving local small/compact!)
+            assert call(b.base, '/api/library/progress', {
+                'book_id': bid_ep,
+                'payload': json.dumps({
+                    'book_id': bid_ep, 'chapter_number': 1, 'paragraph_index': pi_ep,
+                    'para_hash': 'sig1:1:1', 'font_size': 'small', 'line_height': 'compact', 'updated_at': 11,
+                }),
+                'para_text': pt_ep,
+            }).get('ok') is True
             ko_store[sh_ep]['progress'] = '/body/DocFragment[2]/body/p[0]'
             kl = call(b.base, '/api/library/kosync/pull', {'book_id': bid_ep})
             assert kl.get('ok') is True and kl['chapter_number'] == 2 and kl['paragraph_index'] == 0, kl
+            pr_ko = call(b.base, f'/api/library/progress?book_id={bid_ep}')
+            assert pr_ko['font_size'] == 'small' and pr_ko['line_height'] == 'compact', pr_ko
+
+            # Out-of-bounds chapter rejected
+            ko_store[sh_ep]['progress'] = '/body/DocFragment[999]/body/p[0]'
+            ko_oob = call(b.base, '/api/library/kosync/pull', {'book_id': bid_ep})
+            assert ko_oob.get('ok') is False and ko_oob.get('code') == 'needs_relocate', ko_oob
 
             # Opaque locator rejected
             ko_store[sh_ep]['progress'] = 'opaque-vendor-hash-xyz'
             ko_bad = call(b.base, '/api/library/kosync/pull', {'book_id': bid_ep})
             assert ko_bad.get('ok') is False and ko_bad.get('code') == 'irreversible_locator', ko_bad
+
+            # Unsupported export service rejected
+            bad_sv = call(b.base, '/api/library/exports/preview', {'service': 'evil', 'book_id': bid_ep})
+            assert bad_sv.get('ok') is False and bad_sv.get('code') == 'unsupported_service', bad_sv
 
             # TXT push rejected
             ko_txt = call(b.base, '/api/library/kosync/push', {'book_id': bid_tx})
@@ -745,7 +927,7 @@ def case_v06(ctx):
     work = ctx['out'] / 'work-v06'
     work.mkdir()
     lib = work / 'lib'
-    srv, sbase, st = make_sync_server()
+    srv, sbase, st = make_sync_server(force_500_prefix='/webdav/fail500/')
     try:
         with h.Backend(inp, work, data_root=lib) as b:
             im = call(b.base, '/api/library/import', {
@@ -771,6 +953,10 @@ def case_v06(ctx):
             dc = call(b.base, '/api/library/sync/remote/delete', {'target_id': 't-d', 'remote_key': rkey, 'confirm': True})
             assert dc.get('ok') is True and dc['deleted'] is True and dc['auto_reupload_paused'] is True, dc
             assert f'/webdav/autoreader-sync-v1/books/{rkey}/original.bin' not in st['store']
+            assert f'/webdav/autoreader-sync-v1/books/{rkey}/progress.json' not in st['store']
+            assert f'/webdav/autoreader-sync-v1/books/{rkey}/annotations.json' not in st['store']
+            idx_after = json.loads(st['store']['/webdav/autoreader-sync-v1/index.json'].decode('utf-8'))
+            assert not any(bk['remote_key'] == rkey for bk in idx_after['books']), idx_after
             assert any(r['method'] == 'DELETE' and rkey in r['path'] for r in st['requests'])
 
             # Local book still opens & re-sync does NOT re-upload
@@ -780,9 +966,13 @@ def case_v06(ctx):
             assert rs2.get('ok') is True and rs2['pushed'] == 0 and rs2['skipped'] >= 1, rs2
             assert f'/webdav/autoreader-sync-v1/books/{rkey}/original.bin' not in st['store']
 
-            # Disconnect clears credentials in host-creds.json while local book stays readable
+            # Disconnect clears credentials & purges local target state while local book stays readable
             disc = call(b.base, '/api/library/sync/targets/disconnect', {'target_id': 't-d'})
-            assert disc.get('ok') is True and disc.get('disconnected') is True and disc.get('local_books_kept') is True, disc
+            assert disc.get('ok') is True and disc.get('disconnected') is True and disc.get('local_books_kept') is True and disc.get('state_purged') is True, disc
+            for fn in ('journal.json', 'cursors.json', 'replica-map.json'):
+                fp = lib / 'sync-v1' / fn
+                if fp.exists():
+                    assert 't-d' not in fp.read_text('utf-8'), f'orphan t-d in {fn}'
             hc_path = lib / 'sources-v1' / 'host-creds.json'
             if hc_path.exists():
                 hc_txt = hc_path.read_text('utf-8')
@@ -884,10 +1074,11 @@ def case_v06b(ctx):
                 page.screenshot(path=str(s_n))
                 shots.append(s_n.name)
 
-                # Reading page #progress-conflict-banner
+                # Reading page #progress-conflict-banner (wait for real EPUB chapter text!)
                 page.set_viewport_size({'width': 1200, 'height': 800})
                 page.goto(ui.url + f'/#/book/{bid}/chapter/1', wait_until='domcontentloaded', timeout=10000)
                 page.locator('#progress-conflict-banner').wait_for(timeout=5000)
+                wait_for_text(page, '山居与论语', 5000)
                 s_cf = ctx['out'] / 'v06-conflict-desktop-1200x800.png'
                 page.screenshot(path=str(s_cf))
                 shots.append(s_cf.name)
@@ -895,11 +1086,13 @@ def case_v06b(ctx):
                 page.locator('#progress-conflict-banner').wait_for(state='detached', timeout=3000)
                 page.close()
 
-                # Real dark mode 1200x800
+                # Real dark mode 1200x800 — verify webdav · ui-acct auto-loads via .Init .SyRefresh()!
                 dark = browser.new_page(viewport={'width': 1200, 'height': 800}, color_scheme='dark')
                 dark.on('pageerror', lambda e: errs.append(str(e)[:400]))
                 dark.goto(ui.url + '/#/settings', wait_until='domcontentloaded', timeout=10000)
-                wait_for_text(dark, '跨设备同步与外部服务', 5000)
+                wait_for_text(dark, 'webdav · ui-acct', 5000)
+                dark_txt = dark.evaluate("document.body.innerText")
+                assert 'webdav · ui-acct' in dark_txt, 'settings .Init did not auto-refresh sync targets!'
                 dark.evaluate("document.getElementById('sync-panel').scrollIntoView({block:'start'})")
                 dark.wait_for_timeout(200)
                 bg_rgb = dark.evaluate("""() => {

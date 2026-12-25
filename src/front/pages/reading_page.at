@@ -971,6 +971,7 @@ widget reading_page {
         var sy_cf_id str = ""
         var sy_cf_lrev str = ""
         var sy_cf_rrev str = ""
+        var sy_cf_remote_ch int = 0
         var sy_cf_local_desc str = ""
         var sy_cf_remote_desc str = ""
         var sy_cf_note str = ""
@@ -1149,6 +1150,9 @@ widget reading_page {
                     col {
                         text "进度冲突 · 请选择要保留的阅读位置：" { style: "text-xs font-semibold text-foreground" }
                         text f"本机：${.sy_cf_local_desc} ｜ 远端：${.sy_cf_remote_desc}" { style: "text-xs text-muted-foreground" }
+                        if .sy_cf_note != "" {
+                            text .sy_cf_note { style: "text-xs text-destructive" }
+                        }
                     }
                     row {
                         style: "gap-1.5"
@@ -8656,6 +8660,9 @@ widget reading_page {
                             .sy_cf_id = "" + cf.conflict_id
                             .sy_cf_lrev = "" + cf.local_rev
                             .sy_cf_rrev = "" + cf.remote_rev
+                            var rch int = 0
+                            try { rch = cf.remote.chapter_number } catch { }
+                            .sy_cf_remote_ch = rch
                             .sy_cf_local_desc = f"第 ${cf.local.chapter_number} 章 · 段 ${cf.local.paragraph_index}"
                             .sy_cf_remote_desc = f"第 ${cf.remote.chapter_number} 章 · 段 ${cf.remote.paragraph_index}"
                         }
@@ -8671,8 +8678,12 @@ widget reading_page {
                     conflict_id: cid, choice: choice, expected_local_rev: .sy_cf_lrev, expected_remote_rev: .sy_cf_rrev
                 }))))
                 if r.ok == true {
+                    let target_ch int = .sy_cf_remote_ch
                     .sy_cf_id = ""
                     .sy_cf_note = "冲突已处理：" + ("" + r.resolution)
+                    if choice == "take_remote" && target_ch > 0 {
+                        router.push("/book/" + .route_id + "/chapter/" + target_ch.to_string())
+                    }
                 } else {
                     .sy_cf_note = "冲突处理失败：" + ("" + r.code)
                 }

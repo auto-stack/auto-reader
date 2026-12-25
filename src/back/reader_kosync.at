@@ -90,7 +90,26 @@ pub fn kosync_pull_json(book_id str) str {
     var pi int = 0
     try { ch = back.chapter_number } catch { }
     try { pi = back.paragraph_index } catch { }
-    let pld str = "{\"book_id\":" + json.encode(book_id) + ",\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + ",\"para_hash\":\"sig1:1:1\",\"font_size\":\"medium\",\"line_height\":\"comfy\",\"updated_at\":" + time.now_sec().to_string() + "}"
+    var max_ch int = 0
+    try { max_ch = bk.chapter_count } catch { }
+    if ch < 1 || (max_ch > 0 && ch > max_ch) {
+        return sync_err("needs_relocate", "KOSync chapter anchor is out of bounds")
+    }
+    var lfont str = "medium"
+    var lline str = "comfy"
+    let cur_raw str = get_reading_json(book_id)
+    if cur_raw != "" {
+        try {
+            let cur = json.parse(cur_raw)
+            var lf str = ""
+            var ll str = ""
+            try { lf = "" + cur.font_size } catch { }
+            try { ll = "" + cur.line_height } catch { }
+            if lf != "" { lfont = lf }
+            if ll != "" { lline = ll }
+        } catch { }
+    }
+    let pld str = "{\"book_id\":" + json.encode(book_id) + ",\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + ",\"para_hash\":\"sig1:1:1\",\"font_size\":" + json.encode(lfont) + ",\"line_height\":" + json.encode(lline) + ",\"updated_at\":" + time.now_sec().to_string() + "}"
     let _wr str = put_reading_json(book_id, pld, "", "")
     return "{\"ok\":true,\"book_id\":" + json.encode(book_id) + ",\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + ",\"progress\":" + json.encode(xp) + "}"
 }
