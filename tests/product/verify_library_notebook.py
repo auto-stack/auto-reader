@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -718,6 +718,87 @@ def case_v04b(ctx):
     return {"checked": ["next-jump-para0", "next-jump-para1", "prev-jump-para0", "pageerrors-empty"]}
 
 
+# ──────────────────────────────────────────────────────────── V-04c
+def case_v04c(ctx):
+    """Vue range-edit replacement: invalid branch keeps old id; valid new quote creates new id, verifies, withdraws old."""
+    work, books, _ = prepare_library(ctx, 'v04c')
+    inp = ctx['inputs']
+    md_books = [b_ for b_ in books if b_['format'] == 'md']
+    bid = md_books[0]['book_id']
+    keep = [bid] + [b_['book_id'] for b_ in md_books if b_['book_id'] != bid][:2]
+    shrink_library(work, keep)
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        old = call(base, '/api/library/annotations-styled', {
+            'book_id': bid, 'op': 'create', 'annotation_id': '', 'kind': 'highlight',
+            'chapter_number': 1, 'para_idx': 0, 'occurrence': 1, 'comment': 'range test',
+            'tags_json': '[]', 'quote': 'Fixture book 0001.', 'locator_json': '',
+            'style': 'highlight', 'color': 'yellow'})
+        assert old.get('ok'), old
+        old_id = old['annotation_id']
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 900})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/book/' + bid + '/chapter/1', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(40):
+                    page.wait_for_timeout(200)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if 'Fixture book 0001.' in txt and 'A complete' in txt:
+                        break
+                assert 'A complete' in txt, txt[:300]
+                page.get_by_role('button', name='注释', exact=True).first.click()
+                page.wait_for_timeout(300)
+                page.get_by_role('button', name='编辑', exact=True).first.click()
+                page.wait_for_timeout(250)
+                qfield = page.get_by_placeholder('摘录原文')
+                assert qfield.count() > 0 and qfield.first.input_value() == 'Fixture book 0001.'
+                qfield.first.fill('no-such-quote-xyz')
+                page.get_by_role('button', name='另存新范围（替代旧锚）', exact=True).first.click()
+                txt = ''
+                for _ in range(25):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '旧锚保留' in txt:
+                        break
+                assert '旧锚保留' in txt, txt[:400]
+                ann = call(base, '/api/library/annotations?book_id=' + bid)
+                assert len(ann['annotations']) == 1 and ann['annotations'][0]['annotation_id'] == old_id
+                assert ann['annotations'][0]['quote'] == 'Fixture book 0001.'
+                qfield.first.fill('Fixture book 0001')
+                page.get_by_role('button', name='另存新范围（替代旧锚）', exact=True).first.click()
+                txt = ''
+                for _ in range(30):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '已另存新范围' in txt:
+                        break
+                assert '已另存新范围' in txt, txt[:400]
+                ann2 = call(base, '/api/library/annotations?book_id=' + bid)
+                assert len(ann2['annotations']) == 1
+                new = ann2['annotations'][0]
+                assert new['annotation_id'] != old_id and new['quote'] == 'Fixture book 0001'
+                assert new.get('comment') == 'range test' and new.get('occurrence') == 1
+                assert old_id not in [a['annotation_id'] for a in ann2['annotations']]
+                page.screenshot(path=str(ctx['out'] / 'v04c-range-replaced.png'))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["invalid-new-quote-leaves-old-anchor", "valid-new-quote-creates-new-id",
+                        "verify-before-delete", "old-id-withdrawn-new-anchor-survives", "pageerrors-empty"]}
+
+
 # ──────────────────────────────────────────────────────────── V-05
 def case_v05(ctx):
     work, books, _ = prepare_library(ctx, 'v05')
@@ -1121,6 +1202,7 @@ CASES = {
     'V-03b': case_v03b,
     'V-04': case_v04,
     'V-04b': case_v04b,
+    'V-04c': case_v04c,
     'V-05': case_v05,
     'V-05b': case_v05b,
     'V-06': case_v06,
