@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 78 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run59（23/23，79.542s；含 V-01i 结构化 pending 检测与 whitespace/reordered removed-log 绕过回归）。此前 gate-run58（23/23，77.542s；V-05c Notes 冲突 UI）与 r5 focused replay（23/23，71.063s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r5.md`）；r4 的 trash snapshot empty/absent 缺口已 §51 修复；r5 的 whitespace/reordered removed-log pending 绕过已在本轮 §53 修复并 gate 回归；V-05c 冲突 Rebase+Submit 已进 gate。修复见 §19–§53；仍未修的 findings 见 §19/§25/r2–r5。**不是最终验收报告。**
+> **最新速览（第 79 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**仍是 gate-run59（23/23，79.542s；含 V-01i 结构化 pending 检测与 whitespace/reordered removed-log 绕过回归）。本轮新增 pretty-printed 合法 trash JSON 接受修复（V-01i 单叶 PASS 1.922s）；统一 gate-run60 因外部占用出现 V-06c 19.398s elapsed>10 timing-only 失败（外部作业 3→14→4，七次 ≤60s 等待仍 4），失败 summary 保留 `docs/plans/evidence/018/gate-run60-failed-occupancy/`，**gate-run60 重跑 pending**。此前 gate-run58（23/23，77.542s；V-05c Notes 冲突 UI）与 r5 focused replay（23/23，71.063s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r5.md`）。修复见 §19–§55；仍未修的 findings 见 §19/§25/r2–r5。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -372,3 +372,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01i fault5：DELETE 后把 removed 行 key 逆序并用 `json.dumps(... separators=(', ', ': '))` 写空格 JSON，trash 写成紧凑空；restore 必须 ok:false 'snapshot missing'、书 hidden、catalog 无 target；写回 goodtrash → retry ok、entry==target_entry/封面字节一致、trash 清 target。单叶 PASS 1.901s。
 - light rebuild+cargo build（binary sha 12015cc3…）；gate-run59（profile vue）**23/23 PASS**：V-01 4.214s、V-01b 0.892s、V-01c 2.024s、V-01d 4.253s、V-01e 3.400s、V-01f 3.373s、V-01g 3.208s、V-01h 3.170s、V-01i 1.890s、V-01j 4.003s、V-02 3.752s、V-03 5.006s、V-03b 3.796s、V-04 2.481s、V-04b 4.501s、V-04c 4.626s、V-05 1.747s、V-05b 3.252s、V-05c 7.374s、V-06 1.717s、V-06b 1.563s、V-06c 4.950s、V-07 4.350s，总 79.542s；summary `docs/plans/evidence/018/gate-prelim-r49/`。
 - r5 A 绕过已 gate 回归；残余 pretty-printed 合法 trash raw-shape 拒绝；V-05c 接近 10s 上限仍需关注；其它 findings 未修。
+
+## 55. 第 79 轮修订：pretty-printed trash 接受 + gate-run60 timing-only 失败（pending）
+
+- r5 残余修复：`library_restore` 用 `ttr.trim()` 构造 `tcomp`（去空格/换行/制表）后做 `"books":[`/`]}` 形状检查，原始 `trraw` 仍交 json.parse。合法 pretty JSON trash 现被接受。V-01i 加 DELETE→写indent=2 trash→restore ok、entry==target_entry、封面字节一致、trash清target。light rebuild+cargo build（binary sha f3ba3844…），V-01i 单叶 PASS 1.922s。
+- gate-run60 失败（timing-only）：V-06c 19.398s >10s；运行时外部 rustc/cargo 3→14→4，连续 7 次 ≤60s 有界等待后仍 4 个（ace-core age_component test 等）。未在占用下重跑；失败 summary `docs/plans/evidence/018/gate-run60-failed-occupancy/`，**gate-run60 重跑 pending**。
+- 当前最新完整 pass 仍是 gate-run59。其余 r1–r5 findings 未变；pretty 残余已修，V-05c 近 10s 限仍 flake 风险。
