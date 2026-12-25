@@ -646,6 +646,10 @@ def case_v03(ctx):
                 pln = call(bn.base, '/api/library/sync/run', {'target_id': 't-m', 'simulated_epoch': 0, 'fail_stage': ''})
                 assert pln.get('ok') is True, pln
                 assert pln.get('notes_status') == 'reachable', f'notes_status mismatch: {pln}'
+                # After 4 repeated pulls (pl, conv_b, ff_b, pln), synced annotation MUST have EXACT count == 1!
+                anns_final = call(bn.base, f'/api/library/annotations?book_id={bid_b}').get('annotations', [])
+                synced_matches = [a for a in anns_final if a.get('comment') == 'SYNCED_ANN_FROM_A']
+                assert len(synced_matches) == 1, f'duplicate synced annotations: {len(synced_matches)} {synced_matches}'
     finally:
         stop_http(srv)
     return {'checked': ['progress-conflict-opened', 'defer-keeps-open', 'stale-rev-rejected',
@@ -737,10 +741,25 @@ def case_v04(ctx):
         assert len(ss_d['sessions']) == 1 and ss_d['sessions'][0]['session_id'] == 'dup-s1', ss_d
         opds_b = json.loads((lib_b / 'sources-v1' / 'opds.json').read_text('utf-8'))
         assert any(c['name'] == 'PrivateOPDS' and c['has_auth'] is False for c in opds_b['catalogs']), opds_b
+
+        # Partial-category push ["books"] MUST preserve remote prefs, opds, and stats (zero wipe!)
+        with h.Backend(inp, work / 'pw-partial', data_root=work / 'lib-partial') as bp:
+            assert call(bp.base, '/api/library/sync/targets/upsert', {
+                'target_id': 't-w-books', 'name': 'BooksOnly', 'provider': 'webdav',
+                'url': sbase + '/webdav', 'direction': 'push_only',
+                'categories_json': '["books"]', 'account_id': 'w2',
+                'auth_user': 'wd', 'auth_pass': 'wd-pass-1', 'auth_bearer': '', 's3_region': '',
+            }).get('ok') is True
+            assert call(bp.base, '/api/library/sync/run', {'target_id': 't-w-books', 'simulated_epoch': 0, 'fail_stage': ''}).get('ok') is True
+        idx_after = json.loads(st['store']['/webdav/autoreader-sync-v1/index.json'].decode('utf-8'))
+        assert idx_after['prefs'].get('theme') == 'sepia', idx_after
+        assert len(idx_after['opds']) == 1 and idx_after['opds'][0]['name'] == 'PrivateOPDS', idx_after
+        assert len(idx_after['stats']) == 1 and idx_after['stats'][0]['session_id'] == 'dup-s1', idx_after
     finally:
         stop_http(srv)
     return {'checked': ['portable-prefs-synced', 'forbidden-keys-and-secrets-stripped',
-                        'opds-descriptor-cred-free', 'poisoned-pull-sanitized', 'stats-deduped-on-pull']}
+                        'opds-descriptor-cred-free', 'poisoned-pull-sanitized',
+                        'stats-deduped-on-pull', 'partial-push-preserves-other-categories']}
 
 
 # ──────────────────────────────────────────────────────────── V-05

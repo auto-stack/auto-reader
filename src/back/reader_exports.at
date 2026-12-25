@@ -63,7 +63,7 @@ pub fn export_config_set_json(service str, url str, token str, enabled bool) str
                 }
                 n = n + 1
             }
-        } catch { }
+        } catch { return sync_err("corrupt_export_configs", "export-configs.json unreadable") }
     }
     if !replaced {
         if n > 0 { items = items + "," }
@@ -116,7 +116,7 @@ fn exp_save_receipt(sv str, op_id str, book_id str, st str) int {
                 items = items + "{\"service\":" + json.encode("" + it.service) + ",\"operation_id\":" + json.encode("" + it.operation_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"status\":" + json.encode("" + it.status) + "}"
                 n = n + 1
             }
-        } catch { }
+        } catch { return -1 }
     }
     if n > 0 { items = items + "," }
     items = items + "{\"service\":" + json.encode(sv) + ",\"operation_id\":" + json.encode(op_id) + ",\"book_id\":" + json.encode(book_id) + ",\"status\":" + json.encode(st) + "}"
@@ -179,7 +179,8 @@ pub fn export_push_json(service str, book_id str, operation_id str, confirm bool
     var req str = "{\"url\":" + json.encode("" + cfg.url) + ",\"token\":" + json.encode("" + cr.bearer) + ",\"payload\":" + pld + "}"
     let res = json.parse(ac_engine("sync_export_http", sv, req))
     if res.ok != true { return json.encode(res) }
-    let _w int = exp_save_receipt(sv, op_id, book_id, "delivered")
+    let sw int = exp_save_receipt(sv, op_id, book_id, "delivered")
+    if sw < 0 { return sync_err("corrupt_export_receipts", "export-receipts.json unreadable") }
     return "{\"ok\":true,\"service\":" + json.encode(sv) + ",\"operation_id\":" + json.encode(op_id) + ",\"one_way\":true,\"status\":\"delivered\"}"
 }
 

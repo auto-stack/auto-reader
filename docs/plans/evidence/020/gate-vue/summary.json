@@ -2,13 +2,13 @@
   "plan": "READER-020",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-020\\build\\s01-delivery.json",
-  "inputs_sha256": "d85dc7ee3ee8d34b186703fd18ed58c2a7ae76a62487e0c925fcea8cbbe7b3b4",
-  "backend_sha256": "79fa54861fc3ee860f47cf15fda4acbed3a2b2a89c5d26f43d25922a3c34f647",
+  "inputs_sha256": "f60ddd2c4eb57f59b4d9e2ffae6e4e8659cbb4f6f4946a302189046a4bc960aa",
+  "backend_sha256": "841118c1de24b3387263f4a8587ab34dc588fe737ffcc44e1fd592c115dc4871",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 1.144,
+      "elapsed_s": 1.19,
       "detail": {
         "checked": [
           "webdav-push-pull-sha-match",
@@ -28,7 +28,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 0.884,
+      "elapsed_s": 0.854,
       "detail": {
         "checked": [
           "per-target-failure-isolation-429",
@@ -41,7 +41,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 1.932,
+      "elapsed_s": 1.99,
       "detail": {
         "checked": [
           "progress-conflict-opened",
@@ -57,21 +57,22 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 0.791,
+      "elapsed_s": 1.002,
       "detail": {
         "checked": [
           "portable-prefs-synced",
           "forbidden-keys-and-secrets-stripped",
           "opds-descriptor-cred-free",
           "poisoned-pull-sanitized",
-          "stats-deduped-on-pull"
+          "stats-deduped-on-pull",
+          "partial-push-preserves-other-categories"
         ]
       }
     },
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.946,
+      "elapsed_s": 0.922,
       "detail": {
         "checked": [
           "kosync-epub-push-pull",
@@ -87,7 +88,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 0.757,
+      "elapsed_s": 0.676,
       "detail": {
         "checked": [
           "remote-list-preview-confirm-delete",
@@ -100,7 +101,7 @@
     {
       "case": "V-06b",
       "ok": true,
-      "elapsed_s": 5.024,
+      "elapsed_s": 4.855,
       "detail": {
         "checked": [
           "sync-panel-provider-switch",
@@ -121,7 +122,7 @@
       }
     }
   ],
-  "total_elapsed_s": 11.478,
+  "total_elapsed_s": 11.489,
   "all_ok": true,
   "date": "2026-12-26"
 }

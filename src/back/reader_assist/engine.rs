@@ -6016,7 +6016,7 @@ fn r20_sync_wire_sanitize_op(kind: &str, input: &serde_json::Value) -> String {
         "prefs" => &["font_size", "line_height", "theme", "text_align", "margin", "paragraph_spacing", "letter_spacing", "writing_mode", "cjk_variant", "page_turn_mode", "updated_at"],
         "book_meta" => &["remote_key", "source_hash", "file_sha256", "title", "author", "format", "edition", "work", "size", "chapter_count", "cover_sha256", "updated_at"],
         "progress" => &["book_id", "chapter_number", "paragraph_index", "para_hash", "para_text", "locator", "updated_at"],
-        "annotation" => &["annotation_id", "kind", "chapter_number", "para_idx", "occurrence", "quote", "comment", "tags", "style", "color", "version", "deleted", "updated_at"],
+        "annotation" => &["annotation_id", "kind", "chapter_number", "para_idx", "occurrence", "quote", "comment", "tags", "style", "color", "locator", "version", "deleted", "updated_at"],
         "opds" => &["id", "name", "url", "kind", "subscribed"],
         "notes_map" => &["note_id", "book_id", "source_hash", "locator", "updated_at"],
         "catalog" => &["groups", "group_tombstones", "books", "updated_at"],

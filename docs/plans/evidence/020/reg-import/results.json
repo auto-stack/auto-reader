@@ -36,35 +36,35 @@
   "records": {
     "txt": {
       "outcome": "PASS",
-      "book_id": "18f49c0f-1535-41bd-bcff-1277237ad849",
-      "seconds": 0.03341990000626538,
+      "book_id": "18f49dbd-0809-4b45-935b-a907568ad4cd",
+      "seconds": 0.05014580000715796,
       "sha256": "0c9d74174121b40dabb012e28c3c89b9cd441b8294616a65bbd7d6da905feb3c",
       "bytes": 36
     },
     "markdown": {
       "outcome": "PASS",
-      "book_id": "18f49c0f-1701-4342-ab1f-be762684effc",
-      "seconds": 0.030492499994579703,
+      "book_id": "18f49dbd-0bb8-4f96-b13b-5af8df2d9be7",
+      "seconds": 0.062430500009213574,
       "sha256": "9aae45e16d8b231831a2990d1b947671ca65f536db67cb91541fb8d821eb09ee",
       "bytes": 29
     },
     "epub": {
       "outcome": "PASS",
-      "book_id": "18f49c0f-1ad1-49a1-b77b-d1083342f3ed",
-      "seconds": 0.06025120000413153,
-      "sha256": "b89a50c79e6b6d8bafc19b7a4f3a24ead5b796c5a6cbea127184821a4d170e18",
+      "book_id": "18f49dbd-0e83-4860-8b87-3e0110c0f8a0",
+      "seconds": 0.04263339999306481,
+      "sha256": "4368d29d6347c7440b27ad93eda8389ccba9d8cce4d0163198b989ed81437aaf",
       "bytes": 1670
     },
     "book_size_boundary": {
       "outcome": "PASS",
-      "book_id": "18f49c0f-a60c-4f17-9b3b-43fa3e2e93fb",
-      "seconds": 2.423061499997857,
+      "book_id": "18f49dbd-9781-43a5-9f57-febb674adbc1",
+      "seconds": 2.399850300003891,
       "sha256": "f70523088c8cf513ff6b708b516b3902ec0e68b08f703825a886d05b1de999e8",
       "bytes": 31457280
     },
     "duplicate": {
       "outcome": "PASS",
-      "existing_id": "18f49c0f-1ad1-49a1-b77b-d1083342f3ed"
+      "existing_id": "18f49dbd-0e83-4860-8b87-3e0110c0f8a0"
     },
     "bad_utf8": {
       "outcome": "PASS",
@@ -160,7 +160,7 @@
     "cover_size_boundary": {
       "outcome": "PASS",
       "bytes": 8388608,
-      "seconds": 1.4792094000004,
+      "seconds": 1.6157113000081154,
       "sha256": "99ba2592e43c7a00aa65e96228ac58a9e19aebd3cce15fe9ea539870599f7588"
     },
     "cover_bad_magic": {
@@ -181,11 +181,11 @@
     }
   },
   "mode": "prebuilt-binary",
-  "binary_sha256": "79fa54861fc3ee860f47cf15fda4acbed3a2b2a89c5d26f43d25922a3c34f647",
+  "binary_sha256": "841118c1de24b3387263f4a8587ab34dc588fe737ffcc44e1fd592c115dc4871",
   "auto_sha256": null,
   "passed": true,
   "source_before": {
-    "commit": "5f422e546f37dbbfd49060b14c16976e16eb1376",
+    "commit": "956c577d881998925be35e2b153d6c439b22527b",
     "files": {
       "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
       "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
@@ -220,7 +220,7 @@
       "src/back/prefs.at": "aba4a2dbf3435dee20ff7911f71834d6650f01ba72e9453961480cda72d9c260",
       "src/back/quote_card.at": "cba17c1b808897d21935062b710d34d016b72d654a2c18c673d0d0d7e66782f2",
       "src/back/quote_ref.at": "e01f13e8e6260f37bc781de8e87a7ed8fc365c1994b521fa05da664fe98dc8ee",
-      "src/back/reader_exports.at": "e12ec5b4c1e913af099603b8891d399dfdf2e0d669994583b4442d999715e785",
+      "src/back/reader_exports.at": "4bc551b6a7aba146c11c67a59f6cd4cfcbee06ff3cd2b0b23ddc2ff760d46013",
       "src/back/reader_kosync.at": "683389c503db56c65fdc262a805e0d3882551a5c6922f720c3d1e21399a4b82c",
       "src/back/reading_focus.at": "9ed8142dcfb9891617512a9d3bcee5006f4521231140f8a222e2a2e90bd3bff0",
       "src/back/reading_panes.at": "a6f825207d7e573ce0623bbccb105d7f25eecd44a8f70d4990dc47f1b726685c",
@@ -236,11 +236,11 @@
       "src/back/source_transfers.at": "19a9bbbfacab03bd4e2687409ad2f492d19d6dbc8a82789cb6da9b29b2a2b0b6",
       "src/back/source_web.at": "8fdb386a5f3bfa25f1e75792077fef4c77715a29eb2087e3ebdbccb837280355",
       "src/back/sync_coordinator.at": "467ad086c648afe43b9d36dc131d46470a6a22678ad7ab9389c1980a5fb3a4b2",
-      "src/back/sync_files.at": "6adf51181f7b57264d1cdd607125112e4316ddfca1f312865edbd63d4aba3903",
+      "src/back/sync_files.at": "ca28bb9e5167f0cdae61b44ff70398d3ec5250d4ec0a1d0152cda214e611df6f",
       "src/back/sync_journal.at": "45fa1f2b3e321c0768b8370056887286defc78bab7d66f27b73732e44e7d1ab1",
       "src/back/sync_merge.at": "b0903dc7432a79ce644e93b30e2ac718af936e2687abd503b5af453178710214",
-      "src/back/sync_objects.at": "b396266e090a480b437a78e95c8801b7ac7a5d2b677ae1edb64d0bb2780b6e3c",
-      "src/back/sync_wire.at": "ba57ce5815b06a08145ab7835bd69baf7362df61b47306a2f02ee5e48d6bfc3d",
+      "src/back/sync_objects.at": "c67acee0d6fa12290219a7190682b52017a1bb2ff565c3f07cd923aa01a83f33",
+      "src/back/sync_wire.at": "8b43efe4559e6b6c20c1709a010cb05497eff5ef99645309966793d0fce07688",
       "src/back/translation.at": "28889bb57ec4e2609ddf11ccad21b6cae5730e1d2780ddda9ae8c24f3476038f",
       "src/back/uploads.at": "3071758fd6481ec2baf5eb76fd34d6fbdb193f5bcbc58c7e169202576cb267cd",
       "src/back/vocabulary.at": "5edbdbfc17b12e4fd30b1501628357ca532046ffc5dcd457d157bee41f68c9b3",
@@ -258,7 +258,7 @@
     }
   },
   "source_after": {
-    "commit": "5f422e546f37dbbfd49060b14c16976e16eb1376",
+    "commit": "956c577d881998925be35e2b153d6c439b22527b",
     "files": {
       "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
       "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
@@ -293,7 +293,7 @@
       "src/back/prefs.at": "aba4a2dbf3435dee20ff7911f71834d6650f01ba72e9453961480cda72d9c260",
       "src/back/quote_card.at": "cba17c1b808897d21935062b710d34d016b72d654a2c18c673d0d0d7e66782f2",
       "src/back/quote_ref.at": "e01f13e8e6260f37bc781de8e87a7ed8fc365c1994b521fa05da664fe98dc8ee",
-      "src/back/reader_exports.at": "e12ec5b4c1e913af099603b8891d399dfdf2e0d669994583b4442d999715e785",
+      "src/back/reader_exports.at": "4bc551b6a7aba146c11c67a59f6cd4cfcbee06ff3cd2b0b23ddc2ff760d46013",
       "src/back/reader_kosync.at": "683389c503db56c65fdc262a805e0d3882551a5c6922f720c3d1e21399a4b82c",
       "src/back/reading_focus.at": "9ed8142dcfb9891617512a9d3bcee5006f4521231140f8a222e2a2e90bd3bff0",
       "src/back/reading_panes.at": "a6f825207d7e573ce0623bbccb105d7f25eecd44a8f70d4990dc47f1b726685c",
@@ -309,11 +309,11 @@
       "src/back/source_transfers.at": "19a9bbbfacab03bd4e2687409ad2f492d19d6dbc8a82789cb6da9b29b2a2b0b6",
       "src/back/source_web.at": "8fdb386a5f3bfa25f1e75792077fef4c77715a29eb2087e3ebdbccb837280355",
       "src/back/sync_coordinator.at": "467ad086c648afe43b9d36dc131d46470a6a22678ad7ab9389c1980a5fb3a4b2",
-      "src/back/sync_files.at": "6adf51181f7b57264d1cdd607125112e4316ddfca1f312865edbd63d4aba3903",
+      "src/back/sync_files.at": "ca28bb9e5167f0cdae61b44ff70398d3ec5250d4ec0a1d0152cda214e611df6f",
       "src/back/sync_journal.at": "45fa1f2b3e321c0768b8370056887286defc78bab7d66f27b73732e44e7d1ab1",
       "src/back/sync_merge.at": "b0903dc7432a79ce644e93b30e2ac718af936e2687abd503b5af453178710214",
-      "src/back/sync_objects.at": "b396266e090a480b437a78e95c8801b7ac7a5d2b677ae1edb64d0bb2780b6e3c",
-      "src/back/sync_wire.at": "ba57ce5815b06a08145ab7835bd69baf7362df61b47306a2f02ee5e48d6bfc3d",
+      "src/back/sync_objects.at": "c67acee0d6fa12290219a7190682b52017a1bb2ff565c3f07cd923aa01a83f33",
+      "src/back/sync_wire.at": "8b43efe4559e6b6c20c1709a010cb05497eff5ef99645309966793d0fce07688",
       "src/back/translation.at": "28889bb57ec4e2609ddf11ccad21b6cae5730e1d2780ddda9ae8c24f3476038f",
       "src/back/uploads.at": "3071758fd6481ec2baf5eb76fd34d6fbdb193f5bcbc58c7e169202576cb267cd",
       "src/back/vocabulary.at": "5edbdbfc17b12e4fd30b1501628357ca532046ffc5dcd457d157bee41f68c9b3",

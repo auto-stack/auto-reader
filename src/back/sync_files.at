@@ -6,7 +6,7 @@ use pathx: join, mkdirs
 use library: write_with_backup
 use assist_common: ac_engine
 use source_opds: host_cred_set, host_cred_get_json
-use sync_wire: sync_root_dir, sync_err, sync_valid_remote_key, sync_valid_rel_path, sync_replica_purge_target, replica_map_get_by_remote, replica_map_upsert
+use sync_wire: sync_root_dir, sync_err, sync_valid_remote_key, sync_valid_rel_path, sync_replica_purge_target, sync_ann_map_purge_target, replica_map_get_by_remote, replica_map_upsert
 use sync_journal: sync_journal_purge_target, sync_cursor_purge_target
 use sync_merge: sync_conflicts_purge_target
 
@@ -219,13 +219,16 @@ pub fn sync_target_disconnect_json(tid str) str {
         host_cred_set(cref, "", "", "")
     }
     let _w int = write_with_backup(p, "{\"version\":1,\"targets\":[" + items + "]}")
-    let _pj int = sync_journal_purge_target(tid)
-    let _pc int = sync_cursor_purge_target(tid)
-    let _pr int = sync_replica_purge_target(tid)
-    let _pf int = sync_conflicts_purge_target(tid)
+    let pj int = sync_journal_purge_target(tid)
+    let pc int = sync_cursor_purge_target(tid)
+    let pr int = sync_replica_purge_target(tid)
+    let pf int = sync_conflicts_purge_target(tid)
+    let pa int = sync_ann_map_purge_target(tid)
+    var purged_s str = "true"
+    if pj < 0 || pc < 0 || pr < 0 || pf < 0 || pa < 0 { purged_s = "false" }
     var rs str = "false"
     if removed { rs = "true" }
-    return "{\"ok\":true,\"disconnected\":" + rs + ",\"local_books_kept\":true,\"state_purged\":true}"
+    return "{\"ok\":true,\"disconnected\":" + rs + ",\"local_books_kept\":true,\"state_purged\":" + purged_s + "}"
 }
 
 pub fn sync_remote_url(target_json str, rel_path str) str {
@@ -361,8 +364,13 @@ pub fn sync_remote_remove_book_json(tid str, remote_key str, confirm bool) str {
             new_idx = new_idx + ",\"stats\":" + json.encode(idx.stats)
             new_idx = new_idx + ",\"opds\":" + json.encode(idx.opds)
             new_idx = new_idx + ",\"notes_map\":" + json.encode(idx.notes_map) + "}"
-            let _pw = json.parse(sync_remote_put_text(tj, "index.json", new_idx, "application/json"))
-        } catch { }
+            let pw = json.parse(sync_remote_put_text(tj, "index.json", new_idx, "application/json"))
+            if pw.ok != true {
+                return sync_err("" + pw.code, "failed to update remote index.json after delete")
+            }
+        } catch {
+            return sync_err("corrupt_remote_index", "failed to parse/update remote index.json after delete")
+        }
     }
     // Mark remote_deleted_paused in replica-map so next sync does NOT auto-reupload
     let rm_raw str = replica_map_get_by_remote(tid, remote_key)

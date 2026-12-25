@@ -185,3 +185,66 @@ pub fn sync_replica_purge_target(target_id str) int {
     } catch { return -1 }
     return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
 }
+
+fn ann_map_path() str { return join(sync_root_dir(), "ann-map.json") }
+
+pub fn sync_ann_map_get(target_id str, book_id str, remote_ann_id str) str {
+    let p str = ann_map_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) == target_id && ("" + it.book_id) == book_id && ("" + it.remote_ann_id) == remote_ann_id {
+                return "" + it.local_ann_id
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn sync_ann_map_set(target_id str, book_id str, remote_ann_id str, local_ann_id str) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = ann_map_path()
+    let rec str = "{\"target_id\":" + json.encode(target_id) + ",\"book_id\":" + json.encode(book_id) + ",\"remote_ann_id\":" + json.encode(remote_ann_id) + ",\"local_ann_id\":" + json.encode(local_ann_id) + "}"
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.entries {
+                if n > 0 { items = items + "," }
+                if ("" + it.target_id) == target_id && ("" + it.book_id) == book_id && ("" + it.remote_ann_id) == remote_ann_id {
+                    items = items + rec
+                    replaced = true
+                } else {
+                    items = items + "{\"target_id\":" + json.encode("" + it.target_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"remote_ann_id\":" + json.encode("" + it.remote_ann_id) + ",\"local_ann_id\":" + json.encode("" + it.local_ann_id) + "}"
+                }
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + rec
+    }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+pub fn sync_ann_map_purge_target(target_id str) int {
+    let p str = ann_map_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) != target_id {
+                if n > 0 { items = items + "," }
+                items = items + "{\"target_id\":" + json.encode("" + it.target_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"remote_ann_id\":" + json.encode("" + it.remote_ann_id) + ",\"local_ann_id\":" + json.encode("" + it.local_ann_id) + "}"
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}

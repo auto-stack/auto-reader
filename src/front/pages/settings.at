@@ -1137,28 +1137,30 @@ widget settings {
                     style: "gap-2 p-4 rounded-xl border border-border bg-card"
                     text "待处理同步冲突" { style: settings_label }
                     for cf in .sy_conflicts {
-                        row {
-                            style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
-                            col {
-                                text f"${cf.kind} · ${cf.book_id}" { style: "text-xs font-medium text-foreground" }
-                                text f"状态：${cf.state}" { style: "text-xs text-muted-foreground" }
-                            }
+                        if cf.state == "open" {
                             row {
-                                style: "gap-1.5"
-                                button {
-                                    onclick: .SyResolveConflict(cf.conflict_id, "keep_local", cf.local_rev, cf.remote_rev)
-                                    style: kb_row_btn
-                                    text "保留本机" {}
+                                style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
+                                col {
+                                    text f"${cf.kind} · ${cf.book_id}" { style: "text-xs font-medium text-foreground" }
+                                    text f"状态：${cf.state}" { style: "text-xs text-muted-foreground" }
                                 }
-                                button {
-                                    onclick: .SyResolveConflict(cf.conflict_id, "take_remote", cf.local_rev, cf.remote_rev)
-                                    style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
-                                    text "采用远端" {}
-                                }
-                                button {
-                                    onclick: .SyResolveConflict(cf.conflict_id, "defer", cf.local_rev, cf.remote_rev)
-                                    style: kb_row_btn
-                                    text "暂缓" {}
+                                row {
+                                    style: "gap-1.5"
+                                    button {
+                                        onclick: .SyResolveConflict(cf.conflict_id, "keep_local", cf.local_rev, cf.remote_rev)
+                                        style: kb_row_btn
+                                        text "保留本机" {}
+                                    }
+                                    button {
+                                        onclick: .SyResolveConflict(cf.conflict_id, "take_remote", cf.local_rev, cf.remote_rev)
+                                        style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                        text "采用远端" {}
+                                    }
+                                    button {
+                                        onclick: .SyResolveConflict(cf.conflict_id, "defer", cf.local_rev, cf.remote_rev)
+                                        style: kb_row_btn
+                                        text "暂缓" {}
+                                    }
                                 }
                             }
                         }
