@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 76 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run57（23/23，75.407s；含 r4 残余的 empty/absent trash snapshot → restore 拒绝且可修复重试的 V-01i 场景）。此前 gate-run56（23/23，82.720s）与 r4 focused replay（23/23，83.898s，max 5.488s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run55（23/23，86.964s）/r3 replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`、`r4.md`）；r4 指出的 trash snapshot empty/absent 语义缺口已在 §51 修复并 gate 覆盖。修复见 §19–§51；仍未修的 findings 见 §19/§25/r2/r3/r4。**不是最终验收报告。**
+> **最新速览（第 77 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run58（23/23，77.542s；含 V-05c live Notes UI 冲突→Rebase→Submit 解决）。此前 gate-run57（23/23，75.407s；含 empty/absent trash snapshot 拒绝/重试）与 r4 focused replay（23/23，83.898s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`、`r4.md`）；r4 的 trash snapshot empty/absent 语义缺口已在 §51 修复并 gate 覆盖；V-05c 冲突 Rebase+Submit 已进 gate。修复见 §19–§52；仍未修的 findings 见 §19/§25/r2/r3/r4。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -353,3 +353,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01i 新增：DELETE 后把 trash 替换为紧凑合法空 `{"version":1,"books":[]}` → restore ok:false 含 snapshot missing、书仍 hidden、catalog 无 target；写回 goodtrash → retry ok、entry==target_entry、封面字节一致、trash 清 target。再 DELETE 后删除整个 trash 文件 → 同样拒绝 → 写回 goodtrash → retry ok。首次试跑因测试 json.dumps 带空格，被 raw shape 拒成 snapshot invalid；改用紧凑 JSON 后 PASS（测试侧）。
 - light rebuild+cargo build（binary sha da2e13a6…）；V-01i 单叶 PASS 1.478s。gate-run57（profile vue）**23/23 PASS**：V-01 4.185s、V-01b 1.412s、V-01c 2.618s、V-01d 4.272s、V-01e 3.520s、V-01f 3.061s、V-01g 3.046s、V-01h 3.116s、V-01i 1.644s、V-01j 3.551s、V-02 3.804s、V-03 4.530s、V-03b 3.701s、V-04 2.257s、V-04b 4.205s、V-04c 4.507s、V-05 1.621s、V-05b 3.133s、V-05c 4.969s、V-06 1.729s、V-06b 1.446s、V-06c 4.919s、V-07 4.161s，总 75.407s；summary `docs/plans/evidence/018/gate-prelim-r47/`。
 - r4 的 empty/absent snapshot 缺口已 gate 闭合；pretty-printed 合法 trash JSON 仍被 raw-shape 拒绝（internal writer compact）。其他 r1/r2/r3/r4 findings 保持开放。
+
+## 52. 第 77 轮修订：V-05c 增真 Notes UI 冲突→Rebase→Submit
+
+- V-05c 扩：搜索命中打开正文==`gate ui search note` 后取 note 当前 rev，API 外部更新正文为 `external edit: server truth`；等 1600ms（UI 感知外部修订）→ fill `FP body`=`CONFLICT DRAFT keep me` 触发 draft autosave → 断言页面出现 `Conflict` 与服务器正文、textarea 草稿保留 → 点 Rebase → 等 500ms → Submit → 轮询 note/get 直到 body==draft；截图 `v05c-notes-conflict-resolved.png`。首跑不等待 1600ms 未出现 Conflict（测试时序，8s 超时）；加等待后单叶 PASS 6.794s。
+- gate-run58（profile vue）**23/23 PASS**：V-01 4.149s、V-01b 1.067s、V-01c 2.163s、V-01d 4.455s、V-01e 3.767s、V-01f 2.949s、V-01g 3.188s、V-01h 2.797s、V-01i 1.668s、V-01j 3.522s、V-02 3.890s、V-03 4.752s、V-03b 4.035s、V-04 2.373s、V-04b 4.219s、V-04c 4.527s、V-05 1.858s、V-05b 3.069s、V-05c 7.415s、V-06 1.577s、V-06b 1.246s、V-06c 4.688s、V-07 4.168s，总 77.542s；summary `docs/plans/evidence/018/gate-prelim-r48/`。
+- r1 #10 的冲突展示/服务器正文/草稿保留/Rebase+Submit 已 gate 覆盖；仍缺 Notes UI 多页签重排/切换（scratch）、权限撤销、在途保存/迟到回执、Jade 授权引用；其他 findings 仍开放。
