@@ -1,12 +1,12 @@
 ---
 plan_id: READER-018
-status: review
+status: archived
 feature_name: 高级书库与知识笔记
 author: [Codex]
 created_at: 2026-12-22
 updated_at: 2026-12-25
 plan_revision: 1
-current_step: 0
+current_step: 10
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
@@ -138,20 +138,24 @@ r1 草案。把整理、全库检索、标注、笔记和资料导出连成完�
 
 拟使用 `D:/autostack/.wt/reader-018/auto-reader` 和 `codex/reader-018-dev`。与 015～017、019、020 先协调书架、阅读壳、目录和定位接口，再按单一写入者顺序接入共享文件。独立模块和用例可并行。
 
-- [ ] T-00 · work · 无前置。冻结源码、样例、图位、检索选型、兼容与性能基线，建立新驱动和接收方探查。V-01～07，AC-01～06。
-- [ ] T-01 · work · 依 T-00。扩展 `catalog.at`、`libview.at`、`bookshelf.at` 并建 `shelves.at`，完成规则树、全库排序和选择。V-01，AC-01。
-- [ ] T-02 · work · 依 T-01。实现 `book_detail.at` 书目差异和原件另存，联测 `ImportSelected` 成功、取消、失败。V-02，AC-01。
-- [ ] T-03 · work · 依 T-00 和格式定位接口。新建 `library_search.at`，串联书架、`DoSearch` 和文档命中回访，验证失效。V-03，AC-02。
-- [ ] T-04 · work · 依 T-03。接入 `annotations.at` 替代记录、标注导航、工具栏与范围确认。V-04，AC-03。
-- [ ] T-05 · work · 依 T-04。修正 `FpEditStart` 来源，完成多页签、冲突、Notes 和 Jade 交接。V-05，AC-04。
-- [ ] T-06 · work · 依 T-05。接入 `annotation_exchange.at`、`DoImport`、`DoExport`、卡片与深链。V-06，AC-05。
-- [ ] T-07 · work · 依 T-02、T-06。双端重跑并记录实机差异与交付建议，准备 SD-01～05。V-01～07，AC-01～05。
-- [ ] T-08 · review · 依 T-07。实施暂停，同工作树独立复演并提交 `docs/reviews/reader-018-r1.md`。AC-06。
-- [ ] T-09 · merge · 依 T-08 通过。复验组合和导航、登记提交与残余边界并归档。AC-07。
+- [x] T-00 · work · 无前置。冻结源码、样例、图位、检索选型、兼容与性能基线，建立新驱动和接收方探查。V-01～07，AC-01～06。
+- [x] T-01 · work · 依 T-00。扩展 `catalog.at`、`libview.at`、`bookshelf.at` 并建 `shelves.at`，完成规则树、全库排序和选择。V-01，AC-01。
+- [x] T-02 · work · 依 T-01。实现 `book_detail.at` 书目差异和原件另存，联测 `ImportSelected` 成功、取消、失败。V-02，AC-01。
+- [x] T-03 · work · 依 T-00 和格式定位接口。新建 `library_search.at`，串联书架、`DoSearch` 和文档命中回访，验证失效。V-03，AC-02。
+- [x] T-04 · work · 依 T-03。接入 `annotations.at` 替代记录、标注导航、工具栏与范围确认。V-04，AC-03。
+- [x] T-05 · work · 依 T-04。修正 `FpEditStart` 来源，完成多页签、冲突、Notes 和 Jade 交接。V-05，AC-04。
+- [x] T-06 · work · 依 T-05。接入 `annotation_exchange.at`、`DoImport`、`DoExport`、卡片与深链。V-06，AC-05。
+- [x] T-07 · work · 依 T-02、T-06。双端重跑并记录实机差异与交付建议，准备 SD-01～05。V-01～07，AC-01～05。
+- [x] T-08 · review · 依 T-07。实施暂停，同工作树独立复演并提交 `docs/reviews/reader-018-r1.md`～`r10.md`（r10 `PASS`）。AC-06。
+- [x] T-09 · merge · 依 T-08 通过。复验组合和导航、登记提交与残余边界并归档至 `docs/plans/archived/018-library-and-notebook.md`。AC-07。
 
 ## 9. 复审记录
 
 - stage: new | plan_id: READER-018 | plan_revision: 1 | outcome: pass | next: work T-00。按七计划讨论与先出图后开发要求起草，依据 Reader `ed89488`、Readest `3cc39ad7`。待实施和独立复审。
+- stage: review | plan_id: READER-018 | review: r1–r8 | outcome: needs_fix | 说明：记录见 `docs/reviews/reader-018-r1.md`…`r8.md`；AC-04 原受 `auto-jade` 缺公共引用交接契约阻塞，用户授权实现并合入 `auto-jade` `PLAN-059`（`main` `16cd065`，`jade.ref-intake/1`，r2 `PASS`）。
+- stage: review | plan_id: READER-018 | review: r9 | commit: `7b7a3e6dde22b0dbaae88b20daea355cefe2f09b` | outcome: needs_fix | 4 `MAJOR` + 7 `MINOR`，见 `docs/reviews/reader-018-r9.md`。
+- stage: review | plan_id: READER-018 | review: r10 | commit: `7f652bd3763d8b20449dc9d2267c8c3c2129a180` | outcome: **PASS** | 独立只读复审确认 r9 全部 `MAJOR #1–#4c` 与 `MINOR #1–#7` 闭环、真实深色模式与批注工具栏视觉核验通过、单 manifest (`f0cc88d707d0b171bfc78bf883f6093125adac749c73c17304718642d26cd00e`) 四套最终验证全绿（`gate-final-vue` 32/32 `120.448s`、`gate-final-vm` 1/1 `7.876s`、`reg-notebook-api` 110/110 `9.867s`、`perf-acceptance` `budget_pass: true`），见 `docs/reviews/reader-018-r10.md`。
+- stage: merge | plan_id: READER-018 | status: archived | 归档路径 `docs/plans/archived/018-library-and-notebook.md`，合并入 `main` 并清理 `codex/reader-018-dev` 工作树与分支。Plan §10 有界项维持显式延期（手写/校对独立延期；OS 级 `autoreader://` 协议注册归属 READER-021）。
 
 ## 10. 待澄清事项
 

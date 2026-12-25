@@ -1,10 +1,10 @@
 # READER-018 · 高级书库与知识笔记 — 阶段交付报告（work 中）
 
-> 状态：**交付候选冻结（r9 修复完成），待独立终审复核（r10）**；AC-01～AC-05、r1–r8 功能缺口与 r9 全部 `MAJOR #1–#4` / `MINOR #1–#7` 均已修复并完成实测，等待 AC-06 独立只读复核 `r10` 结论后再执行归档与合入。
-> 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
-> 截至报告时最新冻结汇总见 §65–§66；§1–§64 为历史阶段记录。
+> 状态：**已通过独立终审（r10 `PASS`）并归档合入 `main`**。
+> 计划：[READER-018（已归档）](../plans/archived/018-library-and-notebook.md)。独立复审：[r10 PASS](../reviews/reader-018-r10.md)。
+> 截至报告时最终冻结汇总见 §65–§66；§1–§64 为历史阶段记录。
 >
-> **最新速览（§65–§66，待 r10 终审）**：在用户授权下已在 `D:/autostack/auto-jade` 实现并合入 **PLAN-059**（`main` `16cd065`，`jade.ref-intake/1`），彻底解除 AC-04 外部前置阻塞；r1–r8 原生功能缺口及 r9 复审发现的 4 `MAJOR` + 7 `MINOR`（含真实深色模式壳层修复、批注操作行防裁切换行、首轮批量 undo schema 与提交顺序、元数据来源落盘顺序、正则预算触发、多页签草稿断言等）均已修复并重新构建（`n01-delivery.json`，`inputs_sha256: f0cc88d707d0b171bfc78bf883f6093125adac749c73c17304718642d26cd00e`）。最终实测：**`gate-final-vue` 32/32 PASS（120.448s，全部 ≤7.535s）**、**`gate-final-vm`（真实桌面 AV WebView2）V-07 PASS（7.876s）**、**`perf-acceptance`（3 轮千书）`budget_pass: true`（冷载中位 0.2968s / 热查询中位 ≤0.6457s / RSS 19.0 MB）**、**`reg-notebook-api` 110/110 PASS（9.867s）**。历史遗留 `--server vm` 脚本在 Windows 已随运行时退役（`ace.service/vm-retired`），已在 §65.2 明确登记替代验证覆盖。
+> **最新速览（§65–§66，r10 `PASS`）**：在用户授权下已在 `D:/autostack/auto-jade` 实现并合入 **PLAN-059**（`main` `16cd065`，`jade.ref-intake/1`），彻底解除 AC-04 外部前置阻塞；r1–r8 原生功能缺口及 r9 复审发现的 4 `MAJOR` + 7 `MINOR`（含真实深色模式壳层修复、批注操作行防裁切换行、首轮批量 undo schema 与提交顺序、元数据来源落盘顺序、正则预算触发、多页签草稿断言等）均已修复并重新构建（`n01-delivery.json`，`inputs_sha256: f0cc88d707d0b171bfc78bf883f6093125adac749c73c17304718642d26cd00e`）。最终实测：**`gate-final-vue` 32/32 PASS（120.448s，全部 ≤7.535s）**、**`gate-final-vm`（真实桌面 AV WebView2）V-07 PASS（7.876s）**、**`perf-acceptance`（3 轮千书）`budget_pass: true`（冷载中位 0.2968s / 热查询中位 ≤0.6457s / RSS 19.0 MB）**、**`reg-notebook-api` 110/110 PASS（9.867s）**。独立只读复核 `r10` 在提交 `7f652bd3763d8b20449dc9d2267c8c3c2129a180` 上给出 **`PASS`**。历史遗留 `--server vm` 脚本在 Windows 已随运行时退役（`ace.service/vm-retired`），已在 §65.2 明确登记替代验证覆盖。
 
 ## 1. 已落地范围
 
@@ -434,9 +434,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - gate-run66（profile vue）**23/23 PASS**：V-01 4.432s、V-01b 1.658s、V-01c 2.696s、V-01d 4.865s、V-01e 4.938s、V-01f 3.709s、V-01g 3.707s、V-01h 3.474s、V-01i 2.383s、V-01j 4.212s、V-02 4.179s、V-03 6.295s、V-03b 4.291s、V-04 2.742s、V-04b 4.847s、V-04c 5.089s、V-05 1.931s、V-05b 3.471s、V-05c 7.650s、V-06 1.950s、V-06b 1.569s、V-06c 5.037s、V-07 4.778s，总 89.903s；summary `docs/plans/evidence/018/gate-prelim-r55/`。
 - r8 指出的 invalid enum coverage gap 已补；其余 findings 仍开放（Jade、unique provenance、PNG/QR/OS、在线元数据、高级搜索、vm/AV、Notes multi-tab/revoke UI/in-flight、range-edit transaction、sort/undo、cold/warm acceptance）。
 
-## 65. 最终交付候选汇总（待 r10 独立复核）
+## 65. 最终交付汇总（r10 `PASS` · 已归档合入）
 
-> 本节汇总 READER-018 冻结候选（r9 修复后）的全部构建产物 SHA、实测证据、r1–r8 缺口闭环映射、规范同步与 Plan §10 有界项。**AC-06 独立复核（`docs/reviews/reader-018-r10.md`）将在本提交冻结后执行；在此之前不声称最终验收通过。**
+> 本节汇总 READER-018 最终交付的全部构建产物 SHA、实测证据、r1–r8 缺口闭环映射、规范同步与 Plan §10 有界项。**独立只读复核 `docs/reviews/reader-018-r10.md` 已在提交 `7f652bd3763d8b20449dc9d2267c8c3c2129a180` 上给出 `PASS`。**
 
 ### 65.1 冻结产物与 SHA
 
@@ -482,9 +482,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - Plan §10 具名有界/延期项：
   - **手写墨迹 / 校对标注**：长尾功能，不在 READER-018 范围内（独立延期，不以本计划归档推定通过）。
   - **OS 级 `autoreader://` 协议处理器注册**：应用内深链解析与授权重验（`open-deeplink` + `/#/cite/:ref`）已交付；操作系统安装期协议注册归属 **READER-021**（系统链接与平台行为）。
-  - **AC-06 / AC-07**：独立复核 `docs/reviews/reader-018-r10.md` 与 `docs/plans/archived/018-library-and-notebook.md` 归档合入待本提交冻结后执行。
+  - **AC-06 / AC-07**：独立复核 `docs/reviews/reader-018-r10.md` 已给出 **`PASS`**，计划已归档至 `docs/plans/archived/018-library-and-notebook.md` 并合入 `main`。
 
-## 66. r9 复审发现闭环明细（待 r10 复核）
+## 66. r9 复审发现闭环明细（r10 验证 `CLOSED`）
 
 针对 `docs/reviews/reader-018-r9.md`（reviewed commit `7b7a3e6`，结论 `needs_fix`）：
 
