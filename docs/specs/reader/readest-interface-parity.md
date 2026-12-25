@@ -188,3 +188,13 @@ Vue 等待文档挂载的请求保留 1200 毫秒，PDF 宿主页首次装载超
   - VM 桌面 AV（WebView2）：`docs/plans/evidence/019/gate-vm/`（`V-06c PASS`，6.266s，含 `av-evidence.json` 与 `v06-vm-av-desktop.png`）。
   - 既有导入回归：`docs/plans/evidence/019/gate-import/results.json`（30/30 PASS）。
 - **已知边界（Plan §10）**：维持受管副本语义；登录态剪藏、浏览器扩展、邮件、Calibre 直推插件、付费可信配对、凭据同步与 OS 级系统分享接收端（由 `READER-021` 接管）仍为显式后续差距。
+
+
+## READER-020 SD-04 图 13 与图 21 跨设备同步与冲突界面
+
+- **偏好设置（`settings.at`）**：实现 `#sync-panel`（`WebDAV` / `S3` / `OneDrive` 服务切换、服务端 URL 与账户标识输入、书籍/阅读进度/批注/分组/便携偏好分类开关、`#sync-connect-modal` 连接确认、暂停/继续、`#sync-disconnect-modal` 断开确认「断开连接？本机书籍将保留。」）、`#sync-conflicts-box`（待处理冲突的保留本机/采用远端/暂缓按钮）与 `#sync-integrations-box`（KOReader Sync、Readwise、Pagebound、Hardcover/Notion 单向/双向边界说明）。
+- **阅读页（`reading_page.at`）**：实现 `#progress-conflict-banner`，启动时经 `.SyCfLoad()` 加载当前书的开放进度冲突，并排展示本机与远端章/段位置及「保留本机 / 采用远端 / 暂缓」决议按钮；决议后横幅自动收起。
+- **双端与实机证据**：
+  - Vue：`docs/plans/evidence/020/gate-vue/`（7/7 PASS，9.659s，含 `v06-sync-desktop-1200x800.png`、`v06-sync-dark-1200x800.png`、`v06-sync-narrow-480x900.png`、`v06-conflict-desktop-1200x800.png`，零 `pageerror`、窄屏零横向溢出、CJK IME 正常）。
+  - VM 桌面 AV（WebView2）：`docs/plans/evidence/020/gate-vm/`（`V-06c PASS`，6.093s，含 `av-evidence.json` 与 `v06-vm-av-desktop.png`）。
+- **已知边界（Plan §10）**：本期经自建回环服务验证 WebDAV/S3/OneDrive/KOSync/Readwise/Pagebound 协议适配；真实云端 OAuth 账号、Google Drive/iCloud、BookOrbit、CrossPoint、Discord、收费配额及限时公开分享云端服务未计为全量完成。

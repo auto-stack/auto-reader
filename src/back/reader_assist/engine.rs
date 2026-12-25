@@ -5645,6 +5645,624 @@ fn r19_cache_clear_op(data_dir_s: &str, input: &serde_json::Value) -> String {
     format!("{{\"ok\":true,\"freed_bytes\":{},\"cleared\":[{}]}}", freed, cleared.join(","))
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// READER-020: Cross-device sync, 3-way merge, allowlist wire, KOSync & exports
+// Pure Rust over already-locked crates (sha2, base64, ureq, serde_json).
+// ═══════════════════════════════════════════════════════════════════════════
+
+fn r20_hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut k_block = [0u8; 64];
+    if key.len() > 64 {
+        let mut h = Sha256::new();
+        h.update(key);
+        let d = h.finalize();
+        k_block[..32].copy_from_slice(&d);
+    } else {
+        k_block[..key.len()].copy_from_slice(key);
+    }
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= k_block[i];
+        opad[i] ^= k_block[i];
+    }
+    let mut inner = Sha256::new();
+    inner.update(ipad);
+    inner.update(msg);
+    let inner_d = inner.finalize();
+    let mut outer = Sha256::new();
+    outer.update(opad);
+    outer.update(inner_d);
+    let out = outer.finalize();
+    let mut arr = [0u8; 32];
+    arr.copy_from_slice(&out);
+    arr
+}
+
+fn r20_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn r20_s3_sign_headers(
+    method: &str,
+    url: &str,
+    body_sha: &str,
+    access_key: &str,
+    secret_key: &str,
+    region: &str,
+) -> Option<(String, String, String)> {
+    if access_key.is_empty() || secret_key.is_empty() {
+        return None;
+    }
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let (host, path_q) = match rest.find('/') {
+        Some(i) => (&rest[..i], &rest[i..]),
+        None => (rest, "/"),
+    };
+    let (path, query) = match path_q.find('?') {
+        Some(i) => (&path_q[..i], &path_q[i + 1..]),
+        None => (path_q, ""),
+    };
+    let reg = if region.trim().is_empty() { "us-east-1" } else { region.trim() };
+    let now_s = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
+    let amz_date = {
+        let days = now_s / 86_400;
+        let sec = now_s % 86_400;
+        let hh = sec / 3600;
+        let mm = (sec % 3600) / 60;
+        let ss = sec % 60;
+        // Howard Hinnant civil-from-days algorithm
+        let z = days as i64 + 719_468;
+        let era = z.div_euclid(146_097);
+        let doe = z.rem_euclid(146_097) as u64;
+        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+        let y = yoe as i64 + era * 400;
+        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+        let mp = (5 * doy + 2) / 153;
+        let d = doy - (153 * mp + 2) / 5 + 1;
+        let m = if mp < 10 { mp + 3 } else { mp - 9 };
+        let y = if m <= 2 { y + 1 } else { y };
+        format!("{:04}{:02}{:02}T{:02}{:02}{:02}Z", y, m, d, hh, mm, ss)
+    };
+    let date_stamp = &amz_date[..8];
+    let canon_headers = format!("host:{}\nx-amz-content-sha256:{}\nx-amz-date:{}\n", host, body_sha, amz_date);
+    let signed_headers = "host;x-amz-content-sha256;x-amz-date";
+    let canon_req = format!("{}\n{}\n{}\n{}\n{}\n{}", method, path, query, canon_headers, signed_headers, body_sha);
+    let scope = format!("{}/{}/s3/aws4_request", date_stamp, reg);
+    let string_to_sign = format!("AWS4-HMAC-SHA256\n{}\n{}\n{}", amz_date, scope, sha256_str(&canon_req));
+    let k_date = r20_hmac_sha256(format!("AWS4{}", secret_key).as_bytes(), date_stamp.as_bytes());
+    let k_region = r20_hmac_sha256(&k_date, reg.as_bytes());
+    let k_service = r20_hmac_sha256(&k_region, b"s3");
+    let k_signing = r20_hmac_sha256(&k_service, b"aws4_request");
+    let sig = r20_hex(&r20_hmac_sha256(&k_signing, string_to_sign.as_bytes()));
+    let auth = format!("AWS4-HMAC-SHA256 Credential={}/{}, SignedHeaders={}, Signature={}", access_key, scope, signed_headers, sig);
+    Some((auth, amz_date, body_sha.to_string()))
+}
+
+fn r20_http_code_map(st: u16) -> &'static str {
+    match st {
+        401 | 403 => "auth_required",
+        404 => "not_found",
+        409 | 412 => "precondition_failed",
+        429 => "rate_limited",
+        507 => "insufficient_storage",
+        _ => "http_status",
+    }
+}
+
+fn r20_sync_http_op(url: &str, input: &serde_json::Value) -> String {
+    let init_origin = match r19_origin_of(url) {
+        Some(o) => o,
+        None => return err_json("invalid_url", "sync URL must be http:// or https://"),
+    };
+    let method = input.get("method").and_then(|v| v.as_str()).unwrap_or("GET").to_ascii_uppercase();
+    let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(15_000).clamp(500, 60_000);
+    let max_bytes = input.get("max_bytes").and_then(|v| v.as_u64()).unwrap_or(67_108_864);
+    let user = input.get("auth_user").and_then(|v| v.as_str()).unwrap_or("");
+    let pass = input.get("auth_pass").and_then(|v| v.as_str()).unwrap_or("");
+    let bearer = input.get("auth_bearer").and_then(|v| v.as_str()).unwrap_or("");
+    let s3_ak = input.get("s3_access_key").and_then(|v| v.as_str()).unwrap_or("");
+    let s3_sk = input.get("s3_secret_key").and_then(|v| v.as_str()).unwrap_or("");
+    let s3_reg = input.get("s3_region").and_then(|v| v.as_str()).unwrap_or("us-east-1");
+    let if_match = input.get("if_match").and_then(|v| v.as_str()).unwrap_or("");
+    let if_none_match = input.get("if_none_match").and_then(|v| v.as_str()).unwrap_or("");
+    let content_type = input.get("content_type").and_then(|v| v.as_str()).unwrap_or("application/octet-stream");
+    let dest_path = input.get("dest_path").and_then(|v| v.as_str()).unwrap_or("");
+    let exp_sha = input.get("expected_sha256").and_then(|v| v.as_str()).unwrap_or("").trim().to_ascii_lowercase();
+    let src_path = input.get("src_path").and_then(|v| v.as_str()).unwrap_or("");
+
+    let body_bytes: Vec<u8> = if !src_path.is_empty() {
+        match fs::read(src_path) {
+            Ok(b) => b,
+            Err(e) => return err_json("file_not_found", &e.to_string()),
+        }
+    } else if let Some(bt) = input.get("body_text").and_then(|v| v.as_str()) {
+        bt.as_bytes().to_vec()
+    } else {
+        Vec::new()
+    };
+    let body_sha = sha256_bytes(&body_bytes);
+
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_millis(timeout_ms)).build();
+    let mut cur = url.trim().to_string();
+    let mut cur_auth = r19_auth_header(user, pass, bearer);
+    let mut use_s3 = !s3_ak.is_empty() && !s3_sk.is_empty();
+    let mut seen: HashSet<String> = HashSet::new();
+
+    for _hop in 0..6 {
+        if !seen.insert(cur.clone()) {
+            return err_json("redirect_cycle", "sync redirect cycle detected");
+        }
+        let mut req = agent.request(&method, &cur);
+        if use_s3 {
+            if let Some((auth, amz_date, sha_h)) = r20_s3_sign_headers(&method, &cur, &body_sha, s3_ak, s3_sk, s3_reg) {
+                req = req.set("Authorization", &auth)
+                    .set("x-amz-date", &amz_date)
+                    .set("x-amz-content-sha256", &sha_h);
+            }
+        } else if let Some(ref a) = cur_auth {
+            req = req.set("Authorization", a);
+        }
+        if !if_match.is_empty() { req = req.set("If-Match", if_match); }
+        if !if_none_match.is_empty() { req = req.set("If-None-Match", if_none_match); }
+        if let Some(hdrs) = input.get("headers").and_then(|v| v.as_object()) {
+            for (k, v) in hdrs {
+                if let Some(vs) = v.as_str() {
+                    if !k.eq_ignore_ascii_case("authorization") {
+                        req = req.set(k, vs);
+                    }
+                }
+            }
+        }
+        let call_res = if matches!(method.as_str(), "PUT" | "POST" | "PATCH" | "PROPFIND") && (!body_bytes.is_empty() || !src_path.is_empty()) {
+            req.set("Content-Type", content_type).send_bytes(&body_bytes)
+        } else {
+            req.call()
+        };
+        match call_res {
+            Ok(resp) => {
+                let st = resp.status();
+                if matches!(st, 301 | 302 | 303 | 307 | 308) {
+                    if let Some(loc) = resp.header("Location") {
+                        let next = r19_resolve_url(&cur, loc);
+                        if r19_origin_of(&next).as_deref() != Some(init_origin.as_str()) {
+                            cur_auth = None;
+                            use_s3 = false;
+                        }
+                        cur = next;
+                        continue;
+                    }
+                }
+                let etag = resp.header("ETag").unwrap_or("").to_string();
+                if method == "HEAD" || method == "MKCOL" || method == "DELETE" {
+                    return serde_json::json!({
+                        "ok": true, "status": st, "etag": etag, "body_text": "", "sha256": "", "bytes": 0
+                    }).to_string();
+                }
+                if !dest_path.is_empty() {
+                    let dp = Path::new(dest_path);
+                    if let Some(par) = dp.parent() { let _ = fs::create_dir_all(par); }
+                    let part = PathBuf::from(format!("{}.part", dest_path));
+                    let mut f = match File::create(&part) {
+                        Ok(f) => f,
+                        Err(e) => return err_json("write_failed", &e.to_string()),
+                    };
+                    let mut rdr = resp.into_reader().take(max_bytes.saturating_add(1));
+                    let mut buf = [0u8; 65536];
+                    let mut hasher = Sha256::new();
+                    let mut total: u64 = 0;
+                    loop {
+                        match rdr.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                total = total.saturating_add(n as u64);
+                                if total > max_bytes {
+                                    drop(f); let _ = fs::remove_file(&part);
+                                    return err_json("too_large", "sync download exceeded limit");
+                                }
+                                if f.write_all(&buf[..n]).is_err() {
+                                    drop(f); let _ = fs::remove_file(&part);
+                                    return err_json("write_failed", "disk write failed");
+                                }
+                                hasher.update(&buf[..n]);
+                            }
+                            Err(_) => {
+                                drop(f); let _ = fs::remove_file(&part);
+                                return err_json("network_error", "stream interrupted");
+                            }
+                        }
+                    }
+                    drop(f);
+                    let got_sha = r20_hex(&hasher.finalize());
+                    if !exp_sha.is_empty() && got_sha != exp_sha {
+                        let _ = fs::remove_file(&part);
+                        return err_json("digest_mismatch", "remote file digest mismatch");
+                    }
+                    if dp.exists() { let _ = fs::remove_file(dp); }
+                    if let Err(e) = fs::rename(&part, dp) {
+                        let _ = fs::remove_file(&part);
+                        return err_json("rename_failed", &e.to_string());
+                    }
+                    return serde_json::json!({
+                        "ok": true, "status": st, "etag": etag, "dest_path": r19_norm_slash(dp), "sha256": got_sha, "bytes": total
+                    }).to_string();
+                }
+                let data = match r19_read_bounded(resp, max_bytes.min(16_777_216) as usize) {
+                    Ok(b) => b,
+                    Err(c) => return err_json(&c, "sync response too large"),
+                };
+                let sha = sha256_bytes(&data);
+                let txt = String::from_utf8_lossy(&data).to_string();
+                return serde_json::json!({
+                    "ok": true, "status": st, "etag": etag, "body_text": txt, "sha256": sha, "bytes": data.len()
+                }).to_string();
+            }
+            Err(ureq::Error::Status(st, resp)) => {
+                if matches!(st, 301 | 302 | 303 | 307 | 308) {
+                    if let Some(loc) = resp.header("Location") {
+                        let next = r19_resolve_url(&cur, loc);
+                        if r19_origin_of(&next).as_deref() != Some(init_origin.as_str()) {
+                            cur_auth = None;
+                            use_s3 = false;
+                        }
+                        cur = next;
+                        continue;
+                    }
+                }
+                let body = resp.into_string().unwrap_or_default();
+                let code = r20_http_code_map(st);
+                return serde_json::json!({
+                    "ok": false, "code": code, "status": st, "message": format!("HTTP {}", st), "body_text": body
+                }).to_string();
+            }
+            Err(e) => {
+                let kd = format!("{:?}", e.kind());
+                let code = if kd.contains("Timeout") { "network_timeout" } else { "network_error" };
+                return err_json(code, "sync remote unreachable");
+            }
+        }
+    }
+    err_json("too_many_redirects", "exceeded redirect limit")
+}
+
+fn r20_is_secret_key(k: &str) -> bool {
+    let kl = k.to_ascii_lowercase();
+    kl.starts_with("auth_")
+        || kl.contains("token")
+        || kl.contains("secret")
+        || kl.contains("password")
+        || kl.contains("cred_ref")
+        || kl.contains("host_cred")
+        || kl == "authorization"
+        || kl == "api_key"
+        || kl == "s3_access_key"
+        || kl == "s3_secret_key"
+}
+
+fn r20_sync_wire_sanitize_op(kind: &str, input: &serde_json::Value) -> String {
+    let Some(obj) = input.as_object() else {
+        return err_json("invalid_payload", "wire sanitize input must be JSON object");
+    };
+    let allowed: &[&str] = match kind {
+        "prefs" => &["font_size", "line_height", "theme", "text_align", "margin", "paragraph_spacing", "letter_spacing", "writing_mode", "cjk_variant", "page_turn_mode", "updated_at"],
+        "book_meta" => &["remote_key", "source_hash", "title", "author", "format", "edition", "work", "size", "chapter_count", "cover_sha256", "updated_at"],
+        "opds" => &["id", "name", "url", "kind", "subscribed"],
+        "notes_map" => &["note_id", "book_id", "source_hash", "locator", "updated_at"],
+        "catalog" => &["groups", "group_tombstones", "books", "updated_at"],
+        "stats" => &["session_id", "book_id", "day", "duration_ms", "pages_read", "updated_at"],
+        _ => &[],
+    };
+    let mut out = serde_json::Map::new();
+    let mut unknown = serde_json::Map::new();
+    let mut stripped: Vec<String> = Vec::new();
+    for (k, v) in obj {
+        let kl = k.to_ascii_lowercase();
+        let is_local_only = kl.starts_with("viewport_") || kl.starts_with("window_") || kl == "host_mode"
+            || kl == "managed_path" || kl == "original_path" || kl == "local_path" || kl == "body"
+            || kl == "note_body" || kl == "shared_body" || kl == "content_text" || kl == "data_root";
+        if r20_is_secret_key(k) || is_local_only {
+            stripped.push(k.clone());
+            continue;
+        }
+        if allowed.contains(&k.as_str()) {
+            out.insert(k.clone(), v.clone());
+        } else if k == "_unknown" {
+            if let Some(um) = v.as_object() {
+                for (uk, uv) in um {
+                    if !r20_is_secret_key(uk) {
+                        unknown.insert(uk.clone(), uv.clone());
+                    }
+                }
+            }
+        } else {
+            unknown.insert(k.clone(), v.clone());
+        }
+    }
+    if !unknown.is_empty() {
+        out.insert("_unknown".to_string(), serde_json::Value::Object(unknown));
+    }
+    serde_json::json!({
+        "ok": true, "kind": kind, "payload": serde_json::Value::Object(out), "stripped_keys": stripped
+    }).to_string()
+}
+
+fn r20_prog_eq(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    let ch_a = a.get("chapter_number").and_then(|v| v.as_i64()).unwrap_or(0);
+    let ch_b = b.get("chapter_number").and_then(|v| v.as_i64()).unwrap_or(0);
+    let pi_a = a.get("paragraph_index").and_then(|v| v.as_i64()).unwrap_or(0);
+    let pi_b = b.get("paragraph_index").and_then(|v| v.as_i64()).unwrap_or(0);
+    let lc_a = a.get("locator").and_then(|v| v.as_str()).unwrap_or("");
+    let lc_b = b.get("locator").and_then(|v| v.as_str()).unwrap_or("");
+    ch_a == ch_b && pi_a == pi_b && lc_a == lc_b
+}
+
+fn r20_sync_three_way_merge_op(kind: &str, input: &serde_json::Value) -> String {
+    match kind {
+        "progress" => {
+            let base = input.get("base").unwrap_or(&serde_json::Value::Null);
+            let local = input.get("local").unwrap_or(&serde_json::Value::Null);
+            let remote = input.get("remote").unwrap_or(&serde_json::Value::Null);
+            if local.is_null() && remote.is_null() {
+                return serde_json::json!({"ok": true, "resolution": "converged", "merged": null}).to_string();
+            }
+            if local.is_null() {
+                return serde_json::json!({"ok": true, "resolution": "take_remote", "merged": remote}).to_string();
+            }
+            if remote.is_null() {
+                return serde_json::json!({"ok": true, "resolution": "keep_local", "merged": local}).to_string();
+            }
+            if r20_prog_eq(local, remote) {
+                return serde_json::json!({"ok": true, "resolution": "converged", "merged": local}).to_string();
+            }
+            if !base.is_null() {
+                if r20_prog_eq(local, base) && !r20_prog_eq(remote, base) {
+                    return serde_json::json!({"ok": true, "resolution": "take_remote", "merged": remote}).to_string();
+                }
+                if r20_prog_eq(remote, base) && !r20_prog_eq(local, base) {
+                    return serde_json::json!({"ok": true, "resolution": "keep_local", "merged": local}).to_string();
+                }
+            }
+            // Dual-side divergence: NEVER auto-resolve by larger percentage or newer clock.
+            serde_json::json!({
+                "ok": true, "resolution": "conflict", "local": local, "remote": remote
+            }).to_string()
+        }
+        "annotations" => {
+            let empty_arr = vec![];
+            let local_arr = input.get("local").and_then(|v| v.as_array()).unwrap_or(&empty_arr);
+            let remote_arr = input.get("remote").and_then(|v| v.as_array()).unwrap_or(&empty_arr);
+            let tomb_arr = input.get("tombstones").and_then(|v| v.as_array()).unwrap_or(&empty_arr);
+            let mut local_map: HashMap<String, serde_json::Value> = HashMap::new();
+            let mut remote_map: HashMap<String, serde_json::Value> = HashMap::new();
+            let mut tomb_map: HashMap<String, i64> = HashMap::new();
+            for t in tomb_arr {
+                if let Some(id) = t.get("annotation_id").and_then(|v| v.as_str()) {
+                    let ver = t.get("version").and_then(|v| v.as_i64()).unwrap_or(1);
+                    let entry = tomb_map.entry(id.to_string()).or_insert(ver);
+                    if ver > *entry { *entry = ver; }
+                }
+            }
+            for a in local_arr {
+                if let Some(id) = a.get("annotation_id").and_then(|v| v.as_str()) {
+                    if a.get("deleted").and_then(|v| v.as_bool()) == Some(true) {
+                        let ver = a.get("version").and_then(|v| v.as_i64()).unwrap_or(1);
+                        let e = tomb_map.entry(id.to_string()).or_insert(ver);
+                        if ver > *e { *e = ver; }
+                    } else {
+                        local_map.insert(id.to_string(), a.clone());
+                    }
+                }
+            }
+            for a in remote_arr {
+                if let Some(id) = a.get("annotation_id").and_then(|v| v.as_str()) {
+                    if a.get("deleted").and_then(|v| v.as_bool()) == Some(true) {
+                        let ver = a.get("version").and_then(|v| v.as_i64()).unwrap_or(1);
+                        let e = tomb_map.entry(id.to_string()).or_insert(ver);
+                        if ver > *e { *e = ver; }
+                    } else {
+                        remote_map.insert(id.to_string(), a.clone());
+                    }
+                }
+            }
+            let mut all_ids: HashSet<String> = HashSet::new();
+            all_ids.extend(local_map.keys().cloned());
+            all_ids.extend(remote_map.keys().cloned());
+            all_ids.extend(tomb_map.keys().cloned());
+            let mut sorted_ids: Vec<String> = all_ids.into_iter().collect();
+            sorted_ids.sort();
+            let mut merged: Vec<serde_json::Value> = Vec::new();
+            let mut conflicts: Vec<serde_json::Value> = Vec::new();
+            let mut out_tombs: Vec<serde_json::Value> = Vec::new();
+            for id in sorted_ids {
+                let l_opt = local_map.get(&id);
+                let r_opt = remote_map.get(&id);
+                if let Some(&tver) = tomb_map.get(&id) {
+                    let l_ver = l_opt.and_then(|v| v.get("version").and_then(|x| x.as_i64())).unwrap_or(0);
+                    let r_ver = r_opt.and_then(|v| v.get("version").and_then(|x| x.as_i64())).unwrap_or(0);
+                    out_tombs.push(serde_json::json!({"annotation_id": id, "version": tver, "deleted": true}));
+                    if l_ver > tver {
+                        conflicts.push(serde_json::json!({"annotation_id": id, "kind": "edit_vs_delete", "local": l_opt, "tombstone_version": tver}));
+                        merged.push(l_opt.unwrap().clone());
+                    } else if r_ver > tver {
+                        conflicts.push(serde_json::json!({"annotation_id": id, "kind": "remote_edit_vs_delete", "remote": r_opt, "tombstone_version": tver}));
+                        if let Some(lo) = l_opt { merged.push(lo.clone()); }
+                    }
+                    // Older edits are dropped so deleted annotations NEVER resurrect.
+                    continue;
+                }
+                match (l_opt, r_opt) {
+                    (Some(l), None) => merged.push(l.clone()),
+                    (None, Some(r)) => merged.push(r.clone()),
+                    (Some(l), Some(r)) => {
+                        if l == r {
+                            merged.push(l.clone());
+                        } else {
+                            let lc = l.get("comment").and_then(|v| v.as_str()).unwrap_or("");
+                            let rc = r.get("comment").and_then(|v| v.as_str()).unwrap_or("");
+                            let lv = l.get("version").and_then(|v| v.as_i64()).unwrap_or(1);
+                            let rv = r.get("version").and_then(|v| v.as_i64()).unwrap_or(1);
+                            if lc == rc {
+                                merged.push(if rv > lv { r.clone() } else { l.clone() });
+                            } else {
+                                conflicts.push(serde_json::json!({"annotation_id": id, "kind": "annotation_conflict", "local": l, "remote": r}));
+                                merged.push(l.clone());
+                            }
+                        }
+                    }
+                    (None, None) => {}
+                }
+            }
+            serde_json::json!({
+                "ok": true, "merged": merged, "tombstones": out_tombs, "conflicts": conflicts
+            }).to_string()
+        }
+        "catalog" => {
+            let empty_arr = vec![];
+            let lg = input.get("local_groups").and_then(|v| v.as_array()).unwrap_or(&empty_arr);
+            let rg = input.get("remote_groups").and_then(|v| v.as_array()).unwrap_or(&empty_arr);
+            let mut gmap: HashMap<String, serde_json::Value> = HashMap::new();
+            for g in lg {
+                if let Some(id) = g.get("id").and_then(|v| v.as_str()) {
+                    gmap.insert(id.to_string(), g.clone());
+                }
+            }
+            for g in rg {
+                if let Some(id) = g.get("id").and_then(|v| v.as_str()) {
+                    gmap.entry(id.to_string()).or_insert_with(|| g.clone());
+                }
+            }
+            let mut gkeys: Vec<String> = gmap.keys().cloned().collect();
+            gkeys.sort();
+            let merged_groups: Vec<serde_json::Value> = gkeys.into_iter().map(|k| gmap[&k].clone()).collect();
+            serde_json::json!({"ok": true, "groups": merged_groups}).to_string()
+        }
+        _ => err_json("unknown_merge_kind", "unsupported merge kind"),
+    }
+}
+
+fn r20_ko_parse_xpointer(xp: &str) -> Option<(i64, i64)> {
+    let s = xp.trim();
+    let rest = s.strip_prefix("/body/DocFragment[")?;
+    let i1 = rest.find("]/body/p[")?;
+    let ch = rest[..i1].parse::<i64>().ok()?;
+    let p_rest = &rest[i1 + 9..];
+    let i2 = p_rest.find(']')?;
+    let pi = p_rest[..i2].parse::<i64>().ok()?;
+    if ch < 1 || pi < 0 || !p_rest[i2 + 1..].is_empty() {
+        return None;
+    }
+    Some((ch, pi))
+}
+
+fn r20_sync_kosync_http_op(url: &str, input: &serde_json::Value) -> String {
+    let action = input.get("action").and_then(|v| v.as_str()).unwrap_or("get");
+    if action == "to_ko" {
+        let ch = input.get("chapter_number").and_then(|v| v.as_i64()).unwrap_or(0);
+        let pi = input.get("paragraph_index").and_then(|v| v.as_i64()).unwrap_or(-1);
+        let fmt = input.get("format").and_then(|v| v.as_str()).unwrap_or("epub").to_ascii_lowercase();
+        if fmt != "epub" || ch < 1 || pi < 0 {
+            return err_json("irreversible_locator", "KOSync xpointer only supports reversible EPUB chapter/paragraph anchors");
+        }
+        let xp = format!("/body/DocFragment[{}]/body/p[{}]", ch, pi);
+        return serde_json::json!({"ok": true, "progress": xp}).to_string();
+    }
+    if action == "from_ko" {
+        let xp = input.get("progress").and_then(|v| v.as_str()).unwrap_or("");
+        match r20_ko_parse_xpointer(xp) {
+            Some((ch, pi)) => return serde_json::json!({"ok": true, "chapter_number": ch, "paragraph_index": pi}).to_string(),
+            None => return err_json("irreversible_locator", "cannot reversibly map KOReader progress locator"),
+        }
+    }
+    let base = url.trim().trim_end_matches('/');
+    if !base.starts_with("http://") && !base.starts_with("https://") {
+        return err_json("invalid_url", "KOSync URL must be http(s)");
+    }
+    let user = input.get("auth_user").and_then(|v| v.as_str()).unwrap_or("");
+    let key = input.get("auth_key").and_then(|v| v.as_str()).unwrap_or("");
+    let doc = input.get("document").and_then(|v| v.as_str()).unwrap_or("");
+    let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(10_000).clamp(500, 30_000);
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_millis(timeout_ms)).build();
+    let res = if action == "put" {
+        let prog = input.get("progress").and_then(|v| v.as_str()).unwrap_or("");
+        let pct = input.get("percentage").and_then(|v| v.as_f64()).unwrap_or(0.0);
+        let dev = input.get("device").and_then(|v| v.as_str()).unwrap_or("auto-reader");
+        let body = serde_json::json!({
+            "document": doc, "progress": prog, "percentage": pct, "device": dev
+        }).to_string();
+        agent.put(&format!("{}/syncs/progress", base))
+            .set("x-auth-user", user)
+            .set("x-auth-key", key)
+            .set("Content-Type", "application/json")
+            .send_string(&body)
+    } else {
+        agent.get(&format!("{}/syncs/progress/{}", base, urlencode(doc)))
+            .set("x-auth-user", user)
+            .set("x-auth-key", key)
+            .call()
+    };
+    match res {
+        Ok(resp) => {
+            let st = resp.status();
+            let txt = resp.into_string().unwrap_or_default();
+            let parsed: serde_json::Value = serde_json::from_str(&txt).unwrap_or(serde_json::json!({}));
+            serde_json::json!({"ok": true, "status": st, "body": parsed}).to_string()
+        }
+        Err(ureq::Error::Status(st, resp)) => {
+            let txt = resp.into_string().unwrap_or_default();
+            serde_json::json!({"ok": false, "code": r20_http_code_map(st), "status": st, "message": format!("KOSync HTTP {}", st), "body_text": txt}).to_string()
+        }
+        Err(_) => err_json("network_error", "KOSync server unreachable"),
+    }
+}
+
+fn r20_sync_export_http_op(service: &str, input: &serde_json::Value) -> String {
+    let url = input.get("url").and_then(|v| v.as_str()).unwrap_or("").trim();
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return err_json("invalid_url", "export endpoint URL must be http(s)");
+    }
+    let token = input.get("token").and_then(|v| v.as_str()).unwrap_or("");
+    let timeout_ms = input.get("timeout_ms").and_then(|v| v.as_u64()).unwrap_or(10_000).clamp(500, 30_000);
+    let raw_payload = input.get("payload").cloned().unwrap_or(serde_json::json!({}));
+    let outbound = if service.eq_ignore_ascii_case("pagebound") {
+        // Pagebound NEVER receives book body or quote excerpts.
+        serde_json::json!({
+            "title": raw_payload.get("title").and_then(|v| v.as_str()).unwrap_or(""),
+            "status": raw_payload.get("status").and_then(|v| v.as_str()).unwrap_or("reading"),
+            "progress_pct": raw_payload.get("progress_pct").and_then(|v| v.as_f64()).unwrap_or(0.0),
+        })
+    } else {
+        raw_payload
+    };
+    let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_millis(timeout_ms)).build();
+    let mut req = agent.post(url).set("Content-Type", "application/json");
+    if !token.is_empty() {
+        let auth_val = if service.eq_ignore_ascii_case("readwise") {
+            format!("Token {}", token)
+        } else {
+            format!("Bearer {}", token)
+        };
+        req = req.set("Authorization", &auth_val);
+    }
+    if service.eq_ignore_ascii_case("notion") {
+        req = req.set("Notion-Version", "2022-06-28");
+    }
+    match req.send_string(&outbound.to_string()) {
+        Ok(resp) => {
+            let st = resp.status();
+            let txt = resp.into_string().unwrap_or_default();
+            let parsed: serde_json::Value = serde_json::from_str(&txt).unwrap_or(serde_json::Value::String(txt));
+            serde_json::json!({"ok": true, "service": service, "status": st, "body": parsed}).to_string()
+        }
+        Err(ureq::Error::Status(st, resp)) => {
+            let txt = resp.into_string().unwrap_or_default();
+            serde_json::json!({"ok": false, "code": r20_http_code_map(st), "status": st, "message": format!("{} HTTP {}", service, st), "body_text": txt}).to_string()
+        }
+        Err(_) => err_json("network_error", &format!("{} unreachable", service)),
+    }
+}
+
 pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>) -> String {
 
     let op = op.as_ref();
@@ -5869,6 +6487,26 @@ pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>
                 return err_json("rename_failed", &e.to_string());
             }
             format!("{{\"ok\":true,\"path\":{},\"bytes\":{},\"sha256\":{}}}", jstr(&r19_norm_slash(dp)), data.len(), jstr(&sha))
+        }
+        "sync_http" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            r20_sync_http_op(a, &input)
+        }
+        "sync_wire_sanitize" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            r20_sync_wire_sanitize_op(a, &input)
+        }
+        "sync_three_way_merge" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            r20_sync_three_way_merge_op(a, &input)
+        }
+        "sync_kosync_http" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            r20_sync_kosync_http_op(a, &input)
+        }
+        "sync_export_http" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            r20_sync_export_http_op(a, &input)
         }
         _ => err_json("unknown_assist_op", &format!("unknown assist_engine op: {}", op)),
     }

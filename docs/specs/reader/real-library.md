@@ -425,3 +425,10 @@ native 结果先绑定局部变量再传入多参数 helper；当前 VM 在嵌�
 - 授权文件夹导入（`source_folders.at`）、OPDS/Calibre 下载（`source_opds.at`）、网页剪藏 EPUB（`source_web.at`）与 LocalSend 接收确认（`source_transfers.at`）全部汇入既有 `library.import_book_named_json` 事务与去重规则；AutoDown 书包目录传 `source_name = ""` 以保持整包单书导入，绝不拆分章节。
 - `library.data_dir()` 解析顺序升级为：`AUTO_READER_DATA` 环境变量 > 经验证的 `~/.autoreader-root.json`（要求 `migrated_verified == true` 且目标目录存在 `restore-verified.json` 或 `library.json`）> 默认 `~/.autoreader`（或 `./.autoreader-data`）。`data_dir_info_json()` 公开 `env_override` 状态，防止环境变量激活时发生虚假迁移。
 - 整库备份与隔离恢复使用 `reader-backup/v1` ZIP 与相对 `managed_path` 重写（详规见 [sources-and-backup.md](sources-and-backup.md)），禁止用普通导入重建整库 ID，也不以单文件 `.bak` 冒充整库恢复。
+
+
+## READER-020 SD-01 副本映射、离线发件队列与损坏索引同步门禁
+
+- 跨设备同步（详规见 [sync-and-integrations.md](sync-and-integrations.md)）在 `<data>/sync-v1/` 维护独立于 `library.json` 的副本映射（`replica-map.json`）、持久化发件队列（`journal.json`）、按 `(target_id, account_epoch)` 隔离的连续游标（`cursors.json`）以及版本化批注墓碑（`ann-tombstones.json`）。
+- 同步启动前强制执行 `sync_check_library_intact()`；若 `<data>/library.json` 损坏或版本号不符，立即以 `corrupt_index` 中止且零远端 `PUT`。
+- 远端书籍拉取一律经暂存目录与 `import_book_named_json` 事务发布，受管副本与源件 SHA-256 一致；远端移除后在 `replica-map.json` 置 `remote_deleted_paused: true`，本机原件保留且后续同步不自动回传。

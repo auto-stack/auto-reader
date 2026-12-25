@@ -1,0 +1,192 @@
+use auto.json: JsonValue
+// sync_merge.at — READER-020 T-03 冲突账本、三方合并决议与锚点核验。
+// 双边进度冲突绝不按百分比/时钟自动决胜；决议前复查双方修订号，防陈旧覆盖。
+
+use pathx: join, mkdirs
+use library: write_with_backup, book_json, get_reading_json, put_reading_json
+use sync_wire: sync_root_dir, sync_err
+
+fn conflicts_path() str { return join(sync_root_dir(), "conflicts.json") }
+
+fn conf_obj_json(it JsonValue) str {
+    var cid str = ""
+    var tid str = ""
+    var bid str = ""
+    var kind str = "progress"
+    var lrev str = ""
+    var rrev str = ""
+    var ljson str = "{}"
+    var rjson str = "{}"
+    var st str = "open"
+    var res str = ""
+    var ua int = 0
+    try { cid = "" + it.conflict_id } catch { }
+    try { tid = "" + it.target_id } catch { }
+    try { bid = "" + it.book_id } catch { }
+    try { kind = "" + it.kind } catch { }
+    try { lrev = "" + it.local_rev } catch { }
+    try { rrev = "" + it.remote_rev } catch { }
+    try { ljson = json.encode(it.local) } catch { }
+    try { rjson = json.encode(it.remote) } catch { }
+    try { st = "" + it.state } catch { }
+    try { res = "" + it.resolution } catch { }
+    try { ua = it.updated_at } catch { }
+    return "{\"conflict_id\":" + json.encode(cid) + ",\"target_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode(bid) + ",\"kind\":" + json.encode(kind) + ",\"local_rev\":" + json.encode(lrev) + ",\"remote_rev\":" + json.encode(rrev) + ",\"local\":" + ljson + ",\"remote\":" + rjson + ",\"state\":" + json.encode(st) + ",\"resolution\":" + json.encode(res) + ",\"updated_at\":" + ua.to_string() + "}"
+}
+
+pub fn sync_conflicts_list_json(book_id str) str {
+    let p str = conflicts_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"conflicts\":[]}" }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.conflicts {
+            let b str = "" + it.book_id
+            if book_id == "" || b == book_id {
+                if n > 0 { items = items + "," }
+                items = items + conf_obj_json(it)
+                n = n + 1
+            }
+        }
+    } catch { return sync_err("corrupt_conflicts", "conflicts.json unreadable") }
+    return "{\"ok\":true,\"conflicts\":[" + items + "]}"
+}
+
+pub fn sync_conflict_record(target_id str, book_id str, kind str, local_rev str, remote_rev str, local_json str, remote_json str) str {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = conflicts_path()
+    var cid str = "cf-" + str.uuid()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    let now int = time.now_sec()
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.conflicts {
+                if n > 0 { items = items + "," }
+                if ("" + it.target_id) == target_id && ("" + it.book_id) == book_id && ("" + it.kind) == kind && ("" + it.state) == "open" {
+                    try { cid = "" + it.conflict_id } catch { }
+                    items = items + "{\"conflict_id\":" + json.encode(cid) + ",\"target_id\":" + json.encode(target_id) + ",\"book_id\":" + json.encode(book_id) + ",\"kind\":" + json.encode(kind) + ",\"local_rev\":" + json.encode(local_rev) + ",\"remote_rev\":" + json.encode(remote_rev) + ",\"local\":" + local_json + ",\"remote\":" + remote_json + ",\"state\":\"open\",\"resolution\":\"\",\"updated_at\":" + now.to_string() + "}"
+                    replaced = true
+                } else {
+                    items = items + conf_obj_json(it)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + "{\"conflict_id\":" + json.encode(cid) + ",\"target_id\":" + json.encode(target_id) + ",\"book_id\":" + json.encode(book_id) + ",\"kind\":" + json.encode(kind) + ",\"local_rev\":" + json.encode(local_rev) + ",\"remote_rev\":" + json.encode(remote_rev) + ",\"local\":" + local_json + ",\"remote\":" + remote_json + ",\"state\":\"open\",\"resolution\":\"\",\"updated_at\":" + now.to_string() + "}"
+    }
+    let _w int = write_with_backup(p, "{\"version\":1,\"conflicts\":[" + items + "]}")
+    return cid
+}
+
+fn sync_save_conflict_state(cid str, new_state str, resolution str) int {
+    let p str = conflicts_path()
+    if !fs.exists(p) { return 1 }
+    var items str = ""
+    var n int = 0
+    let now int = time.now_sec()
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.conflicts {
+            if n > 0 { items = items + "," }
+            if ("" + it.conflict_id) == cid {
+                items = items + "{\"conflict_id\":" + json.encode(cid) + ",\"target_id\":" + json.encode("" + it.target_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"kind\":" + json.encode("" + it.kind) + ",\"local_rev\":" + json.encode("" + it.local_rev) + ",\"remote_rev\":" + json.encode("" + it.remote_rev) + ",\"local\":" + json.encode(it.local) + ",\"remote\":" + json.encode(it.remote) + ",\"state\":" + json.encode(new_state) + ",\"resolution\":" + json.encode(resolution) + ",\"updated_at\":" + now.to_string() + "}"
+            } else {
+                items = items + conf_obj_json(it)
+            }
+            n = n + 1
+        }
+    } catch { return 1 }
+    return write_with_backup(p, "{\"version\":1,\"conflicts\":[" + items + "]}")
+}
+
+pub fn sync_conflict_resolve_json(conflict_id str, choice str, expected_local_rev str, expected_remote_rev str) str {
+    let p str = conflicts_path()
+    if !fs.exists(p) { return sync_err("conflict_not_found", "conflict not found") }
+    var found bool = false
+    var bid str = ""
+    var kind str = ""
+    var cur_lrev str = ""
+    var cur_rrev str = ""
+    var rem_json str = "{}"
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.conflicts {
+            if ("" + it.conflict_id) == conflict_id {
+                found = true
+                bid = "" + it.book_id
+                kind = "" + it.kind
+                cur_lrev = "" + it.local_rev
+                cur_rrev = "" + it.remote_rev
+                rem_json = json.encode(it.remote)
+            }
+        }
+    } catch { return sync_err("corrupt_conflicts", "conflicts.json unreadable") }
+    if !found { return sync_err("conflict_not_found", "conflict not found") }
+    if expected_local_rev != "" && expected_local_rev != cur_lrev {
+        return sync_err("revision_changed", "local revision changed since conflict opened")
+    }
+    if expected_remote_rev != "" && expected_remote_rev != cur_rrev {
+        return sync_err("revision_changed", "remote revision changed since conflict opened")
+    }
+    let ch_s str = choice.trim().lower()
+    if ch_s == "defer" {
+        return "{\"ok\":true,\"conflict_id\":" + json.encode(conflict_id) + ",\"state\":\"open\",\"resolution\":\"deferred\"}"
+    }
+    if ch_s == "keep_local" {
+        let _w int = sync_save_conflict_state(conflict_id, "resolved", "keep_local")
+        return "{\"ok\":true,\"conflict_id\":" + json.encode(conflict_id) + ",\"state\":\"resolved\",\"resolution\":\"keep_local\"}"
+    }
+    if ch_s == "take_remote" {
+        if kind == "progress" {
+            let bj str = book_json(bid)
+            if bj == "" { return sync_err("book_not_found", "book missing locally") }
+            let bk = json.parse(bj)
+            var max_ch int = 0
+            try { max_ch = bk.chapter_count } catch { }
+            let rem = json.parse(rem_json)
+            var rch int = 1
+            var rpi int = 0
+            var rhash str = "sig1:1:1"
+            var rtext str = ""
+            try { rch = rem.chapter_number } catch { }
+            try { rpi = rem.paragraph_index } catch { }
+            try { rhash = "" + rem.para_hash } catch { }
+            try { rtext = "" + rem.para_text } catch { }
+            if rch < 1 || (max_ch > 0 && rch > max_ch) {
+                let _w int = sync_save_conflict_state(conflict_id, "needs_relocate", "invalid_remote_anchor")
+                return sync_err("needs_relocate", "remote chapter/page anchor is out of bounds")
+            }
+            if rhash == "" { rhash = "sig1:1:1" }
+            var lfont str = "medium"
+            var lline str = "comfy"
+            let lr_raw str = get_reading_json(bid)
+            if lr_raw != "" {
+                try {
+                    let lr = json.parse(lr_raw)
+                    var lf str = ""
+                    var ll str = ""
+                    try { lf = "" + lr.font_size } catch { }
+                    try { ll = "" + lr.line_height } catch { }
+                    if lf != "" { lfont = lf }
+                    if ll != "" { lline = ll }
+                } catch { }
+            }
+            let payload str = "{\"book_id\":" + json.encode(bid) + ",\"chapter_number\":" + rch.to_string() + ",\"paragraph_index\":" + rpi.to_string() + ",\"para_hash\":" + json.encode(rhash) + ",\"font_size\":" + json.encode(lfont) + ",\"line_height\":" + json.encode(lline) + ",\"updated_at\":" + time.now_sec().to_string() + "}"
+            let pr_raw str = put_reading_json(bid, payload, rtext, "")
+            let pr = json.parse(pr_raw)
+            if pr.ok != true {
+                return pr_raw
+            }
+        }
+        let _w int = sync_save_conflict_state(conflict_id, "resolved", "take_remote")
+        return "{\"ok\":true,\"conflict_id\":" + json.encode(conflict_id) + ",\"state\":\"resolved\",\"resolution\":\"take_remote\"}"
+    }
+    return sync_err("invalid_choice", "choice must be keep_local, take_remote, or defer")
+}

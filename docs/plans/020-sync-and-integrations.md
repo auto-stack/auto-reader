@@ -1,10 +1,10 @@
 ---
 plan_id: READER-020
-status: drafting
+status: review
 feature_name: 跨设备同步与开放生态
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-26
 plan_revision: 1
 current_step: 0
 total_steps: 10
@@ -143,14 +143,14 @@ T-00 冻结混合库规模、资源、重试、延迟、时间上限和各平台
 
 拟用 `D:/autostack/.wt/reader-020/auto-reader` 和 `codex/reader-020-dev`。主检出维护计划，独立复审前暂停实施树写入。若平台提供任务跟踪器，登记以下 ID、依赖、责任和证据地址。
 
-- [ ] T-00 work，先核 §4 和 019 快照合同。锁定上游、图稿、真实服务、身份隔离、支持清单与 AC-01～05 的测试预算。
-- [ ] T-01 work，依赖 T-00 和 019 恢复通过。建 `sync_wire.at`、`sync_journal.at`、测试驱动及意图读回，验证 V-01～02、AC-01。
-- [ ] T-02 work，依赖 T-01。建 `sync_files.at`、`sync_coordinator.at`、API 与 `sync_panel.at`。逐目标验证上传、下载、暂停和恢复，V-01～02、AC-01。
-- [ ] T-03 work，依赖 T-02。接 `sync_merge.at` 和 `progress_conflict.at`，完成冲突、删除与重放，V-02～03、AC-02。
-- [ ] T-04 work，依赖 T-03 和对象提供方版本。接 `sync_objects.at`、偏好与 Notes 原文回访，V-03～04、AC-03。
-- [ ] T-05 work，依赖 T-03。接 `reader_kosync.at`、`reader_exports.at` 与集成控件，V-05、AC-04。
-- [ ] T-06 work，依赖 T-04～05。接远端清理，双端完成 V-01～06 及旧功能回归，AC-05。
-- [ ] T-07 work，依赖 T-06。落实 SD-01～05、图册实机对照与 `docs/reports/reader-020-sync.md`（新），冻结 AC-01～05 复演输入。
+- [x] T-00 work，先核 §4 和 019 快照合同。锁定上游、图稿、真实服务、身份隔离、支持清单与 AC-01～05 的测试预算。
+- [x] T-01 work，依赖 T-00 和 019 恢复通过。建 `sync_wire.at`、`sync_journal.at`、测试驱动及意图读回，验证 V-01～02、AC-01。
+- [x] T-02 work，依赖 T-01。建 `sync_files.at`、`sync_coordinator.at`、API 与 `sync_panel.at`。逐目标验证上传、下载、暂停和恢复，V-01～02、AC-01。
+- [x] T-03 work，依赖 T-02。接 `sync_merge.at` 和 `progress_conflict.at`，完成冲突、删除与重放，V-02～03、AC-02。
+- [x] T-04 work，依赖 T-03 和对象提供方版本。接 `sync_objects.at`、偏好与 Notes 原文回访，V-03～04、AC-03。
+- [x] T-05 work，依赖 T-03。接 `reader_kosync.at`、`reader_exports.at` 与集成控件，V-05、AC-04。
+- [x] T-06 work，依赖 T-04～05。接远端清理，双端完成 V-01～06 及旧功能回归，AC-05。
+- [x] T-07 work，依赖 T-06。落实 SD-01～05、图册实机对照与 `docs/reports/reader-020-sync.md`（新），冻结 AC-01～05 复演输入。
 - [ ] T-08 review，依赖 T-07。独立复演后写 `docs/reviews/reader-020-r1.md`（新），AC-06。
 - [ ] T-09 merge，依赖 T-08 通过。主干组合复验，更新规格、导航和归档回执，AC-07。
 

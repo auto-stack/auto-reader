@@ -1,0 +1,96 @@
+use auto.json: JsonValue
+// reader_kosync.at — READER-020 T-05 KOReader Sync 双向进度同步（仅限可逆 EPUB 定位）。
+
+use pathx: join, mkdirs
+use library: write_with_backup, book_json, get_reading_json, put_reading_json
+use assist_common: ac_engine
+use source_opds: host_cred_set, host_cred_get_json
+use sync_wire: sync_root_dir, sync_err
+
+fn ko_path() str { return join(sync_root_dir(), "kosync.json") }
+
+pub fn kosync_config_get_json() str {
+    let p str = ko_path()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"configured\":false,\"url\":\"\",\"username\":\"\",\"enabled\":false}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var en_s str = "false"
+        if d.enabled == true { en_s = "true" }
+        return "{\"ok\":true,\"configured\":true,\"url\":" + json.encode("" + d.url) + ",\"username\":" + json.encode("" + d.username) + ",\"enabled\":" + en_s + "}"
+    } catch { return sync_err("corrupt_kosync", "kosync.json unreadable") }
+}
+
+pub fn kosync_config_set_json(url str, username str, auth_key str, enabled bool) str {
+    let u str = url.trim()
+    if u != "" && !u.starts_with("http://") && !u.starts_with("https://") {
+        return sync_err("invalid_url", "KOSync URL must be http(s)")
+    }
+    let _md int = mkdirs(sync_root_dir())
+    if auth_key != "" {
+        host_cred_set("kosync-default", username, "", auth_key)
+    }
+    var en_s str = "false"
+    if enabled { en_s = "true" }
+    let rec str = "{\"version\":1,\"url\":" + json.encode(u) + ",\"username\":" + json.encode(username) + ",\"cred_ref\":\"kosync-default\",\"enabled\":" + en_s + "}"
+    let _w int = write_with_backup(ko_path(), rec)
+    return kosync_config_get_json()
+}
+
+pub fn kosync_push_json(book_id str) str {
+    let p str = ko_path()
+    if !fs.exists(p) { return sync_err("kosync_not_configured", "KOSync not configured") }
+    let cfg = json.parse(fs.read_text(p))
+    if cfg.enabled != true { return sync_err("kosync_disabled", "KOSync disabled") }
+    let bj str = book_json(book_id)
+    if bj == "" { return sync_err("book_not_found", "book not found") }
+    let bk = json.parse(bj)
+    let fmt str = "" + bk.format
+    let pr_raw str = get_reading_json(book_id)
+    if pr_raw == "" { return sync_err("no_progress", "no local reading progress") }
+    let pr = json.parse(pr_raw)
+    var ch int = 0
+    var pi int = 0
+    try { ch = pr.chapter_number } catch { }
+    try { pi = pr.paragraph_index } catch { }
+    let conv_r = json.parse(ac_engine("sync_kosync_http", "" + cfg.url, "{\"action\":\"to_ko\",\"format\":" + json.encode(fmt) + ",\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + "}"))
+    if conv_r.ok != true { return json.encode(conv_r) }
+    let cr = json.parse(host_cred_get_json("kosync-default"))
+    var cc int = 1
+    try { cc = bk.chapter_count } catch { }
+    if cc < 1 { cc = 1 }
+    let pct_num int = (ch * 100) / cc
+    var req str = "{\"action\":\"put\",\"auth_user\":" + json.encode("" + cfg.username)
+    req = req + ",\"auth_key\":" + json.encode("" + cr.bearer)
+    req = req + ",\"document\":" + json.encode("" + bk.source_hash)
+    req = req + ",\"progress\":" + json.encode("" + conv_r.progress)
+    req = req + ",\"percentage\":" + pct_num.to_string() + ",\"device\":\"auto-reader\"}"
+    return ac_engine("sync_kosync_http", "" + cfg.url, req)
+}
+
+pub fn kosync_pull_json(book_id str) str {
+    let p str = ko_path()
+    if !fs.exists(p) { return sync_err("kosync_not_configured", "KOSync not configured") }
+    let cfg = json.parse(fs.read_text(p))
+    if cfg.enabled != true { return sync_err("kosync_disabled", "KOSync disabled") }
+    let bj str = book_json(book_id)
+    if bj == "" { return sync_err("book_not_found", "book not found") }
+    let bk = json.parse(bj)
+    let cr = json.parse(host_cred_get_json("kosync-default"))
+    var req str = "{\"action\":\"get\",\"auth_user\":" + json.encode("" + cfg.username)
+    req = req + ",\"auth_key\":" + json.encode("" + cr.bearer)
+    req = req + ",\"document\":" + json.encode("" + bk.source_hash) + "}"
+    let res = json.parse(ac_engine("sync_kosync_http", "" + cfg.url, req))
+    if res.ok != true { return json.encode(res) }
+    let xp str = "" + res.body.progress
+    let back = json.parse(ac_engine("sync_kosync_http", "" + cfg.url, "{\"action\":\"from_ko\",\"progress\":" + json.encode(xp) + "}"))
+    if back.ok != true { return json.encode(back) }
+    var ch int = 1
+    var pi int = 0
+    try { ch = back.chapter_number } catch { }
+    try { pi = back.paragraph_index } catch { }
+    let pld str = "{\"book_id\":" + json.encode(book_id) + ",\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + ",\"para_hash\":\"sig1:1:1\",\"font_size\":\"medium\",\"line_height\":\"comfy\",\"updated_at\":" + time.now_sec().to_string() + "}"
+    let _wr str = put_reading_json(book_id, pld, "", "")
+    return "{\"ok\":true,\"book_id\":" + json.encode(book_id) + ",\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + ",\"progress\":" + json.encode(xp) + "}"
+}
