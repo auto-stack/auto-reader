@@ -766,12 +766,15 @@ fn as_book_hash_of(bid str) str {
     }
 }
 
-fn ann_pass(kind str, color str, fk str, fc str) bool {
+fn ann_pass(kind str, color str, ch int, fk str, fc str, fch str, cur int) bool {
     if fk != "all" {
         if kind != fk { return false }
     }
     if fc != "all" {
         if color != fc { return false }
+    }
+    if fch == "current" {
+        if ch != cur { return false }
     }
     return true
 }
@@ -804,7 +807,7 @@ fn nb_tab_remove(tabs List, nid str) List {
 
 widget reading_page {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str) }
+    msg { Init, AdLoad(str, str, str), AdSelected(str), AdRead, AdStudy, AdChoose(str), AdStep(int), AdSave, AdMark(str), AdRevisit(str, str, str), Back, PrevChapter, NextChapter, ToggleToc, SelectChapter(int), TapParagraph(int), ToggleSearch, DoSearch, ToggleAnns, ToggleStyle, SetLayout(str), SetTheme(str), JumpTo(int, int), JumpLink(int, int), SearchInput(str), QuoteInput(str), OccInput(str), CommentInput(str), TagsInput(str), AnnDelete(str), OpenAnnDialog(int), AnnKind(str), AnnSubmit, AnnCancel, DoExport, NoOp, SetFontSize(str), SetLineHeight(str), SaveReadingStyle, SetFlow(str), SelAnnotate, AnnRevisit(str), ToggleFp, FpSeed, FpDraftEdit(str), FpCreateSubmit(str), FpListLoad, FpEditStart(str), FpEditDraft(str), FpEditSubmit(str), FpRebase, FpRevisit(str), PrefScope(str), PrefInt(str, int), PrefToggle(str), PrefEnum(str, str), PrefReset(str), PrefFontLoad, PrefFontImport, NativeFontAccepted(str), NativeFontCancelled, FontPick(str), FontRemove(str), OpenViewer(int), ImgNav(int), ImgZoom(int), ImgSave, ImgClose, ToggleHelp, NbQueryInput(str), NbSearch, NbMore, NbTagInput(str), NbTagsSave, NbDelete, NbRestore, DualInput(str), DualStart, DualStop, FocusCmd(str), AssistToggle, AssistCloseOnly, AssistTab(str), AssistWordIn(str), AssistQaIn(str), AssistTtsSleepSecIn(str), AssistLookupIn, AssistLookupSel, AssistSugPick(str), AssistContextIn, AssistTrSelAction, AssistAddVocab, AssistNotePrevFromLookup, AssistNoteConfirm, AssistNoteRetry, AssistNoteCancel, AssistPronPlay, AssistBiToggle, AssistBiRetry, AssistQaAsk, AssistQaExpandAsk, AssistQaExpandConfirm, AssistQaCiteJump(str), AssistTtsStartSel, AssistTtsStartFirst, AssistTtsToggle, AssistTtsPrev, AssistTtsNext, AssistTtsStop, AssistTtsRateCycle, AssistTtsSetSleep, AssistTtsSleepSent, AssistTtsRestore, AssistTtsSrcCycle, AssistTtsVoicePick(str), AssistTtsDownloadCh, AssistTtsRefreshState, AssistVocabReload, AssistVocabNext, AssistVocabReveal, AssistVocabGrade(str), AssistVocabRevisit, AssistVocabNotePrev, AssistTtsSpeakWord, AnnFilterKind, AnnFilterStyle, AnnClearAsk, AnnClearCancel, AnnClearConfirm, AnnPrevNext(int), DoExchangePreview, DoExchangeImport(str), NbTabOpen(str), NbTabClose(str), AnnFilterCh }
 
     model {
         var book_id int = 0
@@ -900,6 +903,7 @@ widget reading_page {
         var ann_note str = ""     // 抽屉级提示（导出/错误）
         var ann_filter_kind str = "all"
         var ann_filter_color str = "all"
+        var ann_filter_ch str = "all"
         var ann_clear_confirm bool = false
         var ann_clear_count int = 0
         var ann_cursor int = -1
@@ -1471,6 +1475,11 @@ widget reading_page {
                                 text f"颜色：${.ann_filter_color}" {}
                             }
                             button {
+                                onclick: .AnnFilterCh
+                                style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
+                                text f"章：${.ann_filter_ch}" {}
+                            }
+                            button {
                                 onclick: .AnnPrevNext(-1)
                                 style: "px-2 py-1 text-xs border border-border rounded-lg hover:bg-accent"
                                 text "上一条" {}
@@ -1535,7 +1544,7 @@ widget reading_page {
                             text "（暂无注释——点击段落后再点「＋ 注释」创建）" { style: "text-sm text-muted-foreground px-2 py-2" }
                         } else {
                             for a in .anns {
-                                if ann_pass(a.kind, a.style_color, .ann_filter_kind, .ann_filter_color) {
+                                if ann_pass(a.kind, a.style_color, a.chapter_number, .ann_filter_kind, .ann_filter_color, .ann_filter_ch, .chapter_num) {
                                 col {
                                     style: "items-start gap-1 px-2 py-2 rounded-lg border border-border/60"
                                     row {
@@ -5725,6 +5734,13 @@ widget reading_page {
             if .ann_filter_color == "green" { .ann_filter_color = "blue"; return }
             if .ann_filter_color == "blue" { .ann_filter_color = "violet"; return }
             .ann_filter_color = "all"
+        }
+        .AnnFilterCh -> {
+            if .ann_filter_ch == "all" {
+                .ann_filter_ch = "current"
+            } else {
+                .ann_filter_ch = "all"
+            }
         }
         .AnnPrevNext(d int) -> {
             if .anns.len() == 0 { return }
