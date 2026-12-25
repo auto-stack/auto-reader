@@ -167,3 +167,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - Vue 冒烟：2 条歧义 `a` entries → preview 歧义 2 → 点第一条候选 → 仍需人工匹配且候选按钮仍在 → 点第二条候选 → 「人工匹配导入完成：已导入 2 条」→ API annotations 两条 ('highlight','a','amb one'/'amb two')，pageerrors[]；证据 `docs/plans/evidence/018/t06-exchange-multi-ui-smoke/`。
 - gate-run30（profile vue）12/12 PASS：V-01 4.396s、V-01b 1.710s、V-02 4.117s、V-03 6.380s、V-03b 4.656s、V-04 2.694s、V-04b 4.528s、V-05 2.521s、V-05b 4.082s、V-06 1.934s、V-06b 1.719s、V-07 4.345s，总 43.082s；summary `docs/plans/evidence/018/gate-prelim-r24/`。
 - r1 其余 findings（Jade、PNG/QR、高级搜索、在线元数据、全序 oracle、vm AV 等）仍开放；不宣称 AC-05 闭合。
+
+## 23. 第 44 轮修订：V-01c 有序 oracle（title asc）
+
+- 新 V-01c：前 20 书缩库；set_sort title/none/asc=true；Vue 书架 `共 20 本`；读 DOM 中卡片 id 顺序（仅保留 oracle id）与 `workspace_fixture.expected(selected, sort='title', asc=True)` 全序相等。
+- gate-run31（profile vue）**13/13 PASS**：V-01 4.002s、V-01b 1.596s、V-01c 2.660s、V-02 4.075s、V-03 5.620s、V-03b 4.068s、V-04 2.581s、V-04b 4.494s、V-05 1.948s、V-05b 3.302s、V-06 1.794s、V-06b 1.551s、V-07 4.926s，总 42.617s；summary `docs/plans/evidence/018/gate-prelim-r25/`。
+- 只覆盖 title asc；其他排序键/方向、批量 lifecycle、撤销、冷重启测时仍未覆盖；AC-01 未闭合。
