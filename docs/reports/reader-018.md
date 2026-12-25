@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 73 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run55（23/23，86.964s；含 V-01i restore 前 catalog+trash snapshot 双预检与两种故障→修复→重试 gate）；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run54（23/23，85.311s）与 r3 focused replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`；r3 验证 V-04c 章/段、V-05c Notes UI 搜索+next_cursor、V-06c 手动冲突/候选、V-01e–j 排序与生命周期/跨页 gate，并指出 restore 失败路径问题；现已加 V-01i catalog/trash 两种 fault+retry）。修复见 §19–§48；仍未修的 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
+> **最新速览（第 74 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run56（23/23，82.720s；含 import 侧错书负例与 V-04c label 纠正）；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run55（23/23，86.964s）与 r3 focused replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`）。之后补 V-01e–j 排序/生命周期/跨页、V-04c 章/段、V-05c Notes UI+next_cursor、V-06c 手动冲突/候选、V-01i fault/retry；修复见 §19–§49；仍未修的 findings 见 §19/§25/r2/r3。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -332,3 +332,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 占用=0 时测一次（`measure_v01_perf.py`，1000 书 fixture；无 SLA、非 gate 时限断言）：backend startup 0.2547s；cold books 0.0792 / warm median 0.0853s；cold/warm catalog 0.0604/0.0576s；view-extras 0.6584/0.9854s；shelves 0.0046/0.0038s；index build 4.0212s；search cold 0.5524/warm 0.5573s（total/searched_books=1000）；peak RSS 20.94MB；单次共享机器、噪声明显。
 - evidence `docs/plans/evidence/018/perf-v01-r1/summary.json`；补上测量记录但**不声明预算通过**，不加入永久 gate；仍然需要稳定多轮/预算裁决定义才能作性能接受。
 - r1/r2/r3 其他 findings 仍开放。
+
+## 49. 第 74 轮修订：import 侧错书负例 + V-04c 标签纠正
+
+- V-06 增 import 直测：空 title payload 与 Wrong Author payload 经 `/api/library/annotation-exchange/import` 同样 ok:false（错误含 title missing/author），annotations 仍为 2；确认 preview 与 import 双门一致。V-06 单叶 PASS 1.124s。
+- V-04c checked label `chapter-paragraph-move-new-id-survives` 更正为 `paragraph-move-new-id-survives`（仅证明 paragraph 0→1，不夸称 chapter move）。
+- gate-run56（profile vue）**23/23 PASS**：V-01 4.029s、V-01b 1.598s、V-01c 2.933s、V-01d 5.055s、V-01e 4.435s、V-01f 3.516s、V-01g 3.551s、V-01h 3.365s、V-01i 2.009s、V-01j 4.307s、V-02 4.077s、V-03 5.755s、V-03b 3.890s、V-04 2.494s、V-04b 4.496s、V-04c 4.703s、V-05 1.922s、V-05b 3.129s、V-05c 4.654s、V-06 1.855s、V-06b 1.725s、V-06c 5.073s、V-07 4.149s，总 82.720s；summary `docs/plans/evidence/018/gate-prelim-r46/`。
+- 残余：错书 equal-title/same-author 仍无 unique provenance、该标签纠错不补 chapter move 测试；其它 r1 findings 未修。
