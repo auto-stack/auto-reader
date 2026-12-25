@@ -69,3 +69,8 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - gate 增 **V-01b** 叶（`tests/product/verify_library_notebook.py`）：1000 书、同规则两个 exclusive 9 与 20 + 常规规则；断言高优先=total、低优先=0、常规=total、exclusive union 无重叠。gate-run11（profile vue）**8/8 PASS**：V-01 4.339s、V-01b 5.027s、V-02 3.935s、V-03 5.831s、V-04 2.226s、V-05 1.911s、V-06 4.750s、V-07 4.358s，总 32.377s；summary 在 `docs/plans/evidence/018/gate-prelim-r8/`。
 - 已修 V-07 checked 标签错误（原 `vue-shelves-1000` 实际是 3 书缩库）→ `vue-shelves-shrunk-3`；V-07 截图仍仅固化的 r2 目录有，r5/r7/r8 的 summary 不冒充有截图。本报告 §3 的 gate-run7 数字保留为历史，**最新为 gate-run11**。
 - 审计仍列出的未闭合项保持有效：V-01 无独立全序 oracle/批量状态/删除恢复/冷重启；V-02 metadata 仅 happy path 且无最终构建像素/负例；V-03 API-only 无 Notes 授权与点击；V-04 无范围替代等；V-05 永久 gate 仅 synthetic note ID，真实 Notes smoke 是 scratch；V-06 无重放/错书/截断/手动选择/位图；vm 真 AV 未做。不得以 gate 通过替代 AC 结论。
+
+## 7. 第 27 轮修订：V-02 负例/不变量补强
+
+- V-02 增补：batch-refresh apply 后 b1 的 override `人工丛书`/cover_hidden 保留、parsed 仍星河；`export-original` 的 sha 等于 `managed_path` 源文件 sha（原件未被导出修改）；不存在书 refresh 返回 ok:false、metadata bytes 不变；把 metadata 写坏为 `{not-json` 后 GET/save 都拒绝且 bytes 保持，复原后 GET 正常。
+- 最新 gate-run12（profile vue）**8/8 PASS**：V-01 4.475s、V-01b 4.702s、V-02 3.999s、V-03 5.616s、V-04 2.258s、V-05 1.946s、V-06 4.730s、V-07 4.390s，总 32.116s；summary `docs/plans/evidence/018/gate-prelim-r9/`。§6 的审计未尽项仍全部保留；本节不改变“gate 通过 ≠ AC 通过”。
