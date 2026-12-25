@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 60 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run44（17/17，62.421s，含手动匹配冲突策略切换与 V-06c replace 场景）。此前 gate-run42（17/17，62.498s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择与手动冲突覆盖；修复见 §19–§36；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 62 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run45（17/17，64.382s，含选后移除同 index 候选按钮、V-06c 重复选择防回归）。此前 gate-run44（17/17，62.421s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择/冲突覆盖/候选移除；修复见 §19–§37；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -253,3 +253,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - Smoke：首轮 2 条歧义累计选择导入 amb one/amb two 后，第二轮同 ext ids、notes 改 UPDATED 触发 conflict → 点「人工冲突：覆盖」→ 选 idx0/idx1 → API comments 均变 UPDATED（覆盖生效）；pageerrors[]；截图 `multi-choice-replace.png`。
 - V-06c 永久 gate 追加同一第二 pass；gate-run44（profile vue）**17/17 PASS**：V-01 4.337s、V-01b 1.595s、V-01c 2.573s、V-01d 4.754s、V-02 3.986s、V-03 5.944s、V-03b 4.060s、V-04 2.737s、V-04b 4.592s、V-04c 4.713s、V-05 2.067s、V-05b 3.403s、V-05c 4.810s、V-06 1.941s、V-06b 1.573s、V-06c 5.115s、V-07 4.221s，总 62.421s；summary `docs/plans/evidence/018/gate-prelim-r35/`。
 - 残余：重复选同 index 仍 last-wins 无提示；AC-05 未闭合，其余 r1 findings 仍开放。
+
+## 37. 第 62 轮修订：选后移除同 index 候选按钮，防重复 last-wins
+
+- `.DoExchangeManual` 在追加 ex_choices 后过滤 `.ex_manual`（保留 `cix != idx`）：选中条目的候选按钮消失，其他待选条目候选仍在；防止再次点击同 index 追加第二个 choice（旧行为 last-wins 无提示）。
+- V-06c 增断言：预览时 `选第 0 条` 存在；第一次选择后 `仍需人工匹配` 且 `选第 1 条` 存在、`选第 0 条` 计数为 0；第二次选择成功。外部 rustc/cargo 16→8→0 有界等待后 rebuild 919.3s（重负载），smoke PASS。
+- gate-run45（profile vue）**17/17 PASS**：V-01 4.269s、V-01b 1.613s、V-01c 2.653s、V-01d 5.290s、V-02 3.923s、V-03 6.130s、V-03b 4.188s、V-04 2.790s、V-04b 4.737s、V-04c 4.942s、V-05 1.938s、V-05b 4.033s、V-05c 5.044s、V-06 1.888s、V-06b 1.643s、V-06c 5.164s、V-07 4.137s，总 64.382s；summary `docs/plans/evidence/018/gate-prelim-r36/`。
+- r1 #11 的重复选择/冲突策略残余已永久 gate 覆盖；AC-05 仍缺 PNG/QR/OS 深链等，未闭合；其他 r1 findings 仍开放。
