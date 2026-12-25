@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 49 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run36（14/14，52.087s，含 V-05b stale-conflict/Notes search、V-01c/d 有序 oracle 及 V-01d 五个 asc/desc 场景）。gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 分别保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过（summary `gate-prelim-r28`）。独立 **r1 full review** verdict `needs_fix`（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；独立 **r2 focused re-review**（reviewed_commit `30f4be6…`；`docs/reviews/reader-018-r2.md`）验证了 A–F 修复（V-06b labels、真 Notes 重启/search/stale、title/author 错书部分、多歧义累计选择、V-01c/d 五个有序 oracle、gate-run36），但 final 仍 `needs_fix`。修复见 §19–§27；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 54 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run37（14/14，47.117s；含 range-edit 替代 UI 改动回归）；gate-run36（14/14，52.087s）为上一 pass。gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 分别保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 **r1 full review** verdict `needs_fix`（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；独立 **r2 focused re-review**（reviewed_commit `30f4be6…`；`docs/reviews/reader-018-r2.md`）验证了 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 替代工作流（partial，scratch smoke+gate-run37），修复见 §19–§29；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
