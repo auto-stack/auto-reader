@@ -1,0 +1,250 @@
+use auto.json: JsonValue
+// sync_wire.at — READER-020 T-01 同步根目录、设备 ID、副本映射、索引完整性门禁与允许列表封装。
+// 绝不向远端传递凭据、本机路径、视口尺寸或 Notes 共享正文。
+
+use pathx: join, mkdirs
+use library: data_dir, write_with_backup
+use assist_common: ac_engine
+
+pub fn sync_root_dir() str {
+    return join(data_dir(), "sync-v1")
+}
+
+pub fn sync_staging_dir() str {
+    return join(sync_root_dir(), "staging")
+}
+
+pub fn sync_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+pub fn sync_valid_remote_key(k str) bool {
+    let s str = k.trim()
+    if s == "" || s == "." || s == ".." { return false }
+    if s.contains("/") || s.contains("\\") || s.contains("%") || s.contains("?") || s.contains("#") || s.contains(" ") {
+        return false
+    }
+    if s.contains("..") { return false }
+    let ok_chars str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+    var i int = 0
+    let ln int = s.len()
+    while i < ln {
+        let ch str = s.substr(i, 1)
+        if !ok_chars.contains(ch) { return false }
+        i = i + 1
+    }
+    return true
+}
+
+pub fn sync_valid_rel_path(rel str) bool {
+    let s str = rel.trim()
+    if s == "" { return false }
+    if s.starts_with("/") || s.starts_with("\\") { return false }
+    if s.contains("\\") || s.contains("?") || s.contains("#") { return false }
+    let sl str = s.lower()
+    if sl.contains("..") || sl.contains("%2e") || sl.contains("%2f") || sl.contains("%5c") { return false }
+    return true
+}
+
+pub fn sync_device_id() str {
+    let p str = join(sync_root_dir(), "device-id.txt")
+    if fs.exists(p) {
+        let cur str = fs.read_text(p).trim()
+        if cur != "" { return cur }
+    }
+    let _md int = mkdirs(sync_root_dir())
+    let nid str = "dev-" + str.uuid()
+    let _w int = write_with_backup(p, nid)
+    return nid
+}
+
+pub fn sync_check_library_intact() str {
+    let lp str = join(data_dir(), "library.json")
+    if !fs.exists(lp) {
+        return ""
+    }
+    try {
+        let raw str = fs.read_text(lp)
+        let doc = json.parse(raw)
+        var ver int = 0
+        try { ver = doc.version } catch { return "corrupt_index" }
+        if ver != 1 { return "corrupt_index" }
+        var cnt int = 0
+        for _b in doc.books {
+            cnt = cnt + 1
+        }
+        return ""
+    } catch {
+        return "corrupt_index"
+    }
+}
+
+pub fn sync_wire_sanitize(kind str, raw_json str) str {
+    return ac_engine("sync_wire_sanitize", kind, raw_json)
+}
+
+fn rmap_path() str {
+    return join(sync_root_dir(), "replica-map.json")
+}
+
+fn rmap_obj_json(it JsonValue) str {
+    var tid str = ""
+    var rkey str = ""
+    var bid str = ""
+    var sh str = ""
+    var ed str = ""
+    var fmt str = ""
+    var rdp bool = false
+    var ua int = 0
+    try { tid = "" + it.target_id } catch { }
+    try { rkey = "" + it.remote_key } catch { }
+    try { bid = "" + it.book_id } catch { }
+    try { sh = "" + it.source_hash } catch { }
+    try { ed = "" + it.edition } catch { }
+    try { fmt = "" + it.format } catch { }
+    try { rdp = it.remote_deleted_paused == true } catch { }
+    try { ua = it.updated_at } catch { }
+    var rdp_s str = "false"
+    if rdp { rdp_s = "true" }
+    return "{\"target_id\":" + json.encode(tid) + ",\"remote_key\":" + json.encode(rkey) + ",\"book_id\":" + json.encode(bid) + ",\"source_hash\":" + json.encode(sh) + ",\"edition\":" + json.encode(ed) + ",\"format\":" + json.encode(fmt) + ",\"remote_deleted_paused\":" + rdp_s + ",\"updated_at\":" + ua.to_string() + "}"
+}
+
+pub fn replica_map_get_by_remote(target_id str, remote_key str) str {
+    let p str = rmap_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) == target_id && ("" + it.remote_key) == remote_key {
+                return rmap_obj_json(it)
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn replica_map_get_by_book(target_id str, book_id str) str {
+    let p str = rmap_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) == target_id && ("" + it.book_id) == book_id {
+                return rmap_obj_json(it)
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn replica_map_upsert(target_id str, remote_key str, book_id str, source_hash str, edition str, fmt str, paused bool) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = rmap_path()
+    var rdp_s str = "false"
+    if paused { rdp_s = "true" }
+    let rec str = "{\"target_id\":" + json.encode(target_id) + ",\"remote_key\":" + json.encode(remote_key) + ",\"book_id\":" + json.encode(book_id) + ",\"source_hash\":" + json.encode(source_hash) + ",\"edition\":" + json.encode(edition) + ",\"format\":" + json.encode(fmt) + ",\"remote_deleted_paused\":" + rdp_s + ",\"updated_at\":" + time.now_sec().to_string() + "}"
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.entries {
+                if n > 0 { items = items + "," }
+                if ("" + it.target_id) == target_id && ("" + it.remote_key) == remote_key {
+                    items = items + rec
+                    replaced = true
+                } else {
+                    items = items + rmap_obj_json(it)
+                }
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + rec
+    }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+pub fn sync_replica_purge_target(target_id str) int {
+    let p str = rmap_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) != target_id {
+                if n > 0 { items = items + "," }
+                items = items + rmap_obj_json(it)
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+fn ann_map_path() str { return join(sync_root_dir(), "ann-map.json") }
+
+pub fn sync_ann_map_get(target_id str, book_id str, remote_ann_id str) str {
+    let p str = ann_map_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) == target_id && ("" + it.book_id) == book_id && ("" + it.remote_ann_id) == remote_ann_id {
+                return "" + it.local_ann_id
+            }
+        }
+    } catch { }
+    return ""
+}
+
+pub fn sync_ann_map_set(target_id str, book_id str, remote_ann_id str, local_ann_id str) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = ann_map_path()
+    let rec str = "{\"target_id\":" + json.encode(target_id) + ",\"book_id\":" + json.encode(book_id) + ",\"remote_ann_id\":" + json.encode(remote_ann_id) + ",\"local_ann_id\":" + json.encode(local_ann_id) + "}"
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.entries {
+                if n > 0 { items = items + "," }
+                if ("" + it.target_id) == target_id && ("" + it.book_id) == book_id && ("" + it.remote_ann_id) == remote_ann_id {
+                    items = items + rec
+                    replaced = true
+                } else {
+                    items = items + "{\"target_id\":" + json.encode("" + it.target_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"remote_ann_id\":" + json.encode("" + it.remote_ann_id) + ",\"local_ann_id\":" + json.encode("" + it.local_ann_id) + "}"
+                }
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + rec
+    }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+pub fn sync_ann_map_purge_target(target_id str) int {
+    let p str = ann_map_path()
+    if !fs.exists(p) { return 0 }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) != target_id {
+                if n > 0 { items = items + "," }
+                items = items + "{\"target_id\":" + json.encode("" + it.target_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"remote_ann_id\":" + json.encode("" + it.remote_ann_id) + ",\"local_ann_id\":" + json.encode("" + it.local_ann_id) + "}"
+                n = n + 1
+            }
+        }
+    } catch { return -1 }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}

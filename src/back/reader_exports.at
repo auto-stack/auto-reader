@@ -1,0 +1,197 @@
+use auto.json: JsonValue
+// reader_exports.at — READER-020 T-05 外部单向导出（Readwise/Pagebound/Hardcover/Notion）。
+// 预览零外发；推送须显式确认并按 (service, operation_id) 幂等记录回执；Pagebound 绝不含正文。
+
+use pathx: join, mkdirs
+use library: write_with_backup, book_json
+use annotations: get_annotations_json
+use assist_common: ac_engine
+use source_opds: host_cred_set, host_cred_get_json
+use sync_wire: sync_root_dir, sync_err
+
+fn exp_cfg_path() str { return join(sync_root_dir(), "export-configs.json") }
+fn exp_rcpt_path() str { return join(sync_root_dir(), "export-receipts.json") }
+
+fn valid_export_service(sv str) bool {
+    return sv == "readwise" || sv == "pagebound" || sv == "hardcover" || sv == "notion"
+}
+
+pub fn export_config_list_json() str {
+    let p str = exp_cfg_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"configs\":[]}" }
+    try {
+        let raw str = fs.read_text(p)
+        let _d = json.parse(raw)
+        return raw
+    } catch {
+        return sync_err("corrupt_export_configs", "export-configs.json unreadable")
+    }
+}
+
+pub fn export_config_set_json(service str, url str, token str, enabled bool) str {
+    let sv str = service.trim().lower()
+    if sv != "readwise" && sv != "pagebound" && sv != "hardcover" && sv != "notion" {
+        return sync_err("unsupported_service", "service must be readwise, pagebound, hardcover, or notion")
+    }
+    let u str = url.trim()
+    if u != "" && !u.starts_with("http://") && !u.starts_with("https://") {
+        return sync_err("invalid_url", "export endpoint URL must be http(s)")
+    }
+    let _md int = mkdirs(sync_root_dir())
+    if token != "" {
+        host_cred_set("exp-cred-" + sv, "", "", token)
+    }
+    var en_s str = "false"
+    if enabled { en_s = "true" }
+    let rec str = "{\"service\":" + json.encode(sv) + ",\"url\":" + json.encode(u) + ",\"enabled\":" + en_s + ",\"one_way\":true}"
+    let p str = exp_cfg_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.configs {
+                if n > 0 { items = items + "," }
+                if ("" + it.service) == sv {
+                    items = items + rec
+                    replaced = true
+                } else {
+                    var es2 str = "false"
+                    if it.enabled == true { es2 = "true" }
+                    items = items + "{\"service\":" + json.encode("" + it.service) + ",\"url\":" + json.encode("" + it.url) + ",\"enabled\":" + es2 + ",\"one_way\":true}"
+                }
+                n = n + 1
+            }
+        } catch { return sync_err("corrupt_export_configs", "export-configs.json unreadable") }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + rec
+    }
+    let _w int = write_with_backup(p, "{\"ok\":true,\"version\":1,\"configs\":[" + items + "]}")
+    return "{\"ok\":true,\"config\":" + rec + "}"
+}
+
+fn exp_find_cfg(sv str) str {
+    let p str = exp_cfg_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.configs {
+            if ("" + it.service) == sv {
+                var es str = "false"
+                if it.enabled == true { es = "true" }
+                return "{\"service\":" + json.encode(sv) + ",\"url\":" + json.encode("" + it.url) + ",\"enabled\":" + es + "}"
+            }
+        }
+    } catch { }
+    return ""
+}
+
+fn exp_find_receipt(sv str, op_id str) str {
+    let p str = exp_rcpt_path()
+    if !fs.exists(p) { return "" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.receipts {
+            if ("" + it.service) == sv && ("" + it.operation_id) == op_id {
+                return "{\"service\":" + json.encode(sv) + ",\"operation_id\":" + json.encode(op_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"status\":" + json.encode("" + it.status) + "}"
+            }
+        }
+    } catch { }
+    return ""
+}
+
+fn exp_save_receipt(sv str, op_id str, book_id str, st str) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = exp_rcpt_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.receipts {
+                if n > 0 { items = items + "," }
+                items = items + "{\"service\":" + json.encode("" + it.service) + ",\"operation_id\":" + json.encode("" + it.operation_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"status\":" + json.encode("" + it.status) + "}"
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    if n > 0 { items = items + "," }
+    items = items + "{\"service\":" + json.encode(sv) + ",\"operation_id\":" + json.encode(op_id) + ",\"book_id\":" + json.encode(book_id) + ",\"status\":" + json.encode(st) + "}"
+    return write_with_backup(p, "{\"ok\":true,\"version\":1,\"receipts\":[" + items + "]}")
+}
+
+fn build_export_payload(sv str, book_id str) str {
+    let bj str = book_json(book_id)
+    if bj == "" { return "" }
+    let bk = json.parse(bj)
+    let title str = "" + bk.title
+    let author str = "" + bk.author
+    if sv == "pagebound" {
+        return "{\"title\":" + json.encode(title) + ",\"status\":\"reading\",\"progress_pct\":0}"
+    }
+    let an_d = json.parse(get_annotations_json(book_id))
+    var hl_items str = ""
+    var n int = 0
+    try {
+        for a in an_d.annotations {
+            if n > 0 { hl_items = hl_items + "," }
+            hl_items = hl_items + "{\"text\":" + json.encode("" + a.quote) + ",\"title\":" + json.encode(title) + ",\"author\":" + json.encode(author) + ",\"note\":" + json.encode("" + a.comment) + "}"
+            n = n + 1
+        }
+    } catch { }
+    return "{\"highlights\":[" + hl_items + "]}"
+}
+
+pub fn export_preview_json(service str, book_id str) str {
+    let sv str = service.trim().lower()
+    if !valid_export_service(sv) {
+        return sync_err("unsupported_service", "service must be readwise, pagebound, hardcover, or notion")
+    }
+    let pld str = build_export_payload(sv, book_id)
+    if pld == "" { return sync_err("book_not_found", "book not found") }
+    return "{\"ok\":true,\"service\":" + json.encode(sv) + ",\"one_way\":true,\"preview\":true,\"payload\":" + pld + "}"
+}
+
+pub fn export_push_json(service str, book_id str, operation_id str, confirm bool) str {
+    let sv str = service.trim().lower()
+    if !valid_export_service(sv) {
+        return sync_err("unsupported_service", "service must be readwise, pagebound, hardcover, or notion")
+    }
+    if !confirm {
+        return sync_err("confirmation_required", "explicit confirmation required before external export")
+    }
+    var op_id str = operation_id.trim()
+    if op_id == "" { op_id = "exp-" + str.uuid() }
+    let prev str = exp_find_receipt(sv, op_id)
+    if prev != "" {
+        return "{\"ok\":true,\"idempotent\":true,\"receipt\":" + prev + "}"
+    }
+    let craw str = exp_find_cfg(sv)
+    if craw == "" { return sync_err("service_not_configured", "export service not configured") }
+    let cfg = json.parse(craw)
+    if cfg.enabled != true { return sync_err("service_disabled", "export service disabled") }
+    let pld str = build_export_payload(sv, book_id)
+    if pld == "" { return sync_err("book_not_found", "book not found") }
+    let cr = json.parse(host_cred_get_json("exp-cred-" + sv))
+    var req str = "{\"url\":" + json.encode("" + cfg.url) + ",\"token\":" + json.encode("" + cr.bearer) + ",\"payload\":" + pld + "}"
+    let res = json.parse(ac_engine("sync_export_http", sv, req))
+    if res.ok != true { return json.encode(res) }
+    let sw int = exp_save_receipt(sv, op_id, book_id, "delivered")
+    if sw < 0 { return sync_err("corrupt_export_receipts", "export-receipts.json unreadable") }
+    return "{\"ok\":true,\"service\":" + json.encode(sv) + ",\"operation_id\":" + json.encode(op_id) + ",\"one_way\":true,\"status\":\"delivered\"}"
+}
+
+pub fn export_receipts_json() str {
+    let p str = exp_rcpt_path()
+    if !fs.exists(p) { return "{\"ok\":true,\"receipts\":[]}" }
+    try {
+        let raw str = fs.read_text(p)
+        let _d = json.parse(raw)
+        return raw
+    } catch {
+        return sync_err("corrupt_export_receipts", "export-receipts.json unreadable")
+    }
+}

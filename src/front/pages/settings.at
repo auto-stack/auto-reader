@@ -217,6 +217,27 @@ widget settings {
         var bk_preflight_err str = ""
         var bk_root_info str = ""
         var bk_cache_info str = ""
+        var sy_provider str = "webdav"
+        var sy_url str = ""
+        var sy_account str = "default"
+        var sy_user str = ""
+        var sy_pass str = ""
+        var sy_direction str = "bidirectional"
+        var sy_cat_books bool = true
+        var sy_cat_progress bool = true
+        var sy_cat_anns bool = true
+        var sy_cat_catalog bool = true
+        var sy_cat_prefs bool = false
+        var sy_connect_modal bool = false
+        var sy_disconnect_tid str = ""
+        var sy_targets = []
+        var sy_conflicts = []
+        var sy_status str = "初始关闭 · 选择目标并授权后开始跨设备同步"
+        var ko_url str = ""
+        var ko_user str = ""
+        var ko_status str = "未连接"
+        var rw_url str = ""
+        var rw_status str = "单向导出（预览确认后发送，不写回正文）"
     }
 
     view {
@@ -910,6 +931,263 @@ widget settings {
                 }
             }
 
+            // READER-020: 跨设备同步与外部生态（图 13 + 图 21）
+            col {
+                id: "sync-panel"
+                style: "gap-4 pt-6 border-t border-border"
+                col {
+                    text "跨设备同步与外部服务" { style: "text-xl font-serif font-bold text-foreground" }
+                    text "仅同步允许字段（不含凭据、本机路径、视口尺寸与共享笔记正文）。共享笔记经 Notes 通道管理。" { style: caption_text }
+                }
+                col {
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "同步设置" { style: settings_label }
+                    row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .SyProvider("webdav")
+                            style: if .sy_provider == "webdav" { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            text "WebDAV" {}
+                        }
+                        button {
+                            onclick: .SyProvider("s3")
+                            style: if .sy_provider == "s3" { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            text "S3" {}
+                        }
+                        button {
+                            onclick: .SyProvider("onedrive")
+                            style: if .sy_provider == "onedrive" { "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground" } else { kb_row_btn }
+                            text "OneDrive" {}
+                        }
+                    }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        input {
+                            value: .sy_url
+                            oninput: .SyUrl
+                            placeholder: "同步服务端 URL (http://...)"
+                            style: "flex-1 min-w-[220px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        input {
+                            value: .sy_account
+                            oninput: .SyAccount
+                            placeholder: "账户标识"
+                            style: "w-36 px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                    }
+                    row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .SyDirection("bidirectional")
+                            style: if .sy_direction == "bidirectional" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "双向同步" {}
+                        }
+                        button {
+                            onclick: .SyDirection("push_only")
+                            style: if .sy_direction == "push_only" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "仅上传" {}
+                        }
+                        button {
+                            onclick: .SyDirection("pull_only")
+                            style: if .sy_direction == "pull_only" { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            text "仅下载" {}
+                        }
+                    }
+                    row {
+                        style: "gap-2 items-center flex-wrap"
+                        input {
+                            value: .sy_user
+                            oninput: .SyUser
+                            placeholder: "可选用户名 / Access Key（仅存本机）"
+                            style: "flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        input {
+                            value: .sy_pass
+                            oninput: .SyPass
+                            placeholder: "可选密钥 / 密码（仅存本机）"
+                            style: "flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                    }
+                    row {
+                        style: "gap-2 flex-wrap items-center"
+                        button {
+                            onclick: .SyToggleCat("books")
+                            style: if .sy_cat_books { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            if .sy_cat_books { text "书籍：开" {} } else { text "书籍：关" {} }
+                        }
+                        button {
+                            onclick: .SyToggleCat("progress")
+                            style: if .sy_cat_progress { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            if .sy_cat_progress { text "阅读进度：开" {} } else { text "阅读进度：关" {} }
+                        }
+                        button {
+                            onclick: .SyToggleCat("annotations")
+                            style: if .sy_cat_anns { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            if .sy_cat_anns { text "批注：开" {} } else { text "批注：关" {} }
+                        }
+                        button {
+                            onclick: .SyToggleCat("catalog")
+                            style: if .sy_cat_catalog { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            if .sy_cat_catalog { text "分组：开" {} } else { text "分组：关" {} }
+                        }
+                        button {
+                            onclick: .SyToggleCat("prefs")
+                            style: if .sy_cat_prefs { "px-2.5 py-1 rounded-lg text-xs bg-primary/15 border border-primary/40 text-foreground" } else { kb_row_btn }
+                            if .sy_cat_prefs { text "便携偏好：开" {} } else { text "便携偏好：关" {} }
+                        }
+                    }
+                    row {
+                        style: "gap-2 flex-wrap"
+                        button {
+                            onclick: .SyConnectAsk
+                            style: "px-3 py-2 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+                            text "连接同步目标" {}
+                        }
+                        button {
+                            onclick: .SyRunAll
+                            style: kb_row_btn
+                            text "立即同步" {}
+                        }
+                        button {
+                            onclick: .SyRefresh
+                            style: kb_row_btn
+                            text "刷新状态" {}
+                        }
+                    }
+                    if .sy_connect_modal {
+                        col {
+                            id: "sync-connect-modal"
+                            style: "p-3 rounded-lg border border-primary/40 bg-muted/40 gap-2"
+                            text "允许连接后，AutoReader 将按所选类别读写独立命名空间 autoreader-sync-v1/（不含凭据与共享笔记正文）。" { style: "text-sm text-foreground" }
+                            row {
+                                style: "gap-2"
+                                button {
+                                    onclick: .SyConnectConfirm
+                                    style: "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground"
+                                    text "允许连接" {}
+                                }
+                                button {
+                                    onclick: .SyConnectCancel
+                                    style: kb_row_btn
+                                    text "取消" {}
+                                }
+                            }
+                        }
+                    }
+                    if .sy_disconnect_tid != "" {
+                        col {
+                            id: "sync-disconnect-modal"
+                            style: "p-3 rounded-lg border border-destructive/40 bg-destructive/10 gap-2"
+                            text "断开连接？本机书籍将保留。" { style: "text-sm font-medium text-foreground" }
+                            row {
+                                style: "gap-2"
+                                button {
+                                    onclick: .SyDisconnectConfirm
+                                    style: "px-3 py-1.5 rounded-lg text-xs bg-destructive text-destructive-foreground"
+                                    text "确认断开" {}
+                                }
+                                button {
+                                    onclick: .SyDisconnectCancel
+                                    style: kb_row_btn
+                                    text "取消" {}
+                                }
+                            }
+                        }
+                    }
+                    text .sy_status { style: "text-xs text-muted-foreground break-all" }
+                    for st in .sy_targets {
+                        row {
+                            style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
+                            col {
+                                text st.name { style: "text-sm font-medium text-foreground" }
+                                text f"${st.provider} · ${st.direction} · ${st.url}" { style: "text-xs text-muted-foreground break-all" }
+                            }
+                            row {
+                                style: "gap-1.5 flex-wrap items-center"
+                                if st.paused == true {
+                                    text "同步已暂停" { style: "text-xs text-muted-foreground" }
+                                    button {
+                                        onclick: .SyPause(st.id, false)
+                                        style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                        text "继续同步" {}
+                                    }
+                                } else {
+                                    button {
+                                        onclick: .SyRunOne(st.id)
+                                        style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                        text "同步" {}
+                                    }
+                                    button {
+                                        onclick: .SyPause(st.id, true)
+                                        style: kb_row_btn
+                                        text "暂停" {}
+                                    }
+                                }
+                                button {
+                                    onclick: .SyDisconnectAsk(st.id)
+                                    style: "px-2 py-1 rounded border border-destructive/50 text-xs text-destructive"
+                                    text "断开" {}
+                                }
+                            }
+                        }
+                    }
+                }
+                col {
+                    id: "sync-conflicts-box"
+                    style: "gap-2 p-4 rounded-xl border border-border bg-card"
+                    text "待处理同步冲突" { style: settings_label }
+                    for cf in .sy_conflicts {
+                        if cf.state == "open" {
+                            row {
+                                style: "items-center justify-between gap-2 flex-wrap p-2 rounded-lg border border-border/60"
+                                col {
+                                    text f"${cf.kind} · ${cf.book_id}" { style: "text-xs font-medium text-foreground" }
+                                    text f"状态：${cf.state}" { style: "text-xs text-muted-foreground" }
+                                }
+                                row {
+                                    style: "gap-1.5"
+                                    button {
+                                        onclick: .SyResolveConflict(cf.conflict_id, "keep_local", cf.local_rev, cf.remote_rev)
+                                        style: kb_row_btn
+                                        text "保留本机" {}
+                                    }
+                                    button {
+                                        onclick: .SyResolveConflict(cf.conflict_id, "take_remote", cf.local_rev, cf.remote_rev)
+                                        style: "px-2 py-1 rounded bg-primary text-primary-foreground text-xs"
+                                        text "采用远端" {}
+                                    }
+                                    button {
+                                        onclick: .SyResolveConflict(cf.conflict_id, "defer", cf.local_rev, cf.remote_rev)
+                                        style: kb_row_btn
+                                        text "暂缓" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                col {
+                    id: "sync-integrations-box"
+                    style: "gap-3 p-4 rounded-xl border border-border bg-card"
+                    text "外部服务" { style: settings_label }
+                    row {
+                        style: "items-center justify-between gap-2 flex-wrap"
+                        col {
+                            text "KOReader Sync（可逆 EPUB 定位双向同步）" { style: "text-sm font-medium text-foreground" }
+                            text .ko_status { style: "text-xs text-muted-foreground" }
+                        }
+                    }
+                    row {
+                        style: "items-center justify-between gap-2 flex-wrap"
+                        col {
+                            text "Readwise（单向摘录导出）" { style: "text-sm font-medium text-foreground" }
+                            text .rw_status { style: "text-xs text-muted-foreground" }
+                        }
+                    }
+                    text "Pagebound（仅状态/进度，不含正文）· Hardcover / Notion（单向镜像，需独立授权）" { style: "text-xs text-muted-foreground" }
+                }
+            }
+
         }
     }
 
@@ -955,7 +1233,8 @@ widget settings {
                 }
             } catch { }
         
-            .SdLoadAll()}
+            .SdLoadAll()
+            .SyRefresh()}
         .SetFont(s str) -> {
             .font_size = s
             storage.set("br-font-size", s)
@@ -1658,6 +1937,140 @@ widget settings {
                 if r.ok == true {
                     .bk_cache_info = f"已清理可重建缓存：释放 ${r.freed_bytes} 字节（原件、批注与备份未改动）"
                 }
+            } catch { }
+        }
+        .SyProvider(p str) -> { .sy_provider = p }
+        .SyDirection(d str) -> { .sy_direction = d }
+        .SyUser(v str) -> { .sy_user = v }
+        .SyPass(v str) -> { .sy_pass = v }
+        .SyUrl(v str) -> { .sy_url = v }
+        .SyAccount(v str) -> { .sy_account = v }
+        .SyToggleCat(c str) -> {
+            if c == "books" { .sy_cat_books = !.sy_cat_books }
+            if c == "progress" { .sy_cat_progress = !.sy_cat_progress }
+            if c == "annotations" { .sy_cat_anns = !.sy_cat_anns }
+            if c == "catalog" { .sy_cat_catalog = !.sy_cat_catalog }
+            if c == "prefs" { .sy_cat_prefs = !.sy_cat_prefs }
+        }
+        .SyConnectAsk -> { .sy_connect_modal = true }
+        .SyConnectCancel -> { .sy_connect_modal = false }
+        .SyConnectConfirm -> {
+            .sy_connect_modal = false
+            var cats str = ""
+            var cn int = 0
+            if .sy_cat_books { if cn > 0 { cats = cats + "," }; cats = cats + "\"books\""; cn = cn + 1 }
+            if .sy_cat_progress { if cn > 0 { cats = cats + "," }; cats = cats + "\"progress\""; cn = cn + 1 }
+            if .sy_cat_anns { if cn > 0 { cats = cats + "," }; cats = cats + "\"annotations\""; cn = cn + 1 }
+            if .sy_cat_catalog { if cn > 0 { cats = cats + "," }; cats = cats + "\"catalog\""; cn = cn + 1 }
+            if .sy_cat_prefs { if cn > 0 { cats = cats + "," }; cats = cats + "\"prefs\""; cn = cn + 1 }
+            let cats_json str = "[" + cats + "]"
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/targets/upsert", json.from_value({
+                    target_id: "", name: "", provider: .sy_provider, url: .sy_url,
+                    direction: .sy_direction, categories_json: cats_json, account_id: .sy_account,
+                    auth_user: .sy_user, auth_pass: .sy_pass, auth_bearer: "", s3_region: "us-east-1"
+                }))))
+                if r.ok == true {
+                    .sy_status = "已连接同步目标（尚未上传数据）"
+                    let lr = json.parse(unwrap_resp(Http.get("/api/library/sync/targets")))
+                    if lr.ok == true { .sy_targets = lr.targets }
+                } else {
+                    .sy_status = "连接失败：" + ("" + r.code) + " — " + ("" + r.message)
+                }
+            } catch { .sy_status = "连接请求失败" }
+        }
+        .SyRefresh -> {
+            try {
+                let lr = json.parse(unwrap_resp(Http.get("/api/library/sync/targets")))
+                if lr.ok == true { .sy_targets = lr.targets }
+                let cr = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=")))
+                if cr.ok == true { .sy_conflicts = cr.conflicts }
+            } catch { }
+            try {
+                let kr = json.parse(unwrap_resp(Http.get("/api/library/kosync/config")))
+                if kr.ok == true && kr.configured == true && kr.enabled == true {
+                    .ko_status = "已连接 · " + ("" + kr.url)
+                } else {
+                    .ko_status = "未连接"
+                }
+            } catch { }
+            try {
+                let er = json.parse(unwrap_resp(Http.get("/api/library/exports/configs")))
+                if er.ok == true {
+                    var rw_on bool = false
+                    for c in er.configs {
+                        if ("" + c.service) == "readwise" && c.enabled == true { rw_on = true }
+                    }
+                    if rw_on {
+                        .rw_status = "已配置 Readwise（单向导出，须确认后发送）"
+                    } else {
+                        .rw_status = "单向导出（预览确认后发送，不写回正文）"
+                    }
+                }
+            } catch { }
+        }
+        .SyRunAll -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/run-all", "{}")))
+                if r.ok == true {
+                    .sy_status = f"同步完成：成功 ${r.succeeded}，失败 ${r.failed}"
+                } else {
+                    .sy_status = "同步失败：" + ("" + r.code)
+                }
+                let lr = json.parse(unwrap_resp(Http.get("/api/library/sync/targets")))
+                if lr.ok == true { .sy_targets = lr.targets }
+                let cr = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=")))
+                if cr.ok == true { .sy_conflicts = cr.conflicts }
+            } catch { .sy_status = "网络不可用 · 已保存在本机" }
+        }
+        .SyRunOne(tid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/run", json.from_value({ target_id: tid, simulated_epoch: 0, fail_stage: "" }))))
+                if r.ok == true {
+                    .sy_status = f"已同步 · 推送 ${r.pushed}，拉取 ${r.pulled}，冲突 ${r.conflicts}"
+                } else {
+                    .sy_status = "同步失败：" + ("" + r.code) + " — " + ("" + r.message)
+                }
+                let lr = json.parse(unwrap_resp(Http.get("/api/library/sync/targets")))
+                if lr.ok == true { .sy_targets = lr.targets }
+                let cr = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=")))
+                if cr.ok == true { .sy_conflicts = cr.conflicts }
+            } catch { .sy_status = "网络不可用 · 已保存在本机" }
+        }
+        .SyPause(tid str, paused bool) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/targets/pause", json.from_value({ target_id: tid, paused: paused }))))
+                if r.ok == true {
+                    .sy_status = if paused { "同步已暂停（队列已保留）" } else { "已恢复同步" }
+                    let lr = json.parse(unwrap_resp(Http.get("/api/library/sync/targets")))
+                    if lr.ok == true { .sy_targets = lr.targets }
+                }
+            } catch { }
+        }
+        .SyDisconnectAsk(tid str) -> { .sy_disconnect_tid = tid }
+        .SyDisconnectCancel -> { .sy_disconnect_tid = "" }
+        .SyDisconnectConfirm -> {
+            let tid str = .sy_disconnect_tid
+            .sy_disconnect_tid = ""
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/targets/disconnect", json.from_value({ target_id: tid }))))
+                if r.ok == true {
+                    .sy_status = "已断开连接 · 本机书籍保留"
+                    let lr = json.parse(unwrap_resp(Http.get("/api/library/sync/targets")))
+                    if lr.ok == true { .sy_targets = lr.targets }
+                }
+            } catch { }
+        }
+        .SyResolveConflict(cid str, choice str, lrev str, rrev str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/conflicts/resolve", json.from_value({ conflict_id: cid, choice: choice, expected_local_rev: lrev, expected_remote_rev: rrev }))))
+                if r.ok == true {
+                    .sy_status = "冲突已处理：" + ("" + r.resolution)
+                } else {
+                    .sy_status = "冲突处理失败：" + ("" + r.code)
+                }
+                let cr = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=")))
+                if cr.ok == true { .sy_conflicts = cr.conflicts }
             } catch { }
         }
     }

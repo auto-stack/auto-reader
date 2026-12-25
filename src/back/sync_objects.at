@@ -1,0 +1,1026 @@
+use auto.json: JsonValue
+// sync_objects.at — READER-020 T-04 分依赖同步引擎（书籍/封面/分组/成员/进度/批注墓碑/偏好/统计/OPDS/Notes 来源映射）。
+// 严格遵循：双向白名单净化、先原件与封面后清单、先分组后成员、墓碑单调防复活、真实误差传播、Notes 正文永不离机。
+
+use pathx: join, mkdirs
+use library: data_dir, write_with_backup, books_json, book_json, get_reading_json, put_reading_json, import_book_named_json
+use catalog: catalog_get_json, catalog_groups_json, catalog_books_op_json
+use annotations: get_annotations_json, put_annotations_json
+use assist_common: ac_engine
+use sync_wire: sync_root_dir, sync_staging_dir, sync_device_id, sync_err, sync_wire_sanitize, replica_map_get_by_book, replica_map_get_by_remote, replica_map_upsert, sync_ann_map_get, sync_ann_map_set
+use sync_files: sync_remote_put_text, sync_remote_get_text, sync_remote_put_file, sync_remote_get_file
+use sync_journal: sync_journal_record, sync_journal_set_inflight, sync_journal_ack
+use sync_merge: sync_conflict_record
+
+fn tomb_path() str { return join(sync_root_dir(), "ann-tombstones.json") }
+fn pbase_path() str { return join(sync_root_dir(), "progress-base.json") }
+fn notes_map_path() str { return join(sync_root_dir(), "notes-source-map.json") }
+fn sync_stats_path() str { return join(sync_root_dir(), "synced-stats.json") }
+
+fn has_cat(cats_json str, name str) bool {
+    let cj str = cats_json.trim()
+    if cj == "" || cj == "[]" { return false }
+    try {
+        let arr = json.parse(cj)
+        for it in arr {
+            if ("" + it) == name { return true }
+        }
+    } catch { }
+    return false
+}
+
+pub fn sync_record_ann_tombstone_json(book_id str, annotation_id str, version int) str {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = tomb_path()
+    var v int = version
+    if v < 1 { v = 1 }
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    var final_v int = v
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.tombstones {
+                if n > 0 { items = items + "," }
+                var ev int = 1
+                try { ev = it.version } catch { }
+                if ("" + it.annotation_id) == annotation_id && ("" + it.book_id) == book_id {
+                    // Monotonic tombstone version: never downgrade!
+                    if ev > v { final_v = ev }
+                    items = items + "{\"book_id\":" + json.encode(book_id) + ",\"annotation_id\":" + json.encode(annotation_id) + ",\"version\":" + final_v.to_string() + ",\"deleted\":true,\"updated_at\":" + time.now_sec().to_string() + "}"
+                    replaced = true
+                } else {
+                    var ua int = 0
+                    try { ua = it.updated_at } catch { }
+                    items = items + "{\"book_id\":" + json.encode("" + it.book_id) + ",\"annotation_id\":" + json.encode("" + it.annotation_id) + ",\"version\":" + ev.to_string() + ",\"deleted\":true,\"updated_at\":" + ua.to_string() + "}"
+                }
+                n = n + 1
+            }
+        } catch { return sync_err("corrupt_tombstones", "ann-tombstones.json unreadable") }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + "{\"book_id\":" + json.encode(book_id) + ",\"annotation_id\":" + json.encode(annotation_id) + ",\"version\":" + final_v.to_string() + ",\"deleted\":true,\"updated_at\":" + time.now_sec().to_string() + "}"
+    }
+    let _w int = write_with_backup(p, "{\"version\":1,\"tombstones\":[" + items + "]}")
+    return "{\"ok\":true,\"book_id\":" + json.encode(book_id) + ",\"annotation_id\":" + json.encode(annotation_id) + ",\"version\":" + final_v.to_string() + "}"
+}
+
+fn load_ann_tombstones_for_book(book_id str) str {
+    let p str = tomb_path()
+    if !fs.exists(p) { return "[]" }
+    var items str = ""
+    var n int = 0
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.tombstones {
+            if ("" + it.book_id) == book_id {
+                var ev int = 1
+                try { ev = it.version } catch { }
+                if n > 0 { items = items + "," }
+                items = items + "{\"annotation_id\":" + json.encode("" + it.annotation_id) + ",\"version\":" + ev.to_string() + ",\"deleted\":true}"
+                n = n + 1
+            }
+        }
+    } catch { }
+    return "[" + items + "]"
+}
+
+fn is_ann_tombstoned(book_id str, ann_id str) bool {
+    let p str = tomb_path()
+    if !fs.exists(p) { return false }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.tombstones {
+            if ("" + it.book_id) == book_id && ("" + it.annotation_id) == ann_id {
+                return true
+            }
+        }
+    } catch { }
+    return false
+}
+
+fn progress_base_get_json(tid str, bid str) str {
+    let p str = pbase_path()
+    if !fs.exists(p) { return "null" }
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.entries {
+            if ("" + it.target_id) == tid && ("" + it.book_id) == bid {
+                return json.encode(it.base)
+            }
+        }
+    } catch { }
+    return "null"
+}
+
+fn progress_base_set(tid str, bid str, ch int, pi int, loc str) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = pbase_path()
+    let bval str = "{\"chapter_number\":" + ch.to_string() + ",\"paragraph_index\":" + pi.to_string() + ",\"locator\":" + json.encode(loc) + "}"
+    let rec str = "{\"target_id\":" + json.encode(tid) + ",\"book_id\":" + json.encode(bid) + ",\"base\":" + bval + "}"
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.entries {
+                if n > 0 { items = items + "," }
+                if ("" + it.target_id) == tid && ("" + it.book_id) == bid {
+                    items = items + rec
+                    replaced = true
+                } else {
+                    items = items + "{\"target_id\":" + json.encode("" + it.target_id) + ",\"book_id\":" + json.encode("" + it.book_id) + ",\"base\":" + json.encode(it.base) + "}"
+                }
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + rec
+    }
+    return write_with_backup(p, "{\"version\":1,\"entries\":[" + items + "]}")
+}
+
+fn check_notes_reachability() str {
+    var nd str = Env.get("015_NOTES_DAEMON")
+    if nd == "" { nd = Env.get("NOTES_DAEMON") }
+    if nd == "" { return "waiting_notes_service" }
+    let res_r = json.parse(ac_engine("sync_http", nd + "/api/health", "{\"method\":\"GET\",\"timeout_ms\":1500}"))
+    if res_r.ok == true { return "reachable" }
+    return "waiting_notes_service"
+}
+
+fn sanitize_payload_or_raw(kind str, raw_json str) str {
+    let sr = json.parse(sync_wire_sanitize(kind, raw_json))
+    if sr.ok == true { return json.encode(sr.payload) }
+    return "{}"
+}
+
+fn build_book_meta_sanitized(remote_key str, bk JsonValue, cover_sha str, file_sha str) str {
+    var sh str = ""
+    var tit str = ""
+    var au str = ""
+    var fmt str = ""
+    var sz int = 0
+    var cc int = 0
+    try { sh = "" + bk.source_hash } catch { }
+    try { tit = "" + bk.title } catch { }
+    try { au = "" + bk.author } catch { }
+    try { fmt = "" + bk.format } catch { }
+    try { sz = bk.size } catch { }
+    try { cc = bk.chapter_count } catch { }
+    let raw str = "{\"remote_key\":" + json.encode(remote_key) + ",\"source_hash\":" + json.encode(sh) + ",\"file_sha256\":" + json.encode(file_sha) + ",\"title\":" + json.encode(tit) + ",\"author\":" + json.encode(au) + ",\"format\":" + json.encode(fmt) + ",\"size\":" + sz.to_string() + ",\"chapter_count\":" + cc.to_string() + ",\"cover_sha256\":" + json.encode(cover_sha) + ",\"updated_at\":" + time.now_sec().to_string() + "}"
+    return sanitize_payload_or_raw("book_meta", raw)
+}
+
+// Strict remote index fetch: only HTTP 404/not_found yields empty index; all other errors propagate!
+fn fetch_remote_index_envelope(tj str) str {
+    let ir = json.parse(sync_remote_get_text(tj, "index.json"))
+    if ir.ok == true {
+        try {
+            let txt str = "" + ir.body_text
+            if txt.trim() != "" {
+                let _chk = json.parse(txt)
+                return "{\"ok\":true,\"index\":" + txt + "}"
+            }
+        } catch {
+            return sync_err("corrupt_remote_index", "remote index.json is not valid JSON")
+        }
+        return "{\"ok\":true,\"index\":{\"version\":1,\"books\":[],\"groups\":[],\"book_groups\":[],\"prefs\":{},\"stats\":[],\"opds\":[],\"notes_map\":[]}}"
+    }
+    let ec str = "" + ir.code
+    if ec == "not_found" {
+        return "{\"ok\":true,\"index\":{\"version\":1,\"books\":[],\"groups\":[],\"book_groups\":[],\"prefs\":{},\"stats\":[],\"opds\":[],\"notes_map\":[]}}"
+    }
+    return sync_err(ec, "" + ir.message)
+}
+
+fn sanitize_ann_list_json(raw_list JsonValue) str {
+    var out str = ""
+    var n int = 0
+    try {
+        for a in raw_list {
+            let sa str = sanitize_payload_or_raw("annotation", json.encode(a))
+            if sa != "{}" {
+                if n > 0 { out = out + "," }
+                out = out + sa
+                n = n + 1
+            }
+        }
+    } catch { }
+    return "[" + out + "]"
+}
+
+fn dedup_and_sanitize_stats_json(raw_sessions JsonValue) str {
+    var out str = ""
+    var n int = 0
+    var seen str = "|"
+    try {
+        for s in raw_sessions {
+            var sid str = ""
+            try { sid = "" + s.session_id } catch { }
+            if sid != "" {
+                let key str = "|" + sid + "|"
+                if seen.contains(key) { continue }
+                seen = seen + sid + "|"
+            }
+            let ss str = sanitize_payload_or_raw("stats", json.encode(s))
+            if ss != "{}" {
+                if n > 0 { out = out + "," }
+                out = out + ss
+                n = n + 1
+            }
+        }
+    } catch { }
+    return "[" + out + "]"
+}
+
+pub fn sync_push_target(tid str, tj str, cats_json str) str {
+    let bj str = books_json()
+    if bj == "" { return sync_err("corrupt_index", "library.json unreadable") }
+    let lib = json.parse(bj)
+    var pushed int = 0
+    var skipped int = 0
+    var skipped_dirs int = 0
+    var err_code str = ""
+    var err_msg str = ""
+
+    let ix_env = json.parse(fetch_remote_index_envelope(tj))
+    if ix_env.ok != true {
+        return json.encode(ix_env)
+    }
+    let old_idx = ix_env.index
+
+    var cat_parsed JsonValue = json.parse("{\"ok\":false}")
+    let cat_raw_all str = catalog_get_json()
+    try { cat_parsed = json.parse(cat_raw_all) } catch { }
+
+    // 1) Push books + covers + per-book progress & annotations (with journal pending->inflight->acked/failed)
+    var idx_books str = ""
+    var idx_bg str = ""
+    var bn int = 0
+    var bgn int = 0
+    let want_books bool = has_cat(cats_json, "books")
+    let want_prog bool = has_cat(cats_json, "progress")
+    let want_anns bool = has_cat(cats_json, "annotations")
+    if want_books || want_prog || want_anns {
+        for bk in lib.books {
+            let bid str = "" + bk.book_id
+            let mp str = "" + bk.managed_path
+            let fmt str = "" + bk.format
+            let sh str = "" + bk.source_hash
+            var rkey str = ""
+            var rdp bool = false
+            let rm_raw str = replica_map_get_by_book(tid, bid)
+            if rm_raw != "" {
+                let rm = json.parse(rm_raw)
+                rkey = "" + rm.remote_key
+                rdp = rm.remote_deleted_paused == true
+            } else {
+                rkey = "rk-" + bid
+            }
+            if rdp {
+                skipped = skipped + 1
+                continue
+            }
+            var cover_sha str = ""
+            var file_sha str = ""
+            if want_books {
+                if mp != "" && fs.exists(mp) && !fs.is_dir(mp) {
+                let jr_s str = sync_journal_record(tid, "book", bid, sh, "push", rkey)
+                let jr = json.parse(jr_s)
+                if jr.ok != true {
+                    return jr_s
+                }
+                let op_id str = "" + jr.operation_id
+                var lseq int = 1
+                try { lseq = jr.local_seq } catch { }
+                let _inf int = sync_journal_set_inflight(op_id, tid)
+                let sha_fr = json.parse(ac_engine("sha256_file", mp, "{}"))
+                if sha_fr.ok == true { file_sha = "" + sha_fr.sha256 }
+                let up_r = json.parse(sync_remote_put_file(tj, "books/" + rkey + "/original.bin", mp))
+                if up_r.ok != true {
+                    err_code = "" + up_r.code
+                    err_msg = "" + up_r.message
+                    let _a str = sync_journal_ack(op_id, tid, lseq, "failed", err_code, err_msg)
+                    return "{\"ok\":false,\"code\":" + json.encode(err_code) + ",\"message\":" + json.encode(err_msg) + ",\"pushed\":" + pushed.to_string() + ",\"skipped\":" + skipped.to_string() + ",\"skipped_dirs\":" + skipped_dirs.to_string() + "}"
+                }
+                // Optional cover upload + collect group names for book_groups
+                try {
+                    if cat_parsed.ok == true {
+                        for cb in cat_parsed.catalog.books {
+                            if ("" + cb.book_id) == bid {
+                                let cv_rel str = "" + cb.cover
+                                if cv_rel != "" {
+                                    let cv_abs str = join(data_dir(), cv_rel)
+                                    if fs.exists(cv_abs) {
+                                        let cp_r = json.parse(sync_remote_put_file(tj, "books/" + rkey + "/cover.bin", cv_abs))
+                                        if cp_r.ok == true {
+                                            let ch_r = json.parse(ac_engine("sha256_file", cv_abs, "{}"))
+                                            if ch_r.ok == true { cover_sha = "" + ch_r.sha256 }
+                                        }
+                                    }
+                                }
+                                var gn_list str = ""
+                                var gcnt int = 0
+                                for cgid in cb.group_ids {
+                                    let gid_s str = "" + cgid
+                                    for cg in cat_parsed.catalog.groups {
+                                        if ("" + cg.id) == gid_s {
+                                            if gcnt > 0 { gn_list = gn_list + "," }
+                                            gn_list = gn_list + json.encode("" + cg.name)
+                                            gcnt = gcnt + 1
+                                        }
+                                    }
+                                }
+                                if gcnt > 0 {
+                                    if bgn > 0 { idx_bg = idx_bg + "," }
+                                    idx_bg = idx_bg + "{\"remote_key\":" + json.encode(rkey) + ",\"groups\":[" + gn_list + "]}"
+                                    bgn = bgn + 1
+                                }
+                            }
+                        }
+                    }
+                } catch { }
+                let meta_j str = build_book_meta_sanitized(rkey, bk, cover_sha, file_sha)
+                let mp_r = json.parse(sync_remote_put_text(tj, "books/" + rkey + "/meta.json", meta_j, "application/json"))
+                if mp_r.ok != true {
+                    let ec str = "" + mp_r.code
+                    let em str = "" + mp_r.message
+                    let _a str = sync_journal_ack(op_id, tid, lseq, "failed", ec, em)
+                    return "{\"ok\":false,\"code\":" + json.encode(ec) + ",\"message\":" + json.encode(em) + ",\"pushed\":" + pushed.to_string() + ",\"skipped\":" + skipped.to_string() + "}"
+                }
+                let _um int = replica_map_upsert(tid, rkey, bid, sh, "", fmt, false)
+                let _ac str = sync_journal_ack(op_id, tid, lseq, "acked", "", "")
+                if bn > 0 { idx_books = idx_books + "," }
+                idx_books = idx_books + meta_j
+                bn = bn + 1
+                pushed = pushed + 1
+            } else {
+                skipped = skipped + 1
+                if mp != "" && fs.is_dir(mp) { skipped_dirs = skipped_dirs + 1 }
+                }
+            }
+            // Push sanitized reading progress for this book (if enabled)
+            if has_cat(cats_json, "progress") {
+                let pr_raw str = get_reading_json(bid)
+                if pr_raw != "" {
+                    let pr_san str = sanitize_payload_or_raw("progress", pr_raw)
+                    let pr_jr = json.parse(sync_journal_record(tid, "progress", bid, sh, "push", pr_san))
+                    let pr_op str = "" + pr_jr.operation_id
+                    var pr_seq int = 1
+                    try { pr_seq = pr_jr.local_seq } catch { }
+                    let _pi int = sync_journal_set_inflight(pr_op, tid)
+                    let prp = json.parse(sync_remote_put_text(tj, "books/" + rkey + "/progress.json", pr_san, "application/json"))
+                    if prp.ok != true {
+                        let _pa str = sync_journal_ack(pr_op, tid, pr_seq, "failed", "" + prp.code, "" + prp.message)
+                        return json.encode(prp)
+                    }
+                    let _pa str = sync_journal_ack(pr_op, tid, pr_seq, "acked", "", "")
+                    try {
+                        let po = json.parse(pr_san)
+                        var pch int = 1
+                        var ppi int = 0
+                        var ploc str = ""
+                        try { pch = po.chapter_number } catch { }
+                        try { ppi = po.paragraph_index } catch { }
+                        try { ploc = "" + po.locator } catch { }
+                        let _pb int = progress_base_set(tid, bid, pch, ppi, ploc)
+                    } catch { }
+                }
+            }
+            // Push sanitized local annotations + tombstones (if enabled)
+            if has_cat(cats_json, "annotations") {
+                let an_raw str = get_annotations_json(bid)
+                var an_san_arr str = "[]"
+                try {
+                    let an_d = json.parse(an_raw)
+                    an_san_arr = sanitize_ann_list_json(an_d.annotations)
+                } catch { }
+                let tb_raw str = load_ann_tombstones_for_book(bid)
+                let pkg str = "{\"annotations\":{\"version\":1,\"annotations\":" + an_san_arr + "},\"tombstones\":" + tb_raw + "}"
+                let an_jr = json.parse(sync_journal_record(tid, "annotations", bid, sh, "push", rkey))
+                let an_op str = "" + an_jr.operation_id
+                var an_seq int = 1
+                try { an_seq = an_jr.local_seq } catch { }
+                let _ai int = sync_journal_set_inflight(an_op, tid)
+                let anp = json.parse(sync_remote_put_text(tj, "books/" + rkey + "/annotations.json", pkg, "application/json"))
+                if anp.ok != true {
+                    let _aa str = sync_journal_ack(an_op, tid, an_seq, "failed", "" + anp.code, "" + anp.message)
+                    return json.encode(anp)
+                }
+                let _aa str = sync_journal_ack(an_op, tid, an_seq, "acked", "", "")
+            }
+        }
+    }
+    if !want_books {
+        idx_books = ""
+        idx_bg = ""
+        bn = 0
+        bgn = 0
+        try {
+            for ob in old_idx.books {
+                if bn > 0 { idx_books = idx_books + "," }
+                idx_books = idx_books + sanitize_payload_or_raw("book_meta", json.encode(ob))
+                bn = bn + 1
+            }
+        } catch { }
+        try {
+            for obg in old_idx.book_groups {
+                if bgn > 0 { idx_bg = idx_bg + "," }
+                idx_bg = idx_bg + json.encode(obg)
+                bgn = bgn + 1
+            }
+        } catch { }
+    }
+
+    // 2) Push catalog groups (before memberships, sanitized!)
+    var idx_groups str = "[]"
+    if has_cat(cats_json, "catalog") {
+        try {
+            if cat_parsed.ok == true {
+                let c_san = json.parse(sanitize_payload_or_raw("catalog", "{\"groups\":" + json.encode(cat_parsed.catalog.groups) + "}"))
+                idx_groups = json.encode(c_san.groups)
+            }
+        } catch { }
+    } else {
+        try {
+            let c_san = json.parse(sanitize_payload_or_raw("catalog", "{\"groups\":" + json.encode(old_idx.groups) + "}"))
+            idx_groups = json.encode(c_san.groups)
+        } catch { }
+    }
+
+    // 3) Push portable prefs ONLY (viewport_*, host_mode, window_* stripped!)
+    var idx_prefs str = "{}"
+    if has_cat(cats_json, "prefs") {
+        let pr_f str = join(data_dir(), "preferences.json")
+        if fs.exists(pr_f) {
+            idx_prefs = sanitize_payload_or_raw("prefs", fs.read_text(pr_f))
+        }
+    } else {
+        try { idx_prefs = sanitize_payload_or_raw("prefs", json.encode(old_idx.prefs)) } catch { }
+    }
+
+    // 4) Push reading stats (deduplicated by session_id + sanitized; preserve old_idx when disabled)
+    var idx_stats str = "[]"
+    if has_cat(cats_json, "stats") {
+        let st_f str = join(data_dir(), "reading-stats.json")
+        if fs.exists(st_f) {
+            try {
+                let sd = json.parse(fs.read_text(st_f))
+                idx_stats = dedup_and_sanitize_stats_json(sd.sessions)
+            } catch { }
+        }
+    } else {
+        try { idx_stats = dedup_and_sanitize_stats_json(old_idx.stats) } catch { }
+    }
+
+    // 5) Push OPDS descriptors without credentials (preserve old_idx when disabled)
+    var idx_opds str = "[]"
+    if has_cat(cats_json, "opds") {
+        let op_f str = join(join(data_dir(), "sources-v1"), "opds.json")
+        if fs.exists(op_f) {
+            var oitems str = ""
+            var on int = 0
+            try {
+                let od = json.parse(fs.read_text(op_f))
+                for c in od.catalogs {
+                    let cs str = sanitize_payload_or_raw("opds", json.encode(c))
+                    if cs != "{}" {
+                        if on > 0 { oitems = oitems + "," }
+                        oitems = oitems + cs
+                        on = on + 1
+                    }
+                }
+            } catch { }
+            idx_opds = "[" + oitems + "]"
+        }
+    } else {
+        var oitems2 str = ""
+        var on2 int = 0
+        try {
+            for c in old_idx.opds {
+                let cs str = sanitize_payload_or_raw("opds", json.encode(c))
+                if cs != "{}" {
+                    if on2 > 0 { oitems2 = oitems2 + "," }
+                    oitems2 = oitems2 + cs
+                    on2 = on2 + 1
+                }
+            }
+        } catch { }
+        idx_opds = "[" + oitems2 + "]"
+    }
+
+    // 6) Notes source map ONLY (ZERO Notes bodies; preserve old_idx when disabled)
+    var idx_notes_map str = "[]"
+    if has_cat(cats_json, "notes_map") {
+        let nm_f str = join(data_dir(), "notebook-sources.json")
+        if fs.exists(nm_f) {
+            var nitems str = ""
+            var nn int = 0
+            try {
+                let nd = json.parse(fs.read_text(nm_f))
+                for ne in nd.sources {
+                    let ns str = sanitize_payload_or_raw("notes_map", json.encode(ne))
+                    if ns != "{}" {
+                        if nn > 0 { nitems = nitems + "," }
+                        nitems = nitems + ns
+                        nn = nn + 1
+                    }
+                }
+            } catch { }
+            idx_notes_map = "[" + nitems + "]"
+        }
+    } else {
+        var nitems2 str = ""
+        var nn2 int = 0
+        try {
+            for ne in old_idx.notes_map {
+                let ns str = sanitize_payload_or_raw("notes_map", json.encode(ne))
+                if ns != "{}" {
+                    if nn2 > 0 { nitems2 = nitems2 + "," }
+                    nitems2 = nitems2 + ns
+                    nn2 = nn2 + 1
+                }
+            }
+        } catch { }
+        idx_notes_map = "[" + nitems2 + "]"
+    }
+
+    let dev str = sync_device_id()
+    let now int = time.now_sec()
+    var manifest str = "{\"version\":1,\"device_id\":" + json.encode(dev) + ",\"updated_at\":" + now.to_string()
+    manifest = manifest + ",\"books\":[" + idx_books + "]"
+    manifest = manifest + ",\"groups\":" + idx_groups
+    manifest = manifest + ",\"book_groups\":[" + idx_bg + "]"
+    manifest = manifest + ",\"prefs\":" + idx_prefs
+    manifest = manifest + ",\"stats\":" + idx_stats
+    manifest = manifest + ",\"opds\":" + idx_opds
+    manifest = manifest + ",\"notes_map\":" + idx_notes_map + "}"
+    let dm_r = json.parse(sync_remote_put_text(tj, "manifests/" + dev + ".json", manifest, "application/json"))
+    if dm_r.ok != true { return json.encode(dm_r) }
+    let ix_r = json.parse(sync_remote_put_text(tj, "index.json", manifest, "application/json"))
+    if ix_r.ok != true { return json.encode(ix_r) }
+    return "{\"ok\":true,\"pushed\":" + pushed.to_string() + ",\"skipped\":" + skipped.to_string() + ",\"skipped_dirs\":" + skipped_dirs.to_string() + "}"
+}
+
+fn apply_portable_prefs_merge(san_prefs_json str) int {
+    let p str = join(data_dir(), "preferences.json")
+    var cur_txt str = "{}"
+    if fs.exists(p) {
+        try {
+            let raw str = fs.read_text(p)
+            let _chk = json.parse(raw)
+            cur_txt = raw
+        } catch { return -1 }
+    }
+    let mreq str = "{\"local\":" + cur_txt + ",\"remote\":" + san_prefs_json + "}"
+    let mr = json.parse(ac_engine("sync_three_way_merge", "prefs", mreq))
+    if mr.ok != true { return -1 }
+    return write_with_backup(p, json.encode(mr.merged))
+}
+
+fn apply_pulled_opds(remote_opds JsonValue) int {
+    let sdir str = join(data_dir(), "sources-v1")
+    let _md int = mkdirs(sdir)
+    let op_f str = join(sdir, "opds.json")
+    var existing_urls str = "|"
+    var items str = ""
+    var n int = 0
+    if fs.exists(op_f) {
+        try {
+            let od = json.parse(fs.read_text(op_f))
+            for c in od.catalogs {
+                if n > 0 { items = items + "," }
+                items = items + json.encode(c)
+                existing_urls = existing_urls + ("" + c.url) + "|"
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    var added int = 0
+    try {
+        for rc in remote_opds {
+            let cs_raw str = sanitize_payload_or_raw("opds", json.encode(rc))
+            let cs = json.parse(cs_raw)
+            let cu str = "" + cs.url
+            if cu != "" && !existing_urls.contains("|" + cu + "|") {
+                var cid str = "" + cs.id
+                if cid == "" { cid = "opds-" + str.uuid() }
+                var sub_s str = "false"
+                if cs.subscribed == true { sub_s = "true" }
+                if n > 0 { items = items + "," }
+                items = items + "{\"id\":" + json.encode(cid) + ",\"name\":" + json.encode("" + cs.name) + ",\"url\":" + json.encode(cu) + ",\"kind\":" + json.encode("" + cs.kind) + ",\"subscribed\":" + sub_s + ",\"last_sync_at\":0,\"has_auth\":false,\"cred_ref\":\"\"}"
+                existing_urls = existing_urls + cu + "|"
+                n = n + 1
+                added = added + 1
+            }
+        }
+    } catch { }
+    if added > 0 {
+        let _w int = write_with_backup(op_f, "{\"version\":1,\"catalogs\":[" + items + "]}")
+    }
+    return added
+}
+
+fn apply_pulled_stats(remote_stats JsonValue) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = sync_stats_path()
+    var seen str = "|"
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let sd = json.parse(fs.read_text(p))
+            for it in sd.sessions {
+                var sid str = ""
+                try { sid = "" + it.session_id } catch { }
+                if sid != "" && !seen.contains("|" + sid + "|") {
+                    seen = seen + sid + "|"
+                }
+                if n > 0 { items = items + "," }
+                items = items + sanitize_payload_or_raw("stats", json.encode(it))
+                n = n + 1
+            }
+        } catch { return -1 }
+    }
+    var added int = 0
+    try {
+        for rs in remote_stats {
+            let ss_raw str = sanitize_payload_or_raw("stats", json.encode(rs))
+            let ss = json.parse(ss_raw)
+            var sid str = ""
+            try { sid = "" + ss.session_id } catch { }
+            if sid != "" && seen.contains("|" + sid + "|") { continue }
+            if sid != "" { seen = seen + sid + "|" }
+            if n > 0 { items = items + "," }
+            items = items + ss_raw
+            n = n + 1
+            added = added + 1
+        }
+    } catch { }
+    let _w int = write_with_backup(p, "{\"version\":1,\"sessions\":[" + items + "]}")
+    return added
+}
+
+fn apply_pulled_notes_map(remote_nm JsonValue) int {
+    let _md int = mkdirs(sync_root_dir())
+    let p str = notes_map_path()
+    var items str = ""
+    var n int = 0
+    try {
+        for ne in remote_nm {
+            let ns str = sanitize_payload_or_raw("notes_map", json.encode(ne))
+            if ns != "{}" {
+                if n > 0 { items = items + "," }
+                items = items + ns
+                n = n + 1
+            }
+        }
+    } catch { }
+    return write_with_backup(p, "{\"version\":1,\"sources\":[" + items + "]}")
+}
+
+pub fn sync_pull_target(tid str, tj str, cats_json str) str {
+    let ix_env = json.parse(fetch_remote_index_envelope(tj))
+    if ix_env.ok != true {
+        return json.encode(ix_env)
+    }
+    let idx = ix_env.index
+    var pulled int = 0
+    var conflicts int = 0
+    var skipped int = 0
+    var anns_merged int = 0
+    let _md int = mkdirs(sync_staging_dir())
+
+    // 1) Pull catalog groups FIRST (before books/memberships)
+    if has_cat(cats_json, "catalog") {
+        try {
+            for g in idx.groups {
+                let gn str = "" + g.name
+                if gn != "" {
+                    let _cg str = catalog_groups_json("create", "", gn)
+                }
+            }
+        } catch { }
+    }
+
+    // 2) Pull books + covers + memberships + progress + annotations (decoupled via replica_map)
+    let pull_books bool = has_cat(cats_json, "books")
+    let pull_prog bool = has_cat(cats_json, "progress")
+    let pull_anns bool = has_cat(cats_json, "annotations")
+    if pull_books || pull_prog || pull_anns {
+        try {
+            for rb_raw in idx.books {
+                let rb = json.parse(sanitize_payload_or_raw("book_meta", json.encode(rb_raw)))
+                let rkey str = "" + rb.remote_key
+                let rfmt str = "" + rb.format
+                let rtit str = "" + rb.title
+                let rsh str = "" + rb.source_hash
+                var exp_sha str = ""
+                try { exp_sha = "" + rb.file_sha256 } catch { }
+                var local_bid str = ""
+                let rm_raw str = replica_map_get_by_remote(tid, rkey)
+                if rm_raw != "" {
+                    let rm = json.parse(rm_raw)
+                    if rm.remote_deleted_paused == true {
+                        skipped = skipped + 1
+                        continue
+                    }
+                    local_bid = "" + rm.book_id
+                }
+                if pull_books && (local_bid == "" || book_json(local_bid) == "") {
+                    var fext str = ".epub"
+                    if rfmt != "" { fext = "." + rfmt }
+                    let staged str = join(sync_staging_dir(), rkey + fext)
+                    let dl_r = json.parse(sync_remote_get_file(tj, "books/" + rkey + "/original.bin", staged, exp_sha))
+                    if dl_r.ok == true {
+                        var fname str = rtit
+                        if fname == "" { fname = rkey }
+                        let fl str = fname.lower()
+                        if !fl.ends_with(fext) { fname = fname + fext }
+                        let im_raw str = import_book_named_json(staged, "" + rb.author, false, fname, rtit)
+                        let im = json.parse(im_raw)
+                        let _del int = File.delete(staged)
+                        if im.code == "ok" {
+                            local_bid = "" + im.book_id
+                            pulled = pulled + 1
+                        } else {
+                            if im.code == "duplicate" {
+                                local_bid = "" + im.existing_id
+                            }
+                        }
+                        if local_bid != "" {
+                            let _um int = replica_map_upsert(tid, rkey, local_bid, rsh, "", rfmt, false)
+                        }
+                    } else {
+                        if ("" + dl_r.code) == "digest_mismatch" {
+                            return json.encode(dl_r)
+                        }
+                        skipped = skipped + 1
+                        continue
+                    }
+                }
+                // Apply group memberships (after groups & books exist)
+                if has_cat(cats_json, "catalog") && local_bid != "" {
+                    try {
+                        let cat_now = json.parse(catalog_get_json())
+                        if cat_now.ok == true {
+                            for bg in idx.book_groups {
+                                if ("" + bg.remote_key) == rkey {
+                                    var gids_j str = ""
+                                    var gc int = 0
+                                    for gn_v in bg.groups {
+                                        let gns str = "" + gn_v
+                                        for cg in cat_now.catalog.groups {
+                                            if ("" + cg.name) == gns {
+                                                if gc > 0 { gids_j = gids_j + "," }
+                                                gids_j = gids_j + json.encode("" + cg.id)
+                                                gc = gc + 1
+                                            }
+                                        }
+                                    }
+                                    if gc > 0 {
+                                        let _bm str = catalog_books_op_json("add_groups", "[" + json.encode(local_bid) + "]", "[" + gids_j + "]")
+                                    }
+                                }
+                            }
+                        }
+                    } catch { }
+                }
+                // Merge reading progress (sanitize on receive + real 3-way base!)
+                if has_cat(cats_json, "progress") && local_bid != "" {
+                    let rpr_r = json.parse(sync_remote_get_text(tj, "books/" + rkey + "/progress.json"))
+                    if rpr_r.ok == true {
+                        let rpr_raw_txt str = "" + rpr_r.body_text
+                        if rpr_raw_txt.trim() != "" {
+                            let rpr_txt str = sanitize_payload_or_raw("progress", rpr_raw_txt)
+                            let lpr_txt str = get_reading_json(local_bid)
+                            if lpr_txt == "" {
+                                let rem = json.parse(rpr_txt)
+                                var rch int = 1
+                                var rpi int = 0
+                                var rhash str = "sig1:1:1"
+                                var rtext str = ""
+                                var rloc str = ""
+                                try { rch = rem.chapter_number } catch { }
+                                try { rpi = rem.paragraph_index } catch { }
+                                try { rhash = "" + rem.para_hash } catch { }
+                                try { rtext = "" + rem.para_text } catch { }
+                                try { rloc = "" + rem.locator } catch { }
+                                if rhash == "" { rhash = "sig1:1:1" }
+                                let pld str = "{\"book_id\":" + json.encode(local_bid) + ",\"chapter_number\":" + rch.to_string() + ",\"paragraph_index\":" + rpi.to_string() + ",\"para_hash\":" + json.encode(rhash) + ",\"font_size\":\"medium\",\"line_height\":\"comfy\",\"updated_at\":" + time.now_sec().to_string() + "}"
+                                let _wr str = put_reading_json(local_bid, pld, rtext, "")
+                                let _pb int = progress_base_set(tid, local_bid, rch, rpi, rloc)
+                            } else {
+                                let base_j str = progress_base_get_json(tid, local_bid)
+                                let mreq str = "{\"base\":" + base_j + ",\"local\":" + lpr_txt + ",\"remote\":" + rpr_txt + "}"
+                                let mr = json.parse(ac_engine("sync_three_way_merge", "progress", mreq))
+                                let res_kind str = "" + mr.resolution
+                                if res_kind == "take_remote" {
+                                    // Single-side remote advance: apply position while preserving local layout!
+                                    let rem = json.parse(rpr_txt)
+                                    let loc_o = json.parse(lpr_txt)
+                                    var rch int = 1
+                                    var rpi int = 0
+                                    var rhash str = "sig1:1:1"
+                                    var rtext str = ""
+                                    var rloc str = ""
+                                    var lfont str = "medium"
+                                    var lline str = "comfy"
+                                    try { rch = rem.chapter_number } catch { }
+                                    try { rpi = rem.paragraph_index } catch { }
+                                    try { rhash = "" + rem.para_hash } catch { }
+                                    try { rtext = "" + rem.para_text } catch { }
+                                    try { rloc = "" + rem.locator } catch { }
+                                    try {
+                                        let lf str = "" + loc_o.font_size
+                                        if lf != "" { lfont = lf }
+                                    } catch { }
+                                    try {
+                                        let ll str = "" + loc_o.line_height
+                                        if ll != "" { lline = ll }
+                                    } catch { }
+                                    if rhash == "" { rhash = "sig1:1:1" }
+                                    let pld str = "{\"book_id\":" + json.encode(local_bid) + ",\"chapter_number\":" + rch.to_string() + ",\"paragraph_index\":" + rpi.to_string() + ",\"para_hash\":" + json.encode(rhash) + ",\"font_size\":" + json.encode(lfont) + ",\"line_height\":" + json.encode(lline) + ",\"updated_at\":" + time.now_sec().to_string() + "}"
+                                    let _wr str = put_reading_json(local_bid, pld, rtext, "")
+                                    let _pb int = progress_base_set(tid, local_bid, rch, rpi, rloc)
+                                } else {
+                                    if res_kind == "conflict" {
+                                        let l_o = json.parse(lpr_txt)
+                                        let r_o = json.parse(rpr_txt)
+                                        var lu int = 0
+                                        var ru int = 0
+                                        try { lu = l_o.updated_at } catch { }
+                                        try { ru = r_o.updated_at } catch { }
+                                        let _cf str = sync_conflict_record(tid, local_bid, "progress", "l-" + lu.to_string(), "r-" + ru.to_string(), lpr_txt, rpr_txt)
+                                        conflicts = conflicts + 1
+                                    } else {
+                                        if res_kind == "converged" {
+                                            let r_o = json.parse(rpr_txt)
+                                            var rch int = 1
+                                            var rpi int = 0
+                                            var rloc str = ""
+                                            try { rch = r_o.chapter_number } catch { }
+                                            try { rpi = r_o.paragraph_index } catch { }
+                                            try { rloc = "" + r_o.locator } catch { }
+                                            let _pb int = progress_base_set(tid, local_bid, rch, rpi, rloc)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Merge local annotations with sanitization, monotonic tombstones & real persistence!
+                if has_cat(cats_json, "annotations") && local_bid != "" {
+                    let ran_r = json.parse(sync_remote_get_text(tj, "books/" + rkey + "/annotations.json"))
+                    if ran_r.ok == true {
+                        try {
+                            let pkg = json.parse("" + ran_r.body_text)
+                            var r_anns str = "[]"
+                            try { r_anns = sanitize_ann_list_json(pkg.annotations.annotations) } catch { }
+                            // Persist pulled tombstones monotonically
+                            for rt in pkg.tombstones {
+                                var tv int = 1
+                                try { tv = rt.version } catch { }
+                                let _tb str = sync_record_ann_tombstone_json(local_bid, "" + rt.annotation_id, tv)
+                            }
+                            let l_tombs str = load_ann_tombstones_for_book(local_bid)
+                            let l_anns_d = json.parse(get_annotations_json(local_bid))
+                            let l_anns str = json.encode(l_anns_d.annotations)
+                            var local_ids str = "|"
+                            for la in l_anns_d.annotations {
+                                var laid str = ""
+                                try { laid = "" + la.annotation_id } catch { }
+                                if laid != "" { local_ids = local_ids + laid + "|" }
+                            }
+                            let mreq str = "{\"local\":" + l_anns + ",\"remote\":" + r_anns + ",\"tombstones\":" + l_tombs + "}"
+                            let mr = json.parse(ac_engine("sync_three_way_merge", "annotations", mreq))
+                            if mr.ok == true {
+                                // Persist non-conflicting remote annotations missing locally (idempotent via ann-map!)
+                                for ma in mr.merged {
+                                    var maid str = ""
+                                    try { maid = "" + ma.annotation_id } catch { }
+                                    if maid != "" && local_ids.contains("|" + maid + "|") { continue }
+                                    if maid != "" && sync_ann_map_get(tid, local_bid, maid) != "" { continue }
+                                    if maid != "" && is_ann_tombstoned(local_bid, maid) { continue }
+                                    var mkind str = "highlight"
+                                    var mch int = 1
+                                    var mpi int = 0
+                                    var mocc int = 1
+                                    var mcom str = ""
+                                    var mtags str = "[]"
+                                    var mquote str = ""
+                                    var mstyle str = ""
+                                    var mcolor str = ""
+                                    var mloc str = ""
+                                    try { mkind = "" + ma.kind } catch { }
+                                    try { mch = ma.chapter_number } catch { }
+                                    try { mpi = ma.para_idx } catch { }
+                                    try { mocc = ma.occurrence } catch { }
+                                    try { mcom = "" + ma.comment } catch { }
+                                    try { mtags = json.encode(ma.tags) } catch { }
+                                    try { mquote = "" + ma.quote } catch { }
+                                    try {
+                                        let sk str = "" + ma.style.kind
+                                        let sc str = "" + ma.style.color
+                                        if sk != "" && sk != "null" { mstyle = sk }
+                                        if sc != "" && sc != "null" { mcolor = sc }
+                                    } catch { }
+                                    if mstyle == "" {
+                                        try {
+                                            let ms_raw str = "" + ma.style
+                                            if ms_raw != "" && ms_raw != "null" && !ms_raw.starts_with("{") { mstyle = ms_raw }
+                                        } catch { }
+                                    }
+                                    if mcolor == "" {
+                                        try {
+                                            let mc_raw str = "" + ma.color
+                                            if mc_raw != "" && mc_raw != "null" { mcolor = mc_raw }
+                                        } catch { }
+                                    }
+                                    try {
+                                        let ml_j str = json.encode(ma.locator)
+                                        if ml_j != "null" && ml_j != "" { mloc = ml_j }
+                                    } catch { }
+                                    let wr_raw str = put_annotations_json(local_bid, "create", "", mkind, mch, mpi, mocc, mcom, mtags, mquote, mloc, mstyle, mcolor)
+                                    let wr = json.parse(wr_raw)
+                                    if wr.ok == true {
+                                        var laid_new str = "synced"
+                                        try {
+                                            let id1 str = "" + wr.annotation_id
+                                            if id1 != "" && id1 != "null" { laid_new = id1 }
+                                        } catch { }
+                                        if laid_new == "synced" {
+                                            try {
+                                                let id2 str = "" + wr.annotation.annotation_id
+                                                if id2 != "" && id2 != "null" { laid_new = id2 }
+                                            } catch { }
+                                        }
+                                        if maid != "" {
+                                            let _am int = sync_ann_map_set(tid, local_bid, maid, laid_new)
+                                        }
+                                        anns_merged = anns_merged + 1
+                                    }
+                                }
+                                // Record annotation conflicts with real revision tags
+                                for cf in mr.conflicts {
+                                    var lv int = 1
+                                    var rv int = 1
+                                    try { lv = cf.local.version } catch { }
+                                    try { rv = cf.remote.version } catch { }
+                                    let _c str = sync_conflict_record(tid, local_bid, "annotation", "l-" + lv.to_string(), "r-" + rv.to_string(), json.encode(cf.local), json.encode(cf.remote))
+                                    conflicts = conflicts + 1
+                                }
+                            }
+                        } catch { }
+                    }
+                }
+            }
+        } catch { }
+    }
+
+    // 3) Pull-apply sanitized portable prefs (preserving local-only keys!)
+    if has_cat(cats_json, "prefs") {
+        try {
+            let p_raw str = sanitize_payload_or_raw("prefs", json.encode(idx.prefs))
+            if p_raw != "{}" {
+                let ap int = apply_portable_prefs_merge(p_raw)
+                if ap < 0 { return sync_err("corrupt_local_state", "failed to merge portable preferences") }
+            }
+        } catch { return sync_err("corrupt_local_state", "failed to apply pulled preferences") }
+    }
+
+    // 4) Pull-apply sanitized credential-free OPDS descriptors
+    if has_cat(cats_json, "opds") {
+        try {
+            let ao int = apply_pulled_opds(idx.opds)
+            if ao < 0 { return sync_err("corrupt_local_state", "failed to apply pulled OPDS catalogs") }
+        } catch { return sync_err("corrupt_local_state", "failed to apply pulled OPDS catalogs") }
+    }
+
+    // 5) Pull-apply deduplicated sanitized stats
+    if has_cat(cats_json, "stats") {
+        try {
+            let as_r int = apply_pulled_stats(idx.stats)
+            if as_r < 0 { return sync_err("corrupt_local_state", "failed to apply pulled stats") }
+        } catch { return sync_err("corrupt_local_state", "failed to apply pulled stats") }
+    }
+
+    // 6) Pull-apply sanitized Notes source map (zero bodies!)
+    if has_cat(cats_json, "notes_map") {
+        try {
+            let an int = apply_pulled_notes_map(idx.notes_map)
+            if an < 0 { return sync_err("corrupt_local_state", "failed to apply pulled notes source map") }
+        } catch { return sync_err("corrupt_local_state", "failed to apply pulled notes source map") }
+    }
+
+    // 7) Check Notes service reachability (never overwrite local annotations)
+    let notes_st str = check_notes_reachability()
+    return "{\"ok\":true,\"pulled\":" + pulled.to_string() + ",\"annotations_merged\":" + anns_merged.to_string() + ",\"conflicts\":" + conflicts.to_string() + ",\"skipped\":" + skipped.to_string() + ",\"notes_status\":" + json.encode(notes_st) + "}"
+}

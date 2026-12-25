@@ -40,6 +40,13 @@ use source_opds: opds_list_json, opds_add_json, opds_remove_json, opds_browse_js
 use source_web: web_clip_preview_json, web_clip_import_json, inbox_enqueue_json, inbox_list_json, inbox_drain_json
 use source_abs: abs_servers_json, abs_add_server_json, abs_sync_json, abs_play_session_json, abs_download_offline_json, abs_progress_set_json, abs_progress_get_json
 use library_backup: backup_create_json, backup_preflight_json, backup_restore_json, data_root_status_json, data_root_migrate_json, cache_scan_json, cache_clear_json
+use sync_journal: sync_journal_list_json, sync_journal_reconcile_json
+use sync_files: sync_targets_list_json, sync_target_upsert_json, sync_target_pause_json, sync_target_disconnect_json, sync_remote_list_json, sync_remote_remove_book_json
+use sync_merge: sync_conflicts_list_json, sync_conflict_resolve_json
+use sync_objects: sync_record_ann_tombstone_json
+use sync_coordinator: sync_run_target_json, sync_run_all_json
+use reader_kosync: kosync_config_get_json, kosync_config_set_json, kosync_push_json, kosync_pull_json
+use reader_exports: export_config_list_json, export_config_set_json, export_preview_json, export_push_json, export_receipts_json
 
 #[api(method = "POST", path = "/api/reader/stats/event")]
 pub fn reader_stats_event(session_id str, event_seq int, kind str, book_id str, day str, mod_ms int, mono_ms int) str {
@@ -2071,4 +2078,118 @@ pub fn r19_cache_scan() str {
 #[api(method = "POST", path = "/api/library/backup/cache/clear")]
 pub fn r19_cache_clear(categories_json str) str {
     return cache_clear_json(categories_json)
+}
+
+// ═══════════════════════════════════════════════════════════
+// READER-020: Cross-device sync, conflicts, KOSync & external exports
+// ═══════════════════════════════════════════════════════════
+
+#[api(method = "GET", path = "/api/library/sync/targets")]
+pub fn r20_sync_targets_list() str {
+    return sync_targets_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/sync/targets/upsert")]
+pub fn r20_sync_target_upsert(target_id str, name str, provider str, url str, direction str, categories_json str, account_id str, auth_user str, auth_pass str, auth_bearer str, s3_region str) str {
+    return sync_target_upsert_json(target_id, name, provider, url, direction, categories_json, account_id, auth_user, auth_pass, auth_bearer, s3_region)
+}
+
+#[api(method = "POST", path = "/api/library/sync/targets/pause")]
+pub fn r20_sync_target_pause(target_id str, paused bool) str {
+    return sync_target_pause_json(target_id, paused)
+}
+
+#[api(method = "POST", path = "/api/library/sync/targets/disconnect")]
+pub fn r20_sync_target_disconnect(target_id str) str {
+    return sync_target_disconnect_json(target_id)
+}
+
+#[api(method = "POST", path = "/api/library/sync/run")]
+pub fn r20_sync_run_target(target_id str, simulated_epoch int, fail_stage str) str {
+    return sync_run_target_json(target_id, simulated_epoch, fail_stage)
+}
+
+#[api(method = "POST", path = "/api/library/sync/run-all")]
+pub fn r20_sync_run_all() str {
+    return sync_run_all_json()
+}
+
+#[api(method = "GET", path = "/api/library/sync/journal")]
+pub fn r20_sync_journal_list(target_id str) str {
+    return sync_journal_list_json(target_id)
+}
+
+#[api(method = "POST", path = "/api/library/sync/reconcile")]
+pub fn r20_sync_journal_reconcile() str {
+    return sync_journal_reconcile_json()
+}
+
+#[api(method = "GET", path = "/api/library/sync/conflicts")]
+pub fn r20_sync_conflicts_list(book_id str) str {
+    return sync_conflicts_list_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/library/sync/conflicts/resolve")]
+pub fn r20_sync_conflict_resolve(conflict_id str, choice str, expected_local_rev str, expected_remote_rev str) str {
+    return sync_conflict_resolve_json(conflict_id, choice, expected_local_rev, expected_remote_rev)
+}
+
+#[api(method = "POST", path = "/api/library/sync/remote/list")]
+pub fn r20_sync_remote_list(target_id str) str {
+    return sync_remote_list_json(target_id)
+}
+
+#[api(method = "POST", path = "/api/library/sync/remote/delete")]
+pub fn r20_sync_remote_delete(target_id str, remote_key str, confirm bool) str {
+    return sync_remote_remove_book_json(target_id, remote_key, confirm)
+}
+
+#[api(method = "POST", path = "/api/library/sync/tombstone-annotation")]
+pub fn r20_sync_tombstone_annotation(book_id str, annotation_id str, version int) str {
+    return sync_record_ann_tombstone_json(book_id, annotation_id, version)
+}
+
+#[api(method = "GET", path = "/api/library/kosync/config")]
+pub fn r20_kosync_config_get() str {
+    return kosync_config_get_json()
+}
+
+#[api(method = "POST", path = "/api/library/kosync/config")]
+pub fn r20_kosync_config_set(url str, username str, auth_key str, enabled bool) str {
+    return kosync_config_set_json(url, username, auth_key, enabled)
+}
+
+#[api(method = "POST", path = "/api/library/kosync/push")]
+pub fn r20_kosync_push(book_id str) str {
+    return kosync_push_json(book_id)
+}
+
+#[api(method = "POST", path = "/api/library/kosync/pull")]
+pub fn r20_kosync_pull(book_id str) str {
+    return kosync_pull_json(book_id)
+}
+
+#[api(method = "GET", path = "/api/library/exports/configs")]
+pub fn r20_exports_configs() str {
+    return export_config_list_json()
+}
+
+#[api(method = "POST", path = "/api/library/exports/config")]
+pub fn r20_exports_config_set(service str, url str, token str, enabled bool) str {
+    return export_config_set_json(service, url, token, enabled)
+}
+
+#[api(method = "POST", path = "/api/library/exports/preview")]
+pub fn r20_exports_preview(service str, book_id str) str {
+    return export_preview_json(service, book_id)
+}
+
+#[api(method = "POST", path = "/api/library/exports/push")]
+pub fn r20_exports_push(service str, book_id str, operation_id str, confirm bool) str {
+    return export_push_json(service, book_id, operation_id, confirm)
+}
+
+#[api(method = "GET", path = "/api/library/exports/receipts")]
+pub fn r20_exports_receipts() str {
+    return export_receipts_json()
 }

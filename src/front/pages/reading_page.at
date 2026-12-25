@@ -968,6 +968,13 @@ widget reading_page {
         var as_last_loc_for_notes str = ""
         var as_lookup_rows List = []
         var as_lookup_cnt int = 0
+        var sy_cf_id str = ""
+        var sy_cf_lrev str = ""
+        var sy_cf_rrev str = ""
+        var sy_cf_remote_ch int = 0
+        var sy_cf_local_desc str = ""
+        var sy_cf_remote_desc str = ""
+        var sy_cf_note str = ""
         var as_first_gloss str = ""
         var as_sug_rows List = []
         var as_sug_cnt int = 0
@@ -1136,6 +1143,37 @@ widget reading_page {
             style: "h-full min-h-0 w-full flex-1 bg-background relative overflow-hidden"
 
             // Top bar: back / chapter title / TOC toggle
+            if .sy_cf_id != "" {
+                row {
+                    id: "progress-conflict-banner"
+                    style: "px-4 py-2 bg-amber-500/15 border-b border-amber-500/40 items-center justify-between gap-2 flex-wrap shrink-0"
+                    col {
+                        text "进度冲突 · 请选择要保留的阅读位置：" { style: "text-xs font-semibold text-foreground" }
+                        text f"本机：${.sy_cf_local_desc} ｜ 远端：${.sy_cf_remote_desc}" { style: "text-xs text-muted-foreground" }
+                        if .sy_cf_note != "" {
+                            text .sy_cf_note { style: "text-xs text-destructive" }
+                        }
+                    }
+                    row {
+                        style: "gap-1.5"
+                        button {
+                            onclick: .SyCfResolve("keep_local")
+                            style: "px-2.5 py-1 rounded border border-border text-xs text-foreground"
+                            text "保留本机" {}
+                        }
+                        button {
+                            onclick: .SyCfResolve("take_remote")
+                            style: "px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs"
+                            text "采用远端" {}
+                        }
+                        button {
+                            onclick: .SyCfResolve("defer")
+                            style: "px-2.5 py-1 rounded border border-border text-xs text-muted-foreground"
+                            text "暂缓" {}
+                        }
+                    }
+                }
+            }
             row {
                 style: "min-h-14 border-b border-border bg-card items-center px-3 md:px-5 py-2 gap-1 md:gap-2 shrink-0 flex-wrap"
                 button {
@@ -3558,6 +3596,7 @@ widget reading_page {
             // .chapter_num + 1 doesn't do string concat ("1" + 1 = "11").
             .route_id = router.param("id")
             .chapter_num = router.param("ch").to_int()
+            .SyCfLoad()
             store.Invalidate()
             // 真实书探测：/api/library/books/:id 命中（book_id 非空）即真实书
             let probe = json.parse(library_json_input(Http.get("/api/library/books/" + .route_id)))
@@ -8610,6 +8649,45 @@ widget reading_page {
                     }
                 }
             }
+        }
+        .SyCfLoad -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.get("/api/library/sync/conflicts?book_id=" + .route_id)))
+                if r.ok == true {
+                    .sy_cf_id = ""
+                    for cf in r.conflicts {
+                        if ("" + cf.kind) == "progress" && ("" + cf.state) == "open" {
+                            .sy_cf_id = "" + cf.conflict_id
+                            .sy_cf_lrev = "" + cf.local_rev
+                            .sy_cf_rrev = "" + cf.remote_rev
+                            var rch int = 0
+                            try { rch = cf.remote.chapter_number } catch { }
+                            .sy_cf_remote_ch = rch
+                            .sy_cf_local_desc = f"第 ${cf.local.chapter_number} 章 · 段 ${cf.local.paragraph_index}"
+                            .sy_cf_remote_desc = f"第 ${cf.remote.chapter_number} 章 · 段 ${cf.remote.paragraph_index}"
+                        }
+                    }
+                }
+            } catch { }
+        }
+        .SyCfResolve(choice str) -> {
+            let cid str = .sy_cf_id
+            if cid == "" { return }
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sync/conflicts/resolve", json.from_value({
+                    conflict_id: cid, choice: choice, expected_local_rev: .sy_cf_lrev, expected_remote_rev: .sy_cf_rrev
+                }))))
+                if r.ok == true {
+                    let target_ch int = .sy_cf_remote_ch
+                    .sy_cf_id = ""
+                    .sy_cf_note = "冲突已处理：" + ("" + r.resolution)
+                    if choice == "take_remote" && target_ch > 0 {
+                        router.push("/book/" + .route_id + "/chapter/" + target_ch.to_string())
+                    }
+                } else {
+                    .sy_cf_note = "冲突处理失败：" + ("" + r.code)
+                }
+            } catch { }
         }
     }
 }

@@ -375,3 +375,10 @@ anchor_mismatch），错误对象不含 quote。
 - `POST /api/library/quote-ref/open-deeplink {url}`：严格校验 `autoreader://cite/<ref_id>` 协议无穿越/参数篡改，支持 `AUTO_READER_CITE_AUTH_DENY` 策略重授权拒绝；任何失败态与 `/#/cite/:ref` 着陆页均只显示错误码、零原句泄露（`V-06d`、`V-06e`）。
 
 **已知边界（Plan §10）**：操作系统级 `autoreader://` 协议处理器注册归属 `READER-021`。
+
+
+## READER-020 SD-03 跨设备来源映射与外部单向导出边界
+
+- **Notes 正文零离机**：跨设备同步引擎（`sync_objects.at`）仅经白名单同步 `notes_map`（`note_id`/`book_id`/`source_hash`/`locator`/`updated_at`），绝不将 Notes 共享正文写入远端存储。共享正文与权限仍完全归属 Notes FeaturePack 通道。
+- **外部单向导出**（`reader_exports.at`）：支持 `readwise`、`pagebound`、`hardcover`、`notion` 单向交付。预览（`/api/library/exports/preview`）零网络外发；推送必须显式携带 `confirm: true`（否则 `confirmation_required`），并按 `(service, operation_id)` 在 `export-receipts.json` 幂等记账；`pagebound` 强制收窄为 `{title, status, progress_pct}`，绝不发送摘录或正文。
+- **KOReader Sync**（`reader_kosync.at`）：仅对可逆 EPUB 章/段锚点（`/body/DocFragment[ch]/body/p[pi]`）双向互通；非 EPUB 或不透明定位串具名拒绝（`irreversible_locator`）。

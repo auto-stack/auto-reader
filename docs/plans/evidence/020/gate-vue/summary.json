@@ -1,0 +1,128 @@
+{
+  "plan": "READER-020",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-020\\build\\s01-delivery.json",
+  "inputs_sha256": "f60ddd2c4eb57f59b4d9e2ffae6e4e8659cbb4f6f4946a302189046a4bc960aa",
+  "backend_sha256": "841118c1de24b3387263f4a8587ab34dc588fe737ffcc44e1fd592c115dc4871",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 1.19,
+      "detail": {
+        "checked": [
+          "webdav-push-pull-sha-match",
+          "ch1-opens",
+          "group-synced",
+          "second-pull-idempotent",
+          "s3-sigv4-push",
+          "onedrive-bearer-push",
+          "account-epoch-fence",
+          "empty-cats-preserved",
+          "remote-key-traversal-rejected",
+          "http-500-no-overwrite-no-cursor",
+          "corrupt-index-zero-puts"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 0.854,
+      "detail": {
+        "checked": [
+          "per-target-failure-isolation-429",
+          "healthy-target-succeeds",
+          "offline-returns-network-error",
+          "inflight-reconcile-to-pending"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 1.99,
+      "detail": {
+        "checked": [
+          "progress-conflict-opened",
+          "defer-keeps-open",
+          "stale-rev-rejected",
+          "take-remote-preserves-local-layout",
+          "oob-chapter-needs-relocate",
+          "tombstone-prevents-resurrection",
+          "notes-waiting-and-reachable"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 1.002,
+      "detail": {
+        "checked": [
+          "portable-prefs-synced",
+          "forbidden-keys-and-secrets-stripped",
+          "opds-descriptor-cred-free",
+          "poisoned-pull-sanitized",
+          "stats-deduped-on-pull",
+          "partial-push-preserves-other-categories"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 0.922,
+      "detail": {
+        "checked": [
+          "kosync-epub-push-pull",
+          "kosync-opaque-rejected",
+          "kosync-txt-rejected",
+          "readwise-preview-zero-net",
+          "readwise-confirm-required",
+          "readwise-idempotent",
+          "pagebound-no-body-no-quote"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 0.676,
+      "detail": {
+        "checked": [
+          "remote-list-preview-confirm-delete",
+          "auto-reupload-paused",
+          "disconnect-clears-creds",
+          "local-book-preserved"
+        ]
+      }
+    },
+    {
+      "case": "V-06b",
+      "ok": true,
+      "elapsed_s": 4.855,
+      "detail": {
+        "checked": [
+          "sync-panel-provider-switch",
+          "ime-composition-ok",
+          "connect-modal-added-target",
+          "pause-resume-disconnect-modal",
+          "narrow-480x900-no-overflow",
+          "conflict-banner-shown-and-resolved",
+          "real-dark-mode-verified",
+          "pageerrors-empty"
+        ],
+        "screenshots": [
+          "v06-sync-desktop-1200x800.png",
+          "v06-sync-narrow-480x900.png",
+          "v06-conflict-desktop-1200x800.png",
+          "v06-sync-dark-1200x800.png"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 11.489,
+  "all_ok": true,
+  "date": "2026-12-26"
+}

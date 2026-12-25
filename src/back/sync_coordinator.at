@@ -1,0 +1,94 @@
+use auto.json: JsonValue
+// sync_coordinator.at — READER-020 T-02 逐目标串行同步协调、账号 epoch 护栏与失败隔离。
+
+use sync_wire: sync_check_library_intact, sync_err
+use sync_files: sync_targets_list_json, sync_target_get_json, sync_target_set_status
+use sync_journal: sync_cursor_get, sync_cursor_set
+use sync_objects: sync_push_target, sync_pull_target
+
+pub fn sync_run_target_json(tid str, simulated_epoch int, fail_stage str) str {
+    let idx_err str = sync_check_library_intact()
+    if idx_err != "" {
+        return sync_err(idx_err, "local library index corrupt; sync aborted with zero remote writes")
+    }
+    let tj str = sync_target_get_json(tid)
+    if tj == "" { return sync_err("target_not_found", "sync target not found") }
+    let t = json.parse(tj)
+    if t.paused == true {
+        return sync_err("target_paused", "sync target is paused")
+    }
+    var cur_ep int = 1
+    try { cur_ep = t.account_epoch } catch { }
+    if simulated_epoch > 0 && simulated_epoch != cur_ep {
+        return sync_err("stale_account_response", "ignored response from previous account/endpoint epoch")
+    }
+    if fail_stage == "offline" {
+        let _s int = sync_target_set_status(tid, 0, "network_error", "remote unreachable (queued locally)")
+        return sync_err("network_error", "remote unreachable; local changes retained in queue")
+    }
+    let dir str = "" + t.direction
+    let cats_json str = json.encode(t.categories)
+    var pushed int = 0
+    var pulled int = 0
+    var conflicts int = 0
+    var skipped int = 0
+    var notes_st str = "waiting_notes_service"
+
+    if dir == "push_only" || dir == "bidirectional" {
+        let pr = json.parse(sync_push_target(tid, tj, cats_json))
+        if pr.ok != true {
+            let ec str = "" + pr.code
+            let em str = "" + pr.message
+            let _s int = sync_target_set_status(tid, 0, ec, em)
+            return json.encode(pr)
+        }
+        try { pushed = pr.pushed } catch { }
+        var psk int = 0
+        try { psk = pr.skipped } catch { }
+        skipped = skipped + psk
+    }
+    if dir == "pull_only" || dir == "bidirectional" {
+        let lr = json.parse(sync_pull_target(tid, tj, cats_json))
+        if lr.ok != true {
+            let ec str = "" + lr.code
+            let em str = "" + lr.message
+            let _s int = sync_target_set_status(tid, 0, ec, em)
+            return json.encode(lr)
+        }
+        try { pulled = lr.pulled } catch { }
+        try { conflicts = lr.conflicts } catch { }
+        var lsk int = 0
+        try { lsk = lr.skipped } catch { }
+        skipped = skipped + lsk
+        try { notes_st = "" + lr.notes_status } catch { }
+    }
+    let now int = time.now_sec()
+    let prev_cur int = sync_cursor_get(tid, cur_ep)
+    let _cs int = sync_cursor_set(tid, cur_ep, prev_cur + 1)
+    let _st int = sync_target_set_status(tid, now, "", "")
+    return "{\"ok\":true,\"target_id\":" + json.encode(tid) + ",\"direction\":" + json.encode(dir) + ",\"pushed\":" + pushed.to_string() + ",\"pulled\":" + pulled.to_string() + ",\"conflicts\":" + conflicts.to_string() + ",\"skipped\":" + skipped.to_string() + ",\"notes_status\":" + json.encode(notes_st) + ",\"cursor\":" + (prev_cur + 1).to_string() + ",\"last_sync_at\":" + now.to_string() + "}"
+}
+
+pub fn sync_run_all_json() str {
+    let idx_err str = sync_check_library_intact()
+    if idx_err != "" {
+        return sync_err(idx_err, "local library index corrupt; sync aborted")
+    }
+    let lr = json.parse(sync_targets_list_json())
+    if lr.ok != true { return json.encode(lr) }
+    var results str = ""
+    var n int = 0
+    var ok_cnt int = 0
+    var fail_cnt int = 0
+    for t in lr.targets {
+        if t.paused == true { continue }
+        let tid str = "" + t.id
+        let rr_raw str = sync_run_target_json(tid, 0, "")
+        let rr = json.parse(rr_raw)
+        if rr.ok == true { ok_cnt = ok_cnt + 1 } else { fail_cnt = fail_cnt + 1 }
+        if n > 0 { results = results + "," }
+        results = results + rr_raw
+        n = n + 1
+    }
+    return "{\"ok\":true,\"succeeded\":" + ok_cnt.to_string() + ",\"failed\":" + fail_cnt.to_string() + ",\"results\":[" + results + "]}"
+}

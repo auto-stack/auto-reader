@@ -268,3 +268,11 @@ TXT 和 Markdown 的字号与行距沿用 [偏好设置](../../../src/front/page
 
 字体引擎（TTC 解析/表提取）使用既有 Rust 字体解析依赖（`src/back/reader_pdf/engine.rs`
 `font_engine` 的 `inspect` / `extract:<i>` 操作），未引入新的字体渲染网络依赖。
+
+
+## READER-020 SD-02 可同步偏好与设备本地保留项
+
+跨设备同步（见 [sync-and-integrations.md](sync-and-integrations.md)）对 `preferences.json` 采用严格允许列表净化（`sync_wire_sanitize("prefs", ...)`）：
+- **允许同步（便携阅读偏好）**：`font_size`、`line_height`、`theme`、`text_align`、`margin`、`paragraph_spacing`、`letter_spacing`、`writing_mode`、`cjk_variant`、`page_turn_mode`、`updated_at`。
+- **强留本机（禁止出站）**：`viewport_*`、`window_*`、`host_mode`、`managed_path`、`original_path`、`local_path`、`data_root` 以及任何凭据/令牌字段（`auth_*`、`*token*`、`*secret*`、`*password*`、`cred_ref` 等）。
+- **冲突决议不覆盖本机排版**：在阅读进度冲突中执行 `take_remote` 时，仅更新章节与段落位置，显式保留本机当前 `font_size` 与 `line_height`。
