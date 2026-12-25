@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 80 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run61（23/23，84.824s；含 pretty-printed trash snapshot 接受修复后的 23 叶全量，V-01i 2.123s）。此前 gate-run59（23/23，79.542s）与 gate-run58/V-05c Notes 冲突 UI、r5 focused replay（23/23，71.063s）为上一 pass；gate-run60 曾因外部占用 V-06c 19.398s timing-only 失败（summary 保留 `gate-run60-failed-occupancy/`），本次 gate-run61 已重跑通过关闭 pending。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 均保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r5.md`）。修复见 §19–§56；仍未修的 findings 见 §19/§25/r2–r5。**不是最终验收报告。**
+> **最新速览（第 81 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run62（23/23，86.716s；含 V-05b 真 Notes policy 撤销→search/get 拒绝→恢复→重新授权）。此前 gate-run61（23/23，84.824s；pretty-printed trash 接受修复）与 gate-run59（23/23，79.542s）为上一 pass；gate-run60 曾因外部占用 V-06c timing-only 失败（summary 保留 `gate-run60-failed-occupancy/`）后由 gate61 重跑关闭。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 均保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r5.md`）。修复见 §19–§57；仍未修的 findings 见 §19/§25/r2–r5。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -383,3 +383,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - 占用清零后补跑含 pretty-trash 修复的统一 gate：**gate-run61 23/23 PASS**：V-01 4.333s、V-01b 1.542s、V-01c 3.472s、V-01d 4.747s、V-01e 3.938s、V-01f 3.453s、V-01g 3.457s、V-01h 3.142s、V-01i 2.123s、V-01j 3.974s、V-02 3.936s、V-03 5.382s、V-03b 4.476s、V-04 2.596s、V-04b 4.422s、V-04c 4.621s、V-05 1.784s、V-05b 3.199s、V-05c 7.421s、V-06 1.985s、V-06b 1.563s、V-06c 5.082s、V-07 4.176s，总 84.824s；summary `docs/plans/evidence/018/gate-prelim-r50/`。
 - gate-run60 timing-only 失败 summary 保留；本轮 gate-run61 通过关闭 pending。V-05c 7.421s 仍接近 10s，flake 风险未消；其它 r1–r5 findings 保持开放。
+
+## 57. 第 81 轮修订：V-05b 真 Notes policy 撤销→拒绝→恢复→重新授权
+
+- V-05b 增动态 revocation：保存 policy raw → 写 entries[] → `/api/fp/note/search` 与 note/get 必须 ok:false → 写回原 policy → 同 search 必须 ok:true 且 items 含 nid。验证 Notes 每次请求读 policy（不以缓存冒充撤销）；单叶 PASS 2.157s（含此前真服务重启/stale conflict/授权搜索）。
+- gate-run62（profile vue）**23/23 PASS**：V-01 4.795s、V-01b 1.626s、V-01c 2.775s、V-01d 4.668s、V-01e 4.168s、V-01f 3.519s、V-01g 3.405s、V-01h 3.215s、V-01i 2.137s、V-01j 4.112s、V-02 4.028s、V-03 5.942s、V-03b 4.166s、V-04 2.772s、V-04b 4.779s、V-04c 4.785s、V-05 1.925s、V-05b 3.319s、V-05c 7.648s、V-06 1.882s、V-06b 1.631s、V-06c 5.078s、V-07 4.341s，总 86.716s；summary `docs/plans/evidence/018/gate-prelim-r51/`。
+- r1 #2 的 revocation 现已真服务/API gate 覆盖；Notes UI 的 revoked 视图、multi-tab、in-flight/late receipt 仍未覆盖；V-05c 7.648s 接近 10s，flake 风险。其它 findings 未修。
