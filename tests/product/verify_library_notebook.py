@@ -319,7 +319,7 @@ def case_v01d(ctx):
                 page = browser.new_page(viewport={'width': 1200, 'height': 800})
                 page.on('pageerror', lambda e: errs.append(str(e)[:400]))
                 page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
-                for sort, asc in (('imported', True), ('recent', True), ('title', False)):
+                for sort, asc in (('imported', True), ('recent', True), ('title', False), ('imported', False), ('recent', False)):
                     rs = call(base, '/api/library/shelves/op', {'payload': json.dumps(
                         {'op': 'set_sort', 'primary': sort, 'secondary': 'none', 'asc': asc, 'asc2': True})})
                     assert rs.get('ok'), rs
@@ -345,7 +345,8 @@ def case_v01d(ctx):
                 assert not errs, errs[:3]
             finally:
                 h.kill_browser_fast(browser)
-    return {"checked": ["imported-asc-oracle", "recent-asc-oracle", "title-desc-oracle"]}
+    return {"checked": ["imported-asc-oracle", "recent-asc-oracle", "title-desc-oracle",
+                        "imported-desc-oracle", "recent-desc-oracle"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
