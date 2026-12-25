@@ -495,8 +495,35 @@ def case_v04(ctx):
         assert a_h['annotation_id'] not in ids and a_c['annotation_id'] not in ids
         ask2 = call(base, '/api/library/annotations-clear', {'book_id': bid, 'confirm': 0})
         assert ask2['would_clear'] == 0
+        # original ID's anchor cannot be moved: an update with another range must keep old anchor
+        mus = call(base, '/api/library/annotations-styled', {
+            'book_id': bid, 'op': 'update', 'annotation_id': a_e['annotation_id'], 'kind': 'excerpt',
+            'chapter_number': 1, 'para_idx': 1, 'occurrence': 1, 'comment': '改范围尝试',
+            'tags_json': '[]', 'quote': 'original', 'locator_json': '', 'style': '', 'color': ''})
+        ann_mv = call(base, '/api/library/annotations?book_id=' + bid)
+        e_rec = next(a for a in ann_mv['annotations'] if a['annotation_id'] == a_e['annotation_id'])
+        assert e_rec['quote'] == q0 and e_rec['para_idx'] == 0, e_rec
+        # a changed range is a new alternative record with a new id, never re-anchoring the old id
+        rep = insert('highlight', 'highlight', 'green', para=1, quote='original')
+        assert rep['annotation_id'] != a_e['annotation_id']
+        ann_rep = call(base, '/api/library/annotations?book_id=' + bid)
+        assert len(ann_rep['annotations']) == 3
+        e_rec2 = next(a for a in ann_rep['annotations'] if a['annotation_id'] == a_e['annotation_id'])
+        r_rec = next(a for a in ann_rep['annotations'] if a['annotation_id'] == rep['annotation_id'])
+        assert e_rec2['quote'] == q0 and e_rec2['para_idx'] == 0
+        assert r_rec['quote'] == 'original' and r_rec['para_idx'] == 1
+        # a bad range create is rejected and leaves all records untouched (zero write)
+        bad = call(base, '/api/library/annotations-styled', {
+            'book_id': bid, 'op': 'create', 'annotation_id': '', 'kind': 'highlight',
+            'chapter_number': 1, 'para_idx': 0, 'occurrence': 1, 'comment': 'bad',
+            'tags_json': '[]', 'quote': 'no-such-quote-xyz', 'locator_json': '', 'style': '', 'color': ''})
+        assert bad.get('ok') is False, bad
+        ann_after_bad = call(base, '/api/library/annotations?book_id=' + bid)
+        assert [a['annotation_id'] for a in ann_after_bad['annotations']] == [a['annotation_id'] for a in ann_rep['annotations']]
     return {"checked": ["excerpt-kind", "clear-count-no-write", "clear-confirm",
-                        "bookmark-excerpt-kept", "ids-stable", "no-op-second-clear"]}
+                        "bookmark-excerpt-kept", "ids-stable", "no-op-second-clear",
+                        "update-does-not-move-original-anchor", "replacement-new-id-distinct",
+                        "old-record-anchor-valid-after-replacement", "bad-range-rejected-zero-write"]}
 
 
 # ──────────────────────────────────────────────────────────── V-05
