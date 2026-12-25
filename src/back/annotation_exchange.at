@@ -360,7 +360,7 @@ pub fn exchange_preview_json(book_id str, payload str) str {
 
 /// POST /api/library/annotation-exchange/import {book_id, payload, on_conflict}
 /// 所有条目必须唯一匹配到段锚；否则 manual_required (返回 manual 列表)，零写入。
-pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
+fn exchange_import_core_json(book_id str, payload str, on_conflict str, choices_json str) str {
     if book_id == "" { return ax_err("book_id required") }
     let rj str = book_json(book_id)
     if rj == "" { return ax_err("book not found") }
@@ -395,11 +395,40 @@ pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
             try { cands = ax_candidates(book_id, ch_total, quote) } catch { cands = "[]" }
             let cd = json.parse(cands)
             let cn int = cd.len()
+            var chosen_ok bool = false
+            var chn int = 0
+            var pi int = 0
+            var occ int = 0
             if cn == 1 {
                 let c = cd[0]
-                let chn int = c.chapter_number
-                let pi int = c.para_idx
-                let occ int = c.occurrence
+                chn = c.chapter_number
+                pi = c.para_idx
+                occ = c.occurrence
+                chosen_ok = true
+            } else {
+                if choices_json != "" && cn > 0 {
+                    try {
+                        let choices = json.parse(choices_json)
+                        for qx in choices {
+                            let qidx int = qx.index
+                            if qidx == n {
+                                chn = qx.chapter_number
+                                pi = qx.para_idx
+                                occ = qx.occurrence
+                                chosen_ok = true
+                            }
+                        }
+                    } catch { chosen_ok = false }
+                }
+                if chosen_ok {
+                    var in_cands bool = false
+                    for cc in cd {
+                        if cc.chapter_number == chn && cc.para_idx == pi && cc.occurrence == occ { in_cands = true }
+                    }
+                    if !in_cands { chosen_ok = false }
+                }
+            }
+            if chosen_ok {
                 var imp_id str = ax_import_id(book_id, e)
                 if imp_id == "" { imp_id = str.uuid() }
                 var rjson str = "{\"annotation_id\":" + ax_jstr(imp_id)
@@ -473,4 +502,15 @@ pub fn exchange_import_file_json(book_id str, path str, on_conflict str) str {
     let lib str = ax_exchange_file_text(path)
     if lib == "" { return ax_err("exchange file unreadable (ReadEra .bak or text JSON/mrexpt path required)") }
     return exchange_import_json(book_id, lib, on_conflict)
+}
+
+/// 人工把歧义/无候选条目指定到候选之一：choices_json 为
+/// [{"index":i,"chapter_number":N,"para_idx":P,"occurrence":O}, ...]；
+/// 仅当其确为 preview 的候选之一才接受（否则仍然 manual_required）。
+pub fn exchange_import_manual_json(book_id str, payload str, on_conflict str, choices_json str) str {
+    return exchange_import_core_json(book_id, payload, on_conflict, choices_json)
+}
+
+pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
+    return exchange_import_core_json(book_id, payload, on_conflict, "")
 }

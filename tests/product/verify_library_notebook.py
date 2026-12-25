@@ -667,6 +667,14 @@ def case_v06(ctx):
         ia = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': amb, 'on_conflict': 'skip'})
         assert ia.get('ok') is False and ia.get('code') == 'manual_required', ia
         assert len(call(base, '/api/library/annotations?book_id=' + bid)['annotations']) == 2
+        cand = pa['entries'][0]['candidates'][0]
+        choices = json.dumps([{"index": 0, "chapter_number": cand['chapter_number'],
+                               "para_idx": cand['para_idx'], "occurrence": cand['occurrence']}])
+        mim = call(base, '/api/library/annotation-exchange/import-manual',
+                   {'book_id': bid, 'payload': amb, 'on_conflict': 'skip', 'choices_json': choices})
+        assert mim.get('ok') is True and mim.get('added') == 1, mim
+        ann_m = call(base, '/api/library/annotations?book_id=' + bid)
+        assert len(ann_m['annotations']) == 3 and any(a['quote'] == 'a' for a in ann_m['annotations'])
         # Moon+
         def mre(eid, word, note, marker):
             lines = ['', 'Book 0', '/x/book.md', '/x/book.md', '0', '0', '0', str(len(word)),
