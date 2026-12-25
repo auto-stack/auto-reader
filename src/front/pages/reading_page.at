@@ -8177,6 +8177,16 @@ widget reading_page {
                 .ex_choices = .ex_choices + "," + one
             }
             let chj str = "[" + .ex_choices + "]"
+            // One chosen candidate closes that entry's choice set: prevent a second click
+            // on the same index from appending another choice (server last-wins otherwise).
+            var kept List = []
+            for c in .ex_manual {
+                let cix int = c.idx
+                if cix != idx {
+                    kept.push(c)
+                }
+            }
+            .ex_manual = kept
             var mresp str = ""
             try {
                 mresp = unwrap_resp(Http.post_json("/api/library/annotation-exchange/import-manual-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: .ex_manual_mode, choices_json: chj })))

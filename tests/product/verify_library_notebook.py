@@ -1307,6 +1307,7 @@ def case_v06c(ctx):
                     if '歧义 2' in txt and page.locator('button', has_text='选第 1 条').count() > 0:
                         break
                 assert '歧义 2' in txt, txt[:500]
+                assert page.locator('button', has_text='选第 0 条').count() > 0
                 page.locator('button', has_text='选第 0 条').first.click()
                 txt = ''
                 for _ in range(25):
@@ -1316,6 +1317,7 @@ def case_v06c(ctx):
                         break
                 assert '仍需人工匹配' in txt, txt[:500]
                 assert page.locator('button', has_text='选第 1 条').count() > 0
+                assert page.locator('button', has_text='选第 0 条').count() == 0
                 page.locator('button', has_text='选第 1 条').first.click()
                 txt = ''
                 for _ in range(30):
