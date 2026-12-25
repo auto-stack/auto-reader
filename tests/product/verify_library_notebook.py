@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -1256,6 +1256,85 @@ def case_v06b(ctx):
 
 
 
+# ──────────────────────────────────────────────────────────── V-06c
+def case_v06c(ctx):
+    """Vue manual exchange: two ambiguous entries accumulate choices across clicks; second click imports atomically."""
+    work, books, _ = prepare_library(ctx, 'v06c')
+    inp = ctx['inputs']
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    shrink_library(work, [bid])
+    title = next(b_['title'] for b_ in books if b_['book_id'] == bid)
+    payload = json.dumps({"$format": "readest-annotations", "version": 1, "exportedAt": 1,
+                          "book": {"title": title, "author": "Ada"},
+                          "annotations": [
+                              {"id": "amb-1", "type": "annotation", "cfi": "x", "text": "a", "note": "amb one", "createdAt": 1, "updatedAt": 2},
+                              {"id": "amb-2", "type": "annotation", "cfi": "y", "text": "a", "note": "amb two", "createdAt": 1, "updatedAt": 2}]},
+                         ensure_ascii=False)
+    ep = ctx['out'] / 'v06c-two-ambiguous.json'
+    ep.write_text(payload, encoding='utf-8')
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 900})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/book/' + bid + '/chapter/1', wait_until='domcontentloaded', timeout=15000)
+                txt = ''
+                for _ in range(40):
+                    page.wait_for_timeout(250)
+                    try:
+                        txt = page.evaluate("document.body ? document.body.innerText : ''")
+                    except Exception:
+                        continue
+                    if 'Fixture book 0001.' in txt:
+                        break
+                assert 'Fixture book 0001.' in txt, txt[:300]
+                page.get_by_role('button', name='注释', exact=True).first.click()
+                page.wait_for_timeout(400)
+                page.get_by_placeholder('导出文件路径').fill(str(ep))
+                page.get_by_role('button', name='外部格式预览').first.click()
+                txt = ''
+                for _ in range(25):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '歧义 2' in txt and page.locator('button', has_text='选第 1 条').count() > 0:
+                        break
+                assert '歧义 2' in txt, txt[:500]
+                page.locator('button', has_text='选第 0 条').first.click()
+                txt = ''
+                for _ in range(25):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '仍需人工匹配' in txt:
+                        break
+                assert '仍需人工匹配' in txt, txt[:500]
+                assert page.locator('button', has_text='选第 1 条').count() > 0
+                page.locator('button', has_text='选第 1 条').first.click()
+                txt = ''
+                for _ in range(30):
+                    page.wait_for_timeout(200)
+                    txt = page.evaluate("document.body.innerText")
+                    if '人工匹配导入完成' in txt:
+                        break
+                assert '人工匹配导入完成' in txt, txt[:500]
+                ann = call(base, '/api/library/annotations?book_id=' + bid)
+                quotes = sorted(a.get('comment', '') for a in ann.get('annotations', []) if a.get('quote') == 'a')
+                assert quotes == ['amb one', 'amb two'], quotes
+                page.screenshot(path=str(ctx['out'] / 'v06c-multi-choice-import.png'))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["two-ambiguous-preview", "first-choice-retains-buttons-manual-required",
+                        "second-choice-imports-two-atomically", "pageerrors-empty"]}
+
+
 # ──────────────────────────────────────────────────────────── V-07
 def case_v07(ctx):
     """Vue desktop + phone viewport smoke with screenshots; verifies no page errors
@@ -1341,6 +1420,7 @@ CASES = {
     'V-05c': case_v05c,
     'V-06': case_v06,
     'V-06b': case_v06b,
+    'V-06c': case_v06c,
     'V-07': case_v07,
 }
 
