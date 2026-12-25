@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 65 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run48（20/20，75.143s，含 V-01g updated/progress/time_remaining oracle；至此 13 个 primary 排序键 asc 全 oracle）。此前 gate-run47（19/19，74.148s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择/冲突覆盖/候选移除与 V-01e/f/g 全部排序键 oracle；修复见 §19–§40；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 66 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run49（21/21，78.604s，含 V-01h secondary sort asc/desc oracle）。此前 gate-run48（20/20，75.143s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择/冲突覆盖/候选移除与 V-01e/f/g/h 排序 oracle；修复见 §19–§41；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -278,3 +278,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01g（20 书缩库，reading JSON + catalog last_opened_at）：独立 oracle 计算 updated=max(_meta_upd,created_at,last_opened_at,reading.updated_at)；progress=reading 时 chapter_number*100/chapter_count 裁剪 0..100，否则 0；time_remaining=words<=0 缺失置末，否则 prog<=0→words 或 words*(100-prog)/100。3 场景 DOM 全序一致，pageerrors[]；单叶 PASS 3.608s。
 - gate-run48（profile vue）**20/20 PASS**：V-01 4.202s、V-01b 1.614s、V-01c 2.700s、V-01d 5.355s、V-01e 3.964s、V-01f 3.687s、V-01g 3.711s、V-02 3.945s、V-03 5.790s、V-03b 4.172s、V-04 2.773s、V-04b 4.799s、V-04c 5.016s、V-05 1.937s、V-05b 3.363s、V-05c 4.944s、V-06 1.845s、V-06b 1.608s、V-06c 5.078s、V-07 4.640s，总 75.143s；summary `docs/plans/evidence/018/gate-prelim-r39/`。
 - **13 个 primary 排序键 asc ordered oracle 全部覆盖**（V-01c/d/e/f/g；title/recent/imported 还覆盖 desc）。仍缺 secondary sort、批量 lifecycle/undo/delete-restore、冷热服务测时；AC-01 未闭合，其余 r1 findings 仍开放。
+
+## 41. 第 66 轮修订：V-01h secondary sort asc/desc
+
+- 新 V-01h：10 本同名书（i=0,31,…,279，title=同名书2）→ title+author asc / title+none asc / title+author desc（asc2 同主方向）；DOM id 全序 == Python oracle（author natural_key(author)+book_id，desc 全反向）；并断言 author-asc ≠ none-asc、author-asc ≠ author-desc。3 场景通过，pageerrors[]。
+- gate-run49（profile vue）**21/21 PASS**：V-01 4.326s、V-01b 1.613s、V-01c 2.651s、V-01d 4.634s、V-01e 3.976s、V-01f 3.443s、V-01g 3.562s、V-01h 3.291s、V-02 4.079s、V-03 6.204s、V-03b 4.397s、V-04 2.954s、V-04b 4.803s、V-04c 5.117s、V-05 2.033s、V-05b 3.359s、V-05c 4.984s、V-06 1.794s、V-06b 1.659s、V-06c 5.257s、V-07 4.468s，总 78.604s；summary `docs/plans/evidence/018/gate-prelim-r40/`。
+- 已覆盖 13 primary asc + title/recent/imported desc + secondary author asc/desc + secondary none differs；仍缺批量 lifecycle/undo/删除恢复、冷热服务测时；AC-01 未闭合，其余 r1 findings 仍开放。
