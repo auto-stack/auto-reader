@@ -86,3 +86,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 三个交换解析器携带 source_title（Readest book.title / Moon+ block line1 / ReadEra data.user_title）；preview 与 import 对非空 source_title 与目标书 title 做大小写无关比较，不等返回 ok:false + `wrong book: payload source title does not match book`，零写入。
 - `test_exchange_api.py` 增 wrong-book preview/import（payload book.title=Other Book）断言；Moon+/ReadEra 回归通过。gate V-06 增此两断言。最新 gate-run14 8/8 PASS：V-01 4.167s、V-01b 4.524s、V-02 3.818s、V-03 5.559s、V-04 2.019s、V-05 1.806s、V-06 6.076s、V-07 4.087s，总 32.056s；summary `docs/plans/evidence/018/gate-prelim-r11/`。
 - 仍未测：截断容器、同 ID 内容变化 replace、人工选候选 UI、位图/QR；source_title 为空时不做错书检查。§6 其余审计未尽项不改，不把 gate 通过当 AC 通过。
+
+## 10. 第 30 轮修订：冲突 replace 与截断容器
+
+- gate V-06 补：同 deterministic ID 但 note 改动 → skip 返回 ok:true+1 conflict 且 server 保持原 comment；replace 返回 replaced=1、2 条不变、comment=已改。写 20B 截断 `.bak` → preview-file/import-file 均 ok:false，annotation IDs 前后一致、截断文件 sha 不变。
+- 最新 gate-run15（profile vue）8/8 PASS：V-01 4.585s、V-01b 3.994s、V-02 3.119s、V-03 4.362s、V-04 1.512s、V-05 1.098s、V-06 5.389s、V-07 3.639s，总 27.698s；summary `docs/plans/evidence/018/gate-prelim-r12/`。
+- 仍缺：歧义候选人工选择 UI、PNG/二维码位图、ReadEra 字段完整语义；§6 其余审计未尽项仍保留，不以 8/8 宣称 AC。
