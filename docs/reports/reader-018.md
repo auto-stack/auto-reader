@@ -124,3 +124,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - Vue 冒烟：歧义 payload('a') preview 显示歧义 1 与 3 个候选按钮 → 点第一候选 → 完成已导入 1 条 → API annotations ('highlight','a','manual amb')；pageerrors[]；证据 `docs/plans/evidence/018/t06-exchange-manual-ui-smoke/`。
 - gate-run22（profile vue）11/11 PASS：V-01 4.254s、V-01b 4.767s、V-02 3.924s、V-03 5.768s、V-03b 4.320s、V-04 2.234s、V-05 1.893s、V-05b 3.348s、V-06 1.826s、V-06b 1.608s、V-07 4.028s，总 37.970s；summary `docs/plans/evidence/018/gate-prelim-r18/`。
 - 仍缺：多歧义条目的累计选择/UI（当前一个按钮只提交单个 choice，若仍 manual_required 会提示但选择上下文清空）、PNG/二维码。§6 审计其余项继续保持；不宣称 AC-05 通过。
+
+## 16. 第 36 轮修订：V-04 锚不可变/替代记录断言
+
+- V-04：对已有 excerpt ID 调 annotations-styled op=update 并伪传 para_idx=1/quote=original → 记录 quote 仍原 q0、para_idx 仍 0；新建 highlight 于 para1/original 得不同 annotation_id，旧 excerpt 锚同时仍有效；以 no-such-quote-xyz 建新 highlight 被拒且 annotations ID 列表前后不变（坏范围零写）。
+- gate-run23（profile vue）11/11 PASS：V-01 4.575s、V-01b 5.164s、V-02 4.051s、V-03 5.522s、V-03b 5.637s、V-04 2.543s、V-05 1.894s、V-05b 2.710s、V-06 1.693s、V-06b 1.597s、V-07 4.290s，总 39.676s；summary `docs/plans/evidence/018/gate-prelim-r19/`。
+- 仍缺：真实选区拖动/范围编辑器 UI、动作顺序、颜色不透明度、复制保换行、上下条实点回访；本轮为 API 级替代记录契约证据，不宣称 AC-03 闭合。
