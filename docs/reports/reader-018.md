@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 54 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run37（14/14，47.117s；含 range-edit 替代 UI 改动回归）；gate-run36（14/14，52.087s）为上一 pass。gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 分别保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 **r1 full review** verdict `needs_fix`（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；独立 **r2 focused re-review**（reviewed_commit `30f4be6…`；`docs/reviews/reader-018-r2.md`）验证了 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 替代工作流（partial，scratch smoke+gate-run37），修复见 §19–§29；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 55 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run38（15/15，53.519s，含 V-04c range-edit 替代工作流永久 gate）。此前 gate-run37（14/14，47.117s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 替代工作流并升级为 V-04c（partial：同章同段 quote/occurrence）；修复见 §19–§30；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -211,3 +211,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 此前两轮因他人 rustc/cargo 占用挂起 rebuild；占用清零后首次 light rebuild 的页面报 `source.syntax: unexpected token in an on handler assignment <field> = <expr>`：定位为 handler 内 `try { let de = ...; dok = ... } catch` 分号复合语句（属前端源码语法限制）→ 改多行并修 PowerShell 引号拼接 → 第二次 rebuild 成功，smoke PASS。
 - gate-run37（profile vue）**14/14 PASS**：V-01 4.229s、V-01b 1.352s、V-01c 2.579s、V-01d 4.498s、V-02 3.910s、V-03 5.840s、V-03b 4.130s、V-04 2.717s、V-04b 4.501s、V-05 1.861s、V-05b 3.944s、V-06 1.731s、V-06b 1.581s、V-07 4.244s，总 47.117s；summary `docs/plans/evidence/018/gate-prelim-r29/`。
 - 仍 partial：只支持同章同段 quote/occurrence 调整（无章/段移动 UI、无鼠标选区拖拽），仍 scratch 非永久 gate；r1 #3/AC-03 未闭合。
+
+## 30. 第 55 轮修订：V-04c range-edit 替代工作流进永久 gate
+
+- 新 V-04c（3 本 md 缩库）：API 建 old highlight（quote `Fixture book 0001.`）→ Vue 注释抽屉「编辑」→ 摘录改 `no-such-quote-xyz` 点「另存新范围（替代旧锚）」→ 断言「旧锚保留」且 API 仍 1 条 old_id/quote 原样；改回合法 `Fixture book 0001` 再点替代 → 断言「已另存新范围」、仍 1 条但 new id ≠ old_id、quote 更新、comment/occ 保持、old id 撤下；pageerrors[]；截图 `docs/plans/evidence/018/gate-prelim-r30/v04c-range-replaced.png`。
+- gate-run38（profile vue）**15/15 PASS**：V-01 4.039s、V-01b 1.524s、V-01c 2.651s、V-01d 5.065s、V-02 4.015s、V-03 6.035s、V-03b 4.338s、V-04 2.924s、V-04b 5.048s、V-04c 4.369s、V-05 1.984s、V-05b 3.537s、V-06 1.792s、V-06b 1.699s、V-07 4.499s，总 53.519s；summary `docs/plans/evidence/018/gate-prelim-r30/`。
+- 仍 partial：仅支持同章同段 quote/occurrence 调整，无章/段移动 UI 和真实鼠标拖选；无失败后自动清理未核验 new/多步取消确认。r1 #3 / AC-03 未闭合，其余 r1 findings 保持开放。
