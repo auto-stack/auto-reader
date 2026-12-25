@@ -423,6 +423,73 @@ pub fn shelves_get_json() str {
     let doc_text str = canonical_of(raw)
     try {
         let doc = json.parse(doc_text)
+        // Exclusive allocation (READER-018 T-01): exclusive shelves compete for
+        // books by priority DESC, created_at ASC, shelf_id ASC. First hit owns
+        // the book; a later exclusive shelf sees only remaining books. Regular
+        // rule shelves and manual groups may overlap freely.
+        var ex_n int = 0
+        for r in doc.rules {
+            if ("" + r.kind) == "exclusive" { ex_n = ex_n + 1 }
+        }
+        var claimed str = ""
+        var done_sids str = ""
+        var ex_rows str = ""
+        var done int = 0
+        while done < ex_n {
+            var chosen str = ""
+            var chosen_rule str = ""
+            var cprio int = 0
+            var ccre int = 0
+            var cfirst bool = true
+            for r in doc.rules {
+                if ("" + r.kind) == "exclusive" {
+                    let sid str = "" + r.shelf_id
+                    let probe_done str = "\n" + done_sids + "\n"
+                    if probe_done.find("\n" + sid + "\n") < 0 {
+                        let pr int = r.priority
+                        let cr int = r.created_at
+                        var better bool = false
+                        if cfirst { better = true }
+                        else if pr > cprio { better = true }
+                        else if pr == cprio && cr < ccre { better = true }
+                        else if pr == cprio && cr == ccre && sid < chosen { better = true }
+                        if better {
+                            chosen = sid
+                            chosen_rule = json.encode(r.rule)
+                            cprio = pr
+                            ccre = cr
+                            cfirst = false
+                        }
+                    }
+                }
+            }
+            if chosen == "" { break }
+            let evs str = eval_rule(chosen_rule, "exclusive")
+            var evj = json.parse(evs)
+            let cand str = "" + evj.ids
+            let carr = cand.split("\n")
+            var kept str = ""
+            var kc int = 0
+            for cid in carr {
+                let cb str = "" + cid
+                if cb != "" {
+                    let probe_claimed str = "\n" + claimed + "\n"
+                    if probe_claimed.find("\n" + cb + "\n") < 0 {
+                        if kc > 0 { kept = kept + "\n" }
+                        kept = kept + cb
+                        kc = kc + 1
+                    }
+                }
+            }
+            if kept != "" {
+                if claimed == "" { claimed = kept } else { claimed = claimed + "\n" + kept }
+            }
+            if done_sids == "" { done_sids = chosen } else { done_sids = done_sids + "\n" + chosen }
+            if done > 0 { ex_rows = ex_rows + "\n" }
+            ex_rows = ex_rows + chosen + "\t" + kc.to_string() + "\t" + json_escape(kept)
+            done = done + 1
+        }
+
         var out str = "{\"ok\":true,\"version\":1,\"hierarchy\":"
         out = out + json.encode(doc.hierarchy)
         out = out + ",\"rules\":"
@@ -433,10 +500,23 @@ pub fn shelves_get_json() str {
         var n int = 0
         for r in doc.rules {
             if n > 0 { out = out + "," }
-            let rj str = json.encode(r.rule)
-            let ev str = eval_rule(rj, "" + r.kind)
-            var e = json.parse(ev)
-            out = out + "{\"shelf_id\":\"" + json_escape("" + r.shelf_id) + "\",\"count\":" + ("" + e.count) + ",\"ids\":\"" + json_escape("" + e.ids) + "\"}"
+            let sid2 str = "" + r.shelf_id
+            if ("" + r.kind) == "exclusive" {
+                let erow str = lookup_line(ex_rows, sid2)
+                let eparts = erow.split("\t")
+                var ecount str = "0"
+                var eids str = ""
+                if eparts.len() >= 2 {
+                    ecount = "" + eparts[0]
+                    eids = "" + eparts[1]
+                }
+                out = out + "{\"shelf_id\":\"" + json_escape(sid2) + "\",\"count\":" + ecount + ",\"ids\":\"" + eids + "\"}"
+            } else {
+                let rj str = json.encode(r.rule)
+                let ev str = eval_rule(rj, "" + r.kind)
+                var e = json.parse(ev)
+                out = out + "{\"shelf_id\":\"" + json_escape(sid2) + "\",\"count\":" + ("" + e.count) + ",\"ids\":\"" + json_escape("" + e.ids) + "\"}"
+            }
             n = n + 1
         }
         out = out + "]}"

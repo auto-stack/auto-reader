@@ -23,7 +23,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -187,6 +187,42 @@ def case_v01(ctx):
     return {"checked": ["defaults", "nested-rule-preview", "save/eval", "exclusive",
                         "invalid-rule-rejected-no-write", "parent-cycle-rejected-no-write",
                         "set-sort", "view-extras-1000"]}
+
+
+# ──────────────────────────────────────────────────────────── V-01b
+def case_v01b(ctx):
+    work, books, cat = prepare_library(ctx, 'v01b')
+    inp = ctx['inputs']
+    status = {e['book_id']: e['status'] for e in cat['books']}
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+
+        def sop(obj):
+            return call(base, '/api/library/shelves/op', {'payload': json.dumps(obj, ensure_ascii=False)})
+
+        rule = {'op': 'or', 'children': [{'field': 'status', 'cmp': 'eq', 'value': 'reading'}]}
+        total = sum(1 for b_ in books if status[b_['book_id']] == 'reading')
+        assert total > 0
+        a = sop({'op': 'save_rule', 'shelf_id': '', 'name': '独占一', 'kind': 'exclusive', 'priority': 9, 'rule': rule})
+        assert a.get('ok'), a
+        e2 = sop({'op': 'save_rule', 'shelf_id': '', 'name': '独占二', 'kind': 'exclusive', 'priority': 20, 'rule': rule})
+        assert e2.get('ok'), e2
+        rc = sop({'op': 'save_rule', 'shelf_id': '', 'name': '常规重叠', 'kind': 'rule', 'priority': 5, 'rule': rule})
+        assert rc.get('ok'), rc
+        d = call(base, '/api/library/shelves')
+        ev = {x['shelf_id']: x for x in d['evaluations']}
+        counts = [(x['name'], x['kind'], x['priority'], ev[x['shelf_id']]['count']) for x in d['rules']]
+        assert ev[e2['shelf_id']]['count'] == total, counts
+        assert ev[a['shelf_id']]['count'] == 0, counts
+        assert ev[rc['shelf_id']]['count'] == total, counts
+        sets = []
+        for x in d['rules']:
+            if x['kind'] == 'exclusive':
+                sets.append(set((ev[x['shelf_id']]['ids'] or '').split('\n')) - {''})
+        assert sum(len(x) for x in sets) == total, counts
+        assert len(set().union(*sets)) == total, counts
+    return {"checked": ["exclusive-priority-allocation", "lower-exclusive-empty", "regular-rule-overlap",
+                        "exclusive-union-no-overlap", "total-match", "total=%d" % total]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -534,7 +570,7 @@ def case_v07(ctx):
                 assert not errs, errs[:3]
             finally:
                 h.kill_browser_fast(browser)
-    return {"checked": ["vue-shelves-1000", "desktop-screenshot", "phone-screenshot",
+    return {"checked": ["vue-shelves-shrunk-3", "desktop-screenshot", "phone-screenshot",
                         "no-horizontal-overflow-desktop", "no-horizontal-overflow-phone",
                         "vue-reading-page-loads", "pageerrors-empty"],
             "screenshots": ["v07-desktop-1200x800.png", "v07-phone-375x812.png", "v07-reading-1200x800.png"]}
@@ -542,6 +578,7 @@ def case_v07(ctx):
 
 CASES = {
     'V-01': case_v01,
+    'V-01b': case_v01b,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-04': case_v04,
