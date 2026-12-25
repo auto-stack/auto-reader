@@ -10,7 +10,9 @@ over a fresh copy of the deterministic 1000-book fixture and must finish in
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import subprocess
 import sys
 import time
 import traceback
@@ -23,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-04', 'V-05', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-02', 'V-03', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -436,6 +438,85 @@ def case_v05(ctx):
                         "relink", "direct-stays", "persist-across-restart"]}
 
 
+# ──────────────────────────────────────────────────────────── V-05b
+def case_v05b(ctx):
+    """Live prebuilt Notes service: scoped capture success/denial, list/get, update, cold restart."""
+    work, books, _ = prepare_library(ctx, 'v05b')
+    inp = ctx['inputs']
+    md_books = [b_ for b_ in books if b_['format'] == 'md']
+    bid = md_books[0]['book_id']
+    bid2 = md_books[1]['book_id']
+    cred = hashlib.sha256(b'reader-018-gate-v05b').hexdigest()
+    ops = ['capture', 'read', 'list_by_book', 'update', 'receipt', 'tags', 'search', 'import', 'delete', 'restore']
+
+    nd = work / 'notes-data'
+    nd.mkdir()
+    policy = ctx['out'] / 'v05b-notes-policy.json'
+    policy.write_text(json.dumps({'entries': [{'cred': cred, 'principal': 'reader-018-v05b',
+                                               'operations': ops, 'book_scopes': ['book:' + bid]}]}), encoding='utf-8')
+    nport = h.free_port()
+    nbase = 'http://127.0.0.1:%d' % nport
+    nenv = dict(os.environ, NOTES_DATA_DIR=str(nd), NOTES_TEST_MODE='1', AUTO_ALLOW_PARTIAL_DB='1',
+                NOTES_FP_POLICY=str(policy), AUTO_HTTP_PORT=str(nport), AUTO_HTTP_BASE=nbase)
+    logf = open(ctx['out'] / 'v05b-notes.log', 'wb')
+    proc = subprocess.Popen([inp['notes']['path']], env=nenv, stdout=logf, stderr=subprocess.STDOUT,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        ready = False
+        for _ in range(60):
+            try:
+                hr = json.loads(urlopen(nbase + '/api/health', timeout=2).read().decode())
+                while isinstance(hr, str):
+                    hr = json.loads(hr)
+                if isinstance(hr, dict) and hr.get('interface') == 'notes.fpack/1':
+                    ready = True
+                    break
+            except Exception:
+                pass
+            if proc.poll() is not None:
+                break
+            time.sleep(0.25)
+        assert ready, (ctx['out'] / 'v05b-notes.log').read_text('utf-8', 'replace')[-500:]
+        env_notes = {'NOTES_DAEMON': nbase, 'NOTES_FP_CRED': cred}
+        with h.Backend(inp, work, data_root=work / 'library', **env_notes) as b:
+            base = b.base
+            cap = call(base, '/api/fp/note/capture', {
+                'attempt_id': 'v05b.a1', 'operation_id': 'v05b.cap.1', 'book_id': 'book:' + bid,
+                'quote': 'original', 'chapter': 1, 'locator': '', 'text': 'gate live note one',
+                'para_ch': 1, 'para_pi': 1})
+            assert cap.get('ok') is True, cap
+            nid = cap['note']['note_id']
+            denied = call(base, '/api/fp/note/capture', {
+                'attempt_id': 'v05b.a2', 'operation_id': 'v05b.cap.2', 'book_id': 'book:' + bid2,
+                'quote': 'original', 'chapter': 1, 'locator': '', 'text': 'should be denied',
+                'para_ch': 1, 'para_pi': 1})
+            assert denied.get('ok') is False and denied.get('err_code') == 'permission_denied', denied
+            items = call(base, '/api/fp/note/list', {'book_id': 'book:' + bid, 'cursor': 0, 'limit': 100})
+            assert items.get('ok') is True and any(x['note_id'] == nid and x['body'] == 'gate live note one' for x in items['items']), items
+            upd = call(base, '/api/fp/note/update', {'attempt_id': 'v05b.a3', 'note_id': nid,
+                                                     'expected_revision': cap['note']['revision'],
+                                                     'text': 'gate live note revised', 'operation_id': 'v05b.upd.1'})
+            assert upd.get('ok') is True, upd
+            got = call(base, '/api/fp/note/get', {'note_id': nid})
+            assert got.get('ok') is True and got['note']['body'] == 'gate live note revised'
+            # leave fenced book-scope: other book read/list remain denied
+            l2 = call(base, '/api/fp/note/list', {'book_id': 'book:' + bid2, 'cursor': 0, 'limit': 100})
+            assert l2.get('ok') is False or not l2.get('items'), l2
+        with h.Backend(inp, work, data_root=work / 'library', **env_notes) as b:
+            cold = call(b.base, '/api/fp/note/get', {'note_id': nid})
+            assert cold.get('ok') is True and cold['note']['body'] == 'gate live note revised', cold
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+        logf.close()
+    return {"checked": ["live-notes-health-notes.fpack/1", "scoped-capture-ok", "other-book-capture-permission-denied",
+                        "list-by-book-has-live-note", "update-then-get", "other-book-list-empty-or-denied",
+                        "backend-cold-restart-note-body-persisted"]}
+
+
 # ──────────────────────────────────────────────────────────── V-06
 def case_v06(ctx):
     work, books, _ = prepare_library(ctx, 'v06')
@@ -677,6 +758,7 @@ CASES = {
     'V-03': case_v03,
     'V-04': case_v04,
     'V-05': case_v05,
+    'V-05b': case_v05b,
     'V-06': case_v06,
     'V-06b': case_v06b,
     'V-07': case_v07,
