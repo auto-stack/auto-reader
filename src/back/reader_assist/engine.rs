@@ -4188,7 +4188,22 @@ fn r19_norm_slash(p: &Path) -> String {
 }
 
 fn r19_canon(p: &Path) -> PathBuf {
-    fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+    let mut missing: Vec<std::ffi::OsString> = Vec::new();
+    let mut cur = p;
+    while !cur.exists() {
+        if let Some(name) = cur.file_name() {
+            missing.push(name.to_os_string());
+        }
+        match cur.parent() {
+            Some(par) if par != cur => cur = par,
+            _ => break,
+        }
+    }
+    let mut base = fs::canonicalize(cur).unwrap_or_else(|_| cur.to_path_buf());
+    for seg in missing.into_iter().rev() {
+        base.push(seg);
+    }
+    PathBuf::from(r19_norm_slash(&base))
 }
 
 fn r19_is_autodown_dir(dir: &Path) -> bool {
@@ -4930,18 +4945,27 @@ fn r19_abs_http_op(url: &str, input: &serde_json::Value) -> String {
 fn r19_backup_included_rel(rel: &str) -> Option<&'static str> {
     if rel.is_empty() || rel.ends_with(".tmp") || rel.ends_with(".bak") || rel.ends_with(".part") { return None; }
     if rel.starts_with("uploads-v1/") || rel.starts_with("sources-v1/") || rel.starts_with("session-cmds/")
-        || rel.starts_with("library-search/") || rel == "jade-handoffs.json" || rel == "restore-verified.json"
+        || rel.starts_with("library-search/") || rel.starts_with("import-staging-016/")
+        || rel.starts_with("assist-cache/") || rel.starts_with("assist-scope-grants/")
+        || rel.starts_with("assist-query-audit/") || rel.starts_with("locator-proposals/")
+        || rel == "jade-handoffs.json" || rel == "restore-verified.json" || rel == "sessions.json"
+        || rel == "translation-settings.json"
         || rel.contains("host-creds") || rel.contains("token") || rel.contains("secret")
     {
         return None;
     }
     if rel.starts_with("books/") { return Some("books"); }
-    if rel.starts_with("annotations/") || rel == "notebook-sources.json" || rel == "quote-refs.json" || rel == "annotation-toolbar.json" { return Some("annotations"); }
+    if rel.starts_with("annotations/") || rel == "notebook-sources.json" || rel == "quote-refs.json" || rel == "annotation-toolbar.json" || rel == "ann-replace-ops.json" { return Some("annotations"); }
     if rel.starts_with("covers/") { return Some("covers"); }
     if rel.starts_with("reading/") { return Some("reading"); }
-    if rel.starts_with("audio-pairings/") { return Some("audio"); }
+    if rel.starts_with("audio-pairings/") || rel.starts_with("managed-audio/") { return Some("audio"); }
     if rel.starts_with("fonts/") { return Some("fonts"); }
-    if matches!(rel, "library.json" | "removed.jsonl" | "library-catalog.json" | "library-shelves.json" | "library-metadata.json" | "library-metadata-sources.json" | "preferences.json" | "keybindings.json" | "focus-prefs.json" | "reading-stats.json") {
+    if rel.starts_with("format-books/") || rel.starts_with("format-proj/") { return Some("formats"); }
+    if rel.starts_with("prefs/") || rel.starts_with("tr-book-prefs/") { return Some("metadata"); }
+    if !rel.contains('/') && (rel.ends_with(".meta.json") || rel.ends_with(".epubmeta.json")) {
+        return Some("metadata");
+    }
+    if matches!(rel, "library.json" | "removed.jsonl" | "library-catalog.json" | "library-catalog-trash.json" | "library-shelves.json" | "library-metadata.json" | "library-metadata-sources.json" | "preferences.json" | "keybindings.json" | "focus-prefs.json" | "reading-stats.json") {
         return Some("metadata");
     }
     None
@@ -5030,6 +5054,68 @@ fn r19_rewrite_lib_paths_to_abs(raw: &str, target_dir: &Path) -> String {
     serde_json::to_string(&v).unwrap_or_else(|_| raw.to_string())
 }
 
+fn r19_rewrite_removed_paths_to_rel(raw: &str, data_dir: &Path) -> String {
+    let norm_root = r19_norm_slash(&r19_canon(data_dir)).trim_end_matches('/').to_string();
+    let norm_raw = r19_norm_slash(data_dir).trim_end_matches('/').to_string();
+    let mut out_lines: Vec<String> = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() { continue; }
+        match serde_json::from_str::<serde_json::Value>(trimmed) {
+            Ok(mut v) => {
+                if let Some(rec) = v.get_mut("record").and_then(|r| r.as_object_mut()) {
+                    if let Some(mp) = rec.get("managed_path").and_then(|x| x.as_str()).map(|s| s.to_string()) {
+                        let nmp = mp.replace('\\', "/");
+                        let nmp = nmp.strip_prefix("//?/").unwrap_or(&nmp).to_string();
+                        let rel = if let Some(r) = nmp.strip_prefix(&(norm_root.clone() + "/")) {
+                            r.to_string()
+                        } else if let Some(r) = nmp.strip_prefix(&(norm_raw.clone() + "/")) {
+                            r.to_string()
+                        } else if let Some(idx) = nmp.find("/books/") {
+                            nmp[idx + 1..].to_string()
+                        } else {
+                            nmp
+                        };
+                        rec.insert("managed_path".to_string(), serde_json::Value::String(rel));
+                    }
+                }
+                out_lines.push(serde_json::to_string(&v).unwrap_or_else(|_| trimmed.to_string()));
+            }
+            Err(_) => out_lines.push(trimmed.to_string()),
+        }
+    }
+    if out_lines.is_empty() { String::new() } else { format!("{}\n", out_lines.join("\n")) }
+}
+
+fn r19_rewrite_removed_paths_to_abs(raw: &str, target_dir: &Path) -> String {
+    let norm_tgt = r19_norm_slash(target_dir).trim_end_matches('/').to_string();
+    let mut out_lines: Vec<String> = Vec::new();
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() { continue; }
+        match serde_json::from_str::<serde_json::Value>(trimmed) {
+            Ok(mut v) => {
+                if let Some(rec) = v.get_mut("record").and_then(|r| r.as_object_mut()) {
+                    if let Some(mp) = rec.get("managed_path").and_then(|x| x.as_str()).map(|s| s.to_string()) {
+                        let nmp = mp.replace('\\', "/");
+                        let abs = if nmp.starts_with("books/") {
+                            format!("{}/{}", norm_tgt, nmp)
+                        } else if let Some(idx) = nmp.find("/books/") {
+                            format!("{}/{}", norm_tgt, &nmp[idx + 1..])
+                        } else {
+                            nmp
+                        };
+                        rec.insert("managed_path".to_string(), serde_json::Value::String(abs));
+                    }
+                }
+                out_lines.push(serde_json::to_string(&v).unwrap_or_else(|_| trimmed.to_string()));
+            }
+            Err(_) => out_lines.push(trimmed.to_string()),
+        }
+    }
+    if out_lines.is_empty() { String::new() } else { format!("{}\n", out_lines.join("\n")) }
+}
+
 fn r19_file_sha_opt(p: &Path) -> String {
     fs::read(p).ok().map(|b| sha256_bytes(&b)).unwrap_or_default()
 }
@@ -5068,6 +5154,9 @@ fn r19_backup_create_op(data_dir_s: &str, input: &serde_json::Value) -> String {
                 count_books = bids.len();
                 book_ids = bids;
                 bytes = rewritten.into_bytes();
+            } else if rel == "removed.jsonl" {
+                let raw = String::from_utf8_lossy(&bytes).to_string();
+                bytes = r19_rewrite_removed_paths_to_rel(&raw, data_dir).into_bytes();
             } else if rel.starts_with("annotations/") && rel.ends_with(".json") {
                 if let Some(stem) = Path::new(rel).file_stem().and_then(|s| s.to_str()) {
                     ann_book_ids.push(stem.to_string());
@@ -5225,9 +5314,10 @@ fn r19_backup_preflight_inner(zip_path: &str, input: &serde_json::Value) -> Resu
         if !r19_safe_rel_path(rel) {
             return Err(("path_traversal".to_string(), format!("unsafe manifest path: {}", rel)));
         }
-        let mut zf = arch.by_name(rel).map_err(|_| ("missing_entry".to_string(), format!("missing entry in zip: {}", rel)))?;
+        let zf = arch.by_name(rel).map_err(|_| ("missing_entry".to_string(), format!("missing entry in zip: {}", rel)))?;
+        let remaining = max_expanded.saturating_sub(verified_bytes);
         let mut buf = Vec::new();
-        zf.read_to_end(&mut buf).map_err(|e| ("corrupt_zip".to_string(), e.to_string()))?;
+        zf.take(remaining.saturating_add(1)).read_to_end(&mut buf).map_err(|e| ("corrupt_zip".to_string(), e.to_string()))?;
         verified_bytes = verified_bytes.saturating_add(buf.len() as u64);
         if verified_bytes > max_expanded {
             return Err(("expansion_budget_exceeded".to_string(), "expanded bytes exceed limit".to_string()));
@@ -5298,8 +5388,8 @@ fn r19_backup_restore_op(zip_path: &str, input: &serde_json::Value) -> String {
     if !cur_s.is_empty() {
         let cur_c = r19_canon(Path::new(cur_s));
         let tgt_c = r19_canon(target_p);
-        if cur_c == tgt_c {
-            return err_json("target_must_be_isolated", "cannot restore directly over active library directory");
+        if tgt_c == cur_c || tgt_c.starts_with(&cur_c) {
+            return err_json("target_must_be_isolated", "cannot restore into active library directory or its subdirectory");
         }
     }
     let pre = match r19_backup_preflight_inner(zip_path, input) {
@@ -5324,20 +5414,28 @@ fn r19_backup_restore_op(zip_path: &str, input: &serde_json::Value) -> String {
         Ok(a) => a,
         Err(e) => return err_json("corrupt_zip", &e.to_string()),
     };
+    let max_expanded = input.get("max_expanded_bytes").and_then(|v| v.as_u64()).unwrap_or(1_073_741_824);
+    let mut restored_bytes: u64 = 0;
     let mut book_count: usize = 0;
     for ent in &entries {
         let rel = ent.get("logical_path").and_then(|v| v.as_str()).unwrap_or("");
-        let mut zf = match arch.by_name(rel) {
+        let zf = match arch.by_name(rel) {
             Ok(z) => z,
             Err(_) => {
                 let _ = fs::remove_dir_all(&stage);
                 return err_json("missing_entry", rel);
             }
         };
+        let remaining = max_expanded.saturating_sub(restored_bytes);
         let mut buf = Vec::new();
-        if zf.read_to_end(&mut buf).is_err() {
+        if zf.take(remaining.saturating_add(1)).read_to_end(&mut buf).is_err() {
             let _ = fs::remove_dir_all(&stage);
             return err_json("corrupt_zip", rel);
+        }
+        restored_bytes = restored_bytes.saturating_add(buf.len() as u64);
+        if restored_bytes > max_expanded {
+            let _ = fs::remove_dir_all(&stage);
+            return err_json("expansion_budget_exceeded", "expanded bytes exceed limit");
         }
         let out_bytes = if rel == "library.json" {
             let raw = String::from_utf8_lossy(&buf).to_string();
@@ -5346,6 +5444,9 @@ fn r19_backup_restore_op(zip_path: &str, input: &serde_json::Value) -> String {
                 book_count = lv.get("books").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
             }
             rewritten.into_bytes()
+        } else if rel == "removed.jsonl" {
+            let raw = String::from_utf8_lossy(&buf).to_string();
+            r19_rewrite_removed_paths_to_abs(&raw, target_p).into_bytes()
         } else {
             buf
         };
@@ -5399,8 +5500,10 @@ fn r19_data_root_migrate_op(cur_dir_s: &str, input: &serde_json::Value) -> Strin
     if target_s.is_empty() || cfg_s.is_empty() { return err_json("bad_request", "target_dir and config_path required"); }
     let cur_p = Path::new(cur_dir_s);
     let target_p = Path::new(target_s);
-    if r19_canon(cur_p) == r19_canon(target_p) {
-        return err_json("same_directory", "target_dir must differ from current data root");
+    let cur_c = r19_canon(cur_p);
+    let tgt_c = r19_canon(target_p);
+    if tgt_c == cur_c || tgt_c.starts_with(&cur_c) {
+        return err_json("same_directory", "target_dir must differ from current data root and not be inside it");
     }
     let files = r19_collect_backup_files(cur_p);
     if !confirm {
@@ -5413,16 +5516,22 @@ fn r19_data_root_migrate_op(cur_dir_s: &str, input: &serde_json::Value) -> Strin
             Ok(b) => b,
             Err(e) => return err_json("read_failed", &e.to_string()),
         };
-        let exp_sha = sha256_bytes(&bytes);
+        let mut exp_sha = sha256_bytes(&bytes);
         if rel == "library.json" {
             let raw = String::from_utf8_lossy(&bytes).to_string();
             let (rel_raw, _) = r19_rewrite_lib_paths_to_rel(&raw, cur_p);
             bytes = r19_rewrite_lib_paths_to_abs(&rel_raw, target_p).into_bytes();
+            exp_sha = sha256_bytes(&bytes);
+        } else if rel == "removed.jsonl" {
+            let raw = String::from_utf8_lossy(&bytes).to_string();
+            let rel_raw = r19_rewrite_removed_paths_to_rel(&raw, cur_p);
+            bytes = r19_rewrite_removed_paths_to_abs(&rel_raw, target_p).into_bytes();
+            exp_sha = sha256_bytes(&bytes);
         }
         let dst = target_p.join(rel);
         if let Some(par) = dst.parent() { let _ = fs::create_dir_all(par); }
         if let Err(e) = fs::write(&dst, &bytes) { return err_json("write_failed", &e.to_string()); }
-        if rel != "library.json" && r19_file_sha_opt(&dst) != exp_sha {
+        if r19_file_sha_opt(&dst) != exp_sha {
             return err_json("digest_mismatch", rel);
         }
     }

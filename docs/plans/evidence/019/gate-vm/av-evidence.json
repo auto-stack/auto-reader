@@ -39,7 +39,7 @@
         ],
         [
           "st_cached_rows",
-          "\"山居论语a\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000001\t\"18f49199-798d-4011-8e2b-4148c023a7f9\"\t\"山居论语a\"\t\"reader017\"\t[]\t\"unread\"\t\"epub\"\t[]\t{\"book_id\":\"18f49199-798d-4011-8e2b-4148c023a7f9\",\"initial\":\"山居论语A\",\"jacket_uri\":\"/api/reader/asset/reader-pine.png\",\"title\":\"山居论语A\",\"author\":\"Reader017\",\"format\":\"epub\",\"cover_uri\":\"\",\"status\":\"unread\",\"chapter_count\":2,\"cover_hidden\":false,\"selected\":false}\t\"reader000000017\"\t0000000000000000001798222239\t0000000000000000001798222239\t\"\"\t\"\"\t0000000000000000000000000000004101\t\"epub\"\t\"\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\tfalse\tfalse\tfalse\tfalse\tfalse\t\"|999999999999.999999\""
+          "\"山居论语a\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000001\t\"18f4949e-914a-4b40-afdf-0cb776819f9b\"\t\"山居论语a\"\t\"reader017\"\t[]\t\"unread\"\t\"epub\"\t[]\t{\"book_id\":\"18f4949e-914a-4b40-afdf-0cb776819f9b\",\"initial\":\"山居论语A\",\"jacket_uri\":\"/api/reader/asset/reader-plum.png\",\"title\":\"山居论语A\",\"author\":\"Reader017\",\"format\":\"epub\",\"cover_uri\":\"\",\"status\":\"unread\",\"chapter_count\":2,\"cover_hidden\":false,\"selected\":false}\t\"reader000000017\"\t0000000000000000001798225559\t0000000000000000001798225559\t\"\"\t\"\"\t0000000000000000000000000000004101\t\"epub\"\t\"\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\tfalse\tfalse\tfalse\tfalse\tfalse\t\"|999999999999.999999\""
         ],
         [
           "st_cache_ready",
@@ -55,7 +55,7 @@
         ],
         [
           "st_filtered_ids",
-          "18f49199-798d-4011-8e2b-4148c023a7f9"
+          "18f4949e-914a-4b40-afdf-0cb776819f9b"
         ],
         [
           "st_prefs_busy",
@@ -222,7 +222,7 @@
           ],
           [
             "st_cached_rows",
-            "\"山居论语a\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000001\t\"18f49199-798d-4011-8e2b-4148c023a7f9\"\t\"山居论语a\"\t\"reader017\"\t[]\t\"unread\"\t\"epub\"\t[]\t{\"book_id\":\"18f49199-798d-4011-8e2b-4148c023a7f9\",\"initial\":\"山居论语A\",\"jacket_uri\":\"/api/reader/asset/reader-pine.png\",\"title\":\"山居论语A\",\"author\":\"Reader017\",\"format\":\"epub\",\"cover_uri\":\"\",\"status\":\"unread\",\"chapter_count\":2,\"cover_hidden\":false,\"selected\":false}\t\"reader000000017\"\t0000000000000000001798222239\t0000000000000000001798222239\t\"\"\t\"\"\t0000000000000000000000000000004101\t\"epub\"\t\"\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\tfalse\tfalse\tfalse\tfalse\tfalse\t\"|999999999999.999999\""
+            "\"山居论语a\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000001\t\"18f4949e-914a-4b40-afdf-0cb776819f9b\"\t\"山居论语a\"\t\"reader017\"\t[]\t\"unread\"\t\"epub\"\t[]\t{\"book_id\":\"18f4949e-914a-4b40-afdf-0cb776819f9b\",\"initial\":\"山居论语A\",\"jacket_uri\":\"/api/reader/asset/reader-plum.png\",\"title\":\"山居论语A\",\"author\":\"Reader017\",\"format\":\"epub\",\"cover_uri\":\"\",\"status\":\"unread\",\"chapter_count\":2,\"cover_hidden\":false,\"selected\":false}\t\"reader000000017\"\t0000000000000000001798225559\t0000000000000000001798225559\t\"\"\t\"\"\t0000000000000000000000000000004101\t\"epub\"\t\"\"\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\t0000000000000000000000000000000000000\tfalse\tfalse\tfalse\tfalse\tfalse\t\"|999999999999.999999\""
           ],
           [
             "st_cache_ready",
@@ -238,7 +238,7 @@
           ],
           [
             "st_filtered_ids",
-            "18f49199-798d-4011-8e2b-4148c023a7f9"
+            "18f4949e-914a-4b40-afdf-0cb776819f9b"
           ],
           [
             "st_prefs_busy",
@@ -417,13 +417,13 @@
   "module_sha256": null,
   "machine_dispatches": null,
   "guest_dispatches": null,
-  "frames_rendered": 45,
+  "frames_rendered": 44,
   "streams": null,
   "routes": {
-    "current_path": "/book/18f49199-798d-4011-8e2b-4148c023a7f9",
+    "current_path": "/book/18f4949e-914a-4b40-afdf-0cb776819f9b",
     "history": [
       "/",
-      "/book/18f49199-798d-4011-8e2b-4148c023a7f9/chapter/1"
+      "/book/18f4949e-914a-4b40-afdf-0cb776819f9b/chapter/1"
     ],
     "transitions": [
       {
@@ -433,20 +433,20 @@
         "restored_focus": false
       },
       {
-        "path": "/book/18f49199-798d-4011-8e2b-4148c023a7f9/chapter/1",
+        "path": "/book/18f4949e-914a-4b40-afdf-0cb776819f9b/chapter/1",
         "session": 3,
         "error": null,
         "restored_focus": false
       },
       {
-        "path": "/book/18f49199-798d-4011-8e2b-4148c023a7f9",
+        "path": "/book/18f4949e-914a-4b40-afdf-0cb776819f9b",
         "session": null,
-        "error": "ace.route.page: path \"/book/18f49199-798d-4011-8e2b-4148c023a7f9\" module \"book_detail\" (app::book_detail): ace.prepared: route \"/book/18f49199-798d-4011-8e2b-4148c023a7f9\" is not in the manifest",
+        "error": "ace.route.page: path \"/book/18f4949e-914a-4b40-afdf-0cb776819f9b\" module \"book_detail\" (app::book_detail): ace.prepared: route \"/book/18f4949e-914a-4b40-afdf-0cb776819f9b\" is not in the manifest",
         "restored_focus": false
       }
     ],
     "page": null,
-    "error": "ace.route.page: path \"/book/18f49199-798d-4011-8e2b-4148c023a7f9\" module \"book_detail\" (app::book_detail): ace.prepared: route \"/book/18f49199-798d-4011-8e2b-4148c023a7f9\" is not in the manifest"
+    "error": "ace.route.page: path \"/book/18f4949e-914a-4b40-afdf-0cb776819f9b\" module \"book_detail\" (app::book_detail): ace.prepared: route \"/book/18f4949e-914a-4b40-afdf-0cb776819f9b\" is not in the manifest"
   },
   "sqlite_bridge": null,
   "checked_toasts": [],

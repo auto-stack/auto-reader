@@ -305,11 +305,58 @@ pub fn opds_subscribe_sync_json(cid str) str {
 
 // ── OPDS-PSE Online Stream (explicitly NOT an offline managed original) ────
 
+fn pse_obj_to_json(s JsonValue) str {
+    var sid str = ""
+    var cid str = ""
+    var eid str = ""
+    var title str = ""
+    var pu str = ""
+    var pc int = 0
+    var can bool = false
+    try { sid = "" + s.stream_id } catch { }
+    try { cid = "" + s.catalog_id } catch { }
+    try { eid = "" + s.entry_id } catch { }
+    try { title = "" + s.title } catch { }
+    try { pu = "" + s.pse_url } catch { }
+    try { pc = s.page_count } catch { }
+    try { can = s.cancelled == true } catch { }
+    var can_s str = "false"
+    if can { can_s = "true" }
+    return "{\"stream_id\":" + json.encode(sid) + ",\"catalog_id\":" + json.encode(cid) + ",\"entry_id\":" + json.encode(eid) + ",\"title\":" + json.encode(title) + ",\"pse_url\":" + json.encode(pu) + ",\"page_count\":" + pc.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":" + can_s + "}"
+}
+
+fn pse_upsert(sid str, new_json str) int {
+    let _md int = mkdirs(src_root_dir())
+    let p str = pse_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for s in d.streams {
+                if n > 0 { items = items + "," }
+                if ("" + s.stream_id) == sid {
+                    items = items + new_json
+                    replaced = true
+                } else {
+                    items = items + pse_obj_to_json(s)
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_json
+    }
+    return write_with_backup(p, "{\"version\":1,\"streams\":[" + items + "]}")
+}
+
 pub fn opds_pse_open_json(cid str, entry_id str, title str, pse_url str, page_count int) str {
     let sid str = "pse-" + str.uuid()
     let rec str = "{\"stream_id\":" + json.encode(sid) + ",\"catalog_id\":" + json.encode(cid) + ",\"entry_id\":" + json.encode(entry_id) + ",\"title\":" + json.encode(title) + ",\"pse_url\":" + json.encode(pse_url) + ",\"page_count\":" + page_count.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":false}"
-    let _md int = mkdirs(src_root_dir())
-    let _w int = write_with_backup(pse_path(), "{\"version\":1,\"streams\":[" + rec + "]}")
+    let _w int = pse_upsert(sid, rec)
     return "{\"ok\":true,\"stream\":" + rec + "}"
 }
 
@@ -339,7 +386,22 @@ pub fn opds_pse_page_json(stream_id str, page_index int) str {
             }
             let _md int = mkdirs(src_staging_dir())
             let tmp_p str = join(src_staging_dir(), stream_id + "-p" + page_index.to_string() + ".img")
-            let dl_raw str = ac_engine("http_download", target, "{\"dest_path\":" + json.encode(tmp_p) + "}")
+            var auser str = ""
+            var apass str = ""
+            var abearer str = ""
+            let craw str = opds_get_json("" + s.catalog_id)
+            if craw != "" {
+                let c = json.parse(craw)
+                let cr = json.parse(host_cred_get_json("" + c.cred_ref))
+                try { auser = "" + cr.user } catch { }
+                try { apass = "" + cr.pass } catch { }
+                try { abearer = "" + cr.bearer } catch { }
+            }
+            var opts str = "{\"dest_path\":" + json.encode(tmp_p)
+            opts = opts + ",\"auth_user\":" + json.encode(auser)
+            opts = opts + ",\"auth_pass\":" + json.encode(apass)
+            opts = opts + ",\"auth_bearer\":" + json.encode(abearer) + "}"
+            let dl_raw str = ac_engine("http_download", target, opts)
             let dl = json.parse(dl_raw)
             if dl.ok != true { return dl_raw }
             return "{\"ok\":true,\"stream_id\":" + json.encode(stream_id) + ",\"page_index\":" + page_index.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"bytes\":" + ("" + dl.bytes) + ",\"sha256\":" + json.encode("" + dl.sha256) + "}"
@@ -353,8 +415,18 @@ pub fn opds_pse_cancel_json(stream_id str) str {
     let d = json.parse(fs.read_text(pse_path()))
     for s in d.streams {
         if ("" + s.stream_id) == stream_id {
-            let rec str = "{\"stream_id\":" + json.encode(stream_id) + ",\"catalog_id\":" + json.encode("" + s.catalog_id) + ",\"entry_id\":" + json.encode("" + s.entry_id) + ",\"title\":" + json.encode("" + s.title) + ",\"pse_url\":" + json.encode("" + s.pse_url) + ",\"page_count\":" + ("" + s.page_count) + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":true}"
-            let _w int = write_with_backup(pse_path(), "{\"version\":1,\"streams\":[" + rec + "]}")
+            var pc int = 0
+            try { pc = s.page_count } catch { }
+            let rec str = "{\"stream_id\":" + json.encode(stream_id) + ",\"catalog_id\":" + json.encode("" + s.catalog_id) + ",\"entry_id\":" + json.encode("" + s.entry_id) + ",\"title\":" + json.encode("" + s.title) + ",\"pse_url\":" + json.encode("" + s.pse_url) + ",\"page_count\":" + pc.to_string() + ",\"online_stream\":true,\"downloaded_offline\":false,\"cancelled\":true}"
+            let _w int = pse_upsert(stream_id, rec)
+            var i int = 0
+            while i < pc {
+                let sp str = join(src_staging_dir(), stream_id + "-p" + i.to_string() + ".img")
+                if fs.exists(sp) {
+                    let _del int = File.delete(sp)
+                }
+                i = i + 1
+            }
             return "{\"ok\":true,\"cancelled\":true,\"stream_id\":" + json.encode(stream_id) + "}"
         }
     }

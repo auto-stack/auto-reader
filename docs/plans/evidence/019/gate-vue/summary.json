@@ -2,13 +2,13 @@
   "plan": "READER-019",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-019\\build\\s01-delivery.json",
-  "inputs_sha256": "07e69f0ceca14e221312c97c49cba2a015f9c97880cb24f15ceb7910222d80ed",
-  "backend_sha256": "6f7b9616a0c3174c59b367aebdebae2c58d05eb447d2bd9bd90551b97d707c6b",
+  "inputs_sha256": "0c3ad6e1a4ac0decf7e10d60be339d444518a8f11c4283895bda5d6e04af8dae",
+  "backend_sha256": "12fc68161cea8e8102edbc39e7525eb384c719c09bb4a3e2ebd3189f44b2419b",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 0.555,
+      "elapsed_s": 0.651,
       "detail": {
         "checked": [
           "same-name-distinct-books",
@@ -27,23 +27,26 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 0.808,
+      "elapsed_s": 0.828,
       "detail": {
         "checked": [
           "basic-auth-401",
           "browse-pagination",
           "pagination-cycle-rejected",
           "subscribe-sync-idempotent",
+          "downloaded-epub-opens",
           "corrupt-epub-rejected",
+          "pse-auth-enforced",
           "pse-online-stream-not-offline",
-          "pse-cancel-stops-requests"
+          "pse-broken-and-oor-rejected",
+          "pse-cancel-stops-requests-and-cleans-staging"
         ]
       }
     },
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 1.289,
+      "elapsed_s": 1.269,
       "detail": {
         "checked": [
           "web-preview-3ch",
@@ -58,7 +61,7 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 0.992,
+      "elapsed_s": 0.954,
       "detail": {
         "checked": [
           "localsend-reject-zero-import",
@@ -71,21 +74,26 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.534,
+      "elapsed_s": 0.658,
       "detail": {
         "checked": [
-          "mixed-lib-backup-zip",
+          "mixed-lib-backup-zip-2-autodown-revs",
           "independent-zip-sha-verified",
           "zero-creds-in-zip",
+          "removed-jsonl-relative-in-zip",
           "isolated-restore-verified",
-          "reopen-all-formats-cover-ann-progress-bm-removed"
+          "reopen-all-paths-inside-restore-dir",
+          "reopen-original-sha-byte-exact",
+          "reopen-all-chapters-and-pdf-open",
+          "reopen-real-pdf-bookmark-and-epub-ann",
+          "reopen-catalog-cover-and-removed-restore"
         ]
       }
     },
     {
       "case": "V-05b",
       "ok": true,
-      "elapsed_s": 0.191,
+      "elapsed_s": 0.237,
       "detail": {
         "checked": [
           "reject-active-root",
@@ -102,7 +110,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 0.669,
+      "elapsed_s": 0.463,
       "detail": {
         "checked": [
           "env-override-refuses-fake-migration",
@@ -115,7 +123,7 @@
     {
       "case": "V-06b",
       "ok": true,
-      "elapsed_s": 3.626,
+      "elapsed_s": 3.274,
       "detail": {
         "checked": [
           "sources-panel-desktop",
@@ -135,9 +143,22 @@
           "v06-backup-dark-1200x800.png"
         ]
       }
+    },
+    {
+      "case": "V-06d",
+      "ok": true,
+      "elapsed_s": 1.754,
+      "detail": {
+        "checked": [
+          "ui-folder-import-reloads-bookshelf-without-refresh",
+          "transfer-cancel-modal-confirmed",
+          "keyboard-tab-focus-valid",
+          "pageerrors-empty"
+        ]
+      }
     }
   ],
-  "total_elapsed_s": 8.664,
+  "total_elapsed_s": 10.088,
   "all_ok": true,
   "date": "2026-12-26"
 }

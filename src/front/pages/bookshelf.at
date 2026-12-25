@@ -364,6 +364,7 @@ widget bookshelf {
         var src_web_url str = ""
         var src_web_title str = ""
         var src_web_chapters = []
+        var src_web_skip_urls str = ""
         var src_transfers = []
         var src_cancel_tid str = ""
     }
@@ -618,6 +619,16 @@ widget bookshelf {
                                     }
                                 }
                             }
+                            if .src_opds_next != "" {
+                                row {
+                                    style: "justify-end"
+                                    button {
+                                        onclick: .SrcOpdsBrowse(.src_opds_cur_cid, .src_opds_next)
+                                        style: "px-3 py-1 rounded-lg border border-border text-xs text-foreground hover:bg-accent"
+                                        text "下一页" {}
+                                    }
+                                }
+                            }
                         }
                     }
                     if .src_tab == "transfers" {
@@ -645,6 +656,20 @@ widget bookshelf {
                                     onclick: .SrcTrRefresh
                                     style: "px-2.5 py-1.5 rounded-lg border border-border text-xs text-foreground"
                                     text "刷新队列" {}
+                                }
+                            }
+                            for ch in .src_web_chapters {
+                                row {
+                                    style: "items-center justify-between gap-2 px-2 py-1 rounded border border-border/60"
+                                    button {
+                                        onclick: .SrcWebToggleChapter(ch.url)
+                                        style: if .src_web_skip_urls.find("|" + ch.url + "|") >= 0 { "px-2 py-0.5 rounded border border-border text-xs text-muted-foreground" } else { "px-2 py-0.5 rounded bg-primary/15 border border-primary/40 text-xs text-foreground" }
+                                        if .src_web_skip_urls.find("|" + ch.url + "|") >= 0 {
+                                            text f"未选 · ${ch.title}" {}
+                                        } else {
+                                            text f"已选 · ${ch.title}" {}
+                                        }
+                                    }
                                 }
                             }
                             if .src_cancel_tid != "" {
@@ -2251,7 +2276,7 @@ widget bookshelf {
                 let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/folders/import", json.from_value({ folder_id: fid, formats_json: "[]", group_by_tree: true }))))
                 if r.ok == true {
                     .src_note = f"导入完成：新增 ${r.imported}，重复 ${r.duplicates}，失败 ${r.failed}，分组待重试 ${r.group_pending}"
-                    store.Init()
+                    store.Reload()
                     let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
                     if tr1.ok == true { .src_transfers = tr1.transfers }
                 } else {
@@ -2327,7 +2352,7 @@ widget bookshelf {
                 let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/opds/download", json.from_value({ catalog_id: cid, entry_id: eid, title: title, acquisition_url: aurl, acquisition_type: aty }))))
                 if r.ok == true {
                     .src_note = "已下载入库：" + title
-                    store.Init()
+                    store.Reload()
                 } else {
                     .src_note = "下载失败：" + ("" + r.code)
                 }
@@ -2338,7 +2363,7 @@ widget bookshelf {
                 let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/opds/subscribe-sync", json.from_value({ catalog_id: cid }))))
                 if r.ok == true {
                     .src_note = f"订阅同步完成：新增 ${r.added}，跳过 ${r.skipped}，失败 ${r.failed}"
-                    store.Init()
+                    store.Reload()
                 } else {
                     .src_note = "同步失败：" + ("" + r.code)
                 }
@@ -2351,18 +2376,39 @@ widget bookshelf {
                 if r.ok == true {
                     .src_web_title = "" + r.title
                     .src_web_chapters = r.chapters
+                    .src_web_skip_urls = ""
                     .src_note = "网页预览：" + .src_web_title
                 } else {
                     .src_note = "预览失败：" + ("" + r.code)
                 }
             } catch { }
         }
+        .SrcWebToggleChapter(u str) -> {
+            let tok str = "|" + u + "|"
+            if .src_web_skip_urls.find(tok) >= 0 {
+                .src_web_skip_urls = .src_web_skip_urls.replace(tok, "")
+            } else {
+                .src_web_skip_urls = .src_web_skip_urls + tok
+            }
+        }
         .SrcWebImport -> {
+            var ch_items str = ""
+            var ch_n int = 0
+            for ch in .src_web_chapters {
+                let cu str = "" + ch.url
+                if .src_web_skip_urls.find("|" + cu + "|") < 0 {
+                    if ch_n > 0 { ch_items = ch_items + "," }
+                    ch_items = ch_items + json.stringify(json.from_value({ title: ch.title, url: cu }), null, 0)
+                    ch_n = ch_n + 1
+                }
+            }
+            var ch_json str = "[]"
+            if ch_n > 0 { ch_json = "[" + ch_items + "]" }
             try {
-                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/web/import", json.from_value({ source_url: .src_web_url, title: .src_web_title, author: "Web", chapters_json: "[]" }))))
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/web/import", json.from_value({ source_url: .src_web_url, title: .src_web_title, author: "Web", chapters_json: ch_json }))))
                 if r.ok == true {
                     .src_note = "已剪藏入库"
-                    store.Init()
+                    store.Reload()
                     let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
                     if tr1.ok == true { .src_transfers = tr1.transfers }
                 } else {
@@ -2400,7 +2446,7 @@ widget bookshelf {
             try {
                 let r = json.parse(unwrap_resp(Http.post_json("/api/library/sources/localsend/accept", json.from_value({ transfer_id: tid }))))
                 .src_note = if r.ok == true { "已接收并入库" } else { "接收失败：" + ("" + r.message) }
-                store.Init()
+                store.Reload()
                 let tr1 = json.parse(unwrap_resp(Http.get("/api/library/sources/transfers")))
                 if tr1.ok == true { .src_transfers = tr1.transfers }
             } catch { }

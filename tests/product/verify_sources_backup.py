@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import reading015_harness as h
 
-ALL_VUE_CASES = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06b']
+ALL_VUE_CASES = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-06d']
 ALL_VM_CASES = ['V-01', 'V-02', 'V-03', 'V-04', 'V-05', 'V-05b', 'V-06', 'V-06c']
 
 
@@ -202,9 +202,13 @@ def case_v01(ctx):
         gnames = sorted(g['name'] for g in cat['catalog']['groups'])
         assert 'subA' in gnames and 'subB' in gnames, gnames
 
-        # Verify AutoDown multi-chapter dir stayed 1 single book
+        # Verify AutoDown multi-chapter dir stayed 1 single book with 2 chapters
         ad_books = [bk for bk in books_r['books'] if bk.get('format') == 'ad']
-        assert len(ad_books) == 1, books_r['books']
+        assert len(ad_books) == 1 and ad_books[0].get('chapter_count') == 2, books_r['books']
+        # Verify managed original SHA-256 matches exact on-disk source files for subA/same.txt and subB/same.txt
+        managed_shas = {sha_file(bk['managed_path']) for bk in books_r['books'] if bk.get('format') == 'txt'}
+        assert sha_file(src / 'subA' / 'same.txt') in managed_shas, managed_shas
+        assert sha_file(src / 'subB' / 'same.txt') in managed_shas, managed_shas
 
     # Group write failure -> book kept, state imported_group_pending -> restart & retry-group
     (src / 'subC').mkdir(parents=True)
@@ -277,18 +281,22 @@ def case_v02(ctx):
 
         def do_GET(self):
             req_log.append((self.path, self.headers.get('Authorization')))
+            if self.headers.get('Authorization') != expected_auth:
+                self.send_response(401)
+                self.send_header('WWW-Authenticate', 'Basic realm="opds"')
+                self.end_headers()
+                return
             if self.path.startswith('/pse/'):
                 pse_hits.append(self.path)
+                if self.path == '/pse/page-2.png':
+                    self.send_response(500)
+                    self.end_headers()
+                    return
                 self.send_response(200)
                 self.send_header('Content-Type', 'image/png')
                 self.send_header('Content-Length', str(len(png_bytes)))
                 self.end_headers()
                 self.wfile.write(png_bytes)
-                return
-            if self.headers.get('Authorization') != expected_auth:
-                self.send_response(401)
-                self.send_header('WWW-Authenticate', 'Basic realm="opds"')
-                self.end_headers()
                 return
             base = f"http://127.0.0.1:{self.server.server_address[1]}"
             if self.path == '/opds/page1':
@@ -382,7 +390,10 @@ def case_v02(ctx):
             assert s1.get('ok') is True and s1['added'] == 1 and s1['skipped'] == 0, s1
             s2 = call(b.base, '/api/library/sources/opds/subscribe-sync', {'catalog_id': cid})
             assert s2.get('ok') is True and s2['added'] == 0 and s2['skipped'] == 1, s2
-            assert len(call(b.base, '/api/library/books')['books']) == 1
+            opds_books = call(b.base, '/api/library/books')['books']
+            assert len(opds_books) == 1
+            opds_ch1 = call(b.base, f"/api/library/chapter?book_id={opds_books[0]['book_id']}&number=1")
+            assert '山居与论语' in opds_ch1.get('body', ''), opds_ch1
 
             # 4) Corrupt attachment rejected cleanly with zero fake book
             dl_bad = call(b.base, '/api/library/sources/opds/download', {
@@ -392,7 +403,7 @@ def case_v02(ctx):
             assert (dl_bad.get('ok') is False) or (dl_bad.get('code') not in (None, 'ok')), dl_bad
             assert len(call(b.base, '/api/library/books')['books']) == 1
 
-            # 5) PSE online stream: online_stream=true, downloaded_offline=false, cancel stops requests
+            # 5) PSE online stream (auth enforced!): online_stream=true, downloaded_offline=false, error/out-of-range, cancel cleanup
             pse_en = [e for e in p1['entries'] if e.get('pse_url')][0]
             op = call(b.base, '/api/library/sources/opds/pse/open', {
                 'catalog_id': cid, 'entry_id': pse_en['id'], 'title': pse_en['title'],
@@ -404,19 +415,26 @@ def case_v02(ctx):
             pg1 = call(b.base, '/api/library/sources/opds/pse/page', {'stream_id': sid, 'page_index': 1})
             assert pg0.get('ok') is True and pg0['downloaded_offline'] is False, pg0
             assert pg1.get('ok') is True and pg1['online_stream'] is True, pg1
+            pg_broken = call(b.base, '/api/library/sources/opds/pse/page', {'stream_id': sid, 'page_index': 2})
+            assert pg_broken.get('ok') is False, pg_broken
+            pg_oor = call(b.base, '/api/library/sources/opds/pse/page', {'stream_id': sid, 'page_index': 99})
+            assert pg_oor.get('ok') is False and pg_oor.get('code') == 'page_out_of_range', pg_oor
             # Still only 1 offline book in library (PSE stream NOT misreported as downloaded)
             assert len(call(b.base, '/api/library/books')['books']) == 1
             hits_before_cancel = len(pse_hits)
             cn = call(b.base, '/api/library/sources/opds/pse/cancel', {'stream_id': sid})
             assert cn.get('ok') is True and cn['cancelled'] is True, cn
+            stg_dir = work / 'library' / 'sources-v1' / 'staging'
+            assert not any(p.name.startswith(sid + '-p') for p in stg_dir.iterdir()) if stg_dir.exists() else True
             pg2 = call(b.base, '/api/library/sources/opds/pse/page', {'stream_id': sid, 'page_index': 2})
             assert pg2.get('ok') is False and pg2.get('code') == 'stream_cancelled', pg2
             assert len(pse_hits) == hits_before_cancel, (hits_before_cancel, pse_hits)
     finally:
         stop_http(srv)
     return {'checked': ['basic-auth-401', 'browse-pagination', 'pagination-cycle-rejected',
-                        'subscribe-sync-idempotent', 'corrupt-epub-rejected',
-                        'pse-online-stream-not-offline', 'pse-cancel-stops-requests']}
+                        'subscribe-sync-idempotent', 'downloaded-epub-opens', 'corrupt-epub-rejected',
+                        'pse-auth-enforced', 'pse-online-stream-not-offline',
+                        'pse-broken-and-oor-rejected', 'pse-cancel-stops-requests-and-cleans-staging']}
 
 
 # ──────────────────────────────────────────────────────────── V-03
@@ -710,15 +728,27 @@ def _build_mixed_library(inp, work):
     rm_p.write_text("第一章 已移除\n待移除记录。\n", encoding='utf-8')
     cover_p = work / 'cover.png'
     cover_p.write_bytes(tiny_png())
-    ad_dir = make_autodown_dir(work / 'ad-mix', 'r19-mix-ad', '混库AutoDown', [('c1', '章一', '# 章一 ^c1\n\nAD 正文。 ^p1\n')])
+    ad_dir_1 = make_autodown_dir(work / 'ad-mix-r1', 'r19-mix-ad', '混库AutoDown', [('c1', '章一', '# 章一 ^c1\n\nAD 修订一正文。 ^p1\n')])
+    ad_dir_2 = make_autodown_dir(work / 'ad-mix-r2', 'r19-mix-ad', '混库AutoDown', [('c1', '章一', '# 章一 ^c1\n\nAD 修订二正文。 ^p1\n')])
+    # Distinct edition metadata for second revision
+    b2_manifest = json.loads((ad_dir_2 / 'book.json').read_text('utf-8'))
+    b2_manifest['edition'] = 'r2'
+    (ad_dir_2 / 'book.json').write_text(json.dumps(b2_manifest, ensure_ascii=False), encoding='utf-8')
 
     with h.Backend(inp, work, data_root=lib) as b:
         b_txt = call(b.base, '/api/library/import', {'path': txt_p.as_posix(), 'author': 'A', 'force': True})['book_id']
         b_md = call(b.base, '/api/library/import', {'path': md_p.as_posix(), 'author': 'A', 'force': True})['book_id']
         b_ep = call(b.base, '/api/library/import', {'path': inp['fixtures']['epub_a']['path'], 'author': 'E', 'force': True})['book_id']
         b_pdf = call(b.base, '/api/library/import', {'path': inp['fixtures']['cross']['path'], 'author': 'P', 'force': True})['book_id']
-        b_ad = call(b.base, '/api/library/import', {'path': ad_dir.as_posix(), 'author': 'D', 'force': True})['book_id']
+        b_ad1 = call(b.base, '/api/library/import', {'path': ad_dir_1.as_posix(), 'author': 'D', 'force': True})['book_id']
+        b_ad2 = call(b.base, '/api/library/import', {'path': ad_dir_2.as_posix(), 'author': 'D', 'force': True})['book_id']
+        assert b_ad1 != b_ad2, (b_ad1, b_ad2)
         b_rm = call(b.base, '/api/library/import', {'path': rm_p.as_posix(), 'author': 'R', 'force': True})['book_id']
+        # Record pre-backup managed file SHA-256 for byte-exact reopen verification
+        orig_shas = {}
+        for k, bid in (('txt', b_txt), ('md', b_md), ('ep', b_ep), ('pdf', b_pdf)):
+            rec = call(b.base, '/api/library/books/' + bid)
+            orig_shas[k] = sha_file(rec['managed_path'])
         # Cover on TXT
         cv = call(b.base, '/api/library/catalog/cover', {'book_id': b_txt, 'path': cover_p.as_posix(), 'op': 'set'})
         assert cv.get('ok') is True, cv
@@ -729,6 +759,13 @@ def _build_mixed_library(inp, work):
             'comment': 'BACKUP_NOTE_MARKER', 'tags_json': '["bak"]', 'quote': '温故而知新可以为师矣',
         })
         assert an.get('ok') is True, an
+        # Real PDF page bookmark via /api/library/annotations (NOT an invented file!)
+        bm = call(b.base, '/api/library/annotations', {
+            'book_id': b_pdf, 'op': 'create', 'annotation_id': '', 'kind': 'bookmark',
+            'chapter_number': 2, 'para_idx': -1, 'occurrence': 1,
+            'comment': 'PDF_BM_2', 'tags_json': '[]', 'quote': '',
+        })
+        assert bm.get('ok') is True, bm
         # Reading progress on TXT
         pr = call(b.base, '/api/library/progress', {
             'book_id': b_txt,
@@ -748,11 +785,7 @@ def _build_mixed_library(inp, work):
             'name': 'SecretCat', 'url': 'http://127.0.0.1:9999/opds', 'kind': 'opds',
             'auth_user': 'u', 'auth_pass': 'TOP_SECRET_CRED_999', 'auth_bearer': '', 'subscribed': False,
         })
-        # PDF page bookmark file
-        pdf_rec = call(b.base, '/api/library/books/' + b_pdf)
-        bm_p = Path(pdf_rec['managed_path']).parent / f'pdf-page-{b_pdf}.json'
-        bm_p.write_text(json.dumps({'book_id': b_pdf, 'page': 2, 'bookmarks': [{'page': 2, 'label': 'PDF_BM_2'}]}), encoding='utf-8')
-        return {'txt': b_txt, 'md': b_md, 'ep': b_ep, 'pdf': b_pdf, 'ad': b_ad, 'rm': b_rm}
+        return {'txt': b_txt, 'md': b_md, 'ep': b_ep, 'pdf': b_pdf, 'ad1': b_ad1, 'ad2': b_ad2, 'rm': b_rm, 'orig_shas': orig_shas}
 
 
 def case_v05(ctx):
@@ -760,14 +793,17 @@ def case_v05(ctx):
     work = ctx['out'] / 'work-v05'
     work.mkdir()
     ids = _build_mixed_library(inp, work)
+    orig_shas = ids['orig_shas']
     zip_out = work / 'backup.zip'
     restore_dir = work / 'restored-lib'
+    src_lib_norm = (work / 'library').as_posix().lower()
+    restore_norm = restore_dir.as_posix().lower()
 
     with h.Backend(inp, work, data_root=work / 'library') as b:
         cr = call(b.base, '/api/library/backup/create', {'dest_zip_path': zip_out.as_posix()})
         assert cr.get('ok') is True and cr['format'] == 'reader-backup/v1' and zip_out.is_file(), cr
 
-        # Independently inspect ZIP manifest, SHA-256 integrity, and ZERO credentials / Notes body
+        # Independently inspect ZIP manifest, SHA-256 integrity, relative paths, and ZERO credentials / Notes body
         with zipfile.ZipFile(zip_out) as zf:
             names = zf.namelist()
             assert 'manifest.json' in names, names
@@ -775,6 +811,12 @@ def case_v05(ctx):
             for n in names:
                 raw = zf.read(n)
                 assert b'TOP_SECRET_CRED_999' not in raw, f'credential leaked in {n}'
+            # Verify library.json and removed.jsonl contain ONLY relative books/... paths (zero source absolute path leak!)
+            rm_lines = [ln for ln in zf.read('removed.jsonl').decode('utf-8').splitlines() if ln.strip()]
+            assert len(rm_lines) == 1, rm_lines
+            rm_obj = json.loads(rm_lines[0])
+            rm_mp = rm_obj['record']['managed_path']
+            assert rm_mp.startswith('books/') and src_lib_norm not in rm_mp.lower(), rm_obj
             manifest = json.loads(zf.read('manifest.json').decode('utf-8'))
             assert manifest['format'] == 'reader-backup/v1', manifest
             assert 'Notes' in manifest.get('excluded_notes_notice', ''), manifest
@@ -793,29 +835,52 @@ def case_v05(ctx):
         assert rs.get('ok') is True and rs.get('restored') is True and rs.get('verified') is True, rs
         assert (restore_dir / 'restore-verified.json').is_file()
 
-    # Reopen on restored root and verify every object
+    # Reopen on restored root and verify every object, SHA-256 original, chapter content, PDF open, cover, bookmark, and removed restore
     with h.Backend(inp, work / 'reopen', data_root=restore_dir) as b2:
         books = call(b2.base, '/api/library/books')['books']
-        bids = {x['book_id'] for x in books}
-        for k in ('txt', 'md', 'ep', 'pdf', 'ad'):
-            assert ids[k] in bids, (k, bids)
-        assert ids['rm'] not in bids, bids
-        assert (restore_dir / 'removed.jsonl').is_file()
-        assert ids['rm'] in (restore_dir / 'removed.jsonl').read_text('utf-8')
+        by_id = {x['book_id']: x for x in books}
+        for k in ('txt', 'md', 'ep', 'pdf', 'ad1', 'ad2'):
+            assert k in ids and ids[k] in by_id, (k, by_id.keys())
+            mp = by_id[ids[k]]['managed_path'].replace('\\', '/')
+            assert mp.lower().startswith(restore_norm + '/'), f'{k} managed_path escaped restore_dir: {mp}'
+        # Byte-for-byte original file SHA-256 verification
+        for k, exp_sha in orig_shas.items():
+            assert sha_file(by_id[ids[k]]['managed_path']) == exp_sha, f'{k} original SHA mismatch'
+        # Open real chapter content for TXT, MD, EPUB, and both AutoDown revisions
+        assert '混合库 TXT 样本' in call(b2.base, f"/api/library/chapter?book_id={ids['txt']}&number=1").get('body', '')
+        assert '混合库 MD 样本' in call(b2.base, f"/api/library/chapter?book_id={ids['md']}&number=1").get('body', '')
+        assert '山居与论语' in call(b2.base, f"/api/library/chapter?book_id={ids['ep']}&number=1").get('body', '')
+        assert '修订一' in call(b2.base, f"/api/library/chapter?book_id={ids['ad1']}&number=1").get('body', '')
+        assert '修订二' in call(b2.base, f"/api/library/chapter?book_id={ids['ad2']}&number=1").get('body', '')
+        # Open PDF via real PDF session API
+        pdf_open = call(b2.base, '/api/reader/pdf/open', {'book_id': ids['pdf'], 'source_hash': by_id[ids['pdf']]['source_hash']})
+        assert pdf_open.get('ok') is True, pdf_open
         # Annotation revisit on EPUB
         anns = call(b2.base, f"/api/library/annotations?book_id={ids['ep']}")
         assert any('BACKUP_NOTE_MARKER' in a.get('comment', '') for a in anns['annotations']), anns
+        # Real PDF page bookmark readback via /api/library/annotations
+        pdf_anns = call(b2.base, f"/api/library/annotations?book_id={ids['pdf']}")
+        assert any(a.get('kind') == 'bookmark' and a.get('chapter_number') == 2 and 'PDF_BM_2' in a.get('comment', '') for a in pdf_anns['annotations']), pdf_anns
         # Progress on TXT
         pr = call(b2.base, f"/api/library/progress?book_id={ids['txt']}")
         assert pr.get('book_id') == ids['txt'] and pr.get('chapter_number') == 1 and pr.get('para_text') == '混合库 TXT 样本。', pr
-        # Cover file present
-        assert (restore_dir / 'covers').is_dir() and len(list((restore_dir / 'covers').iterdir())) >= 1
-        # PDF bookmark sidecar restored
-        pdf_rec = call(b2.base, '/api/library/books/' + ids['pdf'])
-        bm_p = Path(pdf_rec['managed_path']).parent / f"pdf-page-{ids['pdf']}.json"
-        assert bm_p.is_file() and 'PDF_BM_2' in bm_p.read_text('utf-8'), bm_p
-    return {'checked': ['mixed-lib-backup-zip', 'independent-zip-sha-verified', 'zero-creds-in-zip',
-                        'isolated-restore-verified', 'reopen-all-formats-cover-ann-progress-bm-removed']}
+        # Cover metadata entry in /api/library/catalog resolves to a file in restore_dir/covers
+        cat = call(b2.base, '/api/library/catalog')
+        txt_meta = [x for x in cat['catalog']['books'] if x['book_id'] == ids['txt']]
+        assert len(txt_meta) == 1 and txt_meta[0].get('cover', '') != '', txt_meta
+        assert (restore_dir / txt_meta[0]['cover']).is_file(), txt_meta
+        # Restore removed book via real API and confirm its managed_path points inside restore_dir & chapter opens
+        assert ids['rm'] not in by_id
+        rr = call(b2.base, f"/api/library/books/{ids['rm']}/restore", {})
+        assert rr.get('ok') is True, rr
+        rm_rec = call(b2.base, '/api/library/books/' + ids['rm'])
+        assert rm_rec['managed_path'].replace('\\', '/').lower().startswith(restore_norm + '/'), rm_rec
+        assert '待移除记录' in call(b2.base, f"/api/library/chapter?book_id={ids['rm']}&number=1").get('body', '')
+    return {'checked': ['mixed-lib-backup-zip-2-autodown-revs', 'independent-zip-sha-verified',
+                        'zero-creds-in-zip', 'removed-jsonl-relative-in-zip',
+                        'isolated-restore-verified', 'reopen-all-paths-inside-restore-dir',
+                        'reopen-original-sha-byte-exact', 'reopen-all-chapters-and-pdf-open',
+                        'reopen-real-pdf-bookmark-and-epub-ann', 'reopen-catalog-cover-and-removed-restore']}
 
 
 # ──────────────────────────────────────────────────────────── V-05b
@@ -833,12 +898,18 @@ def case_v05b(ctx):
         assert call(b.base, '/api/library/backup/create', {'dest_zip_path': good_zip.as_posix()}).get('ok') is True
         snap_before = dir_snapshot(lib)
 
-        # 1) Restore over active library -> rejected
+        # 1) Restore over active library OR subdirectory inside active library -> rejected
         r_same = call(b.base, '/api/library/backup/restore', {
             'zip_path': good_zip.as_posix(), 'target_dir': lib.as_posix(),
             'conflict_mode': 'keep_both', 'fail_stage': '', 'simulated_free_bytes': -1,
         })
         assert r_same.get('ok') is False and r_same.get('code') == 'target_must_be_isolated', r_same
+        nested = lib / 'nested-restore'
+        r_nest = call(b.base, '/api/library/backup/restore', {
+            'zip_path': good_zip.as_posix(), 'target_dir': nested.as_posix(),
+            'conflict_mode': 'keep_both', 'fail_stage': '', 'simulated_free_bytes': -1,
+        })
+        assert r_nest.get('ok') is False and r_nest.get('code') == 'target_must_be_isolated', r_nest
 
         # 2) Corrupt manifest
         bad_m = work / 'bad-manifest.zip'
@@ -1149,6 +1220,77 @@ def case_v06c(ctx):
             'screenshots': ['v06-vm-av-desktop.png']}
 
 
+# ──────────────────────────────────────────────────────────── V-06d (Vue UI Live Import + Cancel Modal + Focus)
+def case_v06d(ctx):
+    inp = ctx['inputs']
+    work = ctx['out'] / 'work-v06d'
+    work.mkdir()
+    lib = work / 'library'
+    lib.mkdir()
+    src_dir = work / 'ui-src-folder'
+    src_dir.mkdir()
+    (src_dir / 'ui-folder-book.txt').write_text("第一章 界面导入\n实时刷新验证正文。\n", encoding='utf-8')
+    # Plant a queued transfer so #transfer-cancel-modal can be exercised directly in UI
+    sv1 = lib / 'sources-v1'
+    sv1.mkdir(parents=True)
+    (sv1 / 'transfers.json').write_text(json.dumps({
+        'version': 1,
+        'transfers': [{
+            'id': 'tr-ui-cancel-1', 'source_kind': 'opds', 'source_id': 'c1',
+            'item_id': 'i1', 'revision': '1', 'title': '待取消传输样本.epub',
+            'state': 'queued', 'progress': 10, 'book_id': '', 'error_code': '',
+            'error_message': '', 'staged_path': '', 'sha256': '', 'group_pending': '',
+            'peer_receipt': '', 'created_at': 1, 'updated_at': 1,
+        }]
+    }, ensure_ascii=False), encoding='utf-8')
+    errs = []
+
+    with h.Backend(inp, work, data_root=lib) as b:
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], b.base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 800})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=10000)
+                wait_for_text(page, '书源与传输', 5000)
+                page.get_by_role('button', name='书源与传输').first.click()
+                page.locator('#sources-panel').wait_for(timeout=3000)
+                # 1) Grant & import folder through UI clicks -> bookshelf updates WITHOUT page reload (MAJOR #1)
+                fp_in = page.get_by_placeholder('输入要授权的本地文件夹路径')
+                fp_in.fill(src_dir.as_posix())
+                page.get_by_role('button', name='授权目录').first.click()
+                page.locator('#folder-grant-modal').wait_for(timeout=2000)
+                page.get_by_role('button', name='允许访问').first.click()
+                page.get_by_role('button', name='开始导入').first.wait_for(timeout=3000)
+                page.get_by_role('button', name='开始导入').first.click()
+                txt = wait_for_text(page, 'ui-folder-book', 4000)
+                assert 'ui-folder-book' in txt, f'bookshelf did not reload after #sources-panel import: {txt[:400]}'
+                # 2) Exercise #transfer-cancel-modal on queued transfer
+                page.get_by_role('button', name='传输与剪藏').first.click()
+                page.get_by_role('button', name='刷新队列').first.click()
+                wait_for_text(page, '待取消传输样本.epub', 3000)
+                page.locator('#sources-panel').get_by_role('button', name='取消').first.click()
+                page.locator('#transfer-cancel-modal').wait_for(timeout=2000)
+                page.get_by_role('button', name='确认取消').first.click()
+                txt2 = wait_for_text(page, '已取消传输', 3000)
+                assert '已取消传输' in txt2, txt2[:400]
+                # 3) Tab keyboard focus remains valid inside document
+                page.keyboard.press('Tab')
+                has_focus = page.evaluate("() => !!document.activeElement && document.activeElement !== document.body")
+                assert has_focus, 'keyboard Tab left focus on body'
+                assert not errs, errs[:3]
+                page.close()
+            finally:
+                h.kill_browser_fast(browser)
+    return {'checked': ['ui-folder-import-reloads-bookshelf-without-refresh',
+                        'transfer-cancel-modal-confirmed', 'keyboard-tab-focus-valid', 'pageerrors-empty']}
+
+
 CASES = {
     'V-01': case_v01,
     'V-02': case_v02,
@@ -1159,6 +1301,7 @@ CASES = {
     'V-06': case_v06,
     'V-06b': case_v06b,
     'V-06c': case_v06c,
+    'V-06d': case_v06d,
 }
 
 

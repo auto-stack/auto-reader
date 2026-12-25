@@ -36,35 +36,35 @@
   "records": {
     "txt": {
       "outcome": "PASS",
-      "book_id": "18f49243-0b50-45c0-a773-d39bcb80e69a",
-      "seconds": 0.06622490000154357,
+      "book_id": "18f4952c-fdc7-4d90-a33f-55161b20d0e0",
+      "seconds": 0.03440979999140836,
       "sha256": "0c9d74174121b40dabb012e28c3c89b9cd441b8294616a65bbd7d6da905feb3c",
       "bytes": 36
     },
     "markdown": {
       "outcome": "PASS",
-      "book_id": "18f49243-0da4-4cc4-807b-c233998837ff",
-      "seconds": 0.03923549999308307,
+      "book_id": "18f4952c-fece-4d28-9cdf-1f695a51a134",
+      "seconds": 0.017347799992421642,
       "sha256": "9aae45e16d8b231831a2990d1b947671ca65f536db67cb91541fb8d821eb09ee",
       "bytes": 29
     },
     "epub": {
       "outcome": "PASS",
-      "book_id": "18f49243-1058-4721-b44b-6837ee4207b9",
-      "seconds": 0.04069029999664053,
-      "sha256": "fd32cc58c8a326d6aca2fa6c7e79cace3c1845432865f747bac0c723445cd4b8",
+      "book_id": "18f4952d-01d9-43ea-b6ab-748a07d5481b",
+      "seconds": 0.04749470000388101,
+      "sha256": "0e6dbd77449b561389926fe94a355ae1f675dff77c694f86b072defe3329f9b0",
       "bytes": 1670
     },
     "book_size_boundary": {
       "outcome": "PASS",
-      "book_id": "18f49243-9b07-4f1b-8b43-fd107e36230d",
-      "seconds": 2.424050999994506,
+      "book_id": "18f4952d-8a84-4ebb-87fb-1c915d779096",
+      "seconds": 2.3830096000019694,
       "sha256": "f70523088c8cf513ff6b708b516b3902ec0e68b08f703825a886d05b1de999e8",
       "bytes": 31457280
     },
     "duplicate": {
       "outcome": "PASS",
-      "existing_id": "18f49243-1058-4721-b44b-6837ee4207b9"
+      "existing_id": "18f4952d-01d9-43ea-b6ab-748a07d5481b"
     },
     "bad_utf8": {
       "outcome": "PASS",
@@ -160,7 +160,7 @@
     "cover_size_boundary": {
       "outcome": "PASS",
       "bytes": 8388608,
-      "seconds": 1.4752739000105066,
+      "seconds": 1.3260971999989124,
       "sha256": "99ba2592e43c7a00aa65e96228ac58a9e19aebd3cce15fe9ea539870599f7588"
     },
     "cover_bad_magic": {
@@ -181,11 +181,11 @@
     }
   },
   "mode": "prebuilt-binary",
-  "binary_sha256": "6f7b9616a0c3174c59b367aebdebae2c58d05eb447d2bd9bd90551b97d707c6b",
+  "binary_sha256": "12fc68161cea8e8102edbc39e7525eb384c719c09bb4a3e2ebd3189f44b2419b",
   "auto_sha256": null,
   "passed": true,
   "source_before": {
-    "commit": "04b5667c8edd7a7780f918332857ccdf47abc437",
+    "commit": "02f5a483c2cee1902323820c6b3fbf4270a789cc",
     "files": {
       "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
       "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
@@ -230,7 +230,7 @@
       "src/back/shelves.at": "7627a560c90a3dfd3d04de90743f85624261b8f13087b92a869483315947764d",
       "src/back/source_abs.at": "997520ad30e2fbe1696c5bce1913ff59d4cb1cc5c4f6967e50283b648f7e7507",
       "src/back/source_folders.at": "f6bd40281c1aa32f6a3484fd4e137f2c1ee6fe326467ff2f50444b8f7eabb1da",
-      "src/back/source_opds.at": "0b4bcace598c321f3aaaf823bb520f6ea083860f9e2d8f71ca312d0a2dc1093c",
+      "src/back/source_opds.at": "0942a8776af6c0e7359844951bb054eb6a6ad7a211577f87598722ef08704f40",
       "src/back/source_transfers.at": "19a9bbbfacab03bd4e2687409ad2f492d19d6dbc8a82789cb6da9b29b2a2b0b6",
       "src/back/source_web.at": "8fdb386a5f3bfa25f1e75792077fef4c77715a29eb2087e3ebdbccb837280355",
       "src/back/translation.at": "28889bb57ec4e2609ddf11ccad21b6cae5730e1d2780ddda9ae8c24f3476038f",
@@ -250,7 +250,7 @@
     }
   },
   "source_after": {
-    "commit": "04b5667c8edd7a7780f918332857ccdf47abc437",
+    "commit": "02f5a483c2cee1902323820c6b3fbf4270a789cc",
     "files": {
       "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
       "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
@@ -295,7 +295,7 @@
       "src/back/shelves.at": "7627a560c90a3dfd3d04de90743f85624261b8f13087b92a869483315947764d",
       "src/back/source_abs.at": "997520ad30e2fbe1696c5bce1913ff59d4cb1cc5c4f6967e50283b648f7e7507",
       "src/back/source_folders.at": "f6bd40281c1aa32f6a3484fd4e137f2c1ee6fe326467ff2f50444b8f7eabb1da",
-      "src/back/source_opds.at": "0b4bcace598c321f3aaaf823bb520f6ea083860f9e2d8f71ca312d0a2dc1093c",
+      "src/back/source_opds.at": "0942a8776af6c0e7359844951bb054eb6a6ad7a211577f87598722ef08704f40",
       "src/back/source_transfers.at": "19a9bbbfacab03bd4e2687409ad2f492d19d6dbc8a82789cb6da9b29b2a2b0b6",
       "src/back/source_web.at": "8fdb386a5f3bfa25f1e75792077fef4c77715a29eb2087e3ebdbccb837280355",
       "src/back/translation.at": "28889bb57ec4e2609ddf11ccad21b6cae5730e1d2780ddda9ae8c24f3476038f",

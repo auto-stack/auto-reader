@@ -107,8 +107,8 @@
 
 ## 4. `reader-backup/v1` 格式与排除边界
 
-- 包含：`books/`、`annotations/`、`covers/`、`reading/`、`audio-pairings/`、`fonts/`、`library.json`（相对路径重写）、`removed.jsonl`、`library-catalog.json`、`library-shelves.json`、`library-metadata.json`、`library-metadata-sources.json`、`preferences.json`、`keybindings.json`、`focus-prefs.json`、`reading-stats.json`、`notebook-sources.json`、`quote-refs.json`、`annotation-toolbar.json`。
-- 排除：`sources-v1/`、`uploads-v1/`、`session-cmds/`、`library-search/`、`exports/`、`jade-handoffs.json`、`restore-verified.json`、任何 `*.tmp`/`*.bak`/`*.part`、含 `host-creds`/`token`/`secret` 路径文件及 **Notes 共享笔记正文**（`manifest.json` 固定携带 `excluded_notes_notice`）。
+- 包含：`books/`、`annotations/`、`covers/`、`reading/`、`audio-pairings/`、`managed-audio/`、`fonts/`、`format-books/`、`format-proj/`、`prefs/`、`tr-book-prefs/`、根目录 `*.meta.json` 与 `*.epubmeta.json`、`library.json`（相对 `managed_path` 重写）、`removed.jsonl`（相对 `record.managed_path` 重写）、`library-catalog.json`、`library-catalog-trash.json`、`library-shelves.json`、`library-metadata.json`、`library-metadata-sources.json`、`preferences.json`、`keybindings.json`、`focus-prefs.json`、`reading-stats.json`、`notebook-sources.json`、`quote-refs.json`、`annotation-toolbar.json`、`ann-replace-ops.json`。
+- 排除：`sources-v1/`、`uploads-v1/`、`session-cmds/`、`library-search/`、`exports/`、`import-staging-016/`、`assist-cache/`、`assist-scope-grants/`、`assist-query-audit/`、`locator-proposals/`、`sessions.json`、`translation-settings.json`、`jade-handoffs.json`、`restore-verified.json`、任何 `*.tmp`/`*.bak`/`*.part`、含 `host-creds`/`token`/`secret` 路径文件及 **Notes 共享笔记正文**（`manifest.json` 固定携带 `excluded_notes_notice`）。
 
 ## 5. 已知边界（Plan §10）
 

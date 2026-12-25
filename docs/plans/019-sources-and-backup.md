@@ -1,12 +1,12 @@
 ---
 plan_id: READER-019
-status: drafting
+status: review
 feature_name: 书源、传输与数据管理
 author: [Codex]
 created_at: 2026-12-22
-updated_at: 2026-12-22
+updated_at: 2026-12-26
 plan_revision: 1
-current_step: 0
+current_step: 8
 total_steps: 10
 base_branch: main
 base_commit: ed89488a1f2a887393f3082934b241ab38eaacd7
