@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -586,6 +586,75 @@ def case_v01g(ctx):
             finally:
                 h.kill_browser_fast(browser)
     return {"checked": ["updated-asc-oracle", "progress-asc-oracle", "time-remaining-asc-missing-last"]}
+
+
+# ──────────────────────────────────────────────────────────── V-01h
+def case_v01h(ctx):
+    """Vue secondary sort: 10 same-title books ordered by author for asc and desc; secondary=none differs."""
+    work, books, cat = prepare_library(ctx, 'v01h')
+    inp = ctx['inputs']
+    keep = [books[i]['book_id'] for i in range(0, 280, 31)]
+    assert len(keep) == 10
+    shrink_library(work, keep)
+    keep_set = set(keep)
+    sel = [b_ for b_ in books if b_['book_id'] in keep_set]
+    assert all(b_['title'] == '同名书2' for b_ in sel)
+
+    def ordered(two_keys, desc):
+        if two_keys:
+            a = sorted(sel, key=lambda x: (wf.natural_key(x['author']), x['book_id']))
+        else:
+            a = sorted(sel, key=lambda x: x['book_id'])
+        ids = [x['book_id'] for x in a]
+        return list(reversed(ids)) if desc else ids
+
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 800})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                scenarios = [('author', True), ('none', True), ('author', False)]
+                distinct = {}
+                for secondary, asc in scenarios:
+                    rs = call(base, '/api/library/shelves/op', {'payload': json.dumps(
+                        {'op': 'set_sort', 'primary': 'title', 'secondary': secondary, 'asc': asc, 'asc2': asc})})
+                    assert rs.get('ok'), rs
+                    oracle = ordered(secondary == 'author', not asc)
+                    page.goto('about:blank')
+                    page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                    txt = ''
+                    for _ in range(30):
+                        page.wait_for_timeout(250)
+                        try:
+                            txt = page.evaluate("document.body ? document.body.innerText : ''")
+                        except Exception:
+                            continue
+                        if '跨书搜索' in txt and '共 10 本' in txt:
+                            break
+                    assert '共 10 本' in txt, (secondary, asc, txt[:200])
+                    ids = page.evaluate("Array.from(document.querySelectorAll('[id]')).map(e => e.id)")
+                    seen = []
+                    for x in ids:
+                        if x in keep_set and x not in seen:
+                            seen.append(x)
+                    assert seen == oracle, (secondary, asc, seen, oracle)
+                    distinct[(secondary, asc)] = tuple(seen)
+                assert distinct[('author', True)] != distinct[('none', True)]
+                assert distinct[('author', True)] != distinct[('author', False)]
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["same-title-author-asc-oracle", "secondary-none-differs",
+                        "same-title-author-desc-oracle"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -1686,6 +1755,7 @@ CASES = {
     'V-01e': case_v01e,
     'V-01f': case_v01f,
     'V-01g': case_v01g,
+    'V-01h': case_v01h,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-03b': case_v03b,
