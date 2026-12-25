@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-06', 'V-06b', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -969,6 +969,117 @@ def case_v05b(ctx):
                         "stale-revision-conflict-rejected-body-kept"]}
 
 
+# ──────────────────────────────────────────────────────────── V-05c
+def case_v05c(ctx):
+    """Live Notes service + Vue UI: authorized shared-note search shows hit then opens result body."""
+    work, books, _ = prepare_library(ctx, 'v05c')
+    inp = ctx['inputs']
+    bid = next(b_['book_id'] for b_ in books if b_['format'] == 'md')
+    shrink_library(work, [bid])
+    cred = hashlib.sha256(b'reader-018-gate-v05c').hexdigest()
+    ops = ['capture', 'read', 'list_by_book', 'update', 'receipt', 'tags', 'search', 'import', 'delete', 'restore']
+    nd = work / 'notes-data'
+    nd.mkdir()
+    policy = ctx['out'] / 'v05c-notes-policy.json'
+    policy.write_text(json.dumps({'entries': [{'cred': cred, 'principal': 'reader-018-v05c',
+                                               'operations': ops, 'book_scopes': ['book:' + bid]}]}), encoding='utf-8')
+    nport = h.free_port()
+    nbase = 'http://127.0.0.1:%d' % nport
+    nenv = dict(os.environ, NOTES_DATA_DIR=str(nd), NOTES_TEST_MODE='1', AUTO_ALLOW_PARTIAL_DB='1',
+                NOTES_FP_POLICY=str(policy), AUTO_HTTP_PORT=str(nport), AUTO_HTTP_BASE=nbase)
+    logf = open(ctx['out'] / 'v05c-notes.log', 'wb')
+    proc = subprocess.Popen([inp['notes']['path']], env=nenv, stdout=logf, stderr=subprocess.STDOUT,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    try:
+        ready = False
+        for _ in range(60):
+            try:
+                hr = json.loads(urlopen(nbase + '/api/health', timeout=2).read().decode())
+                while isinstance(hr, str):
+                    hr = json.loads(hr)
+                if isinstance(hr, dict) and hr.get('interface') == 'notes.fpack/1':
+                    ready = True
+                    break
+            except Exception:
+                pass
+            if proc.poll() is not None:
+                break
+            time.sleep(0.25)
+        assert ready, (ctx['out'] / 'v05c-notes.log').read_text('utf-8', 'replace')[-500:]
+        env_notes = {'NOTES_DAEMON': nbase, 'NOTES_FP_CRED': cred}
+        with h.Backend(inp, work, data_root=work / 'library', **env_notes) as b:
+            base = b.base
+            cap = call(base, '/api/fp/note/capture', {
+                'attempt_id': 'v05c.a1', 'operation_id': 'v05c.cap.1', 'book_id': 'book:' + bid,
+                'quote': 'original', 'chapter': 1, 'locator': '', 'text': 'gate ui search note',
+                'para_ch': 1, 'para_pi': 1})
+            assert cap.get('ok') is True, cap
+            with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+                ui.httpd.shutdown = lambda: None
+                ui.httpd.server_close = lambda: None
+                ui.thread.join = lambda *a, **k: None
+                pw = h.get_pw()
+                browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                             args=['--no-proxy-server', '--disable-background-networking'])
+                errs = []
+                try:
+                    page = browser.new_page(viewport={'width': 1200, 'height': 900})
+                    page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                    page.goto(ui.url + '/#/book/' + bid + '/chapter/1', wait_until='domcontentloaded', timeout=15000)
+                    txt = ''
+                    for _ in range(40):
+                        page.wait_for_timeout(250)
+                        try:
+                            txt = page.evaluate("document.body ? document.body.innerText : ''")
+                        except Exception:
+                            continue
+                        if 'Fixture book 0001.' in txt and '共享笔记' in txt:
+                            break
+                    assert '共享笔记' in txt, txt[:300]
+                    page.get_by_role('button', name='共享笔记', exact=True).first.click()
+                    page.wait_for_timeout(400)
+                    qfield = page.get_by_placeholder('检索全部笔记…')
+                    assert qfield.count() > 0
+                    qfield.first.fill('gate ui search')
+                    page.get_by_role('button', name='检索', exact=True).first.click()
+                    txt = ''
+                    for _ in range(25):
+                        page.wait_for_timeout(200)
+                        txt = page.evaluate("document.body.innerText")
+                        if '命中 1 条' in txt:
+                            break
+                    print('V05C DEBUG', [l for l in txt.split('\n') if '检索' in l or '命中' in l or '失败' in l][-12:])
+                    print('V05C ERRS', errs[:5], 'btncount', page.get_by_role('button', name='检索', exact=True).count())
+                    assert '命中 1 条' in txt, txt[-500:]
+                    # Result item is titled by the captured quote ('original'); click to open its edit surface.
+                    item = page.get_by_role('button', name='original', exact=True)
+                    assert item.count() > 0, txt[:500]
+                    item.first.click()
+                    page.wait_for_timeout(500)
+                    vb = ''
+                    for _ in range(20):
+                        try:
+                            vb = page.get_by_placeholder('FP body').last.input_value()
+                        except Exception:
+                            vb = ''
+                        if vb == 'gate ui search note':
+                            break
+                        page.wait_for_timeout(200)
+                    assert vb == 'gate ui search note', vb
+                    assert not errs, errs[:3]
+                finally:
+                    h.kill_browser_fast(browser)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+        logf.close()
+    return {"checked": ["live-notes-v05c-health", "vue-shared-notes-panel", "notes-search-authorised-hit-1",
+                        "notes-search-result-click-opens-body", "pageerrors-empty"]}
+
+
 # ──────────────────────────────────────────────────────────── V-06
 def case_v06(ctx):
     work, books, _ = prepare_library(ctx, 'v06')
@@ -1228,6 +1339,7 @@ CASES = {
     'V-04c': case_v04c,
     'V-05': case_v05,
     'V-05b': case_v05b,
+    'V-05c': case_v05c,
     'V-06': case_v06,
     'V-06b': case_v06b,
     'V-07': case_v07,

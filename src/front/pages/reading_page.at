@@ -6712,10 +6712,12 @@ widget reading_page {
                             }
                             .nb_total = e.total
                             var nc int = 0
-                            try {
-                                nc = ("" + e.next_cursor).to_int()
-                            } catch {
-                                nc = 0
+                            if .nb_total > .nb_items.len() {
+                                try {
+                                    nc = ("" + e.next_cursor).to_int()
+                                } catch {
+                                    nc = 0
+                                }
                             }
                             .nb_cursor = nc
                         }
@@ -6759,10 +6761,12 @@ widget reading_page {
                             }
                             .nb_total = e.total
                             var nc int = 0
-                            try {
-                                nc = ("" + e.next_cursor).to_int()
-                            } catch {
-                                nc = 0
+                            if .nb_total > .nb_items.len() {
+                                try {
+                                    nc = ("" + e.next_cursor).to_int()
+                                } catch {
+                                    nc = 0
+                                }
                             }
                             .nb_cursor = nc
                         }
