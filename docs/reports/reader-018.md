@@ -80,3 +80,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 修复 gap audit 的“导入可重放”缺口：`exchange_import_json` 原每次 `str.uuid()`，重导同文件会加重复标注；现用 `ax_import_id(book_id,e)="xch-"+ac_sha256(book_id|ext_type|ext_id)`（Readest export id / Moon+ entry id / ReadEra note_uri），重导同格式同 ID。开发检查：首次 added=2；同 payload 再 import(skip) `dups:2,added:0` 且 annotations 仍 2 条同 ID；import(replace) 仍 2 条同 ID；Moon+/ReadEra 回归 PASS。
 - gate V-06 加入同 payload 重导后条数/ID 稳定断言。最新 gate-run13（profile vue）**8/8 PASS**：V-01 4.458s、V-01b 4.666s、V-02 3.941s、V-03 5.786s、V-04 2.201s、V-05 1.935s、V-06 5.988s、V-07 4.358s，总 33.333s；summary `docs/plans/evidence/018/gate-prelim-r10/`。
 - 仍未测：同 ID 内容变更时 replace 的冲突路径、错书、截断容器、人工选候选、位图/二维码。§6 的其它审计未尽项保持不变，不能以 8/8 gate 通过替代 AC。
+
+## 9. 第 29 轮修订：exchange 错书拒绝
+
+- 三个交换解析器携带 source_title（Readest book.title / Moon+ block line1 / ReadEra data.user_title）；preview 与 import 对非空 source_title 与目标书 title 做大小写无关比较，不等返回 ok:false + `wrong book: payload source title does not match book`，零写入。
+- `test_exchange_api.py` 增 wrong-book preview/import（payload book.title=Other Book）断言；Moon+/ReadEra 回归通过。gate V-06 增此两断言。最新 gate-run14 8/8 PASS：V-01 4.167s、V-01b 4.524s、V-02 3.818s、V-03 5.559s、V-04 2.019s、V-05 1.806s、V-06 6.076s、V-07 4.087s，总 32.056s；summary `docs/plans/evidence/018/gate-prelim-r11/`。
+- 仍未测：截断容器、同 ID 内容变化 replace、人工选候选 UI、位图/QR；source_title 为空时不做错书检查。§6 其余审计未尽项不改，不把 gate 通过当 AC 通过。
