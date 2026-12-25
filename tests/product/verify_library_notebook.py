@@ -1512,9 +1512,14 @@ def case_v05b(ctx):
             orig_policy = policy.read_text('utf-8')
             policy.write_text(json.dumps({'entries': []}), encoding='utf-8')
             revoked = call(base, '/api/fp/note/search', {'query': 'gate live', 'book_ids_json': '', 'cursor': 0, 'limit': 50})
-            assert revoked.get('ok') is False, revoked
+            assert revoked.get('ok') is False and revoked.get('err_code') == 'permission_denied', revoked
+            assert 'gate live note revised' not in str(revoked) and nid not in str(revoked), revoked
             revoked_get = call(base, '/api/fp/note/get', {'note_id': nid})
-            assert revoked_get.get('ok') is False, revoked_get
+            assert revoked_get.get('ok') is False and revoked_get.get('err_code') == 'permission_denied', revoked_get
+            assert 'gate live note revised' not in str(revoked_get) and nid not in str(revoked_get), revoked_get
+            revoked_list = call(base, '/api/fp/note/list', {'book_id': 'book:' + bid, 'cursor': 0, 'limit': 100})
+            assert revoked_list.get('ok') is False and revoked_list.get('err_code') == 'permission_denied', revoked_list
+            assert 'gate live note revised' not in str(revoked_list) and nid not in str(revoked_list), revoked_list
             policy.write_text(orig_policy, encoding='utf-8')
             srch_again = call(base, '/api/fp/note/search', {'query': 'gate live', 'book_ids_json': '', 'cursor': 0, 'limit': 50})
             assert srch_again.get('ok') is True and any(it.get('note_id') == nid for it in srch_again.get('items', [])), srch_again
@@ -1562,7 +1567,9 @@ def case_v05b(ctx):
                         "list-by-book-has-live-note", "update-then-get", "other-book-list-empty-or-denied",
                         "backend-cold-restart-note-body-persisted", "notes-service-restart-same-note-body-persisted",
                         "notes-search-authorised-hit", "notes-search-no-hit", "notes-search-other-book-denied",
-                        "policy-revocation-denies-search-and-read", "policy-restore-reauthorises-search",
+                        "policy-revocation-denies-search-and-read",
+                        "policy-revocation-denies-own-book-list-no-data-leak",
+                        "policy-restore-reauthorises-search",
                         "stale-revision-conflict-rejected-body-kept"]}
 
 
