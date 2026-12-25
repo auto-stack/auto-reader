@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 47 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run34（14/14，53.697s，含 V-05b stale-conflict/Notes search、V-01c/d 有序 oracle）——gate-run33 曾因外部 rustc/cargo 占用致 V-01d 12.532s 超时（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`），占用清空后 gate-run34 重跑通过（summary `gate-prelim-r27`）。独立 r1 review verdict 为 needs_fix（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；之后修复见 §19–§25：V-06b 死代码/标签、真 Notes 重启与 stale revision conflict、Notes 授权搜索、title/author 错书校验、多歧义累计选择、V-01c/d 有序 oracle 等。仍未修的 r1 findings 见 §19/§25。**不是最终验收报告。**
+> **最新速览（第 47 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run36（14/14，52.087s，含 V-05b stale-conflict/Notes search、V-01c/d 有序 oracle 及 V-01d 五个 asc/desc 场景）。gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 分别保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过（summary `gate-prelim-r28`）。独立 r1 review verdict 为 needs_fix（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；之后修复见 §19–§25：V-06b 死代码/标签、真 Notes 重启与 stale revision conflict、Notes 授权搜索、title/author 错书校验、多歧义累计选择、V-01c/d 有序 oracle 等。仍未修的 r1 findings 见 §19/§25。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -191,3 +191,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - 外部 rustc/cargo 占用经多次 ≤60s 有界等待后清空（最后一次等待 31.3s 后 remaining=0）；随即重跑统一 gate → **gate-run34 14/14 PASS**：V-01 5.862s、V-01b 1.660s、V-01c 5.110s、V-01d 3.605s、V-02 3.984s、V-03 5.751s、V-03b 4.501s、V-04 3.342s、V-04b 4.723s、V-05 2.472s、V-05b 4.690s、V-06 1.790s、V-06b 1.659s、V-07 4.548s，总 53.697s；summary `docs/plans/evidence/018/gate-prelim-r27/`。
 - 该 run 覆盖 V-05b 新增 stale revision_conflict 断言；gate-run33 的超时失败记录保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`。此前的 gate-run32 是上一完整 pass；r1 findings 仍未修完，Review 仍 needs_fix。
+
+## 27. 第 48 轮修订：V-01d 五场景与 gate-run36（两次占用超时后重跑通过）
+
+- V-01d 场景扩为 imported asc、recent asc、title desc、imported desc、recent desc；单叶 PASS 6.271s。
+- gate-run35 出现计时型失败：V-01c 10.666s、V-01d 23.846s（均 elapsed>10，断言未失败）；失败 summary 保留 `docs/plans/evidence/018/gate-run35-failed-occupancy/`。占用回落 0 后立即重跑 **gate-run36 14/14 PASS**：V-01 4.420s、V-01b 1.602s、V-01c 2.727s、V-01d 5.303s、V-02 3.972s、V-03 6.442s、V-03b 4.323s、V-04 2.877s、V-04b 6.172s、V-05 2.285s、V-05b 3.556s、V-06 1.780s、V-06b 1.786s、V-07 4.842s，总 52.087s；summary `docs/plans/evidence/018/gate-prelim-r28/`。
+- 共享机器占用已两次导致计时失败；最终复审前仍需降负载敏感度。r1 findings 其他项未修，Review 仍 needs_fix。
