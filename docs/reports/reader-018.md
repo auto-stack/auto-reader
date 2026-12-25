@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 75 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**已提交完整通过**是 gate-run56（23/23，82.720s）；独立 r4 focused replay 于 reviewed_commit `d54470a…` 复验 **23/23 PASS，83.898s，max 5.488s**。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run55（23/23，86.964s）与 r3 focused replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`、`r4.md`；r4 验证 A–D 修复并发现 trash snapshot 被删/替换为空时的恢复缺口）。修复见 §19–§50；仍未修的 findings 见 §19/§25/r2/r3/r4。**不是最终验收报告。**
+> **最新速览（第 76 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run57（23/23，75.407s；含 r4 残余的 empty/absent trash snapshot → restore 拒绝且可修复重试的 V-01i 场景）。此前 gate-run56（23/23，82.720s）与 r4 focused replay（23/23，83.898s，max 5.488s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。此前 gate-run55（23/23，86.964s）/r3 replay（23/23，86.580s）为上一 pass；gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`、`r4.md`）；r4 指出的 trash snapshot empty/absent 语义缺口已在 §51 修复并 gate 覆盖。修复见 §19–§51；仍未修的 findings 见 §19/§25/r2/r3/r4。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -346,3 +346,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - A–D 验证：catalog/trash 两种注入故障的 precheck/retry VALIDATED；V-06 import 端负例 VALIDATED；V-04c label 已纠正（不再声称 chapter move）；描述性性能证据 VALIDATED（无 SLA、非 gate）；gate-run56/清单/binary hash 一致，失败 summary 保留。
 - **新残余 gap（pre-existing）**：DELETE 后若 trash 文件被删除或替换为合法空 `{"version":1,"books":[]}`，precheck 通过 → restore 返回 ok:true，书回到 `/api/library/books` 但 catalog entry 缺失，removed.jsonl 已被消耗；格式化(pretty)合法 JSON trash 被严格 raw-shape 检查拒绝。
 - final 仍 `needs_fix`：Jade 前置、unique provenance、PNG/QR/OS 深链、在线元数据、高级搜索、vm/AV、Notes conflict/revoke、完整 range-edit、sort/undo/cold-warm acceptance 等未修。
+
+## 51. 第 76 轮修订：pending removed 却无 snapshot target 的 restore 拒绝；V-01i empty/missing 场景
+
+- `db.library_restore` precheck 扩展：解析 trash books 得 `has_target`；检查 `removed.jsonl` 是否存在 `{"book_id":"<id>","removed_at":` pending 记录；**pending && !has_target → ok:false 'removed catalog snapshot missing before restore'**，在 restore_book_json 前返回，不消耗 removed、不隐藏→恢复书、不动 catalog。trash 不存在/为空同为 has_target=false。
+- V-01i 新增：DELETE 后把 trash 替换为紧凑合法空 `{"version":1,"books":[]}` → restore ok:false 含 snapshot missing、书仍 hidden、catalog 无 target；写回 goodtrash → retry ok、entry==target_entry、封面字节一致、trash 清 target。再 DELETE 后删除整个 trash 文件 → 同样拒绝 → 写回 goodtrash → retry ok。首次试跑因测试 json.dumps 带空格，被 raw shape 拒成 snapshot invalid；改用紧凑 JSON 后 PASS（测试侧）。
+- light rebuild+cargo build（binary sha da2e13a6…）；V-01i 单叶 PASS 1.478s。gate-run57（profile vue）**23/23 PASS**：V-01 4.185s、V-01b 1.412s、V-01c 2.618s、V-01d 4.272s、V-01e 3.520s、V-01f 3.061s、V-01g 3.046s、V-01h 3.116s、V-01i 1.644s、V-01j 3.551s、V-02 3.804s、V-03 4.530s、V-03b 3.701s、V-04 2.257s、V-04b 4.205s、V-04c 4.507s、V-05 1.621s、V-05b 3.133s、V-05c 4.969s、V-06 1.729s、V-06b 1.446s、V-06c 4.919s、V-07 4.161s，总 75.407s；summary `docs/plans/evidence/018/gate-prelim-r47/`。
+- r4 的 empty/absent snapshot 缺口已 gate 闭合；pretty-printed 合法 trash JSON 仍被 raw-shape 拒绝（internal writer compact）。其他 r1/r2/r3/r4 findings 保持开放。
