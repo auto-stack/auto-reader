@@ -77,7 +77,9 @@ fn ax_readest_entries(payload str) str {
         return "{\"error\":\"readest annotations invalid\",\"entries\":[],\"count\":0}"
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"readest\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    var src_title str = ""
+    try { src_title = "" + doc.book.title } catch { src_title = "" }
+    return "{\"error\":\"\",\"format\":\"readest\",\"source_title\":" + ax_jstr(src_title) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 在本书正文里找 quote 的全部候选 (chapter, para, occurrence)。
@@ -141,6 +143,7 @@ fn ax_mrexpt_entries(payload str) str {
     var out str = "["
     var n int = 0
     var bi int = 0
+    var src_title str = ""
     while bi < blocks.len() {
         let block str = "" + blocks[bi]
         let lines = block.split("\n")
@@ -152,6 +155,7 @@ fn ax_mrexpt_entries(payload str) str {
         let avail int = lines.len() - off
         if avail >= 13 {
             let entry_id str = ("" + lines[off]).trim()
+            if src_title == "" { src_title = ("" + lines[off + 1]).trim() }
             var note_text str = ""
             var word str = ""
             var marker str = ""
@@ -176,7 +180,7 @@ fn ax_mrexpt_entries(payload str) str {
         bi = bi + 1
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"mrexpt\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"mrexpt\",\"source_title\":" + ax_jstr(src_title) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 自动识别 JSON 的 Readest 导出或明文 Moon+ .mrexpt。
@@ -193,8 +197,12 @@ fn ax_readera_entries(payload str) str {
     var out str = "["
     var n int = 0
     var di int = 0
+    var src_title str = ""
     while di < docs.len() {
         let d = docs[di]
+        if src_title == "" {
+            try { src_title = "" + d.data.user_title } catch { src_title = "" }
+        }
         var cs = null
         var cs_ok bool = false
         try { cs = d.citations; cs_ok = true } catch { cs_ok = false }
@@ -244,7 +252,7 @@ fn ax_readera_entries(payload str) str {
         di = di + 1
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"readera\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"readera\",\"source_title\":" + ax_jstr(src_title) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 从 ReadEra .bak zip 中取 library.json（根或子目录内）；失败回 ""。
@@ -305,6 +313,14 @@ pub fn exchange_preview_json(book_id str, payload str) str {
     if lerr != "" {
         return ax_err(lerr)
     }
+    let cur_title str = "" + rec.title
+    var stitle str = ""
+    try { stitle = "" + l.source_title } catch { stitle = "" }
+    if stitle != "" {
+        if stitle.lower() != cur_title.lower() {
+            return ax_err("wrong book: payload source title does not match book")
+        }
+    }
     let entries = l.entries
     var out str = "["
     var n int = 0
@@ -357,6 +373,14 @@ pub fn exchange_import_json(book_id str, payload str, on_conflict str) str {
     let l = json.parse(loaded)
     let lerr str = "" + l.error
     if lerr != "" { return ax_err(lerr) }
+    let cur_title str = "" + rec.title
+    var stitle str = ""
+    try { stitle = "" + l.source_title } catch { stitle = "" }
+    if stitle != "" {
+        if stitle.lower() != cur_title.lower() {
+            return ax_err("wrong book: payload source title does not match book")
+        }
+    }
     let entries = l.entries
     var records str = ""
     var manual str = "["

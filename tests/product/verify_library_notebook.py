@@ -476,6 +476,14 @@ def case_v06(ctx):
         ann_rep = call(base, '/api/library/annotations?book_id=' + bid)
         assert len(ann_rep['annotations']) == 2, len(ann_rep['annotations'])
         assert [a['annotation_id'] for a in ann_rep['annotations']] == ids_first
+        wd = json.loads(p)
+        wd['book']['title'] = 'Other Book'
+        wp = json.dumps(wd, ensure_ascii=False)
+        wprev = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': wp})
+        assert wprev.get('ok') is False and 'wrong book' in str(wprev).lower(), wprev
+        wimp = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': wp, 'on_conflict': 'skip'})
+        assert wimp.get('ok') is False and 'wrong book' in str(wimp).lower(), wimp
+        assert len(call(base, '/api/library/annotations?book_id=' + bid)['annotations']) == 2
         amb = payload([{"id": "x", "type": "annotation", "cfi": "x", "text": "a", "note": "amb"}])
         pa = call(base, '/api/library/annotation-exchange/preview', {'book_id': bid, 'payload': amb})
         assert pa.get('ambiguous', 0) >= 1
