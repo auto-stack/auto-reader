@@ -61,3 +61,11 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - 本报告 §4 所述“多页签/冲突未验证”已被后续 scratch live Notes 冒烟部分补充（证据 `docs/plans/evidence/018/t05-nbtabs-smoke/`）：两页签打开/切换与未提交稿恢复；外部 revision 冲突出现 `Conflict` 并保留本地草稿；`Rebase`→`Submit` 后 server body=冲突草稿 revision 4；经 note/update 模拟主窗口改文后切走再切回显示新正文。该证据仍为 scratch、不入永久 gate。
 - **Jade 前置核查（2026-12-25）**：检查 `D:/autostack/auto-jade` 当前检出，后端 `src/back/api.at` 只有本地 Wiki API（ws_root/tree/read_wiki/read_source/write_wiki/search_wiki/create_page/daily_note 等），模块只有 api/drafts/lifecycle/util/wsys；未发现“接收授权 Notes 引用、最小出处、幂等 receipt、撤销”的公共入口或授权 scope。按计划 §10：AC-04 的 Jade 腿未闭合，V-05 的 Jade 接收/拒绝/冷回访不得计为通过，不用本地导出或 create_page/write_wiki 伪装交接。已登记最小前置：Jade 公共接入层（认证 scope 的 receive-reference 端点、receipt、撤销、稳定引用解析、示例与授权凭据），补齐后另行实现与验证。
+
+## 6. 第 26 轮修订（独立 gap audit 后）
+
+- 独立只读 gap audit 的结论：现有 gate 7/7 只说明所写断言通过，AC-01～AC-05 均尚未被完整证据支撑，AC-04 因 Jade 缺前置受阻。审计指出 `shelves.at` 仅保存 exclusive 标记、`eval_rule` 忽略 kind/priority（真实功能缺口）。
+- 已修 `src/back/shelves.at:shelves_get_json`：exclusive 规则按 priority DESC、created_at ASC、shelf_id ASC 逐书分配，先命中者拥有该书，后续 exclusive 只看到剩余（其余为 0）；常规 rule 仍可重叠。开发 API 检查（scratch `test_exclusive_api.py`）：同规则 total=334；A(9)=334、B(1)=0、常规 C=334；新增 priority 20 的 D 后 D=334、A/B=0、C=334，exclusive 集合互不相交且并集=334。
+- gate 增 **V-01b** 叶（`tests/product/verify_library_notebook.py`）：1000 书、同规则两个 exclusive 9 与 20 + 常规规则；断言高优先=total、低优先=0、常规=total、exclusive union 无重叠。gate-run11（profile vue）**8/8 PASS**：V-01 4.339s、V-01b 5.027s、V-02 3.935s、V-03 5.831s、V-04 2.226s、V-05 1.911s、V-06 4.750s、V-07 4.358s，总 32.377s；summary 在 `docs/plans/evidence/018/gate-prelim-r8/`。
+- 已修 V-07 checked 标签错误（原 `vue-shelves-1000` 实际是 3 书缩库）→ `vue-shelves-shrunk-3`；V-07 截图仍仅固化的 r2 目录有，r5/r7/r8 的 summary 不冒充有截图。本报告 §3 的 gate-run7 数字保留为历史，**最新为 gate-run11**。
+- 审计仍列出的未闭合项保持有效：V-01 无独立全序 oracle/批量状态/删除恢复/冷重启；V-02 metadata 仅 happy path 且无最终构建像素/负例；V-03 API-only 无 Notes 授权与点击；V-04 无范围替代等；V-05 永久 gate 仅 synthetic note ID，真实 Notes smoke 是 scratch；V-06 无重放/错书/截断/手动选择/位图；vm 真 AV 未做。不得以 gate 通过替代 AC 结论。
