@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 56 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run39（15/15，54.688s，含 V-04c range-edit 章/段输入扩展）。此前 gate-run38（15/15，53.519s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 替代工作流并升级为 V-04c（partial：同章/跨段 quote/occurrence 输入）；修复见 §19–§31；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 57 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run40（16/16，61.859s，含 V-05c 授权 Notes UI 搜索与 next_cursor 缺省字段修复）。此前 gate-run39（15/15，54.688s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展与 V-05c Notes UI 搜索；修复见 §19–§33；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -229,3 +229,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 
 - 占用清零后补跑 `gate-run39`（含章/段 range-edit 扩展）：**15/15 PASS**：V-01 4.854s、V-01b 1.629s、V-01c 3.072s、V-01d 5.659s、V-02 4.096s、V-03 5.352s、V-03b 4.406s、V-04 2.189s、V-04b 4.104s、V-04c 5.019s、V-05 1.971s、V-05b 4.046s、V-06 1.903s、V-06b 1.666s、V-07 4.722s，总 54.688s；summary `docs/plans/evidence/018/gate-prelim-r31/`（含 v04c 截图）。此前 pending 已关闭。
 - 仍 partial：无真实鼠标拖选、跨 HTTP 替代非事务、无多步取消确认；r1 #3 / AC-03 未闭合，其余 r1 findings 仍开放。
+
+## 33. 第 57 轮修订：V-05c 授权 Notes UI 搜索 + next_cursor 缺字段修复
+
+- 新 V-05c（单 md 缩库 + 真 Notes 服务、policy scoped book）：capture note quote `original` text `gate ui search note`；Vue 阅读页点「共享笔记」→ placeholder `检索全部笔记…` 填 `gate ui search` → 点「检索」。首次失败暴露真实 UI bug：pageerror `object key is absent: next_cursor`（Notes `/fp/note/search` 在 has_more=false 时省略 next_cursor，reading_page NbSearch/NbMore 的 try 仍无条件读取）。修复：仅 `if .nb_total > .nb_items.len()` 时读 `e.next_cursor`（两处）。light rebuild 后 V-05c PASS 7.413s：nb_msg `命中 1 条，已显示 1 条` → 点结果（title original）→ FP body textarea == `gate ui search note`；pageerrors[]。
+- gate-run40（profile vue）**16/16 PASS**：V-01 4.303s、V-01b 1.677s、V-01c 2.676s、V-01d 6.016s、V-02 4.218s、V-03 6.888s、V-03b 5.013s、V-04 2.744s、V-04b 4.660s、V-04c 4.730s、V-05 2.047s、V-05b 3.530s、V-05c 5.283s、V-06 1.951s、V-06b 1.644s、V-07 4.479s，总 61.859s；summary `docs/plans/evidence/018/gate-prelim-r32/`。
+- 仍 partial：授权 Notes UI 搜索命中/打开正文已实证，但 locator jump/权限撤销后行为、分页 NbMore 仅 code/API 层；V-05c 有调试打印行。r1 #2 未完全闭合，其余 r1 findings 仍开放。
