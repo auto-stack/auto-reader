@@ -476,6 +476,17 @@ def case_v06(ctx):
         ann_rep = call(base, '/api/library/annotations?book_id=' + bid)
         assert len(ann_rep['annotations']) == 2, len(ann_rep['annotations'])
         assert [a['annotation_id'] for a in ann_rep['annotations']] == ids_first
+        pc = json.loads(p)
+        pc['annotations'][0]['note'] = 'replaced cross note'
+        pcs = json.dumps(pc, ensure_ascii=False)
+        cs = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': pcs, 'on_conflict': 'skip'})
+        assert cs.get('ok') is True and len(cs.get('conflicts', [])) == 1, cs
+        ac_skip = call(base, '/api/library/annotations?book_id=' + bid)
+        assert any(a['comment'] == 'cross note' for a in ac_skip['annotations'])
+        crp = call(base, '/api/library/annotation-exchange/import', {'book_id': bid, 'payload': pcs, 'on_conflict': 'replace'})
+        assert crp.get('ok') is True and crp.get('replaced') == 1, crp
+        ac_rep = call(base, '/api/library/annotations?book_id=' + bid)
+        assert len(ac_rep['annotations']) == 2 and any(a['comment'] == 'replaced cross note' for a in ac_rep['annotations'])
         wd = json.loads(p)
         wd['book']['title'] = 'Other Book'
         wp = json.dumps(wd, ensure_ascii=False)
@@ -518,6 +529,17 @@ def case_v06(ctx):
         assert [e['kind'] for e in pr['entries']] == ['comment', 'excerpt', 'bookmark']
         ir = call(base, '/api/library/annotation-exchange/import-file', {'book_id': bid, 'path': str(bak), 'on_conflict': 'skip'})
         assert ir.get('ok') is True, ir
+        before_ids = [a['annotation_id'] for a in call(base, '/api/library/annotations?book_id=' + bid)['annotations']]
+        trunc = ctx['out'] / 'v06-truncated.bak'
+        trunc.write_bytes(bak.read_bytes()[:20])
+        tsha = hashlib.sha256(trunc.read_bytes()).hexdigest()
+        tprev = call(base, '/api/library/annotation-exchange/preview-file', {'book_id': bid, 'path': str(trunc)})
+        assert tprev.get('ok') is False, tprev
+        timp = call(base, '/api/library/annotation-exchange/import-file', {'book_id': bid, 'path': str(trunc), 'on_conflict': 'skip'})
+        assert timp.get('ok') is False, timp
+        after_ids = [a['annotation_id'] for a in call(base, '/api/library/annotations?book_id=' + bid)['annotations']]
+        assert after_ids == before_ids
+        assert hashlib.sha256(trunc.read_bytes()).hexdigest() == tsha
         # quote ref from an imported annotation
         ann = call(base, '/api/library/annotations?book_id=' + bid)
         target = next(a for a in ann['annotations'] if a['quote'] == 'original' and a['kind'] in ('highlight', 'excerpt', 'comment'))
