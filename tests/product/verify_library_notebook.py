@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -494,6 +494,98 @@ def case_v01f(ctx):
             finally:
                 h.kill_browser_fast(browser)
     return {"checked": ["series-asc-oracle-missing-last", "published-asc-oracle-missing-last", "pages-asc-oracle-missing-last"]}
+
+
+# ──────────────────────────────────────────────────────────── V-01g
+def case_v01g(ctx):
+    """Vue bookshelf order for updated/progress/time_remaining against independent Python oracle."""
+    work, books, cat = prepare_library(ctx, 'v01g')
+    inp = ctx['inputs']
+    keep = [b_['book_id'] for b_ in books[:20]]
+    shrink_library(work, keep)
+    keep_set = set(keep)
+    sel = [b_ for b_ in books if b_['book_id'] in keep_set]
+    cat_by = {e['book_id']: e for e in cat['books']}
+    rd = work / 'library' / 'reading'
+    reading = {}
+    for b_ in sel:
+        f = rd / (b_['book_id'] + '.json')
+        if f.is_file():
+            r = json.loads(f.read_text('utf-8'))
+            reading[b_['book_id']] = r
+
+    def vals_for(key):
+        vals = {}
+        missing = []
+        for b_ in sel:
+            bid = b_['book_id']
+            if key == 'updated':
+                upd = max(b_.get('_meta_upd', 0), b_.get('created_at', 0),
+                          cat_by[bid].get('last_opened_at', 0))
+                if bid in reading:
+                    upd = max(upd, reading[bid].get('updated_at', 0))
+                vals[bid] = upd
+            elif key == 'progress':
+                if bid in reading and b_.get('chapter_count', 0) > 0:
+                    prog = int(reading[bid].get('chapter_number', 0)) * 100 // int(b_['chapter_count'])
+                    prog = max(0, min(100, prog))
+                else:
+                    prog = 0
+                vals[bid] = prog
+            elif key == 'time_remaining':
+                words = int(b_.get('_words', 0))
+                if words <= 0:
+                    missing.append(bid)
+                    continue
+                prog = 0
+                if bid in reading and b_.get('chapter_count', 0) > 0:
+                    prog = int(reading[bid].get('chapter_number', 0)) * 100 // int(b_['chapter_count'])
+                vals[bid] = words if prog <= 0 else words * (100 - prog) // 100
+        have = sorted(vals, key=lambda x: (vals[x], x))
+        missing.sort()
+        return have + missing
+
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        with h.StaticUI(inp['ui_dir'], inp['ui']['path'], base) as ui:
+            ui.httpd.shutdown = lambda: None
+            ui.httpd.server_close = lambda: None
+            ui.thread.join = lambda *a, **k: None
+            pw = h.get_pw()
+            browser = pw.chromium.launch(executable_path=inp['chrome']['path'], headless=True,
+                                         args=['--no-proxy-server', '--disable-background-networking'])
+            errs = []
+            try:
+                page = browser.new_page(viewport={'width': 1200, 'height': 800})
+                page.on('pageerror', lambda e: errs.append(str(e)[:400]))
+                page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                for key in ('updated', 'progress', 'time_remaining'):
+                    rs = call(base, '/api/library/shelves/op', {'payload': json.dumps(
+                        {'op': 'set_sort', 'primary': key, 'secondary': 'none', 'asc': True, 'asc2': True})})
+                    assert rs.get('ok'), rs
+                    oracle = vals_for(key)
+                    page.goto('about:blank')
+                    page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=15000)
+                    txt = ''
+                    for _ in range(30):
+                        page.wait_for_timeout(250)
+                        try:
+                            txt = page.evaluate("document.body ? document.body.innerText : ''")
+                        except Exception:
+                            continue
+                        if '跨书搜索' in txt and '共 20 本' in txt:
+                            break
+                    assert '共 20 本' in txt, (key, txt[:200])
+                    ids = page.evaluate("Array.from(document.querySelectorAll('[id]')).map(e => e.id)")
+                    seen = []
+                    for x in ids:
+                        if x in oracle and x not in seen:
+                            seen.append(x)
+                    assert seen == oracle, (key, seen[:8], oracle[:8], len(seen), len(oracle))
+                assert not errs, errs[:3]
+            finally:
+                h.kill_browser_fast(browser)
+    return {"checked": ["updated-asc-oracle", "progress-asc-oracle", "time-remaining-asc-missing-last"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -1593,6 +1685,7 @@ CASES = {
     'V-01d': case_v01d,
     'V-01e': case_v01e,
     'V-01f': case_v01f,
+    'V-01g': case_v01g,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-03b': case_v03b,
