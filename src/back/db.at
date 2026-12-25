@@ -228,6 +228,8 @@ pub fn library_remove(id str) str {
 }
 
 pub fn library_restore(id str) str {
+    let cg str = catalog_get_json()
+    if cg.find("\"ok\":false") >= 0 { return cg }
     let rj str = restore_book_json(id)
     if rj == "{\"ok\":true,\"message\":\"\"}" {
         let hook str = catalog_restore_removed_json(id)
