@@ -237,8 +237,9 @@ pub fn library_restore(id str) str {
         let trraw str = fs.read_text(tp)
         if trraw != "" {
             let ttr str = trraw.trim()
-            if ttr.find("\"books\":[") < 0 { trbad = true }
-            if !ttr.ends_with("]}") { trbad = true }
+            let tcomp str = ttr.replace(" ", "").replace("\n", "").replace("\r", "").replace("\t", "")
+            if tcomp.find("\"books\":[") < 0 { trbad = true }
+            if !tcomp.ends_with("]}") { trbad = true }
             if !trbad {
                 try {
                     let tr = json.parse(trraw)

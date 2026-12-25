@@ -799,6 +799,16 @@ def case_v01i(ctx):
         cat6 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat6.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
         assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        # Pretty-printed valid trash snapshot must be accepted (shape check strips whitespace).
+        dr7 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr7.get('ok') is True, dr7
+        prettytrash = json.dumps(json.loads(trash.read_text('utf-8')), ensure_ascii=False, indent=2)
+        trash.write_text(prettytrash + '\n', encoding='utf-8')
+        rr8 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr8.get('ok') is True, rr8
+        cat7 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat7.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
+        assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
@@ -813,6 +823,7 @@ def case_v01i(ctx):
                         "retry-after-missing-trash-repair-restores",
                         "whitespace-reordered-removed-log-pending-detected",
                         "retry-with-reordered-removed-log-restores",
+                        "pretty-trash-snapshot-restore-success",
                         "cold-restart-entry-and-cover-persisted"]}
 
 
