@@ -231,19 +231,34 @@ pub fn library_restore(id str) str {
     let cg str = catalog_get_json()
     if cg.find("\"ok\":false") >= 0 { return cg }
     let tp str = data_dir() + "/library-catalog-trash.json"
+    var trbad bool = false
+    var has_target bool = false
     if fs.exists(tp) {
         let trraw str = fs.read_text(tp)
         if trraw != "" {
-            var trbad bool = false
             let ttr str = trraw.trim()
             if ttr.find("\"books\":[") < 0 { trbad = true }
             if !ttr.ends_with("]}") { trbad = true }
-            try {
-                let tr = json.parse(trraw)
-                let trb = tr.books
-            } catch { trbad = true }
-            if trbad { return "{\"ok\":false,\"error\":\"removed catalog snapshot invalid before restore\"}" }
+            if !trbad {
+                try {
+                    let tr = json.parse(trraw)
+                    let trb = tr.books
+                    for it in trb {
+                        if ("" + it.book_id) == id { has_target = true }
+                    }
+                } catch { trbad = true }
+            }
         }
+    }
+    if trbad { return "{\"ok\":false,\"error\":\"removed catalog snapshot invalid before restore\"}" }
+    let rp str = data_dir() + "/removed.jsonl"
+    var pending bool = false
+    if fs.exists(rp) {
+        let rraw str = fs.read_text(rp)
+        if rraw.find("{\"book_id\":\"" + id + "\",\"removed_at\":") >= 0 { pending = true }
+    }
+    if pending && !has_target {
+        return "{\"ok\":false,\"error\":\"removed catalog snapshot missing before restore\"}"
     }
     let rj str = restore_book_json(id)
     if rj == "{\"ok\":true,\"message\":\"\"}" {

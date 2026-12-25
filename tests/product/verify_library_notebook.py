@@ -747,6 +747,36 @@ def case_v01i(ctx):
         assert cat3.get(target) == target_entry
         assert cover_file.is_file() and cover_file.read_bytes() == cover_bytes
         assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        # Fault injection 3: trash replaced by structurally valid EMPTY snapshot -> pending removed book must NOT restore.
+        dr4 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr4.get('ok') is True, dr4
+        goodtrash4 = trash.read_bytes()
+        trash.write_text(json.dumps({'version': 1, 'books': []}, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        rf4 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rf4.get('ok') is False and 'snapshot missing' in str(rf4).lower(), rf4
+        assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        assert target not in [x['book_id'] for x in call(base, '/api/library/catalog')['catalog']['books']]
+        trash.write_bytes(goodtrash4)
+        rr4 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr4.get('ok') is True, rr4
+        cat4 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat4.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
+        assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        # Fault injection 4: trash file absent entirely -> pending removed book must NOT restore without snapshot.
+        dr5 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr5.get('ok') is True, dr5
+        goodtrash5 = trash.read_bytes()
+        trash.unlink()
+        rf5 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rf5.get('ok') is False and 'snapshot missing' in str(rf5).lower(), rf5
+        assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        assert target not in [x['book_id'] for x in call(base, '/api/library/catalog')['catalog']['books']]
+        trash.write_bytes(goodtrash5)
+        rr5 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr5.get('ok') is True, rr5
+        cat5 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat5.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
+        assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
@@ -755,6 +785,10 @@ def case_v01i(ctx):
                         "retry-after-catalog-repair-restores-entry-cover",
                         "fault-invalid-trash-restore-fails-before-side-effects",
                         "retry-after-trash-repair-restores-entry-cover",
+                        "fault-empty-snapshot-missing-target-refused",
+                        "retry-after-empty-snapshot-repair-restores",
+                        "fault-missing-trash-file-refused",
+                        "retry-after-missing-trash-repair-restores",
                         "cold-restart-entry-and-cover-persisted"]}
 
 
