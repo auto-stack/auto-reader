@@ -1749,3 +1749,112 @@ fn rec_json(v1 str, v2 str, v3 str, v4 str, v5 str, v6 str, v7 str, n1 int, n2 i
     out = out + "}"
     return out
 }
+
+/// READER-018 fix: 删除书目时把 catalog entry 快照到
+/// library-catalog-trash.json；restore 时必须原样回填 tag/group/status/override。
+fn catalog_trash_path() str {
+    return join(data_dir(), "library-catalog-trash.json")
+}
+
+pub fn catalog_snapshot_removed_json(bid str) str {
+    if bid == "" { return ok_json("") }
+    let raw str = catalog_raw_or_err()
+    if raw != "" && raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    if raw == "" { return ok_json("") }
+    let c = json.parse(raw)
+    var target str = ""
+    for it in c.books {
+        if ("" + it.book_id) == bid {
+            target = json.encode(it)
+        }
+    }
+    if target == "" { return ok_json("") }
+    let sp str = catalog_trash_path()
+    var kept str = "["
+    var kn int = 0
+    if fs.exists(sp) {
+        let sraw str = fs.read_text(sp)
+        if sraw != "" {
+            try {
+                let sd = json.parse(sraw)
+                for it in sd.books {
+                    if ("" + it.book_id) != bid {
+                        if kn > 0 { kept = kept + "," }
+                        kept = kept + json.encode(it)
+                        kn = kn + 1
+                    }
+                }
+            } catch {
+                return err_json("removed catalog snapshot invalid")
+            }
+        }
+    }
+    if kn > 0 { kept = kept + "," }
+    kept = kept + target
+    let doc str = "{\"version\":1,\"books\":" + kept + "]}"
+    let mr int = mkdirs(data_dir())
+    if mr != 0 { return err_json("catalog trash dir failed") }
+    let wr int = write_with_backup(sp, doc)
+    if wr != 0 { return err_json("catalog trash write failed") }
+    return ok_json("")
+}
+
+/// restore_book 成功后调用：从 trash 快照原样回填 catalog entry 并清掉该快照项。
+pub fn catalog_restore_removed_json(bid str) str {
+    if bid == "" { return ok_json("") }
+    let sp str = catalog_trash_path()
+    if !fs.exists(sp) { return ok_json("") }
+    let sraw str = fs.read_text(sp)
+    if sraw == "" { return ok_json("") }
+    var target str = ""
+    var remain str = "["
+    var rn int = 0
+    try {
+        let sd = json.parse(sraw)
+        for it in sd.books {
+            let ej str = json.encode(it)
+            if ("" + it.book_id) == bid {
+                target = ej
+            } else {
+                if rn > 0 { remain = remain + "," }
+                remain = remain + ej
+                rn = rn + 1
+            }
+        }
+    } catch {
+        return err_json("removed catalog snapshot invalid")
+    }
+    if target == "" { return ok_json("") }
+    let raw str = catalog_raw_or_err()
+    if raw != "" && raw.substr(0, 1) == "!" {
+        return err_json(raw.substr(1, raw.len() - 1))
+    }
+    var books_t str = "["
+    var n int = 0
+    var exists bool = false
+    if raw != "" {
+        let c = json.parse(raw)
+        for it in c.books {
+            if ("" + it.book_id) == bid { exists = true }
+            if n > 0 { books_t = books_t + "," }
+            books_t = books_t + json.encode(it)
+            n = n + 1
+        }
+    }
+    if !exists {
+        if n > 0 { books_t = books_t + "," }
+        books_t = books_t + target
+    }
+    books_t = books_t + "]"
+    let g str = groups_text(raw)
+    let pf str = prefs_text(raw)
+    let werr str = catalog_commit(g, books_t, pf)
+    if werr != "" { return err_json(werr) }
+    remain = remain + "]"
+    let sdoc str = "{\"version\":1,\"books\":" + remain + "}"
+    let wr int = write_with_backup(sp, sdoc)
+    if wr != 0 { return err_json("catalog trash cleanup failed") }
+    return ok_json("")
+}

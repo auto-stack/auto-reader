@@ -25,7 +25,7 @@ sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-01i', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -655,6 +655,55 @@ def case_v01h(ctx):
                 h.kill_browser_fast(browser)
     return {"checked": ["same-title-author-asc-oracle", "secondary-none-differs",
                         "same-title-author-desc-oracle"]}
+
+
+# ──────────────────────────────────────────────────────────── V-01i
+def case_v01i(ctx):
+    """Batch status reversible; delete -> restore preserves full catalog entry incl tags/groups/overrides; cold restart."""
+    work, books, cat = prepare_library(ctx, 'v01i')
+    inp = ctx['inputs']
+    keep = [b_['book_id'] for b_ in books[:4]]
+    shrink_library(work, keep)
+    status0 = {e['book_id']: e['status'] for e in cat['books']}
+    batch_ids = [b_['book_id'] for b_ in books[:4] if status0[b_['book_id']] == 'unread'][:2]
+    assert len(batch_ids) == 2
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        base = b.base
+        cat0 = call(base, '/api/library/catalog')['catalog']['books']
+        by0 = {x['book_id']: x for x in cat0}
+        before = {bid: by0[bid] for bid in batch_ids}
+        rb = call(base, '/api/library/catalog/books', {'op': 'set_status', 'book_ids_json': json.dumps(batch_ids), 'arg': 'finished'})
+        assert rb.get('ok') and all(x.get('ok') for x in rb.get('results', [])), rb
+        after = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert all(after[bid]['status'] == 'finished' for bid in batch_ids)
+        rv = call(base, '/api/library/catalog/books', {'op': 'set_status', 'book_ids_json': json.dumps(batch_ids), 'arg': 'unread'})
+        assert rv.get('ok') and all(x.get('ok') for x in rv.get('results', [])), rv
+        reverted = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert all(reverted[bid] == before[bid] for bid in batch_ids), (reverted, before)
+        target = batch_ids[0]
+        target_entry = reverted[target]
+        dr = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr.get('ok') is True, dr
+        assert target not in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        assert target not in [x['book_id'] for x in call(base, '/api/library/catalog').get('catalog', {}).get('books', [])]
+        trash = work / 'library' / 'library-catalog-trash.json'
+        assert trash.is_file() and any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        rr = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr.get('ok') is True, rr
+        assert target in [x['book_id'] for x in call(base, '/api/library/books').get('books', [])]
+        cat_restored = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert target in cat_restored, cat_restored.keys()
+        assert cat_restored[target] == target_entry, (cat_restored.get(target), target_entry)
+        trash_after = json.loads(trash.read_text('utf-8'))
+        assert not any(x['book_id'] == target for x in trash_after.get('books', []))
+    with h.Backend(inp, work, data_root=work / 'library') as b:
+        assert target in [x['book_id'] for x in call(b.base, '/api/library/books').get('books', [])]
+        cat_cold = {x['book_id']: x for x in call(b.base, '/api/library/catalog')['catalog']['books']}
+        assert cat_cold.get(target) == target_entry
+    return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
+                        "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
+                        "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
+                        "trash-entry-cleared", "cold-restart-entry-persisted"]}
 
 
 # ──────────────────────────────────────────────────────────── V-02
@@ -1756,6 +1805,7 @@ CASES = {
     'V-01f': case_v01f,
     'V-01g': case_v01g,
     'V-01h': case_v01h,
+    'V-01i': case_v01i,
     'V-02': case_v02,
     'V-03': case_v03,
     'V-03b': case_v03b,

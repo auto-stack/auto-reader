@@ -9,7 +9,7 @@ use annotations: get_annotations_json, put_annotations_json, search_book_json, e
 use searchv2: search_book_v2_json
 use exportv2: export_annotations_v2_json
 use importann: import_annotations_json, import_annotations_file
-use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json
+use catalog: catalog_get_json, catalog_set_prefs_json, catalog_set_metadata_json, catalog_set_cover_json, catalog_groups_json, catalog_books_op_json, cover_response, import_bytes_json, catalog_after_import_json, catalog_entry_remove_json, catalog_snapshot_removed_json, catalog_restore_removed_json
 use prefs: prefs_get_json, prefs_set_json, prefs_reset_json, prefs_command_create
 use uploads
 use uploads: finish_font
@@ -217,6 +217,8 @@ pub fn library_book(id str) str {
 }
 
 pub fn library_remove(id str) str {
+    let snap str = catalog_snapshot_removed_json(id)
+    if snap.find("\"ok\":false") >= 0 { return snap }
     let rj str = remove_book_json(id)
     if rj == "{\"ok\":true,\"message\":\"\"}" {
         let hook str = catalog_entry_remove_json(id)
@@ -226,7 +228,12 @@ pub fn library_remove(id str) str {
 }
 
 pub fn library_restore(id str) str {
-    return restore_book_json(id)
+    let rj str = restore_book_json(id)
+    if rj == "{\"ok\":true,\"message\":\"\"}" {
+        let hook str = catalog_restore_removed_json(id)
+        if hook.find("\"ok\":false") >= 0 { return hook }
+    }
+    return rj
 }
 
 pub fn library_toc(id str) str {
