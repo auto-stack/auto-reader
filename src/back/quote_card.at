@@ -9,6 +9,7 @@
 use pathx: json_escape, mkdirs
 use library: data_dir, book_json, write_with_backup
 use annotations: get_annotations_json
+use assist_common: ac_engine
 
 fn qc_err(msg str) str {
     var out str = "{\"ok\":false,\"error\":\""
@@ -143,4 +144,161 @@ pub fn qc_save_json(book_id str, annotation_id str, layout str) str {
     var out str = "{\"ok\":true,\"path\":" + json.encode(dst) + ",\"filename\":" + json.encode(fname)
     out = out + ",\"bytes\":" + html.len().to_string() + ",\"sha256\":" + json.encode(digest) + ",\"layout\":" + json.encode(layout) + ",\"format\":\"html\"}"
     return out
+}
+
+/// POST /api/library/quote-card/save-png {book_id, annotation_id, layout, qr_text}
+/// 使用 Rust 侧 png crate 渲染真实 900x520 RGBA PNG，可选右下角嵌入可扫二维码。
+pub fn qc_save_png_json(book_id str, annotation_id str, layout str, qr_text str) str {
+    if book_id == "" { return qc_err("book_id required") }
+    if annotation_id == "" { return qc_err("annotation_id required") }
+    if !qc_layout_ok(layout) { return qc_err("layout must be classic|centered|cover|page") }
+    let bj str = book_json(book_id)
+    if bj == "" { return qc_err("book not found") }
+    let b = json.parse(bj)
+    let title str = "" + b.title
+    let author str = "" + b.author
+    let got str = qc_find_annotation(book_id, annotation_id)
+    if got.substr(0, 1) == "!" { return qc_err(got.substr(1, got.len() - 1)) }
+    let a = json.parse(got)
+    let quote str = "" + a.quote
+    let comment str = "" + a.comment
+    let chapter int = a.chapter_number
+    let out_dir str = data_dir() + "/exports/quote-cards"
+    let mrc int = qc_mkdirs(out_dir)
+    if mrc != 0 { return qc_err("quote card dir create failed rc=" + mrc.to_string()) }
+    let fname str = "qc-" + str.uuid() + "-" + layout + ".png"
+    let dst str = out_dir + "/" + fname
+    var req str = "{\"layout\":" + json.encode(layout)
+    req = req + ",\"title\":" + json.encode(title)
+    req = req + ",\"author\":" + json.encode(author)
+    req = req + ",\"quote\":" + json.encode(quote)
+    req = req + ",\"comment\":" + json.encode(comment)
+    req = req + ",\"chapter_number\":" + chapter.to_string()
+    req = req + ",\"qr_text\":" + json.encode(qr_text) + "}"
+    let raw str = ac_engine("quote_card_render_png", dst, req)
+    if raw.find("\"ok\":true") < 0 { return raw }
+    let rb = json.parse(raw)
+    let digest str = hash.file_sha256(dst)
+    if digest == "" || digest != ("" + rb.sha256) {
+        return qc_err("quote card png read-back sha mismatch")
+    }
+    var out str = "{\"ok\":true,\"path\":" + json.encode(dst) + ",\"filename\":" + json.encode(fname)
+    out = out + ",\"width\":" + ("" + rb.width) + ",\"height\":" + ("" + rb.height)
+    out = out + ",\"bytes\":" + ("" + rb.bytes) + ",\"sha256\":" + json.encode(digest)
+    out = out + ",\"layout\":" + json.encode(layout) + ",\"format\":\"png\",\"qr_embedded\":"
+    if rb.qr_embedded == true { out = out + "true" } else { out = out + "false" }
+    out = out + "}"
+    return out
+}
+
+fn qc_ascii_upper(val str) str {
+    var out str = ""
+    var i int = 0
+    while i < val.len() {
+        let ch str = val.substr(i, 1)
+        var u str = ch
+        if ch == "a" { u = "A" }
+        if ch == "b" { u = "B" }
+        if ch == "c" { u = "C" }
+        if ch == "d" { u = "D" }
+        if ch == "e" { u = "E" }
+        if ch == "f" { u = "F" }
+        if ch == "g" { u = "G" }
+        if ch == "h" { u = "H" }
+        if ch == "i" { u = "I" }
+        if ch == "j" { u = "J" }
+        if ch == "k" { u = "K" }
+        if ch == "l" { u = "L" }
+        if ch == "m" { u = "M" }
+        if ch == "n" { u = "N" }
+        if ch == "o" { u = "O" }
+        if ch == "p" { u = "P" }
+        if ch == "q" { u = "Q" }
+        if ch == "r" { u = "R" }
+        if ch == "s" { u = "S" }
+        if ch == "t" { u = "T" }
+        if ch == "u" { u = "U" }
+        if ch == "v" { u = "V" }
+        if ch == "w" { u = "W" }
+        if ch == "x" { u = "X" }
+        if ch == "y" { u = "Y" }
+        if ch == "z" { u = "Z" }
+        out = out + u
+        i = i + 1
+    }
+    return out
+}
+
+fn qc_apply_filter(val str, flt str) str {
+    let f str = flt.trim()
+    if f == "" { return val }
+    if f == "trim" { return val.trim() }
+    if f == "upper" { return qc_ascii_upper(val) }
+    if f == "lower" { return val.lower() }
+    return "!bad_filter"
+}
+
+/// POST /api/library/quote-card/template-preview {book_id, annotation_id, template, ref_url}
+/// 严格白名单变量：quote|title|author|comment|chapter|ref_url；过滤器：trim|upper|lower。
+/// 拒绝任何表达式脚本、<script、file:// 或未知 {{...}} 变量。
+pub fn qc_template_preview_json(book_id str, annotation_id str, template str, ref_url str) str {
+    if book_id == "" || annotation_id == "" { return qc_err("book_id and annotation_id required") }
+    if template == "" { return qc_err("template required") }
+    let tlow str = template.lower()
+    if tlow.find("<script") >= 0 || tlow.find("javascript:") >= 0 || tlow.find("file://") >= 0 || tlow.find("onerror=") >= 0 {
+        return "{\"ok\":false,\"code\":\"template_disallowed\",\"error\":\"template contains forbidden construct\"}"
+    }
+    let bj str = book_json(book_id)
+    if bj == "" { return qc_err("book not found") }
+    let b = json.parse(bj)
+    let title str = "" + b.title
+    let author str = "" + b.author
+    let got str = qc_find_annotation(book_id, annotation_id)
+    if got.substr(0, 1) == "!" { return qc_err(got.substr(1, got.len() - 1)) }
+    let a = json.parse(got)
+    let quote str = "" + a.quote
+    let comment str = "" + a.comment
+    let chapter str = ("" + a.chapter_number)
+
+    var out str = ""
+    var rest str = template
+    while rest != "" {
+        let oi int = rest.find("{{")
+        if oi < 0 {
+            out = out + rest
+            break
+        }
+        out = out + rest.substr(0, oi)
+        let after_open str = rest.substr(oi + 2, rest.len() - oi - 2)
+        let ci int = after_open.find("}}")
+        if ci < 0 {
+            return "{\"ok\":false,\"code\":\"template_disallowed\",\"error\":\"unclosed template token\"}"
+        }
+        let expr str = after_open.substr(0, ci).trim()
+        var vname str = expr
+        var flt str = ""
+        let pi int = expr.find("|")
+        if pi >= 0 {
+            vname = expr.substr(0, pi).trim()
+            flt = expr.substr(pi + 1, expr.len() - pi - 1).trim()
+        }
+        var val str = ""
+        var ok_v bool = false
+        if vname == "quote" { val = quote; ok_v = true }
+        if vname == "title" { val = title; ok_v = true }
+        if vname == "author" { val = author; ok_v = true }
+        if vname == "comment" { val = comment; ok_v = true }
+        if vname == "chapter" { val = chapter; ok_v = true }
+        if vname == "ref_url" { val = ref_url; ok_v = true }
+        if !ok_v {
+            return "{\"ok\":false,\"code\":\"template_disallowed\",\"error\":\"unknown template variable: " + json_escape(vname) + "\"}"
+        }
+        let fval str = qc_apply_filter(val, flt)
+        if fval == "!bad_filter" {
+            return "{\"ok\":false,\"code\":\"template_disallowed\",\"error\":\"unknown template filter: " + json_escape(flt) + "\"}"
+        }
+        out = out + fval
+        rest = after_open.substr(ci + 2, after_open.len() - ci - 2)
+    }
+    return "{\"ok\":true,\"rendered\":" + json.encode(out) + "}"
 }

@@ -289,7 +289,7 @@ fn zip_batch_result_lines(resp_str str) str {
 
 widget bookshelf {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsSearch, GsOpen(str, int, int), RefreshMeta }
+    msg { Init, OpenBook(str), ShowAdd, CloseAdd, SubmitAdd, TitleChanged, AuthorChanged, DeleteBook(int), DeleteReal(str), ShowImport, CloseImport, SubmitImport, PathChanged, ImportAuthorChanged, ToggleForce, PickFiles, NativeFilesAccepted(str), NativeFilesCancelled, NativeFilesError(str), ImportSelected(str), CancelImport, ClearFilters, ContinueBook(str), ToggleSelectMode, ToggleSelect(str), SelectAllFiltered, ClearSelection, PrevPage, NextPage, RetryLibrary, FilterGroup(str), ConfirmBatch, CancelBatch, CancelRemaining, ZipMembersChanged, ZipClearMembers, ZipSelectAllMembers, ZipConfirmMembers, ZipCancelMembers, BatchAddTag, BatchClearTagInput, BatchSetStatus(str), BatchMoveGroup(str), BatchRemove, CycleImportGroup, ToggleStats, StatsRefresh, StatsFilterInput(str), StatsApplyFilter, StatsClearAsk, StatsClearCancel, StatsClearOk, CycleSort2, FilterRule(str), ToggleGlobalSearch, GsQueryChanged(str), GsMode(str), GsSearch, GsOpen(str, int, int), RefreshMeta, UndoLastBatch }
 
     model {
         var picker_open bool = false
@@ -343,8 +343,11 @@ widget bookshelf {
         var gs_skipped int = 0
         var gs_searched int = 0
         var gs_indexed int = 0
+        var gs_mode str = "literal"
+        var gs_skipped_detail str = ""
         var gs_note str = ""
         var meta_refresh_note str = ""
+        var last_undo_token str = ""
     }
 
     view {
@@ -430,6 +433,26 @@ widget bookshelf {
                             text "搜索" {}
                         }
                         button {
+                            onclick: .GsMode("literal")
+                            style: if .gs_mode == "literal" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "字面" {}
+                        }
+                        button {
+                            onclick: .GsMode("regex")
+                            style: if .gs_mode == "regex" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "正则" {}
+                        }
+                        button {
+                            onclick: .GsMode("approx")
+                            style: if .gs_mode == "approx" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "近似" {}
+                        }
+                        button {
+                            onclick: .GsMode("diacritic")
+                            style: if .gs_mode == "diacritic" { "px-2 py-1 rounded text-xs bg-primary text-primary-foreground" } else { "px-2 py-1 rounded text-xs border border-border" }
+                            text "忽略变音" {}
+                        }
+                        button {
                             onclick: .ToggleGlobalSearch
                             style: "px-3 py-2 border border-border rounded-lg text-sm"
                             text "收起" {}
@@ -438,8 +461,11 @@ widget bookshelf {
                     if .gs_note != "" {
                         text .gs_note { style: "text-xs text-muted-foreground" }
                     }
-                    if .gs_total > 0 {
+                    if .gs_total > 0 || .gs_skipped > 0 {
                         text f"已检索 ${.gs_searched} 本书 · 命中 ${.gs_total} 处 · 跳过 ${.gs_skipped} 本（未建索引/过期/无文本）" { style: "text-xs text-muted-foreground" }
+                    }
+                    if .gs_skipped_detail != "" {
+                        text .gs_skipped_detail { style: "text-[11px] text-muted-foreground break-words" }
                     }
                     for r in .gs_results {
                         col {
@@ -747,6 +773,13 @@ widget bookshelf {
                     }
                     if .op_line != "" {
                         text .op_line { style: "text-xs text-muted-foreground" }
+                    }
+                    if .last_undo_token != "" {
+                        button {
+                            onclick: .UndoLastBatch
+                            style: "px-2.5 py-1 text-xs border border-primary/50 text-primary rounded hover:bg-accent w-fit"
+                            text "撤销上次批量操作" {}
+                        }
                     }
                 }
             }
@@ -1292,32 +1325,70 @@ widget bookshelf {
         .GsQueryChanged(v str) -> {
             .gs_query = v
         }
+        .GsMode(m str) -> {
+            .gs_mode = m
+        }
         .GsSearch -> {
             .gs_loading = true
             .gs_note = "搜索中…"
             .gs_results = []
             .gs_total = 0
+            .gs_skipped_detail = ""
             try {
-                let resp = Http.post_json("/api/library/search-all", json.from_value({ query: .gs_query, match_case: 0, offset: 0, limit: 50, book_ids_json: "" }))
+                let resp = Http.post_json("/api/library/search-all-v2", json.from_value({ query: .gs_query, match_case: 0, offset: 0, limit: 50, book_ids_json: "", mode: .gs_mode, budget: 50000 }))
                 let r = json.parse(unwrap_resp(resp))
                 if r.ok == true {
                     .gs_results = r.results
                     .gs_total = r.total
                     .gs_skipped = r.skipped_books
                     .gs_searched = r.searched_books
-                    .gs_indexed = r.indexed_books
+                    var sd str = ""
+                    try {
+                        for sk in r.skipped {
+                            if sd != "" { sd = sd + "；" }
+                            var stit str = ""
+                            try { stit = "" + sk.title } catch { stit = "" + sk.book_id }
+                            if stit == "" { stit = "" + sk.book_id }
+                            sd = sd + stit + "(" + ("" + sk.reason) + ")"
+                        }
+                    } catch {
+                        sd = ""
+                    }
+                    .gs_skipped_detail = sd
                     if r.total == 0 {
-                        .gs_note = "无命中（索引可能尚未建立）"
+                        .gs_note = "无命中（索引可能尚未建立或无匹配项）"
                     } else {
                         .gs_note = ""
                     }
                 } else {
-                    .gs_note = "搜索失败：" + ("" + r.error)
+                    var errt str = ""
+                    try { errt = "" + r.code } catch { errt = "" }
+                    if errt == "" { errt = "" + r.error }
+                    .gs_note = "搜索失败：" + errt
                 }
             } catch {
                 .gs_note = "搜索失败：后端不可达"
             }
             .gs_loading = false
+        }
+        .UndoLastBatch -> {
+            if .last_undo_token == "" {
+                .op_line = "无可撤销的批量操作"
+                return
+            }
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/library/catalog/undo", json.from_value({ undo_token: .last_undo_token })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .last_undo_token = ""
+                    .op_line = "已撤销上次批量操作"
+                    store.Reload()
+                } else {
+                    .op_line = "撤销失败：" + ("" + r.error)
+                }
+            } catch {
+                .op_line = "撤销失败：后端不可达"
+            }
         }
         .GsOpen(bid str, ch int, pi int) -> {
             let jt str = "{\"book_id\":\"" + esc_json(bid) + "\",\"chapter\":" + ch.to_string() + ",\"para\":" + pi.to_string() + "}"
@@ -1490,6 +1561,15 @@ widget bookshelf {
                 try {
                     let body_ids str = selected_ids_json(request_ids)
                     let response = Http.post("/api/library/catalog/books", json.from_value({ op: request_op, book_ids_json: body_ids, arg: request_arg }))
+                    try {
+                        let parsed = json.parse(unwrap_resp(response))
+                        if parsed.ok == true {
+                            let ut str = "" + parsed.undo_token
+                            if ut != "" { .last_undo_token = ut }
+                        }
+                    } catch {
+                        .last_undo_token = ""
+                    }
                     .op_line = bulk_summary(response, request_ids, request_total)
                 } catch { .op_line = "批量请求失败，请重新加载书库确认" }
             }

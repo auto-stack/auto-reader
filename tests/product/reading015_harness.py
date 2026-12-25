@@ -192,6 +192,8 @@ class Inputs:
     def _verify(self):
         for k in ("binary", "ui", "tool", "notes", "chrome", "grant", "engine_manifest", "fixtures_manifest"):
             self._check_entry(k)
+        if "jade" in self.data and isinstance(self.data["jade"], dict):
+            self._check_entry("jade")
         if "av" not in self.data or "routes" not in self.data["av"]:
             raise PrepStale("av routes missing")
         avr = self.data["av"]["routes"]

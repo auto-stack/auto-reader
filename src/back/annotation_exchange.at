@@ -12,10 +12,11 @@
 // 移植到 Reader 自己的 locator；由新的段锚（可逐字复核）重新建立。
 
 use pathx: json_escape
-use library: book_json, chapter_json
+use library: book_json, books_json, chapter_json
 use annotations: canonical_style
 use importann: import_annotations_json
 use assist_common: ac_sha256
+use libmeta: metadata_get_json
 
 fn ax_jstr(s str) str {
     return json.encode(s)
@@ -81,7 +82,16 @@ fn ax_readest_entries(payload str) str {
     try { src_title = "" + doc.book.title } catch { src_title = "" }
     var src_author str = ""
     try { src_author = "" + doc.book.author } catch { src_author = "" }
-    return "{\"error\":\"\",\"format\":\"readest\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    var src_hash str = ""
+    try { src_hash = "" + doc.book.source_hash } catch { src_hash = "" }
+    var src_bid str = ""
+    try { src_bid = "" + doc.book.book_id } catch { src_bid = "" }
+    var src_isbn str = ""
+    try { src_isbn = "" + doc.book.isbn } catch { src_isbn = "" }
+    if src_isbn == "" {
+        try { src_isbn = "" + doc.book.identifier } catch { src_isbn = "" }
+    }
+    return "{\"error\":\"\",\"format\":\"readest\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"source_hash\":" + ax_jstr(src_hash) + ",\"source_book_id\":" + ax_jstr(src_bid) + ",\"source_isbn\":" + ax_jstr(src_isbn) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 在本书正文里找 quote 的全部候选 (chapter, para, occurrence)。
@@ -146,6 +156,19 @@ fn ax_mrexpt_entries(payload str) str {
     var n int = 0
     var bi int = 0
     var src_title str = ""
+    var src_hash str = ""
+    var src_bid str = ""
+    var src_isbn str = ""
+    // Optional provenance comments in Moon+ header: #source_hash:... / #book_id:... / #isbn:...
+    let hlines = text.split("\n")
+    var hi int = 0
+    while hi < hlines.len() && hi < 12 {
+        let hl str = ("" + hlines[hi]).trim()
+        if hl.starts_with("#source_hash:") { src_hash = hl.substr(13, hl.len() - 13).trim() }
+        if hl.starts_with("#book_id:") { src_bid = hl.substr(9, hl.len() - 9).trim() }
+        if hl.starts_with("#isbn:") { src_isbn = hl.substr(6, hl.len() - 6).trim() }
+        hi = hi + 1
+    }
     while bi < blocks.len() {
         let block str = "" + blocks[bi]
         let lines = block.split("\n")
@@ -182,7 +205,7 @@ fn ax_mrexpt_entries(payload str) str {
         bi = bi + 1
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"mrexpt\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":\"\",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"mrexpt\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":\"\",\"source_hash\":" + ax_jstr(src_hash) + ",\"source_book_id\":" + ax_jstr(src_bid) + ",\"source_isbn\":" + ax_jstr(src_isbn) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 自动识别 JSON 的 Readest 导出或明文 Moon+ .mrexpt。
@@ -201,6 +224,8 @@ fn ax_readera_entries(payload str) str {
     var di int = 0
     var src_title str = ""
     var src_author str = ""
+    var src_hash str = ""
+    var src_isbn str = ""
     while di < docs.len() {
         let d = docs[di]
         if src_title == "" {
@@ -211,6 +236,15 @@ fn ax_readera_entries(payload str) str {
             if src_author == "" {
                 try { src_author = "" + d.data.doc_authors } catch { src_author = "" }
             }
+        }
+        if src_hash == "" {
+            try { src_hash = "" + d.data.doc_sha256 } catch { src_hash = "" }
+            if src_hash == "" {
+                try { src_hash = "" + d.data.doc_md5 } catch { src_hash = "" }
+            }
+        }
+        if src_isbn == "" {
+            try { src_isbn = "" + d.data.doc_isbn } catch { src_isbn = "" }
         }
         var cs = null
         var cs_ok bool = false
@@ -261,7 +295,7 @@ fn ax_readera_entries(payload str) str {
         di = di + 1
     }
     out = out + "]"
-    return "{\"error\":\"\",\"format\":\"readera\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
+    return "{\"error\":\"\",\"format\":\"readera\",\"source_title\":" + ax_jstr(src_title) + ",\"source_author\":" + ax_jstr(src_author) + ",\"source_hash\":" + ax_jstr(src_hash) + ",\"source_book_id\":\"\",\"source_isbn\":" + ax_jstr(src_isbn) + ",\"entries\":" + out + ",\"count\":" + n.to_string() + "}"
 }
 
 /// 从 ReadEra .bak zip 中取 library.json（根或子目录内）；失败回 ""。
@@ -309,6 +343,81 @@ fn ax_entries_json(payload str) str {
     return e
 }
 
+fn ax_count_same_title_author(title str, author str) int {
+    let raw str = books_json()
+    if raw == "" { return 1 }
+    var cnt int = 0
+    let tl str = title.lower()
+    let al str = author.lower()
+    try {
+        let lib = json.parse(raw)
+        for b in lib.books {
+            let bt str = ("" + b.title).lower()
+            let ba str = ("" + b.author).lower()
+            if bt == tl && ba == al {
+                cnt = cnt + 1
+            }
+        }
+    } catch { return 1 }
+    return cnt
+}
+
+/// Unique book provenance check (shared by preview and import).
+/// Returns "" if allowed, or an error message string.
+fn ax_check_book_provenance(book_id str, cur_title str, cur_author str, cur_hash str, l JsonValue) str {
+    var stitle str = ""
+    try { stitle = "" + l.source_title } catch { stitle = "" }
+    if stitle == "" {
+        return "wrong book: payload source title missing"
+    }
+    if stitle.lower() != cur_title.lower() {
+        return "wrong book: payload source title does not match book"
+    }
+    var sauthor str = ""
+    try { sauthor = "" + l.source_author } catch { sauthor = "" }
+    if sauthor != "" {
+        if sauthor.lower() != cur_author.lower() {
+            return "wrong book: payload source author does not match book"
+        }
+    }
+    var shash str = ""
+    var sbid str = ""
+    var sisbn str = ""
+    try { shash = "" + l.source_hash } catch { shash = "" }
+    try { sbid = "" + l.source_book_id } catch { sbid = "" }
+    try { sisbn = "" + l.source_isbn } catch { sisbn = "" }
+    var has_unique bool = false
+    if shash != "" {
+        has_unique = true
+        if shash != cur_hash {
+            return "wrong_book_provenance: source_hash mismatch"
+        }
+    }
+    if sbid != "" {
+        has_unique = true
+        if sbid != book_id {
+            return "wrong_book_provenance: book_id mismatch"
+        }
+    }
+    if sisbn != "" {
+        has_unique = true
+        var cur_isbn str = ""
+        try {
+            let mj str = metadata_get_json(book_id)
+            let mo = json.parse(mj)
+            if mo.ok == true { cur_isbn = ("" + mo.effective.isbn).trim() }
+        } catch { cur_isbn = "" }
+        if cur_isbn == "" || cur_isbn.lower() != sisbn.lower() {
+            return "wrong_book_provenance: isbn mismatch"
+        }
+    }
+    let dup_cnt int = ax_count_same_title_author(cur_title, cur_author)
+    if dup_cnt > 1 && !has_unique {
+        return "ambiguous_book_provenance: multiple books share title and author; unique provenance required"
+    }
+    return ""
+}
+
 /// POST /api/library/annotation-exchange/preview {book_id, payload}
 pub fn exchange_preview_json(book_id str, payload str) str {
     if book_id == "" { return ax_err("book_id required") }
@@ -322,22 +431,9 @@ pub fn exchange_preview_json(book_id str, payload str) str {
     if lerr != "" {
         return ax_err(lerr)
     }
-    let cur_title str = "" + rec.title
-    var stitle str = ""
-    try { stitle = "" + l.source_title } catch { stitle = "" }
-    if stitle == "" {
-        return ax_err("wrong book: payload source title missing")
-    }
-    if stitle.lower() != cur_title.lower() {
-        return ax_err("wrong book: payload source title does not match book")
-    }
-    var sauthor str = ""
-    try { sauthor = "" + l.source_author } catch { sauthor = "" }
-    if sauthor != "" {
-        let cur_author str = "" + rec.author
-        if sauthor.lower() != cur_author.lower() {
-            return ax_err("wrong book: payload source author does not match book")
-        }
+    let perr str = ax_check_book_provenance(book_id, "" + rec.title, "" + rec.author, "" + rec.source_hash, l)
+    if perr != "" {
+        return ax_err(perr)
     }
     let entries = l.entries
     var out str = "["
@@ -391,22 +487,9 @@ fn exchange_import_core_json(book_id str, payload str, on_conflict str, choices_
     let l = json.parse(loaded)
     let lerr str = "" + l.error
     if lerr != "" { return ax_err(lerr) }
-    let cur_title str = "" + rec.title
-    var stitle str = ""
-    try { stitle = "" + l.source_title } catch { stitle = "" }
-    if stitle == "" {
-        return ax_err("wrong book: payload source title missing")
-    }
-    if stitle.lower() != cur_title.lower() {
-        return ax_err("wrong book: payload source title does not match book")
-    }
-    var sauthor str = ""
-    try { sauthor = "" + l.source_author } catch { sauthor = "" }
-    if sauthor != "" {
-        let cur_author str = "" + rec.author
-        if sauthor.lower() != cur_author.lower() {
-            return ax_err("wrong book: payload source author does not match book")
-        }
+    let perr str = ax_check_book_provenance(book_id, title, author, src_hash, l)
+    if perr != "" {
+        return ax_err(perr)
     }
     let entries = l.entries
     var records str = ""

@@ -23,6 +23,7 @@
 use pathx: json_escape, join, mkdirs
 use library: data_dir, write_with_backup, book_json, books_json
 use importers: md_front_value
+use assist_common: ac_engine, ac_urlencode
 
 pub fn meta_path() str {
     return data_dir() + "/library-metadata.json"
@@ -588,4 +589,380 @@ pub fn metadata_set_cover_hidden_json(book_id str, hidden bool) str {
     let werr str = me_write_books(out_books)
     if werr != "" { return me_err(werr) }
     return metadata_get_json(book_id)
+}
+
+fn me_sources_path() str {
+    return data_dir() + "/library-metadata-sources.json"
+}
+
+fn me_save_field_source(book_id str, field str, source str) {
+    let sp str = me_sources_path()
+    var raw str = ""
+    if fs.exists(sp) { raw = fs.read_text(sp) }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    if raw != "" {
+        try {
+            let d = json.parse(raw)
+            for it in d.items {
+                if ("" + it.book_id) == book_id && ("" + it.field) == field {
+                    if n > 0 { items = items + "," }
+                    items = items + "{\"book_id\":" + me_jstr(book_id) + ",\"field\":" + me_jstr(field) + ",\"source\":" + me_jstr(source) + "}"
+                    found = true
+                } else {
+                    if n > 0 { items = items + "," }
+                    items = items + "{\"book_id\":" + me_jstr("" + it.book_id) + ",\"field\":" + me_jstr("" + it.field) + ",\"source\":" + me_jstr("" + it.source) + "}"
+                }
+                n = n + 1
+            }
+        } catch { }
+    }
+    if !found {
+        if n > 0 { items = items + "," }
+        items = items + "{\"book_id\":" + me_jstr(book_id) + ",\"field\":" + me_jstr(field) + ",\"source\":" + me_jstr(source) + "}"
+    }
+    let _rc int = write_with_backup(sp, "{\"version\":1,\"items\":[" + items + "]}")
+}
+
+/// GET /api/library/metadata/sources?book_id=
+pub fn metadata_field_sources_json(book_id str) str {
+    let sp str = me_sources_path()
+    if !fs.exists(sp) { return "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"sources\":[]}" }
+    let raw str = fs.read_text(sp)
+    var out str = "["
+    var n int = 0
+    try {
+        let d = json.parse(raw)
+        for it in d.items {
+            if ("" + it.book_id) == book_id {
+                if n > 0 { out = out + "," }
+                out = out + "{\"field\":" + me_jstr("" + it.field) + ",\"source\":" + me_jstr("" + it.source) + "}"
+                n = n + 1
+            }
+        }
+    } catch { return me_err("metadata sources corrupt") }
+    out = out + "]"
+    return "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"sources\":" + out + "}"
+}
+
+/// POST /api/library/metadata/lookup-online {book_id, query, confirm_online}
+/// 未显式确认返回 consent_required，零网络请求。支持 OpenLibrary (docs[]) 与 GoogleBooks (items[])。
+pub fn metadata_lookup_online_json(book_id str, query str, confirm_online bool) str {
+    if !confirm_online {
+        return "{\"ok\":false,\"code\":\"consent_required\",\"error\":\"online metadata lookup requires explicit confirmation\"}"
+    }
+    if book_id == "" { return me_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return me_err("book not found") }
+    let brec = json.parse(rj)
+    var q str = query.trim()
+    if q == "" { q = ("" + brec.title).trim() }
+    if q == "" { return me_err("query required") }
+
+    var base_url str = Env.get("AUTO_READER_META_PROVIDER_URL")
+    if base_url == "" {
+        base_url = "https://openlibrary.org/search.json"
+    }
+    var sep str = "?"
+    if base_url.find("?") >= 0 { sep = "&" }
+    let url str = base_url + sep + "q=" + ac_urlencode(q)
+    let hraw str = ac_engine("http_req", url, "{\"method\":\"GET\",\"timeout_ms\":4000}")
+    if hraw.find("\"ok\":true") < 0 {
+        return "{\"ok\":false,\"code\":\"network_unavailable\",\"error\":\"metadata provider unreachable\",\"provider_url\":" + me_jstr(base_url) + "}"
+    }
+    let hobj = json.parse(hraw)
+    let status int = hobj.status
+    if status < 200 || status >= 300 {
+        return "{\"ok\":false,\"code\":\"network_unavailable\",\"error\":\"metadata provider returned HTTP " + status.to_string() + "\"}"
+    }
+    let body_text str = "" + hobj.body
+    if body_text == "" {
+        return "{\"ok\":false,\"code\":\"network_unavailable\",\"error\":\"empty metadata response\"}"
+    }
+    var pdoc = null
+    try { pdoc = json.parse(body_text) } catch { return "{\"ok\":false,\"code\":\"bad_response\",\"error\":\"invalid metadata JSON\"}" }
+    var cands str = "["
+    var n int = 0
+    // OpenLibrary docs[]
+    try {
+        let docs = pdoc.docs
+        for d in docs {
+            if n >= 10 { break }
+            var eid str = ""
+            var tit str = ""
+            var aut str = ""
+            var pubd str = ""
+            var pubr str = ""
+            var isbn str = ""
+            var lang str = ""
+            var desc str = ""
+            var ser str = ""
+            var pgs int = 0
+            try { eid = "" + d.key } catch { eid = "" }
+            try { tit = "" + d.title } catch { tit = "" }
+            try {
+                let aa = d.author_name
+                if aa.len() > 0 { aut = "" + aa[0] }
+            } catch { aut = "" }
+            try { pubd = "" + d.first_publish_year } catch { pubd = "" }
+            try {
+                let pp = d.publisher
+                if pp.len() > 0 { pubr = "" + pp[0] }
+            } catch { pubr = "" }
+            try {
+                let ii = d.isbn
+                if ii.len() > 0 { isbn = "" + ii[0] }
+            } catch { isbn = "" }
+            try {
+                let ll = d.language
+                if ll.len() > 0 { lang = "" + ll[0] }
+            } catch { lang = "" }
+            try { pgs = d.number_of_pages_median } catch { pgs = 0 }
+            try { ser = "" + d.series } catch { ser = "" }
+            try { desc = "" + d.description } catch { desc = "" }
+            if tit != "" {
+                if n > 0 { cands = cands + "," }
+                var c str = "{\"provider\":\"openlibrary\",\"edition_id\":" + me_jstr(eid)
+                c = c + ",\"fields\":{\"title\":" + me_jstr(tit) + ",\"author\":" + me_jstr(aut)
+                c = c + ",\"series\":" + me_jstr(ser) + ",\"published\":" + me_jstr(pubd)
+                c = c + ",\"publisher\":" + me_jstr(pubr) + ",\"pages\":" + pgs.to_string()
+                c = c + ",\"language\":" + me_jstr(lang) + ",\"isbn\":" + me_jstr(isbn)
+                c = c + ",\"description\":" + me_jstr(desc) + "}}"
+                cands = cands + c
+                n = n + 1
+            }
+        }
+    } catch { }
+    // GoogleBooks items[]
+    if n == 0 {
+        try {
+            let items = pdoc.items
+            for it in items {
+                if n >= 10 { break }
+                var eid str = ""
+                var tit str = ""
+                var aut str = ""
+                var pubd str = ""
+                var pubr str = ""
+                var isbn str = ""
+                var lang str = ""
+                var desc str = ""
+                var pgs int = 0
+                try { eid = "" + it.id } catch { eid = "" }
+                let vi = it.volumeInfo
+                try { tit = "" + vi.title } catch { tit = "" }
+                try {
+                    let aa = vi.authors
+                    if aa.len() > 0 { aut = "" + aa[0] }
+                } catch { aut = "" }
+                try { pubd = "" + vi.publishedDate } catch { pubd = "" }
+                try { pubr = "" + vi.publisher } catch { pubr = "" }
+                try { lang = "" + vi.language } catch { lang = "" }
+                try { desc = "" + vi.description } catch { desc = "" }
+                try { pgs = vi.pageCount } catch { pgs = 0 }
+                try {
+                    let ids = vi.industryIdentifiers
+                    if ids.len() > 0 { isbn = "" + ids[0].identifier }
+                } catch { isbn = "" }
+                if tit != "" {
+                    if n > 0 { cands = cands + "," }
+                    var c str = "{\"provider\":\"googlebooks\",\"edition_id\":" + me_jstr(eid)
+                    c = c + ",\"fields\":{\"title\":" + me_jstr(tit) + ",\"author\":" + me_jstr(aut)
+                    c = c + ",\"series\":\"\",\"published\":" + me_jstr(pubd)
+                    c = c + ",\"publisher\":" + me_jstr(pubr) + ",\"pages\":" + pgs.to_string()
+                    c = c + ",\"language\":" + me_jstr(lang) + ",\"isbn\":" + me_jstr(isbn)
+                    c = c + ",\"description\":" + me_jstr(desc) + "}}"
+                    cands = cands + c
+                    n = n + 1
+                }
+            }
+        } catch { }
+    }
+    cands = cands + "]"
+    var cur_meta str = metadata_get_json(book_id)
+    return "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"query\":" + me_jstr(q) + ",\"external_url\":" + me_jstr(url) + ",\"count\":" + n.to_string() + ",\"candidates\":" + cands + ",\"current\":" + cur_meta + "}"
+}
+
+/// POST /api/library/metadata/apply-fields {book_id, source, fields_json, keep_overrides}
+/// 逐字段应用选定来源元数据，保留未被覆写的字段与已有人工 override，并记录逐字段来源。
+pub fn metadata_apply_fields_json(book_id str, source str, fields_json str, keep_overrides bool) str {
+    if book_id == "" { return me_err("book_id required") }
+    let rj str = book_json(book_id)
+    if rj == "" { return me_err("book not found") }
+    let raw0 str = me_raw_or_err()
+    if raw0.substr(0, 1) == "!" { return me_err(raw0.substr(1, raw0.len() - 1)) }
+    var patch = null
+    try { patch = json.parse(fields_json) } catch { return me_err("fields_json invalid") }
+    let cur_str str = metadata_get_json(book_id)
+    let cur = json.parse(cur_str)
+    let pa = cur.parsed
+    let ov = cur.override
+    var ns_series str = "" + pa.series
+    var ns_sidx str = "" + pa.series_index
+    var ns_pub str = "" + pa.published
+    var ns_publisher str = "" + pa.publisher
+    var ni_pages int = pa.pages
+    var ni_words int = pa.words
+    var ns_lang str = "" + pa.language
+    var ns_isbn str = "" + pa.isbn
+    var ns_desc str = "" + pa.description
+    var applied_fields str = "["
+    var af_n int = 0
+    var skipped_overrides str = "["
+    var so_n int = 0
+    var src_label str = source
+    if src_label == "" { src_label = "online" }
+    // series
+    try {
+        let pv = patch.series
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.series) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"series\""
+                so_n = so_n + 1
+            } else {
+                ns_series = "" + pv
+                me_save_field_source(book_id, "series", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"series\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // series_index
+    try {
+        let pv = patch.series_index
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.series_index) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"series_index\""
+                so_n = so_n + 1
+            } else {
+                ns_sidx = "" + pv
+                me_save_field_source(book_id, "series_index", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"series_index\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // published
+    try {
+        let pv = patch.published
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.published) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"published\""
+                so_n = so_n + 1
+            } else {
+                ns_pub = "" + pv
+                me_save_field_source(book_id, "published", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"published\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // publisher
+    try {
+        let pv = patch.publisher
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.publisher) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"publisher\""
+                so_n = so_n + 1
+            } else {
+                ns_publisher = "" + pv
+                me_save_field_source(book_id, "publisher", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"publisher\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // pages
+    try {
+        let pv int = patch.pages
+        var ov_pages int = 0
+        try { ov_pages = ov.pages } catch { ov_pages = 0 }
+        if pv > 0 {
+            if keep_overrides && ov_pages > 0 {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"pages\""
+                so_n = so_n + 1
+            } else {
+                ni_pages = pv
+                me_save_field_source(book_id, "pages", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"pages\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // language
+    try {
+        let pv = patch.language
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.language) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"language\""
+                so_n = so_n + 1
+            } else {
+                ns_lang = "" + pv
+                me_save_field_source(book_id, "language", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"language\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // isbn
+    try {
+        let pv = patch.isbn
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.isbn) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"isbn\""
+                so_n = so_n + 1
+            } else {
+                ns_isbn = "" + pv
+                me_save_field_source(book_id, "isbn", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"isbn\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    // description
+    try {
+        let pv = patch.description
+        if pv != null && ("" + pv) != "" {
+            if keep_overrides && ("" + ov.description) != "" {
+                if so_n > 0 { skipped_overrides = skipped_overrides + "," }
+                skipped_overrides = skipped_overrides + "\"description\""
+                so_n = so_n + 1
+            } else {
+                ns_desc = "" + pv
+                me_save_field_source(book_id, "description", src_label)
+                if af_n > 0 { applied_fields = applied_fields + "," }
+                applied_fields = applied_fields + "\"description\""
+                af_n = af_n + 1
+            }
+        }
+    } catch { }
+    applied_fields = applied_fields + "]"
+    skipped_overrides = skipped_overrides + "]"
+    var new_parsed str = "{\"series\":" + me_jstr(ns_series) + ",\"series_index\":" + me_jstr(ns_sidx)
+    new_parsed = new_parsed + ",\"published\":" + me_jstr(ns_pub) + ",\"publisher\":" + me_jstr(ns_publisher)
+    new_parsed = new_parsed + ",\"pages\":" + ni_pages.to_string() + ",\"words\":" + ni_words.to_string()
+    new_parsed = new_parsed + ",\"language\":" + me_jstr(ns_lang) + ",\"isbn\":" + me_jstr(ns_isbn)
+    new_parsed = new_parsed + ",\"description\":" + me_jstr(ns_desc) + "}"
+    let werr str = me_set_parsed(book_id, new_parsed, time.now_sec())
+    if werr != "" { return me_err(werr) }
+    var out str = "{\"ok\":true,\"book_id\":" + me_jstr(book_id) + ",\"source\":" + me_jstr(src_label)
+    out = out + ",\"applied_fields\":" + applied_fields + ",\"skipped_overrides\":" + skipped_overrides
+    out = out + ",\"metadata\":" + metadata_get_json(book_id)
+    out = out + ",\"sources\":" + metadata_field_sources_json(book_id) + "}"
+    return out
 }

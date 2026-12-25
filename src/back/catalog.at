@@ -23,6 +23,7 @@ use pathx: join, mkdirs, json_escape, normalize, stem_of
 use library: data_dir, book_json, books_json, write_with_backup, write_library_file, import_book_json
 use jsonx: valid_catalog, valid_index
 use epub: epub_img_type_of, epub_import_json, epub_cover_extract
+use assist_common: ac_engine
 
 // ═══════════════════════════════════════════════════════════
 // 路径
@@ -786,6 +787,12 @@ pub fn catalog_set_cover_json(bid str, path str, op str) str {
         if extension == "" {
             return err_json("不支持的封面类型（仅 png/jpeg/webp）")
         }
+        if extension == "png" || extension == "jpeg" || extension == "jpg" {
+            let vraw str = ac_engine("image_validate", p, "")
+            if vraw.find("\"ok\":true") < 0 {
+                return "{\"ok\":false,\"code\":\"bad_cover_image\",\"error\":\"bad_cover_image: cover image failed decode validation\"}"
+            }
+        }
         let mrc int = mkdirs(cd)
         if mrc != 0 {
             return err_json("covers 目录创建失败")
@@ -1374,16 +1381,57 @@ pub fn catalog_books_op_json(op str, bids_json str, arg str) str {
         }
     }
     books_t = books_t + "]"
+    let undo_token str = "undo-" + str.uuid()
+    var prev_snap str = ""
+    if raw != "" {
+        prev_snap = raw
+    } else {
+        prev_snap = "{\"version\":1,\"groups\":[],\"books\":[],\"prefs\":{\"sort_by\":\"title\",\"sort_asc\":true,\"view\":\"grid\",\"filter_status\":\"all\",\"filter_format\":\"all\",\"filter_group\":\"\",\"filter_tag\":\"\"}}"
+    }
+    let undo_doc str = "{\"version\":1,\"token\":" + json.encode(undo_token) + ",\"created_at\":" + time.now_sec().to_string() + ",\"catalog\":" + prev_snap + "}"
+    let undo_path str = join(data_dir(), "catalog-undo.json")
+    let _uw int = write_with_backup(undo_path, undo_doc)
     let g str = groups_text(raw)
     let pf str = prefs_text(raw)
     let werr str = catalog_commit(g, books_t, pf)
     if werr != "" {
         return err_json(werr)
     }
-    var res str = "{\"ok\":true,\"results\":"
+    var res str = "{\"ok\":true,\"undo_token\":" + json.encode(undo_token) + ",\"results\":"
     res = res + results
     res = res + "}"
     return res
+}
+
+/// POST /api/library/catalog/undo {undo_token} — 原子回滚最近一次批量操作快照。
+pub fn catalog_undo_json(undo_token str) str {
+    if undo_token == "" {
+        return err_json("undo_token required")
+    }
+    let undo_path str = join(data_dir(), "catalog-undo.json")
+    if !fs.exists(undo_path) {
+        return err_json("undo snapshot not found")
+    }
+    let uraw str = fs.read_text(undo_path)
+    if uraw == "" {
+        return err_json("undo snapshot empty")
+    }
+    var uobj = null
+    try { uobj = json.parse(uraw) } catch { return err_json("undo snapshot corrupt") }
+    if ("" + uobj.token) != undo_token {
+        return err_json("undo token mismatch or already consumed")
+    }
+    let snap_txt str = json.encode(uobj.catalog)
+    let verr str = valid_catalog(snap_txt)
+    if verr != "" {
+        return err_json("undo snapshot invalid: " + verr)
+    }
+    let wrc int = write_with_backup(catalog_path(), snap_txt)
+    if wrc != 0 {
+        return err_json("undo write failed rc=" + wrc.to_string())
+    }
+    let _del int = File.delete(undo_path)
+    return "{\"ok\":true,\"restored\":true,\"undo_token\":" + json.encode(undo_token) + "}"
 }
 
 // ═══════════════════════════════════════════════════════════

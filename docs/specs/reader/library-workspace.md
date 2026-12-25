@@ -93,4 +93,17 @@ family+mode theme chain (READER-009 §12.2 registry).
 - 封面：`build_view_cache18` 给每张卡无条件写 `cover_hidden:true|false`；网格隐藏封面显示文字卡，列表显示首字面板，两视图一致（注：当前值由输入 override 决定，暂无在线元数据源）。
 - 已实测：1000 书 fixture 上 rule preview=190 条（独立 oracle 同数）、exclusive、坏规则/组环 byte-preserve、set_sort prefs、view-extras 1000；md 导入→frontmatter refresh→override 生效→hidden→batch refresh→export-original sha；详情页导出原书/隐藏封面→返回书架卡无 img。永久 gate 的 V-01/V-02 覆盖上述 API 路径（见 §9）。
 
-**未完成边界**：书架里的规则树图形编辑器/拖拽排序/预览 diff 与取消不写尚未交付（仅 API + 头部规则 chip）；完整全序 ID 对独立 oracle 的排序矩阵尚未进永久 gate；在线元数据查同名异版/逐字段来源预览/离线坏图写失败等未交付；详情逐字段手动编辑 override 未提供 UI（save API 可用）。
+## READER-018 终版增量（2026-12-25）
+
+- **书架排序与全选矩阵**：13 个主排序键（asc 全序 + `title/recent/imported` desc + 5 扩展键 desc 偏好）及次排序（`author` asc/desc、缺失置末）经独立 Python oracle 验证（`V-01c`–`V-01h`、`V-01k`）；49 书跨两页全选与批量确认通过（`V-01j`）。
+- **可逆批量操作与删除/恢复事务**：
+  - `POST /api/library/catalog/books` 写入 `<data>/catalog-undo.json` 并返回 `undo_token`；`POST /api/library/catalog/undo {undo_token}` 原子恢复批操作前快照并消费令牌，重复使用拒绝零写（`V-01k`）。
+  - 删除前快照写入 `library-catalog-trash.json` 并保留封面文件；恢复前完成 catalog 可读性、`valid_catalog` schema（对齐全部 13 个 `sort_by` 与 `pdf` 枚举）与结构化 `removed.jsonl` pending 预检，任一失败均零副作用拒绝且修复后可重试（`V-01i`）。
+- **在线元数据查找与逐字段来源**：
+  - `POST /api/library/metadata/lookup-online {book_id, query, confirm_online}`：未确认返回 `consent_required`（零网络请求）；支持 OpenLibrary（`docs[]`）与 GoogleBooks（`items[]`），测试经 `AUTO_READER_META_PROVIDER_URL` 指向隔离 loopback 服务；离线/不可达返回 `network_unavailable` 零写入。
+  - `POST /api/library/metadata/apply-fields {book_id, source, fields_json, keep_overrides}`：仅应用选定字段，保留已有人工 override，在 `library-metadata-sources.json` 记录逐字段来源（`GET /api/library/metadata/sources`），绝不修改受管原件 `source_hash`。
+  - 详情页提供「联网查找元数据（需确认）」按钮、候选版本列表、外部链接只读预览（不自动打开）与逐字段应用（`V-02b`）。
+- **封面解码校验**：`POST /api/library/catalog/cover` 经 Rust `png`/`zune-jpeg` 完整解码校验，坏图/截断 PNG 返回 `bad_cover_image` 零写入（`V-02b`）。
+- **性能基线**：千书固定样本 3 轮干净测量记录见 `docs/plans/evidence/018/perf-acceptance/summary.json`（核对 009 移交预算：冷载 ≤15s，热查/排序 ≤3s）。
+
+**已知边界**：规则树图形化拖拽编辑器仍为后续体验优化项；当前通过 API 与书架规则入口操作。

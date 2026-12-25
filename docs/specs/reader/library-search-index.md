@@ -1,6 +1,6 @@
 # library-search-index
 
-状态：delivered（部分边界） · 2026-12-25 · 来源 [READER-018](../../plans/018-library-and-notebook.md) 的 T-00/T-03 与 §9 工作记录。
+状态：delivered（待终审） · 2026-12-25 · 来源 [READER-018](../../plans/018-library-and-notebook.md) T-00/T-03 与终版交付增量。
 
 ## 索引身份与落盘
 
@@ -50,18 +50,16 @@
 - 共享笔记**不在**本索引：它们继续走既有 Notes 授权 `/api/fp/note/search` 与阅读页
   的笔记搜索路径，不因此接口泄露未授权内容。
 
-## UI 入口
+## 高级检索与 UI 入口（`POST /api/library/search-all-v2`）
 
-书架上「跨书搜索」面板调用同一 `search-all`（当前一次性最多显示前 50 条），摘要
-`已检索 N 本书 · 命中 X 处 · 跳过 M 本（未建索引/过期/无文本）`；点击结果
-`click .GsOpen` 把 `{book_id,chapter,para}` 写入会话跳转槽，路由到 book/chapter，
-阅读页 `Init` 在章节载入后消费并 `JumpTo` 到段落标记（页面上的短暂 `已跳转` 注记）。
+- 除 `literal` 外新增 `mode = "regex" | "approx" | "diacritic"` 与步数预算 `budget`（默认 50,000）：
+  - `regex`：纯 Rust 有界正则引擎（语法错误返回 `invalid_regex`，超预算返回 `regex_budget_exceeded`），不挂起、不影响后续检索。
+  - `diacritic`：拉丁变音符号折叠（如 `cafe` 命中 `café`），返回原文精确 UTF-8 `[start, end)` 偏移。
+  - `approx`：有界 Levenshtein 模糊词元匹配（如 `reeder` 命中 `reader`）。
+- 响应 `skipped` 数组包含 `{book_id, title, reason}`，书架「跨书搜索」面板提供模式切换按钮（字面/正则/近似/忽略变音）并直接渲染被跳过书名与原因（如 `not_indexed`、`stale`、`no_text`、`corrupt`）。
+- 点击结果 `click .GsOpen` 把 `{book_id,chapter,para}` 写入会话跳转槽，路由到 book/chapter，阅读页 `Init` 在章节载入后消费并 `JumpTo` 到段落标记。
 
 ## 已知边界
 
-- 未实现正则、近似音/词干匹配、跨段命中、高亮全部 occurrence 的持久视图。
-- 搜索面板无分页/下页按钮（先取 limit 50）；被跳过的逐书清单目前只在 API 字段，没有
-  逐项渲染。
-- 跨书结果布局为扁平列表，未按书分组。
-- 本规范中的 `idx_search` 细节由 `src/back/library_search.at` 实现；T-00 冻结的
-  选型（井号 006 资料）与预算记录见 READER-018 §5「T-00 冻结」。
+- 搜索面板无分页/下页按钮（默认取 limit 50），结果为扁平列表。
+- 跨段命中及全书永久高亮视图不在本期内（单章同文投影由 `GET /api/library/annotations-project` 提供，见 [reading-annotations.md](reading-annotations.md)）。

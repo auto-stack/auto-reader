@@ -2974,7 +2974,1063 @@ fn url_host_info(url: &str) -> Option<(String, bool, bool)> {
     Some((host, loopback, has_userinfo))
 }
 
+// ── READER-018: Pure-Rust QR (ISO 18004 Byte/ECC-M v1..v6), Quote Card PNG, Image Validate, Advanced Search ──
+
+fn gf_mul(a: u8, b: u8) -> u8 {
+    let mut x = a as u16;
+    let mut y = b as u16;
+    let mut p = 0u16;
+    for _ in 0..8 {
+        if (y & 1) != 0 {
+            p ^= x;
+        }
+        let hi = (x & 0x80) != 0;
+        x = (x << 1) & 0xFF;
+        if hi {
+            x ^= 0x11D;
+        }
+        y >>= 1;
+    }
+    p as u8
+}
+
+fn gf_pow2(mut e: usize) -> u8 {
+    let mut v = 1u8;
+    e %= 255;
+    for _ in 0..e {
+        v = gf_mul(v, 2);
+    }
+    v
+}
+
+fn rs_generator(ec_len: usize) -> Vec<u8> {
+    let mut poly = vec![1u8];
+    for i in 0..ec_len {
+        let root = gf_pow2(i);
+        let mut next = vec![0u8; poly.len() + 1];
+        for (j, &c) in poly.iter().enumerate() {
+            next[j] ^= c;
+            next[j + 1] ^= gf_mul(c, root);
+        }
+        poly = next;
+    }
+    poly
+}
+
+fn rs_compute_ecc(data: &[u8], ec_len: usize) -> Vec<u8> {
+    let gen = rs_generator(ec_len);
+    let mut msg = vec![0u8; data.len() + ec_len];
+    msg[..data.len()].copy_from_slice(data);
+    for i in 0..data.len() {
+        let coef = msg[i];
+        if coef != 0 {
+            for j in 1..gen.len() {
+                msg[i + j] ^= gf_mul(gen[j], coef);
+            }
+        }
+    }
+    msg[data.len()..].to_vec()
+}
+
+struct QrVerSpec {
+    ver: usize,
+    size: usize,
+    total_data: usize,
+    ec_per_block: usize,
+    blocks: usize,
+    align: &'static [usize],
+}
+
+// ISO/IEC 18004 ECC Level M specs for versions 1..=6 (byte capacity up to 106 bytes).
+const QR_SPECS_M: [QrVerSpec; 6] = [
+    QrVerSpec { ver: 1, size: 21, total_data: 16, ec_per_block: 10, blocks: 1, align: &[] },
+    QrVerSpec { ver: 2, size: 25, total_data: 28, ec_per_block: 16, blocks: 1, align: &[6, 18] },
+    QrVerSpec { ver: 3, size: 29, total_data: 44, ec_per_block: 26, blocks: 1, align: &[6, 22] },
+    QrVerSpec { ver: 4, size: 33, total_data: 64, ec_per_block: 18, blocks: 2, align: &[6, 26] },
+    QrVerSpec { ver: 5, size: 37, total_data: 86, ec_per_block: 24, blocks: 2, align: &[6, 30] },
+    QrVerSpec { ver: 6, size: 41, total_data: 108, ec_per_block: 16, blocks: 4, align: &[6, 34] },
+];
+
+fn qr_format_bits(ecc_bits: u32, mask: u32) -> u32 {
+    let data = ((ecc_bits & 0x3) << 3) | (mask & 0x7);
+    let mut rem = data << 10;
+    let poly = 0x537u32;
+    for i in (0..5).rev() {
+        if (rem & (1 << (i + 10))) != 0 {
+            rem ^= poly << i;
+        }
+    }
+    ((data << 10) | rem) ^ 0x5412
+}
+
+fn qr_encode_matrix(text: &str) -> Result<(usize, Vec<bool>), String> {
+    let bytes = text.as_bytes();
+    let spec = QR_SPECS_M
+        .iter()
+        .find(|s| 2 + bytes.len() <= s.total_data)
+        .ok_or_else(|| format!("qr text too long ({} bytes, max 106)", bytes.len()))?;
+    // Bit stream: mode 0100 (byte), count (8 bits for v1..9), data, terminator, pad bytes.
+    let mut bits = Vec::<bool>::with_capacity(spec.total_data * 8);
+    let push_bits = |v: u32, n: usize, dst: &mut Vec<bool>| {
+        for i in (0..n).rev() {
+            dst.push(((v >> i) & 1) != 0);
+        }
+    };
+    push_bits(0b0100, 4, &mut bits);
+    push_bits(bytes.len() as u32, 8, &mut bits);
+    for &b in bytes {
+        push_bits(b as u32, 8, &mut bits);
+    }
+    let cap_bits = spec.total_data * 8;
+    let term = (cap_bits.saturating_sub(bits.len())).min(4);
+    for _ in 0..term {
+        bits.push(false);
+    }
+    while bits.len() % 8 != 0 {
+        bits.push(false);
+    }
+    let mut cw = Vec::<u8>::with_capacity(spec.total_data);
+    for chunk in bits.chunks(8) {
+        let mut val = 0u8;
+        for &b in chunk {
+            val = (val << 1) | (b as u8);
+        }
+        cw.push(val);
+    }
+    let pads = [0xECu8, 0x11u8];
+    let mut pi = 0usize;
+    while cw.len() < spec.total_data {
+        cw.push(pads[pi & 1]);
+        pi += 1;
+    }
+    // Split into blocks & interleave data + ECC.
+    let bsz = spec.total_data / spec.blocks;
+    let mut data_blocks = Vec::with_capacity(spec.blocks);
+    let mut ec_blocks = Vec::with_capacity(spec.blocks);
+    for bi in 0..spec.blocks {
+        let slice = &cw[bi * bsz..(bi + 1) * bsz];
+        data_blocks.push(slice.to_vec());
+        ec_blocks.push(rs_compute_ecc(slice, spec.ec_per_block));
+    }
+    let mut final_cw = Vec::new();
+    for i in 0..bsz {
+        for blk in &data_blocks {
+            final_cw.push(blk[i]);
+        }
+    }
+    for i in 0..spec.ec_per_block {
+        for blk in &ec_blocks {
+            final_cw.push(blk[i]);
+        }
+    }
+
+    let sz = spec.size;
+    let mut grid = vec![false; sz * sz];
+    let mut is_fn = vec![false; sz * sz];
+    let set_fn = |g: &mut [bool], f: &mut [bool], r: isize, c: isize, v: bool| {
+        if r >= 0 && c >= 0 && (r as usize) < sz && (c as usize) < sz {
+            let idx = (r as usize) * sz + (c as usize);
+            g[idx] = v;
+            f[idx] = true;
+        }
+    };
+    // Finder patterns + separators.
+    for &(fr, fc) in &[(0isize, 0isize), (0, sz as isize - 7), (sz as isize - 7, 0)] {
+        for dr in -1isize..=7 {
+            for dc in -1isize..=7 {
+                let dark = if dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6 {
+                    let dist = (dr - 3).abs().max((dc - 3).abs());
+                    dist != 2
+                } else {
+                    false
+                };
+                set_fn(&mut grid, &mut is_fn, fr + dr, fc + dc, dark);
+            }
+        }
+    }
+    // Timing patterns.
+    for i in 8..(sz - 8) {
+        let dark = (i % 2) == 0;
+        if !is_fn[6 * sz + i] {
+            set_fn(&mut grid, &mut is_fn, 6, i as isize, dark);
+        }
+        if !is_fn[i * sz + 6] {
+            set_fn(&mut grid, &mut is_fn, i as isize, 6, dark);
+        }
+    }
+    // Alignment patterns.
+    for &ar in spec.align {
+        for &ac in spec.align {
+            if is_fn[ar * sz + ac] {
+                continue;
+            }
+            for dr in -2isize..=2 {
+                for dc in -2isize..=2 {
+                    let dist = dr.abs().max(dc.abs());
+                    let dark = dist != 1;
+                    set_fn(&mut grid, &mut is_fn, ar as isize + dr, ac as isize + dc, dark);
+                }
+            }
+        }
+    }
+    // Dark module.
+    set_fn(&mut grid, &mut is_fn, (4 * spec.ver + 9) as isize, 8, true);
+    // Reserve format info areas.
+    for i in 0..9 {
+        if !is_fn[8 * sz + i] {
+            is_fn[8 * sz + i] = true;
+        }
+        if !is_fn[i * sz + 8] {
+            is_fn[i * sz + 8] = true;
+        }
+    }
+    for i in 0..8 {
+        is_fn[8 * sz + (sz - 1 - i)] = true;
+        is_fn[(sz - 1 - i) * sz + 8] = true;
+    }
+
+    // Place data bits in zigzag columns.
+    let mut data_bits = Vec::with_capacity(final_cw.len() * 8 + 7);
+    for &b in &final_cw {
+        for i in (0..8).rev() {
+            data_bits.push(((b >> i) & 1) != 0);
+        }
+    }
+    let mut bi = 0usize;
+    let mut col = sz as isize - 1;
+    let mut upward = true;
+    while col >= 0 {
+        if col == 6 {
+            col -= 1;
+        }
+        for step in 0..sz {
+            let r = if upward { sz - 1 - step } else { step };
+            for dx in 0..2 {
+                let c = (col - dx) as usize;
+                let idx = r * sz + c;
+                if !is_fn[idx] {
+                    grid[idx] = if bi < data_bits.len() { data_bits[bi] } else { false };
+                    bi += 1;
+                }
+            }
+        }
+        upward = !upward;
+        col -= 2;
+    }
+
+    // Try masks 0..8 and pick lowest penalty.
+    let mut best_mask = 0u32;
+    let mut best_pen = u32::MAX;
+    let mut best_grid = grid.clone();
+    for mask in 0..8u32 {
+        let mut g = grid.clone();
+        for r in 0..sz {
+            for c in 0..sz {
+                let idx = r * sz + c;
+                if is_fn[idx] {
+                    continue;
+                }
+                let inv = match mask {
+                    0 => (r + c) % 2 == 0,
+                    1 => r % 2 == 0,
+                    2 => c % 3 == 0,
+                    3 => (r + c) % 3 == 0,
+                    4 => ((r / 2) + (c / 3)) % 2 == 0,
+                    5 => ((r * c) % 2) + ((r * c) % 3) == 0,
+                    6 => (((r * c) % 2) + ((r * c) % 3)) % 2 == 0,
+                    _ => (((r + c) % 2) + ((r * c) % 3)) % 2 == 0,
+                };
+                if inv {
+                    g[idx] = !g[idx];
+                }
+            }
+        }
+        // Apply format bits (ECC M = 00).
+        let fmt = qr_format_bits(0b00, mask);
+        for i in 0..15 {
+            let bit = ((fmt >> i) & 1) != 0;
+            // Around top-left finder
+            if i < 6 {
+                g[i * sz + 8] = bit;
+            } else if i < 8 {
+                g[(i + 1) * sz + 8] = bit;
+            } else {
+                g[8 * sz + (14 - i)] = bit;
+            }
+            // Split across top-right & bottom-left
+            if i < 8 {
+                g[8 * sz + (sz - 1 - i)] = bit;
+            } else {
+                g[(sz - 15 + i) * sz + 8] = bit;
+            }
+        }
+        // Simple penalty score (adjacent runs + balance).
+        let mut pen = 0u32;
+        let mut dark_cnt = 0usize;
+        for r in 0..sz {
+            let mut run = 1u32;
+            for c in 0..sz {
+                if g[r * sz + c] {
+                    dark_cnt += 1;
+                }
+                if c > 0 && g[r * sz + c] == g[r * sz + c - 1] {
+                    run += 1;
+                } else {
+                    if run >= 5 {
+                        pen += 3 + (run - 5);
+                    }
+                    run = 1;
+                }
+            }
+            if run >= 5 {
+                pen += 3 + (run - 5);
+            }
+        }
+        for c in 0..sz {
+            let mut run = 1u32;
+            for r in 1..sz {
+                if g[r * sz + c] == g[(r - 1) * sz + c] {
+                    run += 1;
+                } else {
+                    if run >= 5 {
+                        pen += 3 + (run - 5);
+                    }
+                    run = 1;
+                }
+            }
+            if run >= 5 {
+                pen += 3 + (run - 5);
+            }
+        }
+        let total = sz * sz;
+        let pct = (dark_cnt * 100) / total;
+        pen += ((pct as i32 - 50).abs() / 5) as u32 * 10;
+        if pen < best_pen {
+            best_pen = pen;
+            best_mask = mask;
+            best_grid = g;
+        }
+    }
+    let _ = best_mask;
+    Ok((sz, best_grid))
+}
+
+fn write_rgba_png(path: &str, width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>, String> {
+    if let Some(parent) = Path::new(path).parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let mut buf = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut buf, width, height);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w = enc.write_header().map_err(|e| e.to_string())?;
+        w.write_image_data(rgba).map_err(|e| e.to_string())?;
+    }
+    fs::write(path, &buf).map_err(|e| e.to_string())?;
+    Ok(buf)
+}
+
+fn qr_render_png_op(path: &str, input: &serde_json::Value) -> String {
+    let text = input.get("text").and_then(|v| v.as_str()).unwrap_or("");
+    let scale = input.get("scale").and_then(|v| v.as_u64()).unwrap_or(6).clamp(2, 16) as usize;
+    let quiet = 4usize;
+    if path.is_empty() || text.is_empty() {
+        return err_json("invalid_input", "path and text required");
+    }
+    let (sz, mat) = match qr_encode_matrix(text) {
+        Ok(v) => v,
+        Err(e) => return err_json("qr_encode_failed", &e),
+    };
+    let total = (sz + quiet * 2) * scale;
+    let mut rgba = vec![255u8; total * total * 4];
+    for r in 0..sz {
+        for c in 0..sz {
+            if mat[r * sz + c] {
+                let y0 = (r + quiet) * scale;
+                let x0 = (c + quiet) * scale;
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        let off = ((y0 + dy) * total + (x0 + dx)) * 4;
+                        rgba[off] = 18;
+                        rgba[off + 1] = 20;
+                        rgba[off + 2] = 24;
+                        rgba[off + 3] = 255;
+                    }
+                }
+            }
+        }
+    }
+    match write_rgba_png(path, total as u32, total as u32, &rgba) {
+        Ok(bytes) => format!(
+            "{{\"ok\":true,\"path\":{},\"width\":{},\"height\":{},\"bytes\":{},\"sha256\":{}}}",
+            jstr(path),
+            total,
+            total,
+            bytes.len(),
+            jstr(&sha256_bytes(&bytes))
+        ),
+        Err(e) => err_json("png_write_failed", &e),
+    }
+}
+
+// Compact 5x7 ASCII bitmap glyphs for quote card rendering.
+fn glyph_5x7(ch: char) -> [u8; 7] {
+    match ch.to_ascii_uppercase() {
+        'A' => [0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'B' => [0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E],
+        'C' => [0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E],
+        'D' => [0x1E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x1E],
+        'E' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F],
+        'F' => [0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10],
+        'G' => [0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F],
+        'H' => [0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11],
+        'I' => [0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        'J' => [0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C],
+        'K' => [0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11],
+        'L' => [0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F],
+        'M' => [0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11],
+        'N' => [0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11],
+        'O' => [0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'P' => [0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10],
+        'Q' => [0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D],
+        'R' => [0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11],
+        'S' => [0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E],
+        'T' => [0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04],
+        'U' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E],
+        'V' => [0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04],
+        'W' => [0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11],
+        'X' => [0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11],
+        'Y' => [0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04],
+        'Z' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F],
+        '0' => [0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E],
+        '1' => [0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E],
+        '2' => [0x0E, 0x11, 0x01, 0x02, 0x04, 0x08, 0x1F],
+        '3' => [0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E],
+        '4' => [0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02],
+        '5' => [0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E],
+        '6' => [0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E],
+        '7' => [0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08],
+        '8' => [0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E],
+        '9' => [0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C],
+        '.' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C],
+        ',' => [0x00, 0x00, 0x00, 0x00, 0x04, 0x04, 0x08],
+        ':' => [0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00],
+        '-' => [0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00],
+        '/' => [0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10],
+        ' ' => [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+        _ => [0x1F, 0x11, 0x15, 0x11, 0x15, 0x11, 0x1F],
+    }
+}
+
+fn draw_rect(rgba: &mut [u8], w: usize, h: usize, x0: usize, y0: usize, rw: usize, rh: usize, col: [u8; 4]) {
+    let x1 = (x0 + rw).min(w);
+    let y1 = (y0 + rh).min(h);
+    for y in y0.min(h)..y1 {
+        for x in x0.min(w)..x1 {
+            let off = (y * w + x) * 4;
+            rgba[off..off + 4].copy_from_slice(&col);
+        }
+    }
+}
+
+fn draw_text_5x7(rgba: &mut [u8], w: usize, h: usize, x0: usize, y0: usize, max_w: usize, scale: usize, text: &str, col: [u8; 4]) {
+    let mut cx = x0;
+    let mut cy = y0;
+    let adv = 6 * scale;
+    let line_h = 10 * scale;
+    for ch in text.chars() {
+        if ch == '\n' {
+            cx = x0;
+            cy += line_h;
+            continue;
+        }
+        if cx + 5 * scale > x0 + max_w {
+            cx = x0;
+            cy += line_h;
+        }
+        if cy + 7 * scale >= h {
+            break;
+        }
+        let g = glyph_5x7(ch);
+        for (ry, &row) in g.iter().enumerate() {
+            for rx in 0..5 {
+                if ((row >> (4 - rx)) & 1) != 0 {
+                    draw_rect(rgba, w, h, cx + rx * scale, cy + ry * scale, scale, scale, col);
+                }
+            }
+        }
+        cx += adv;
+    }
+}
+
+fn quote_card_render_png_op(path: &str, input: &serde_json::Value) -> String {
+    let layout = input.get("layout").and_then(|v| v.as_str()).unwrap_or("classic");
+    let title = input.get("title").and_then(|v| v.as_str()).unwrap_or("");
+    let author = input.get("author").and_then(|v| v.as_str()).unwrap_or("");
+    let quote = input.get("quote").and_then(|v| v.as_str()).unwrap_or("");
+    let comment = input.get("comment").and_then(|v| v.as_str()).unwrap_or("");
+    let chapter = input.get("chapter_number").and_then(|v| v.as_i64()).unwrap_or(1);
+    let qr_text = input.get("qr_text").and_then(|v| v.as_str()).unwrap_or("");
+    if path.is_empty() || quote.is_empty() {
+        return err_json("invalid_input", "path and quote required");
+    }
+    let w = 900usize;
+    let h = 520usize;
+    let (bg, fg, accent, card_bg) = match layout {
+        "centered" => ([23, 34, 56, 255], [243, 232, 207, 255], [217, 178, 101, 255], [30, 44, 70, 255]),
+        "cover" => ([22, 46, 42, 255], [247, 239, 224, 255], [168, 108, 72, 255], [32, 59, 53, 255]),
+        "page" => ([232, 229, 221, 255], [29, 27, 23, 255], [180, 165, 138, 255], [255, 253, 248, 255]),
+        _ => ([244, 234, 214, 255], [58, 45, 27, 255], [181, 139, 84, 255], [248, 240, 224, 255]),
+    };
+    let mut rgba = vec![0u8; w * h * 4];
+    for p in rgba.chunks_exact_mut(4) {
+        p.copy_from_slice(&bg);
+    }
+    match layout {
+        "classic" => {
+            draw_rect(&mut rgba, w, h, 0, 0, 14, h, accent);
+            draw_rect(&mut rgba, w, h, 40, 40, w - 80, h - 80, card_bg);
+            draw_rect(&mut rgba, w, h, 40, 40, 8, h - 80, accent);
+        }
+        "centered" => {
+            draw_rect(&mut rgba, w, h, 48, 48, w - 96, h - 96, card_bg);
+            draw_rect(&mut rgba, w, h, 48, 48, w - 96, 6, accent);
+            draw_rect(&mut rgba, w, h, 48, h - 54, w - 96, 6, accent);
+        }
+        "cover" => {
+            // Simple diagonal-ish band accent.
+            draw_rect(&mut rgba, w, h, 0, 0, w, 12, accent);
+            draw_rect(&mut rgba, w, h, 0, h - 18, w, 18, accent);
+            draw_rect(&mut rgba, w, h, 56, 56, w - 112, h - 112, card_bg);
+        }
+        "page" => {
+            draw_rect(&mut rgba, w, h, 42, 42, w - 84, h - 84, card_bg);
+            draw_rect(&mut rgba, w, h, 72, h - 112, w - 144, 2, accent);
+        }
+        _ => {}
+    }
+    let text_max_w = if qr_text.is_empty() { 700 } else { 540 };
+    draw_text_5x7(&mut rgba, w, h, 88, 96, text_max_w, 3, quote, fg);
+    if !comment.is_empty() {
+        draw_text_5x7(&mut rgba, w, h, 88, 280, text_max_w, 2, comment, accent);
+    }
+    let footer = format!("{} - {} CH {}", title, author, chapter);
+    draw_text_5x7(&mut rgba, w, h, 88, 430, text_max_w, 2, &footer, fg);
+    let mut qr_embedded = false;
+    if !qr_text.is_empty() {
+        if let Ok((sz, mat)) = qr_encode_matrix(qr_text) {
+            let quiet = 3usize;
+            let qscale = 3usize;
+            let qpx = (sz + quiet * 2) * qscale;
+            let qx = w.saturating_sub(qpx + 68);
+            let qy = h.saturating_sub(qpx + 68);
+            draw_rect(&mut rgba, w, h, qx, qy, qpx, qpx, [255, 255, 255, 255]);
+            for r in 0..sz {
+                for c in 0..sz {
+                    if mat[r * sz + c] {
+                        draw_rect(&mut rgba, w, h, qx + (c + quiet) * qscale, qy + (r + quiet) * qscale, qscale, qscale, [16, 18, 22, 255]);
+                    }
+                }
+            }
+            qr_embedded = true;
+        }
+    }
+    match write_rgba_png(path, w as u32, h as u32, &rgba) {
+        Ok(bytes) => format!(
+            "{{\"ok\":true,\"path\":{},\"layout\":{},\"width\":{},\"height\":{},\"bytes\":{},\"sha256\":{},\"qr_embedded\":{}}}",
+            jstr(path),
+            jstr(layout),
+            w,
+            h,
+            bytes.len(),
+            jstr(&sha256_bytes(&bytes)),
+            qr_embedded
+        ),
+        Err(e) => err_json("png_write_failed", &e),
+    }
+}
+
+fn image_validate_op(path: &str) -> String {
+    if path.is_empty() {
+        return err_json("bad_cover_image", "image path required");
+    }
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) => return err_json("bad_cover_image", &format!("cannot read image: {}", e)),
+    };
+    if bytes.len() < 8 {
+        return err_json("bad_cover_image", "image file too short");
+    }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        let mut dec = png::Decoder::new(std::io::Cursor::new(&bytes));
+        match dec.read_info() {
+            Ok(mut reader) => {
+                let info = reader.info();
+                let w = info.width;
+                let h = info.height;
+                let buf_sz = match reader.output_buffer_size() {
+                    Some(n) => n,
+                    None => return err_json("bad_cover_image", "png buffer size unknown"),
+                };
+                if buf_sz > 64 * 1024 * 1024 {
+                    return err_json("bad_cover_image", "png image too large");
+                }
+                let mut buf = vec![0u8; buf_sz];
+                if let Err(e) = reader.next_frame(&mut buf) {
+                    return err_json("bad_cover_image", &format!("corrupt png frame: {}", e));
+                }
+                return format!("{{\"ok\":true,\"format\":\"png\",\"width\":{},\"height\":{}}}", w, h);
+            }
+            Err(e) => return err_json("bad_cover_image", &format!("invalid png: {}", e)),
+        }
+    }
+    if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        let mut dec = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&bytes));
+        match dec.decode() {
+            Ok(_) => {
+                let (w, h) = dec.dimensions().unwrap_or((0, 0));
+                return format!("{{\"ok\":true,\"format\":\"jpeg\",\"width\":{},\"height\":{}}}", w, h);
+            }
+            Err(e) => return err_json("bad_cover_image", &format!("invalid jpeg: {}", e)),
+        }
+    }
+    err_json("bad_cover_image", "unsupported or invalid image signature")
+}
+
+// ── Bounded advanced search: regex, diacritic-insensitive, approximate ──
+
+fn fold_diacritic(c: char) -> char {
+    match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'À' | 'Á' | 'Â' | 'Ã' | 'Ä' | 'Å' => 'a',
+        'ç' | 'Ç' => 'c',
+        'è' | 'é' | 'ê' | 'ë' | 'È' | 'É' | 'Ê' | 'Ë' => 'e',
+        'ì' | 'í' | 'î' | 'ï' | 'Ì' | 'Í' | 'Î' | 'Ï' => 'i',
+        'ñ' | 'Ñ' => 'n',
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'Ò' | 'Ó' | 'Ô' | 'Õ' | 'Ö' | 'Ø' => 'o',
+        'ù' | 'ú' | 'û' | 'ü' | 'Ù' | 'Ú' | 'Û' | 'Ü' => 'u',
+        'ý' | 'ÿ' | 'Ý' | 'Ÿ' => 'y',
+        other => other.to_lowercase().next().unwrap_or(other),
+    }
+}
+
+fn fold_text_with_offsets(text: &str) -> (Vec<char>, Vec<usize>) {
+    let mut chars = Vec::new();
+    let mut offsets = Vec::new();
+    for (bi, ch) in text.char_indices() {
+        chars.push(fold_diacritic(ch));
+        offsets.push(bi);
+    }
+    offsets.push(text.len());
+    (chars, offsets)
+}
+
+fn levenshtein_bounded(a: &[char], b: &[char], max_d: usize) -> Option<usize> {
+    let la = a.len();
+    let lb = b.len();
+    if la.abs_diff(lb) > max_d {
+        return None;
+    }
+    let mut prev: Vec<usize> = (0..=lb).collect();
+    let mut curr = vec![0usize; lb + 1];
+    for i in 1..=la {
+        curr[0] = i;
+        let mut row_min = curr[0];
+        for j in 1..=lb {
+            let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
+            let v = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
+            curr[j] = v;
+            if v < row_min {
+                row_min = v;
+            }
+        }
+        if row_min > max_d {
+            return None;
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    if prev[lb] <= max_d { Some(prev[lb]) } else { None }
+}
+
+// Simple bounded regex AST + backtracking matcher with step counter.
+#[derive(Clone)]
+enum RxAtom {
+    Lit(char),
+    Any,
+    Digit,
+    Word,
+    Space,
+    Class { neg: bool, chars: Vec<char>, ranges: Vec<(char, char)> },
+    Group(Vec<Vec<RxNode>>),
+}
+
+#[derive(Clone)]
+struct RxNode {
+    atom: RxAtom,
+    min: usize,
+    max: Option<usize>,
+}
+
+fn rx_parse_alt(chars: &[char], pos: &mut usize, stop_paren: bool) -> Result<Vec<Vec<RxNode>>, String> {
+    let mut alts = Vec::new();
+    let mut seq = Vec::new();
+    while *pos < chars.len() {
+        let ch = chars[*pos];
+        if ch == '|' {
+            *pos += 1;
+            alts.push(seq);
+            seq = Vec::new();
+            continue;
+        }
+        if ch == ')' {
+            if stop_paren {
+                *pos += 1;
+                alts.push(seq);
+                return Ok(alts);
+            } else {
+                return Err("unmatched ')'".to_string());
+            }
+        }
+        let atom = match ch {
+            '.' => {
+                *pos += 1;
+                RxAtom::Any
+            }
+            '\\' => {
+                *pos += 1;
+                if *pos >= chars.len() {
+                    return Err("dangling escape".to_string());
+                }
+                let e = chars[*pos];
+                *pos += 1;
+                match e {
+                    'd' => RxAtom::Digit,
+                    'w' => RxAtom::Word,
+                    's' => RxAtom::Space,
+                    other => RxAtom::Lit(other),
+                }
+            }
+            '[' => {
+                *pos += 1;
+                let mut neg = false;
+                if *pos < chars.len() && chars[*pos] == '^' {
+                    neg = true;
+                    *pos += 1;
+                }
+                let mut cls = Vec::new();
+                let mut rng = Vec::new();
+                let mut closed = false;
+                while *pos < chars.len() {
+                    let c1 = chars[*pos];
+                    if c1 == ']' && !(cls.is_empty() && rng.is_empty()) {
+                        *pos += 1;
+                        closed = true;
+                        break;
+                    }
+                    *pos += 1;
+                    if *pos + 1 < chars.len() && chars[*pos] == '-' && chars[*pos + 1] != ']' {
+                        *pos += 1;
+                        let c2 = chars[*pos];
+                        *pos += 1;
+                        rng.push((c1, c2));
+                    } else {
+                        cls.push(c1);
+                    }
+                }
+                if !closed {
+                    return Err("unclosed '['".to_string());
+                }
+                RxAtom::Class { neg, chars: cls, ranges: rng }
+            }
+            '(' => {
+                *pos += 1;
+                let inner = rx_parse_alt(chars, pos, true)?;
+                RxAtom::Group(inner)
+            }
+            '*' | '+' | '?' => return Err(format!("unexpected quantifier '{}'", ch)),
+            other => {
+                *pos += 1;
+                RxAtom::Lit(other)
+            }
+        };
+        let mut min = 1usize;
+        let mut max = Some(1usize);
+        if *pos < chars.len() {
+            match chars[*pos] {
+                '*' => {
+                    *pos += 1;
+                    min = 0;
+                    max = None;
+                }
+                '+' => {
+                    *pos += 1;
+                    min = 1;
+                    max = None;
+                }
+                '?' => {
+                    *pos += 1;
+                    min = 0;
+                    max = Some(1);
+                }
+                _ => {}
+            }
+        }
+        seq.push(RxNode { atom, min, max });
+    }
+    if stop_paren {
+        return Err("unclosed '('".to_string());
+    }
+    alts.push(seq);
+    Ok(alts)
+}
+
+fn rx_atom_match_char(atom: &RxAtom, ch: char, fold_case: bool) -> bool {
+    let cmp_c = |a: char, b: char| -> bool {
+        if fold_case {
+            a.to_lowercase().eq(b.to_lowercase())
+        } else {
+            a == b
+        }
+    };
+    match atom {
+        RxAtom::Lit(t) => cmp_c(*t, ch),
+        RxAtom::Any => ch != '\n',
+        RxAtom::Digit => ch.is_ascii_digit(),
+        RxAtom::Word => ch.is_alphanumeric() || ch == '_',
+        RxAtom::Space => ch.is_whitespace(),
+        RxAtom::Class { neg, chars, ranges } => {
+            let mut hit = chars.iter().any(|&c| cmp_c(c, ch));
+            if !hit {
+                for &(lo, hi) in ranges {
+                    let cc = if fold_case { ch.to_lowercase().next().unwrap_or(ch) } else { ch };
+                    let l2 = if fold_case { lo.to_lowercase().next().unwrap_or(lo) } else { lo };
+                    let h2 = if fold_case { hi.to_lowercase().next().unwrap_or(hi) } else { hi };
+                    if cc >= l2 && cc <= h2 {
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+            if *neg { !hit } else { hit }
+        }
+        RxAtom::Group(_) => false,
+    }
+}
+
+fn rx_match_seq(seq: &[RxNode], si: usize, text: &[char], pos: usize, anchor_end: bool, fold_case: bool, steps: &mut usize, budget: usize) -> Result<Option<usize>, ()> {
+    *steps += 1;
+    if *steps > budget {
+        return Err(());
+    }
+    if si == seq.len() {
+        if anchor_end && pos != text.len() {
+            return Ok(None);
+        }
+        return Ok(Some(pos));
+    }
+    let node = &seq[si];
+    // Collect reachable end positions for this atom repeated min..=max times.
+    let mut positions = vec![pos];
+    let mut cur_positions = vec![pos];
+    let limit = node.max.unwrap_or(text.len().saturating_sub(pos) + 1);
+    let mut count = 0usize;
+    while count < limit {
+        let mut next_positions = Vec::new();
+        for &p in &cur_positions {
+            *steps += 1;
+            if *steps > budget {
+                return Err(());
+            }
+            match &node.atom {
+                RxAtom::Group(alts) => {
+                    for alt in alts {
+                        if let Some(ep) = rx_match_seq(alt, 0, text, p, false, fold_case, steps, budget)? {
+                            if !next_positions.contains(&ep) {
+                                next_positions.push(ep);
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    if p < text.len() && rx_atom_match_char(&node.atom, text[p], fold_case) {
+                        next_positions.push(p + 1);
+                    }
+                }
+            }
+        }
+        if next_positions.is_empty() {
+            break;
+        }
+        count += 1;
+        // Guard against infinite zero-width loop.
+        if next_positions.iter().all(|np| positions.contains(np)) {
+            break;
+        }
+        for &np in &next_positions {
+            if !positions.contains(&np) {
+                positions.push(np);
+            }
+        }
+        cur_positions = next_positions;
+    }
+    // Try greedy (longest) matches first that have >= node.min repetitions.
+    let start_idx = if node.min == 0 { 0 } else { node.min.min(positions.len()) };
+    if node.min > 0 && positions.len() <= node.min && count < node.min {
+        return Ok(None);
+    }
+    let mut cands: Vec<usize> = if node.min == 0 {
+        positions.clone()
+    } else if positions.len() > start_idx {
+        positions[start_idx..].to_vec()
+    } else {
+        vec![*positions.last().unwrap()]
+    };
+    cands.reverse();
+    for cp in cands {
+        if let Some(end) = rx_match_seq(seq, si + 1, text, cp, anchor_end, fold_case, steps, budget)? {
+            return Ok(Some(end));
+        }
+    }
+    Ok(None)
+}
+
+fn advanced_search_op(text: &str, input: &serde_json::Value) -> String {
+    let mode = input.get("mode").and_then(|v| v.as_str()).unwrap_or("literal");
+    let query = input.get("query").and_then(|v| v.as_str()).unwrap_or("");
+    let match_case = input.get("match_case").and_then(|v| v.as_bool()).unwrap_or(false);
+    let budget = input.get("budget").and_then(|v| v.as_u64()).unwrap_or(50_000).clamp(100, 200_000) as usize;
+    let max_hits = input.get("max_hits").and_then(|v| v.as_u64()).unwrap_or(64).clamp(1, 200) as usize;
+    if query.is_empty() {
+        return err_json("invalid_input", "query required");
+    }
+    let mut hits = Vec::<String>::new();
+    match mode {
+        "regex" => {
+            if query.len() > 256 {
+                return err_json("invalid_regex", "regex too long");
+            }
+            let mut qchars: Vec<char> = query.chars().collect();
+            let mut anchor_start = false;
+            let mut anchor_end = false;
+            if qchars.first() == Some(&'^') {
+                anchor_start = true;
+                qchars.remove(0);
+            }
+            if qchars.last() == Some(&'$') && qchars.len().saturating_sub(2) < qchars.len() && qchars.get(qchars.len().saturating_sub(2)) != Some(&'\\') {
+                anchor_end = true;
+                qchars.pop();
+            }
+            let mut pos = 0usize;
+            let alts = match rx_parse_alt(&qchars, &mut pos, false) {
+                Ok(a) => a,
+                Err(e) => return err_json("invalid_regex", &e),
+            };
+            let tchars: Vec<char> = text.chars().collect();
+            let mut offs = Vec::with_capacity(tchars.len() + 1);
+            for (bi, _) in text.char_indices() {
+                offs.push(bi);
+            }
+            offs.push(text.len());
+            let mut steps = 0usize;
+            let mut i = 0usize;
+            while i <= tchars.len() && hits.len() < max_hits {
+                if anchor_start && i > 0 {
+                    break;
+                }
+                let mut matched_end: Option<usize> = None;
+                for alt in &alts {
+                    match rx_match_seq(alt, 0, &tchars, i, anchor_end, !match_case, &mut steps, budget) {
+                        Ok(Some(ep)) => {
+                            matched_end = Some(ep);
+                            break;
+                        }
+                        Ok(None) => {}
+                        Err(()) => return err_json("regex_budget_exceeded", "regex exceeded step budget"),
+                    }
+                }
+                if let Some(ep) = matched_end {
+                    let bs = offs[i];
+                    let be = offs[ep];
+                    if be > bs {
+                        let m = &text[bs..be];
+                        hits.push(format!("{{\"start\":{},\"end\":{},\"match\":{}}}", bs, be, jstr(m)));
+                        i = ep;
+                    } else {
+                        i += 1;
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        "diacritic" => {
+            let (tfold, offs) = fold_text_with_offsets(text);
+            let qfold: Vec<char> = query.chars().map(fold_diacritic).collect();
+            if qfold.is_empty() || qfold.len() > tfold.len() {
+                return "{\"ok\":true,\"hits\":[]}".to_string();
+            }
+            let mut i = 0usize;
+            while i + qfold.len() <= tfold.len() && hits.len() < max_hits {
+                if tfold[i..i + qfold.len()] == qfold[..] {
+                    let bs = offs[i];
+                    let be = offs[i + qfold.len()];
+                    hits.push(format!("{{\"start\":{},\"end\":{},\"match\":{}}}", bs, be, jstr(&text[bs..be])));
+                    i += qfold.len();
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        "approx" => {
+            let (tfold, offs) = fold_text_with_offsets(text);
+            let qfold: Vec<char> = query.chars().map(fold_diacritic).collect();
+            let qlen = qfold.len();
+            if qlen < 2 {
+                return err_json("invalid_input", "approx query must be at least 2 chars");
+            }
+            let max_d = if qlen <= 6 { 1 } else { 2 };
+            // Split into word/CJK tokens for accurate fuzzy matching.
+            let mut i = 0usize;
+            while i < tfold.len() && hits.len() < max_hits {
+                if tfold[i].is_alphanumeric() {
+                    let start_c = i;
+                    while i < tfold.len() && tfold[i].is_alphanumeric() {
+                        i += 1;
+                    }
+                    let tok = &tfold[start_c..i];
+                    if levenshtein_bounded(tok, &qfold, max_d).is_some() {
+                        let bs = offs[start_c];
+                        let be = offs[i];
+                        hits.push(format!("{{\"start\":{},\"end\":{},\"match\":{}}}", bs, be, jstr(&text[bs..be])));
+                    }
+                } else {
+                    i += 1;
+                }
+            }
+        }
+        _ => {
+            let hay = if match_case { text.to_string() } else { text.to_lowercase() };
+            let needle = if match_case { query.to_string() } else { query.to_lowercase() };
+            let mut off = 0usize;
+            while off < hay.len() && hits.len() < max_hits {
+                if let Some(pos) = hay[off..].find(&needle) {
+                    let bs = off + pos;
+                    let be = bs + needle.len();
+                    if be <= text.len() && text.is_char_boundary(bs) && text.is_char_boundary(be) {
+                        hits.push(format!("{{\"start\":{},\"end\":{},\"match\":{}}}", bs, be, jstr(&text[bs..be])));
+                    }
+                    off = bs + needle.len().max(1);
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+    format!("{{\"ok\":true,\"hits\":[{}]}}", hits.join(","))
+}
+
 pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>) -> String {
+
     let op = op.as_ref();
     let a = a.as_ref();
     let b = b.as_ref();
@@ -3110,6 +4166,19 @@ pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>
         "online_parse" => {
             let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
             online_parse(a, &input)
+        }
+        "qr_render_png" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            qr_render_png_op(a, &input)
+        }
+        "quote_card_render_png" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            quote_card_render_png_op(a, &input)
+        }
+        "image_validate" => image_validate_op(a),
+        "advanced_search" => {
+            let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
+            advanced_search_op(a, &input)
         }
         _ => err_json("unknown_assist_op", &format!("unknown assist_engine op: {}", op)),
     }

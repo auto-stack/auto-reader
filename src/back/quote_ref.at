@@ -10,9 +10,10 @@
 // resolve 时重新找当前书目、比对版本 source_hash、再按当前正文重核
 // quote+occurrence；撤销(ref_id)或失效只出现 code，不回显原句。
 
-use pathx: json_escape
+use pathx: json_escape, mkdirs
 use library: data_dir, write_with_backup, book_json, chapter_json
 use annotations: get_annotations_json
+use assist_common: ac_engine
 
 fn qr_err(msg str) str {
     var out str = "{\"ok\":false,\"message\":\"" + json_escape(msg) + "\"}"
@@ -226,5 +227,63 @@ pub fn qr_resolve_json(ref_id str) str {
     out = out + ",\"quote\":" + json.encode(q) + ",\"chapter_number\":" + chn.to_string()
     out = out + ",\"para_idx\":" + pidx.to_string() + ",\"occurrence\":" + occ.to_string()
     out = out + ",\"chapter_title\":" + json.encode(ctitle) + "}"
+    return out
+}
+
+/// POST /api/library/quote-ref/open-deeplink {url}
+/// 严格校验 autoreader://cite/<ref_id> 协议、无路径穿越/额外参数，并重新鉴权与核验原文。
+pub fn qr_open_deeplink_json(url str) str {
+    let u str = url.trim()
+    let prefix str = "autoreader://cite/"
+    if !u.starts_with(prefix) {
+        return qr_code_err("invalid_deeplink", "scheme must be autoreader://cite/<ref_id>")
+    }
+    let rid str = u.substr(prefix.len(), u.len() - prefix.len())
+    if rid == "" || rid.find("/") >= 0 || rid.find("\\") >= 0 || rid.find("?") >= 0 || rid.find("#") >= 0 || rid.find("..") >= 0 {
+        return qr_code_err("invalid_deeplink", "invalid ref_id in deep link")
+    }
+    let deny str = Env.get("AUTO_READER_CITE_AUTH_DENY")
+    if deny == "1" || deny == "true" {
+        return qr_code_err("unauthorized", "deep link access denied by current policy")
+    }
+    let res str = qr_resolve_json(rid)
+    if res.find("\"ok\":true") < 0 {
+        return res
+    }
+    let r = json.parse(res)
+    var out str = "{\"ok\":true,\"route\":" + json.encode("/cite/" + rid)
+    out = out + ",\"ref_id\":" + json.encode(rid)
+    out = out + ",\"book_id\":" + json.encode("" + r.book_id)
+    out = out + ",\"source_hash\":" + json.encode("" + r.source_hash)
+    out = out + ",\"quote\":" + json.encode("" + r.quote)
+    out = out + ",\"chapter_number\":" + ("" + r.chapter_number)
+    out = out + ",\"para_idx\":" + ("" + r.para_idx)
+    out = out + ",\"occurrence\":" + ("" + r.occurrence)
+    out = out + ",\"chapter_title\":" + json.encode("" + r.chapter_title) + "}"
+    return out
+}
+
+/// POST /api/library/quote-ref/qr-png {ref_id, scale}
+/// 渲染独立 QR PNG（只编码 autoreader://cite/<ref_id> 可撤销引用，不含原句）。
+pub fn qr_png_json(ref_id str, scale int) str {
+    if ref_id == "" { return qr_code_err("bad_request", "ref_id required") }
+    let res str = qr_resolve_json(ref_id)
+    if res.find("\"ok\":true") < 0 {
+        return res
+    }
+    var sc int = scale
+    if sc <= 0 { sc = 6 }
+    let out_dir str = data_dir() + "/exports/quote-qr"
+    let mrc int = mkdirs(out_dir)
+    if mrc != 0 { return qr_code_err("write_failed", "qr dir failed") }
+    let dst str = out_dir + "/" + ref_id + ".png"
+    let u str = qr_url(ref_id)
+    let req str = "{\"text\":" + json.encode(u) + ",\"scale\":" + sc.to_string() + "}"
+    let raw str = ac_engine("qr_render_png", dst, req)
+    if raw.find("\"ok\":true") < 0 { return raw }
+    let r = json.parse(raw)
+    var out str = "{\"ok\":true,\"ref_id\":" + json.encode(ref_id) + ",\"url\":" + json.encode(u)
+    out = out + ",\"path\":" + json.encode(dst) + ",\"width\":" + ("" + r.width) + ",\"height\":" + ("" + r.height)
+    out = out + ",\"bytes\":" + ("" + r.bytes) + ",\"sha256\":" + json.encode("" + r.sha256) + "}"
     return out
 }

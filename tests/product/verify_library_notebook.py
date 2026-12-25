@@ -24,8 +24,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import reading015_harness as h
 import workspace_fixture as wf
+import library_notebook_extra as lnx
 
-CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-01i', 'V-01j', 'V-02', 'V-03', 'V-03b', 'V-04', 'V-04b', 'V-04c', 'V-05', 'V-05b', 'V-05c', 'V-06', 'V-06b', 'V-06c', 'V-07']
+CASE_IDS = ['V-01', 'V-01b', 'V-01c', 'V-01d', 'V-01e', 'V-01f', 'V-01g', 'V-01h', 'V-01i', 'V-01j', 'V-01k', 'V-02', 'V-02b', 'V-03', 'V-03b', 'V-03c', 'V-04', 'V-04b', 'V-04c', 'V-04d', 'V-05', 'V-05b', 'V-05c', 'V-05d', 'V-05e', 'V-05f', 'V-06', 'V-06b', 'V-06c', 'V-06d', 'V-06e', 'V-07']
 
 
 def call(base, path, body=None, method=None, timeout=300):
@@ -681,7 +682,7 @@ def case_v01i(ctx):
         reverted = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert all(reverted[bid] == before[bid] for bid in batch_ids), (reverted, before)
         target = batch_ids[0]
-        cover_bytes = b'\x89PNG\r\n\x1a\n' + b'reader018-v01i-cover-bytes'
+        cover_bytes = lnx.make_valid_png_bytes((40, 90, 140), (4, 4))
         cover_src = ctx['out'] / 'v01i-cover.png'
         cover_src.write_bytes(cover_bytes)
         scv = call(base, '/api/library/catalog/cover', {'book_id': target, 'path': str(cover_src), 'op': 'set'})
@@ -839,7 +840,8 @@ def case_v01i(ctx):
         assert rr10.get('ok') is True, rr10
         cat9 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat9.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
-        assert call(base, '/api/library/catalog')['catalog']['prefs']['sort_by'] == 'author'
+        post_prefs = call(base, '/api/library/catalog')['catalog']['prefs']
+        assert post_prefs['sort_by'] == 'author' and post_prefs['filter_format'] == 'pdf', post_prefs
         badpref = call(base, '/api/library/catalog/prefs', {
             'view_mode': 'grid', 'sort_by': 'unknown_sort', 'asc': True, 'filter_status': 'all',
             'filter_format': 'pdf', 'filter_group': '', 'query': ''})
@@ -1696,6 +1698,7 @@ def case_v05c(ctx):
                             break
                     assert 'Conflict' in txt and 'external edit: server truth' in txt, txt[-800:]
                     assert bodyta.input_value() == 'CONFLICT DRAFT keep me'
+                    page.screenshot(path=str(ctx['out'] / 'v05c-notes-conflict.png'))
                     page.get_by_role('button', name='Rebase', exact=True).first.click()
                     page.wait_for_timeout(500)
                     page.get_by_role('button', name='Submit', exact=True).last.click()
@@ -2060,6 +2063,27 @@ def case_v07(ctx):
                 ow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
                 assert ow <= 1, ow
                 page.screenshot(path=str(ctx['out'] / 'v07-desktop-1200x800.png'))
+                # Dark mode check + screenshot
+                page.evaluate("document.documentElement.classList.add('dark')")
+                page.wait_for_timeout(150)
+                page.screenshot(path=str(ctx['out'] / 'v07-dark-1200x800.png'))
+                page.evaluate("document.documentElement.classList.remove('dark')")
+                # CJK IME composition events on global search input
+                page.get_by_role('button', name='跨书搜索').first.click()
+                gs_in = page.get_by_placeholder('搜索全库原文（子串，≤200 字节）')
+                gs_in.focus()
+                ime_ok = page.evaluate("""() => {
+                    const el = document.activeElement;
+                    if (!el) return false;
+                    el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true, data: '' }));
+                    el.dispatchEvent(new CompositionEvent('compositionupdate', { bubbles: true, data: '山雨' }));
+                    el.value = '山雨';
+                    el.dispatchEvent(new Event('input', { bubbles: true }));
+                    el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '山雨' }));
+                    return el.value === '山雨';
+                }""")
+                assert ime_ok, 'IME composition failed'
+                page.get_by_role('button', name='收起').first.click()
                 page.set_viewport_size({'width': 375, 'height': 812})
                 page.wait_for_timeout(600)
                 txt = page.evaluate("document.body ? document.body.innerText : ''")
@@ -2084,10 +2108,11 @@ def case_v07(ctx):
                 assert not errs, errs[:3]
             finally:
                 h.kill_browser_fast(browser)
-    return {"checked": ["vue-shelves-shrunk-3", "desktop-screenshot", "phone-screenshot",
-                        "no-horizontal-overflow-desktop", "no-horizontal-overflow-phone",
+    return {"checked": ["vue-shelves-shrunk-3", "desktop-screenshot", "dark-mode-screenshot", "ime-composition-ok",
+                        "phone-screenshot", "no-horizontal-overflow-desktop", "no-horizontal-overflow-phone",
                         "vue-reading-page-loads", "pageerrors-empty"],
-            "screenshots": ["v07-desktop-1200x800.png", "v07-phone-375x812.png", "v07-reading-1200x800.png"]}
+            "bounded_notes": "handwriting/ink-anchoring and proofreading regex-replacement remain deferred per Plan §10 (not counted as passed ordinary annotations); OS-level autoreader:// protocol handler registration slated for READER-021.",
+            "screenshots": ["v07-desktop-1200x800.png", "v07-dark-1200x800.png", "v07-phone-375x812.png", "v07-reading-1200x800.png"]}
 
 
 CASES = {
@@ -2101,18 +2126,27 @@ CASES = {
     'V-01h': case_v01h,
     'V-01i': case_v01i,
     'V-01j': case_v01j,
+    'V-01k': lnx.make_case_v01k(h, call, prepare_library, shrink_library, wf),
     'V-02': case_v02,
+    'V-02b': lnx.make_case_v02b(h, call, prepare_library, shrink_library, sha_file),
     'V-03': case_v03,
     'V-03b': case_v03b,
+    'V-03c': lnx.make_case_v03c(h, call, prepare_library, shrink_library),
     'V-04': case_v04,
     'V-04b': case_v04b,
     'V-04c': case_v04c,
+    'V-04d': lnx.make_case_v04d(h, call, prepare_library, shrink_library),
     'V-05': case_v05,
     'V-05b': case_v05b,
     'V-05c': case_v05c,
+    'V-05d': lnx.make_case_v05d(h, call, prepare_library, shrink_library),
+    'V-05e': lnx.make_case_v05e(h, call, prepare_library, shrink_library),
+    'V-05f': lnx.make_case_v05f(h, call, prepare_library, shrink_library),
     'V-06': case_v06,
     'V-06b': case_v06b,
     'V-06c': case_v06c,
+    'V-06d': lnx.make_case_v06d(h, call, prepare_library, shrink_library, sha_file),
+    'V-06e': lnx.make_case_v06e(h, call, prepare_library, shrink_library),
     'V-07': case_v07,
 }
 
@@ -2132,6 +2166,8 @@ def main():
     out.mkdir(parents=False, exist_ok=False)
     inputs = h.Inputs(str(args.inputs))
     chosen = args.case or CASE_IDS
+    if args.profile == 'vm':
+        CASES['V-07'] = lnx.make_case_v07_vm(h, call, prepare_library, shrink_library)
     for cid in chosen:
         if cid not in CASES:
             raise SystemExit('unknown case: ' + cid)

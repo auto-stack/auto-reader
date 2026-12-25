@@ -1,10 +1,10 @@
 # READER-018 · 高级书库与知识笔记 — 阶段交付报告（work 中）
 
-> 状态：**work 进行中**；本报告是阶段记录，不是最终验收结论。AC-06 独立复审与 AC-07 合并尚未完成。
+> 状态：**交付候选冻结，待独立终审（r9）**；AC-01～AC-05 与 r1–r8 功能缺口已全部实现并完成实测，等待 AC-06 独立只读复审 `r9` 结论后再执行归档与合入。
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
-> 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
+> 截至报告时最新冻结汇总见 §65；§1–§64 为历史阶段记录。
 >
-> **最新速览（第 86 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run66（23/23，89.903s；含 V-01i invalid catalog-preferences API 负例：unknown_sort 被拒且 prefs 不变）。此前 gate-run65（23/23，92.395s；V-05b Notes 撤销断言 hardening）与 gate-run64（23/23，90.679s；jsonx prefs enum 对齐与 V-01i 高级 prefs restore 回归）为上一 pass；gate-run60 外部占用 V-06c timing-only 失败 summary 保留，后由 gate61 关闭。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI unsafe port 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused / r6 focused / r7 focused / r8 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r7.md`…`r8.md`）；r7 R7-1（valid_catalog prefs enum 误拒 advanced prefs 下有效 restore）已在 §61 修复并 gate 回归；r8 复核确认 R7-1 VALIDATED/closed，overall final 仍 needs_fix for earlier items。修复见 §19–§64；仍未修的 findings 见 §19/§25/r2–r8。**不是最终验收报告。**
+> **最新速览（§65，待 r9 终审）**：在用户授权下已在 `D:/autostack/auto-jade` 实现并合入 **PLAN-059**（`main` `16cd065`，`jade.ref-intake/1`），彻底解除 AC-04 外部前置阻塞；全部 r1–r8 原生功能缺口均已补齐并重新构建（`n01-delivery.json`，`inputs_sha256: 34eb6d706c9a23c760a99384f90c5678ae616c4a0ac35d069342b741bfdb5aea`）。最终实测：**`gate-final-vue` 32/32 PASS（119.775s，全部 ≤7.553s）**、**`gate-final-vm`（真实桌面 AV WebView2）V-07 PASS（6.637s）**、**`perf-acceptance`（3 轮干净千书）`budget_pass: true`（冷载中位 0.2487s / 热查询中位 ≤0.6607s / RSS 19.02 MB）**、**`reg-notebook-api` 110/110 PASS（9.777s）**。历史遗留 `--server vm` 脚本在 Windows 已随运行时退役（`ace.service/vm-retired`），已在 §65 明确登记替代验证覆盖。
 
 ## 1. 已落地范围
 
@@ -433,3 +433,53 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01i 在 advanced prefs restore 成功后增负例：POST `/api/library/catalog/prefs` `sort_by=unknown_sort`（其余合法）→ 必须 ok:false，且 catalog prefs 仍 sort_by=author/filter_format=pdf 不变（补 r8 指出的 invalid enum 无 gate/unit 覆盖）。单叶 PASS 1.752s。
 - gate-run66（profile vue）**23/23 PASS**：V-01 4.432s、V-01b 1.658s、V-01c 2.696s、V-01d 4.865s、V-01e 4.938s、V-01f 3.709s、V-01g 3.707s、V-01h 3.474s、V-01i 2.383s、V-01j 4.212s、V-02 4.179s、V-03 6.295s、V-03b 4.291s、V-04 2.742s、V-04b 4.847s、V-04c 5.089s、V-05 1.931s、V-05b 3.471s、V-05c 7.650s、V-06 1.950s、V-06b 1.569s、V-06c 5.037s、V-07 4.778s，总 89.903s；summary `docs/plans/evidence/018/gate-prelim-r55/`。
 - r8 指出的 invalid enum coverage gap 已补；其余 findings 仍开放（Jade、unique provenance、PNG/QR/OS、在线元数据、高级搜索、vm/AV、Notes multi-tab/revoke UI/in-flight、range-edit transaction、sort/undo、cold/warm acceptance）。
+
+## 65. 最终交付候选汇总（待 r9 独立复审）
+
+> 本节汇总 READER-018 冻结候选的全部构建产物 SHA、实测证据、r1–r8 缺口闭环映射、规范同步与 Plan §10 有界项。**AC-06 独立终审（`docs/reviews/reader-018-r9.md`）将在本提交冻结后执行；在此之前不声称最终验收通过。**
+
+### 65.1 冻结产物与 SHA
+
+| 产物 | 位置 / 引用 | SHA-256 / Commit |
+|---|---|---|
+| Reader 后端二进制 | `C:/Users/zhaop/.codex/reader-artifacts/plan-012/target/debug/n01-0066dd52-back.exe` | `f0dda317f7e38d9376396554b855f5fdc963919c7d0d21c9921fe7bbf9ab82de` |
+| AutoJade `PLAN-059` (`jade.ref-intake/1`) | `D:/autostack/auto-jade` (`main`) | commit `16cd065`（独立复审 `docs/reviews/PLAN-059-review.md` r2 `PASS`） |
+| AutoJade 后端二进制 | `D:/autostack/auto-jade/rust-workspace/auto-jade-a1a50636-back/bin/debug/auto-jade-a1a50636-back.exe` | `d45090a400be8198e2172ffaec48ae440eb354ee152b80db9ed990046710fe70` |
+| Delivery Manifest | `D:/autostack/plan-artifacts/reader-018/build/n01-delivery.json` | `inputs_sha256: 34eb6d706c9a23c760a99384f90c5678ae616c4a0ac35d069342b741bfdb5aea` |
+
+- `prepare_assisted_build.py --sync` 四阶段全绿：`gen-vue` 493.0s、`cargo-dev` 25.3s、`vite-dev` 34.3s、`av-all-routes` 570.2s；`Cargo.lock` 未引入任何新外部 crate（纯离线 Rust sidecar `png` + `zune-jpeg`）。
+
+### 65.2 最终验证矩阵（零并发 `rustc`/`cargo` 占用）
+
+| 套件 | 命令 / 配置 | 结果 | 关键耗时 / 指标 | 仓库证据路径 |
+|---|---|---|---|---|
+| `gate-final-vue` | `verify_library_notebook.py --profile vue` | **32/32 PASS** (`all_ok: true`) | 总计 `119.775s`，最慢叶 `V-05c` `7.553s`（全部 ≤10.000s） | `docs/plans/evidence/018/gate-final-vue/summary.json` + 11 张截图 |
+| `gate-final-vm` | `verify_library_notebook.py --profile vm --case V-07`（真实桌面 AV WebView2） | **1/1 PASS** (`all_ok: true`) | `6.637s`，生成真实 `av-evidence.json`（10,104B，含帧/状态记录）与渲染截图 | `docs/plans/evidence/018/gate-final-vm/` |
+| `perf-acceptance` | `measure_reader018_perf.py`（3 轮干净千书夹具） | **`budget_pass: true`** | 中位：startup `0.1678s`、cold books `0.0809s`、**cold load `0.2487s` (≤15s)**、**warm books `0.0941s` (≤3s)**、**warm extras `0.6607s` (≤3s)**、index build 1000 `4.0438s`、**warm search `0.5617s` (≤3s)**、**peak RSS `19.02 MB`** | `docs/plans/evidence/018/perf-acceptance/summary.json` |
+| `reg-notebook-api` | `notebook_interop_api.{run_api_legs,run_anchor_legs}` + `notebook_cfi_rich.run_api_legs`（对 `n01-delivery.json` 真实后端） | **110/110 PASS** (`failed: 0`) | `9.777s`（API、anchor、cfi-rich 全部 0 失败） | `docs/plans/evidence/018/reg-notebook-api/summary.json` |
+| 历史 `--server vm` 回归说明 | `verify_library_view_pipeline.py --server vm` / `verify_notebook_interop.py --server=vm` | **平台退役** | Windows 下 `auto.exe` 已退役 `--server vm`（`ace.service/vm-retired`），且 `--server rust` 无法把前端模块 `src/front/libview.at` 当作后端 crate 编译（3 参 `json.stringify` 与字符串键 map 差异）。替代覆盖：`gate-final-vue`（32/32，含千书 oracle `V-01..V-01k`）、`gate-final-vm`（真实桌面 AV `V-07`）与 `reg-notebook-api`（110/110）。 | 历史脚本保持未改动 |
+
+`gate-final-vue` 32 叶完整明细：`V-01` 4.359s、`V-01b` 1.461s、`V-01c` 2.467s、`V-01d` 4.618s、`V-01e` 4.144s、`V-01f` 3.415s、`V-01g` 3.523s、`V-01h` 3.140s、`V-01i` 2.634s、`V-01j` 4.278s、`V-01k` 1.743s、`V-02` 3.977s、`V-02b` 4.768s、`V-03` 5.980s、`V-03b` 4.052s、`V-03c` 2.806s、`V-04` 2.756s、`V-04b` 4.606s、`V-04c` 4.933s、`V-04d` 2.229s、`V-05` 1.883s、`V-05b` 3.386s、`V-05c` 7.553s、`V-05d` 5.544s、`V-05e` 4.270s、`V-05f` 5.020s、`V-06` 1.874s、`V-06b` 1.579s、`V-06c` 4.902s、`V-06d` 4.592s、`V-06e` 2.563s、`V-07` 4.720s。
+
+### 65.3 r1–r8 缺口闭环映射
+
+| r1–r8 原缺口 | 实现位置 | 对应验证叶 |
+|---|---|---|
+| AC-04 Jade 授权引用契约与真实交接 | `auto-jade` `PLAN-059`（`jade.ref-intake/1`：`health/authorize/receive-ref/receipt/revoke`）+ `src/back/jade_handoff.at`（剥离 `"book:"` 前缀、本地零正文台账）+ `reading_page.at` 预览/取消/确认/回执/撤销 UI | `V-05d`（冷重启双端回访/撤销/零正文泄漏/越权拒绝/离线拒绝）+ `V-05f`（Vue UI 端到端） |
+| 唯一来源防错书（unique provenance） | `src/back/annotation_exchange.at` 提取 `source_hash`/`book_id`/`isbn`/`doc_sha256`/`doc_md5`/`doc_isbn`，同名同作者缺唯一出处拒 `ambiguous_book_provenance`，不匹配拒 `wrong_book_provenance` | `V-06d` |
+| PNG 引文卡、QR 位图、模板白名单、深链核验 | `src/back/reader_assist/engine.rs`（纯 Rust ISO 18004 ECC-M v1–v6 QR + 900×520 4 布局 PNG 卡）+ `quote_card.at`（模板变量白名单）+ `quote_ref.at`（`autoreader://cite/<ref_id>` + 重验） | `V-06d`（纯 Python ISO 18004 像素解码还原精确 URL + 4 布局 distinct SHA + 负例）+ `V-06e`（`/#/cite/:ref` 落地/撤销零泄漏） |
+| 在线元数据查找与逐字段来源、坏封面图拒写 | `src/back/libmeta.at`（显式 `confirm_online`、OpenLibrary/GoogleBooks JSON 解析、离线 `network_unavailable`、`keep_overrides`、逐字段来源文件）+ `catalog.at`（`png`/`zune-jpeg` 完整解码校验）+ `book_detail.at` | `V-02b` |
+| 高级搜索（正则/预算保护/近似/变音/可见跳过原因） | `src/back/reader_assist/engine.rs` + `src/back/library_search.at`（`search_all_v2_json`）+ `bookshelf.at` 模式按钮与 skipped 明细 | `V-03c` |
+| 原子跨章 range-edit、不透明度、工具栏重排、全局投影、多段保换行 | `src/back/annotations.at`（单写原子 `replace_range_json` + `operation_id` 幂等台账、工具栏 v1 持久化、`annotations_project_json` 纯投影）+ `reading_page.at` + `engine-adapter.js` | `V-04c`、`V-04d` |
+| 批量操作真实 `undo_token` 与扩展排序全序矩阵 | `src/back/catalog.at`（`catalog-undo.json` 快照与一次性 `undo_token`）+ `bookshelf.at` 撤销按钮 | `V-01k` |
+| Notes UI 多页签、动态撤销横幅、冲突界面 | `reading_page.at`（`permission_denied` 横幅清空结果/正文）+ `V-05c` 先后截图（`v05c-notes-conflict.png` → `v05c-notes-conflict-resolved.png`） | `V-05c`、`V-05e` |
+| 真实桌面 AV（`--profile vm`）与暗色/移动端/CJK | `tests/product/library_notebook_extra.py:make_case_v07_vm`（使用预建 AV 路由、`graceful=True` 刷出 `av-evidence.json`）+ `V-07` | `gate-final-vm` (`V-07`) + `gate-final-vue` (`V-07`) |
+| 3 轮干净冷/热/索引/RSS 性能验收 | `tests/product/measure_reader018_perf.py` | `perf-acceptance` (`budget_pass: true`) |
+
+### 65.4 规范文档（SD-01..SD-05）与 Plan §10 有界项
+
+- 已同步更新：`docs/specs/reader/library-workspace.md`（SD-01）、`docs/specs/reader/library-search-index.md`（SD-02）、`docs/specs/reader/reading-annotations.md`（SD-03）、`docs/specs/reader/notebook-and-interoperability.md`（SD-04）、`docs/specs/reader/readest-interface-parity.md`（SD-05）。
+- Plan §10 具名有界/延期项：
+  - **手写墨迹 / 校对标注**：长尾功能，不在 READER-018 范围内（独立延期，不以本计划归档推定通过）。
+  - **OS 级 `autoreader://` 协议处理器注册**：应用内深链解析与授权重验（`open-deeplink` + `/#/cite/:ref`）已交付；操作系统安装期协议注册归属 **READER-021**（系统链接与平台行为）。
+  - **AC-06 / AC-07**：独立终审 `docs/reviews/reader-018-r9.md` 与 `docs/plans/archived/018-library-and-notebook.md` 归档合入待本提交冻结后执行。

@@ -225,4 +225,12 @@ Notes 管理共享正文、`note_id`、`revision`、授权和操作回执。Read
 - reading_page 注释抽屉：kind 按钮新增「摘录」；筛选按钮循环 `类型：all|highlight|comment|bookmark|excerpt` 与 `颜色：all|red|yellow|green|blue|violet`（`ann_pass` 过滤渲染）；`上一条/下一条` 调用 `AnnPrevNext` 跳转到下一条的 chapter/para；「清除批注」弹确认：文案 `清除本书 N 条本地批注？书签、摘录与共享笔记不受影响。`，取消不改动，确认后显示 `已清除 N 条批注（书签、摘录保留）` 并重新读取 anns/paragraphs。
 - `annotation_exchange.at` 的标题/摘录转换属 SD-04；此处不重述。
 
-**未完成边界**：选区「调整范围」替代记录（核验新记录后再撤旧投影）、操作顺序/重排、颜色不透明度、复制引文保换行未见实现；上一条/下一条实点回访未在永久 gate 中驱动。
+## READER-018 终版增量（2026-12-25）
+
+- **单事务范围替换**（`POST /api/library/annotations-replace-range`）：单次 `write_with_backup` 原子完成“校验新范围（支持跨章、跨段移动）→ 分配新 ID → 撤下旧 ID”，失败零写入旧锚保留；支持 `operation_id` 幂等防重与 `opacity`（0.1..=1.0）校验。阅读页 `.AnnReplaceRange` 已改用该事务端点。
+- **工具栏顺序与透明度持久化**（`GET/POST /api/library/annotation-toolbar`）：持久化 `<data>/annotation-toolbar.json` v1（白名单动作 `copy|highlight|underline|squiggly|excerpt|note|jade`、去重拒绝未知动作、`opacity` 0.1..=1.0）。
+- **同文高亮投影**（`GET /api/library/annotations-project?book_id=&chapter=`）：为带 `global_text` 标签的标注在本章内纯视图投影所有同文命中，零写入、不伪造额外持久化锚。
+- **多段复制保留换行**：`engine-adapter.js` 选区复制以 `'\n'` 连接跨段文本，写入剪贴板保持换行。
+- **上一条/下一条实点回访**：已入永久门 `V-04b`。
+
+**已知边界（Plan §10）**：手写笔迹重排锚（`inkAnchoring`）与校对正则替换（`proofread`）保留为后续独立计划项，不计入普通标注验收。

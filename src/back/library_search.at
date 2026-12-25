@@ -17,6 +17,7 @@
 use pathx: json_escape, join, mkdirs
 use library: data_dir, books_json, book_json, chapter_json, chapter_json_with_record
 use hashx: ph1
+use assist_common: ac_engine
 
 fn ls_index_version() str {
     return "ls1"
@@ -568,5 +569,148 @@ pub fn search_all_json(query str, match_case int, offset int, limit int, book_id
     out = out + ",\"searched_books\":" + searched.to_string() + ",\"indexed_books\":" + index_ready.to_string()
     out = out + ",\"skipped_books\":" + skipped_books.to_string() + ",\"skipped\":[" + skipped + "]"
     out = out + ",\"truncated\":" + ls_bt(truncated) + "}"
+    return out
+}
+
+/// POST /api/library/search-all-v2 — 支持 mode=literal|regex|approx|diacritic 与可见跳过原因。
+/// 对 regex 强制步数预算（regex_budget_exceeded）与语法校验（invalid_regex），不崩溃且可继续检索。
+pub fn search_all_v2_json(query str, match_case int, offset int, limit int, book_ids_json str, mode str, budget int) str {
+    var m str = mode.trim().lower()
+    if m == "" || m == "literal" {
+        return search_all_json(query, match_case, offset, limit, book_ids_json)
+    }
+    if m != "regex" && m != "approx" && m != "diacritic" {
+        return ls_err("mode must be literal|regex|approx|diacritic")
+    }
+    let q0 str = query.trim()
+    if q0 == "" { return ls_err("query required") }
+    if q0.len() > 256 { return ls_err("query too long (<=256 bytes)") }
+    if offset < 0 { return ls_err("offset must be >= 0") }
+    var lim int = limit
+    if lim == 0 { lim = 50 }
+    if lim < 1 { return ls_err("limit must be >= 1") }
+    if lim > 200 { return ls_err("limit too large (<=200)") }
+    var bgt int = budget
+    if bgt <= 0 { bgt = 50000 }
+    var filt str = ""
+    if book_ids_json.trim() != "" {
+        try {
+            let arr = json.parse(book_ids_json)
+            for x in arr {
+                let xs str = "" + x
+                if xs != "" && xs.find("/") < 0 && xs.find("..") < 0 {
+                    if filt != "" { filt = filt + "\n" }
+                    filt = filt + xs
+                }
+            }
+        } catch { return ls_err("book_ids_json invalid") }
+    }
+    let cur str = books_json()
+    if cur == "" { return ls_err("library unavailable") }
+    var results str = ""
+    var skipped str = ""
+    var total int = 0
+    var emitted int = 0
+    var searched int = 0
+    var skipped_books int = 0
+    var truncated bool = false
+    var scan_bytes int = 0
+    let scan_budget int = 40000000
+    var mc_str str = "false"
+    if match_case != 0 { mc_str = "true" }
+    let req_cfg str = "{\"mode\":" + ls_jstr(m) + ",\"query\":" + ls_jstr(q0) + ",\"match_case\":" + mc_str + ",\"budget\":" + bgt.to_string() + ",\"max_hits\":64}"
+    // Validate regex upfront against an empty string so syntax errors fail fast even on empty libraries.
+    if m == "regex" {
+        let probe str = ac_engine("advanced_search", "", req_cfg)
+        if probe.find("\"ok\":true") < 0 { return probe }
+    }
+    try {
+        let lib = json.parse(cur)
+        for b in lib.books {
+            let bid str = "" + b.book_id
+            if filt != "" {
+                let fence str = "\n" + filt + "\n"
+                if fence.find("\n" + bid + "\n") < 0 { continue }
+            }
+            let src str = "" + b.source_hash
+            let fmt str = "" + b.format
+            let alt_title str = "" + b.title
+            let alt_author str = "" + b.author
+            let mst str = ls_manifest_state(bid, src, fmt)
+            if mst != "ready" {
+                if skipped != "" { skipped = skipped + "," }
+                skipped = skipped + "{\"book_id\":" + ls_jstr(bid) + ",\"title\":" + ls_jstr(alt_title) + ",\"reason\":" + ls_jstr(mst) + "}"
+                skipped_books = skipped_books + 1
+                continue
+            }
+            var segs_json str = ""
+            try {
+                let mraw str = fs.read_text(ls_manifest_path(bid))
+                let mo = json.parse(mraw)
+                segs_json = json.encode(mo.segments)
+            } catch {
+                if skipped != "" { skipped = skipped + "," }
+                skipped = skipped + "{\"book_id\":" + ls_jstr(bid) + ",\"title\":" + ls_jstr(alt_title) + ",\"reason\":\"corrupt\"}"
+                skipped_books = skipped_books + 1
+                continue
+            }
+            var bad_seg bool = false
+            let segs = json.parse(segs_json)
+            for sg in segs {
+                if bad_seg || truncated { break }
+                let chn int = sg.chapter
+                let sfile str = "" + sg.file
+                let spath str = ls_dir(bid) + "/" + sfile
+                if !fs.exists(spath) {
+                    bad_seg = true
+                } else {
+                    let sraw str = fs.read_text(spath)
+                    if ph1(sraw, sraw.len()) != ("" + sg.sha256) {
+                        bad_seg = true
+                    } else {
+                        scan_bytes = scan_bytes + sraw.len()
+                        if scan_bytes > scan_budget { truncated = true }
+                        if !truncated {
+                            let segobj = json.parse(sraw)
+                            let ctitle str = "" + segobj.title
+                            for e in segobj.entries {
+                                if truncated { break }
+                                let text str = "" + e.text
+                                let araw str = ac_engine("advanced_search", text, req_cfg)
+                                if araw.find("\"ok\":true") < 0 {
+                                    return araw
+                                }
+                                let aobj = json.parse(araw)
+                                var occ int = 0
+                                for h in aobj.hits {
+                                    occ = occ + 1
+                                    total = total + 1
+                                    if total > offset && emitted < lim {
+                                        let stp int = h.start
+                                        let enp int = h.end
+                                        results = ls_hits_append(results, bid, alt_title, alt_author, fmt, chn, ctitle, e.para, stp, enp, occ, text)
+                                        emitted = emitted + 1
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if bad_seg {
+                return "{\"ok\":false,\"error\":\"index segment corrupt; rebuild required\",\"book_id\":" + ls_jstr(bid) + "}"
+            }
+            if !truncated { searched = searched + 1 }
+        }
+    } catch {
+        return ls_err("advanced search failed")
+    }
+    var next_off int = -1
+    if offset + emitted < total { next_off = offset + emitted }
+    var out str = "{\"ok\":true,\"mode\":" + ls_jstr(m) + ",\"query\":" + ls_jstr(q0) + ",\"results\":[" + results + "]"
+    out = out + ",\"total\":" + total.to_string() + ",\"offset\":" + offset.to_string() + ",\"limit\":" + lim.to_string()
+    out = out + ",\"next_offset\":" + next_off.to_string() + ",\"emitted\":" + emitted.to_string()
+    out = out + ",\"searched_books\":" + searched.to_string() + ",\"skipped_books\":" + skipped_books.to_string()
+    out = out + ",\"skipped\":[" + skipped + "],\"truncated\":" + ls_bt(truncated) + "}"
     return out
 }

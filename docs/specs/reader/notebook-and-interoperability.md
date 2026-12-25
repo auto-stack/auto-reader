@@ -347,5 +347,31 @@ TXT/MD 面板无行内 span 能力，整段底色不冒充范围样式（具名�
 正文核 quote+occurrence；失败仅回 code（revoked/not_found/edition_changed/book_missing/chapter_missing/
 anchor_mismatch），错误对象不含 quote。
 
-**未完成边界**：人工在候选列表中选章/段/出现序的 UI、二维码位图、`autoreader://` 系统协议注册/着陆页重新授权、
-四种引文卡模板与 PNG、模板变量白名单等未交付；永久 gate V-06 为 API 层（Vue UI 冒烟为 scratch 脚本）。
+## READER-018 终版交付增量（2026-12-25）
+
+### AutoJade 授权引用交接（AC-04 · `jade.ref-intake/1`）
+
+- 依赖 AutoJade `PLAN-059`（已独立复审 `PASS`、归档并合入 `auto-jade` `main` 提交 `16cd065`）。
+- Reader 侧 `src/back/jade_handoff.at`（账本 `<data>/jade-handoffs.json`，**不存 Notes 正文**）暴露：
+  - `POST /api/jade/authorize {book_id}`
+  - `POST /api/jade/handoff/preview {book_id, note_id}`（只读预览，`will_send_body: false`，零 Jade 调用）
+  - `POST /api/jade/handoff/send {book_id, note_id, operation_id, confirm, cite_ref_id}`（未确认返回 `confirmation_required`；确认后获取实时 `grant_epoch`、剥离 `"book:"` 前缀、仅发送引用与最小出处，绝不发 `body`/`note_body`）
+  - `POST /api/jade/handoff/receipt {receipt_id}`（向 Jade 查询收据并重核本地书目 `source_hash` 与章/引文，冷重启可回访；已撤销返回 `revoked` 零引文泄露）
+  - `POST /api/jade/handoff/revoke {receipt_id, reason}`
+  - `GET /api/jade/handoffs`
+- 阅读页「共享笔记」抽屉提供「交给 Jade → 取消交接 / 确认交给 Jade → 核验回执 / 撤销引用」完整闭环（`V-05d`、`V-05f`）。
+- 共享笔记 UI 在策略撤权（`permission_denied`）时显式展示撤权横幅并清空显示内容与正文，零残留泄露；恢复策略后可重新检索（`V-05e`）。
+
+### 唯一书目来源校验（AC-05）
+
+- `annotation_exchange.at` 在 Readest/Moon+/ReadEra 三格式中提取可选唯一来源字段（`source_hash`/`book_id`/`isbn`/`doc_sha256`/`doc_md5`/`doc_isbn`）。
+- 来源哈希/ID/ISBN 不匹配 → `wrong_book_provenance` 零写入；当书库中存在多本同名同作者书且载荷缺少唯一来源标识 → `ambiguous_book_provenance` 零写入；匹配则正常导入（`V-06d`）。
+
+### PNG 引文卡、二维码、模板白名单与深链重授权（AC-05）
+
+- `POST /api/library/quote-card/save-png {book_id, annotation_id, layout, qr_text}`：纯 Rust `png` crate 渲染 900×520 RGBA PNG（`classic|centered|cover|page` 四种差异布局），可选右下角嵌入可扫二维码，写后读回 SHA-256 校验。
+- `POST /api/library/quote-ref/qr-png {ref_id, scale}`：纯 Rust ISO/IEC 18004 Byte/ECC-M QR 编码器渲染独立二维码 PNG（仅编码 `autoreader://cite/<ref_id>`），门测以纯 Python 解码像素逐字核对 URL。
+- `POST /api/library/quote-card/template-preview {book_id, annotation_id, template, ref_url}`：白名单变量 `quote|title|author|comment|chapter|ref_url` 与过滤器 `trim|upper|lower`，拒绝 `<script`、`file://`、`onerror=` 及未知 `{{...}}`（`template_disallowed`）。
+- `POST /api/library/quote-ref/open-deeplink {url}`：严格校验 `autoreader://cite/<ref_id>` 协议无穿越/参数篡改，支持 `AUTO_READER_CITE_AUTH_DENY` 策略重授权拒绝；任何失败态与 `/#/cite/:ref` 着陆页均只显示错误码、零原句泄露（`V-06d`、`V-06e`）。
+
+**已知边界（Plan §10）**：操作系统级 `autoreader://` 协议处理器注册归属 `READER-021`。

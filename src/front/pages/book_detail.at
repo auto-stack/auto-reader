@@ -38,7 +38,7 @@ fn status_txt(v str) str {
 
 widget book_detail {
     use { package: file_dialog from "../../../vendor/file-dialog" }
-    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, NativeCoverAccepted(str), NativeCoverCancelled, NativeCoverError(str), ImportSelectedCover(str), ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook, ExportOriginal, ToggleCoverHidden }
+    msg { Init, Back, ContinueReal, OpenChapter(int), OpenEdit, CancelEdit, SaveEdit, EditTitleInput(str), EditAuthorInput(str), PickCover, NativeCoverAccepted(str), NativeCoverCancelled, NativeCoverError(str), ImportSelectedCover(str), ClearCover, CycleStatus, TagInput(str), AddTag, RemoveTag(str), GroupInput(str), ToggleGroup(str), CreateGroup, DeleteGroup(str), RemoveBook, CancelRemoveBook, ConfirmRemoveBook, ExportOriginal, ToggleCoverHidden, LookupOnline, LookupCancel, ApplyCandidateField(str) }
 
     model {
         var picker_open bool = false
@@ -83,6 +83,10 @@ widget book_detail {
         var meta_isbn str = ""
         var meta_desc str = ""
         var cover_hidden bool = false
+        var online_open bool = false
+        var online_url str = ""
+        var online_note str = ""
+        var online_cands List = []
     }
 
     view {
@@ -283,6 +287,11 @@ widget book_detail {
                                     }
                                     row {
                                         style: "items-center gap-2 mt-2"
+                                        button {
+                                            onclick: .LookupOnline
+                                            style: "px-3 py-1.5 rounded-lg text-xs border border-primary/50 text-primary hover:bg-accent"
+                                            text "联网查找元数据（需确认）" {}
+                                        }
                                         if .confirm_remove == false {
                                             button {
                                                 onclick: .RemoveBook
@@ -300,6 +309,34 @@ widget book_detail {
                                                 onclick: .CancelRemoveBook
                                                 style: "px-3 py-1.5 rounded-lg text-xs border border-border text-muted-foreground"
                                                 text "取消" {}
+                                            }
+                                        }
+                                    }
+                                    if .online_open {
+                                        col {
+                                            style: "p-3 rounded-lg border border-border bg-muted/30 gap-2"
+                                            text "在线元数据候选（逐字段确认，不修改原书与人工覆盖）" { style: "text-xs font-medium text-foreground" }
+                                            if .online_url != "" {
+                                                text f"外部链接预览（未自动打开）：${.online_url}" { style: "text-[11px] text-muted-foreground break-all" }
+                                            }
+                                            if .online_note != "" {
+                                                text .online_note { style: "text-xs text-muted-foreground" }
+                                            }
+                                            for cand in .online_cands {
+                                                row {
+                                                    style: "items-center gap-2 flex-wrap"
+                                                    text f"${cand.provider} · ${cand.fields.title} · ${cand.fields.publisher}" { style: "text-xs text-foreground" }
+                                                    button {
+                                                        onclick: .ApplyCandidateField(cand.edition_id)
+                                                        style: "px-2 py-0.5 text-xs border border-border rounded hover:bg-accent"
+                                                        text "应用此候选（保留人工覆盖）" {}
+                                                    }
+                                                }
+                                            }
+                                            button {
+                                                onclick: .LookupCancel
+                                                style: "px-2 py-0.5 text-xs border border-border rounded w-fit"
+                                                text "关闭候选" {}
                                             }
                                         }
                                     }
@@ -603,6 +640,57 @@ var br str = ""
             } catch {
                 .op_ok = false
                 .op_result = "保存失败：后端不可达"
+            }
+        }
+        .LookupOnline -> {
+            .online_open = true
+            .online_note = "查询中…"
+            .online_cands = []
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/library/metadata/lookup-online", json.from_value({ book_id: .route_id, query: .eff_title, confirm_online: true })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .online_url = "" + r.external_url
+                    .online_cands = r.candidates
+                    .online_note = "找到 " + ("" + r.count) + " 个候选版本"
+                } else {
+                    .online_note = "在线查找不可用：" + ("" + r.code)
+                }
+            } catch {
+                .online_note = "在线查找失败：后端不可达"
+            }
+        }
+        .LookupCancel -> {
+            .online_open = false
+            .online_cands = []
+            .online_note = ""
+        }
+        .ApplyCandidateField(eid str) -> {
+            var fields_s str = ""
+            var src_s str = "online"
+            var i int = 0
+            while i < .online_cands.len() {
+                let c = .online_cands[i]
+                if ("" + c.edition_id) == eid {
+                    src_s = "" + c.provider
+                    fields_s = json.encode(c.fields)
+                }
+                i = i + 1
+            }
+            if fields_s == "" {
+                .online_note = "未找到对应候选"
+                return
+            }
+            try {
+                let raw = unwrap_resp(Http.post_json("/api/library/metadata/apply-fields", json.from_value({ book_id: .route_id, source: src_s, fields_json: fields_s, keep_overrides: true })))
+                let r = json.parse(raw)
+                if r.ok == true {
+                    .online_note = "已按字段应用来源：" + src_s + "（已保留人工覆盖）"
+                } else {
+                    .online_note = "应用失败：" + ("" + r.error)
+                }
+            } catch {
+                .online_note = "应用失败：后端不可达"
             }
         }
         .PickCover -> {
