@@ -110,3 +110,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-03b（3 本 md 缩库）：API 建索引 search-all total=3 → Vue 书架跨书搜索面板，摘要「命中 3 处」→ 点 API 第一结果标题《…》→ URL 含 /chapter/，等待「已跳转：第 1 章 …」，`.para-marked`≥1，sessionStorage jump 槽清空，pageerrors[]。修：第一结果原为 txt 书致阅读页停在“正在打开…”→ 3 本全选 md，点击按 API 标题匹配，等待 15s。
 - gate-run20（profile vue）**11/11 PASS**：V-01 4.613s、V-01b 5.628s、V-02 4.176s、V-03 5.840s、V-03b 4.763s、V-04 2.323s、V-05 1.981s、V-05b 2.807s、V-06 1.953s、V-06b 1.840s、V-07 4.267s，总 40.191s；summary 与 v03b 截图 `docs/plans/evidence/018/gate-prelim-r16/`。
 - 仍未做：Notes 授权检索在 gate 内没有（Notes UI 为 scratch）、V-03 stale/removed 不经 UI 点击、scanned/旧修订等；不宣称 AC-02 闭合。
+
+## 14. 第 34 轮修订：人工选候选导入 API
+
+- `annotation_exchange.at` 增 `exchange_import_core_json` + `exchange_import_manual_json` 与 `POST /api/library/annotation-exchange/import-manual {book_id,payload,on_conflict,choices_json}`；choices_json=[{index,chapter_number,para_idx,occurrence}]，仅当选择确在 preview 候选列表才接受；普通 import 仍以空 choices 保持原 API。
+- scratch test_exchange_api：歧义 preview/import（零写仍 2 条）→ 选 candidates[0] 后 import-manual ok:true added=1 → annotations 3 条含 quote='a'；其它 replay/错书/冲突/截断回归 PASS。gate V-06 增加 manual-choice 成功断言。
+- gate-run21（profile vue）**11/11 PASS**：V-01 4.250s、V-01b 4.656s、V-02 3.912s、V-03 5.736s、V-03b 6.753s、V-04 2.249s、V-05 1.982s、V-05b 3.340s、V-06 1.847s、V-06b 1.654s、V-07 4.530s，总 40.909s；summary `docs/plans/evidence/018/gate-prelim-r17/`。
+- 仍缺：人工选候选 UI、错误 choice 拒绝/多候选端到端 UI；§6 其余审计项不改变；不宣称 AC-05 通过。
