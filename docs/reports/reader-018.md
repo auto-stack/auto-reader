@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 47 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run32（14/14，42.617s，含 V-01c/d 有序 oracle）。gate-run33 因外部 rustc/cargo 占用导致 V-01d elapsed 12.532s 超时，**未通过**；失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`，全量重跑 pending。独立 r1 review verdict 为 needs_fix（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；之后修复见 §19–§25：V-06b 死代码/标签、真 Notes 重启与 stale revision conflict、Notes 授权搜索、title/author 错书校验、多歧义累计选择、V-01c/d 有序 oracle 等。仍未修的 r1 findings 见 §19/§25。**不是最终验收报告。**
+> **最新速览（第 47 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run34（14/14，53.697s，含 V-05b stale-conflict/Notes search、V-01c/d 有序 oracle）——gate-run33 曾因外部 rustc/cargo 占用致 V-01d 12.532s 超时（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`），占用清空后 gate-run34 重跑通过（summary `gate-prelim-r27`）。独立 r1 review verdict 为 needs_fix（reviewed_commit `bfbba2e…`；`docs/reviews/reader-018-r1.md`）；之后修复见 §19–§25：V-06b 死代码/标签、真 Notes 重启与 stale revision conflict、Notes 授权搜索、title/author 错书校验、多歧义累计选择、V-01c/d 有序 oracle 等。仍未修的 r1 findings 见 §19/§25。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
