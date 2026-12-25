@@ -36,35 +36,35 @@
   "records": {
     "txt": {
       "outcome": "PASS",
-      "book_id": "18f49fcc-24be-4999-9c2f-6d6c9333b6bb",
-      "seconds": 0.0321890000050189,
+      "book_id": "18f4a19d-1fc3-4189-9663-140323132410",
+      "seconds": 0.022478600003523752,
       "sha256": "0c9d74174121b40dabb012e28c3c89b9cd441b8294616a65bbd7d6da905feb3c",
       "bytes": 36
     },
     "markdown": {
       "outcome": "PASS",
-      "book_id": "18f49fcc-26bc-415d-b713-14d4c2ba3cbb",
-      "seconds": 0.034390399989206344,
+      "book_id": "18f4a19d-2250-4777-864b-f0c9aeee3eec",
+      "seconds": 0.042785199999343604,
       "sha256": "9aae45e16d8b231831a2990d1b947671ca65f536db67cb91541fb8d821eb09ee",
       "bytes": 29
     },
     "epub": {
       "outcome": "PASS",
-      "book_id": "18f49fcc-2b85-4900-bb33-641e52011901",
-      "seconds": 0.07556950001162477,
-      "sha256": "e3bbcd071a800d66ae7e23cb23da12f0da0177956fa0a1e27040f26c277ef436",
+      "book_id": "18f4a19d-24b3-4d2e-a617-ac3bfa5d93c7",
+      "seconds": 0.03531809999549296,
+      "sha256": "c414d7c04019384210a4da84973c4196a5568bb551ce8a2ef9638b92a182291e",
       "bytes": 1670
     },
     "book_size_boundary": {
       "outcome": "PASS",
-      "book_id": "18f49fcc-bb39-490d-94eb-234bd21a25be",
-      "seconds": 2.502706400002353,
+      "book_id": "18f4a19d-b320-4b13-9f1f-b2dab6279301",
+      "seconds": 2.487266800002544,
       "sha256": "f70523088c8cf513ff6b708b516b3902ec0e68b08f703825a886d05b1de999e8",
       "bytes": 31457280
     },
     "duplicate": {
       "outcome": "PASS",
-      "existing_id": "18f49fcc-2b85-4900-bb33-641e52011901"
+      "existing_id": "18f4a19d-24b3-4d2e-a617-ac3bfa5d93c7"
     },
     "bad_utf8": {
       "outcome": "PASS",
@@ -160,7 +160,7 @@
     "cover_size_boundary": {
       "outcome": "PASS",
       "bytes": 8388608,
-      "seconds": 1.4533726000081515,
+      "seconds": 1.279311999998754,
       "sha256": "99ba2592e43c7a00aa65e96228ac58a9e19aebd3cce15fe9ea539870599f7588"
     },
     "cover_bad_magic": {
@@ -181,11 +181,11 @@
     }
   },
   "mode": "prebuilt-binary",
-  "binary_sha256": "352c4b0d798b48eaceb59a1d77f402d48fe9b11dda9d19765722fc7b2ea0b1cb",
+  "binary_sha256": "181229d8fb5cfc46bcb0f437c2d372ae3eecd5cd6a74094f7a65e1d43b6e7d7d",
   "auto_sha256": null,
   "passed": true,
   "source_before": {
-    "commit": "fff356c252033e2fd1191df5a553137b3f210b93",
+    "commit": "366aa4150ff0973fcd315be59f825929dd36993f",
     "files": {
       "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
       "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
@@ -217,7 +217,7 @@
       "src/back/notebook_source.at": "8b22618058339a3ad67ae2ff7b43e17f4fdab270fdf0d2797e4736cd037d8394",
       "src/back/pathx.at": "0967a8530cb7ff9caa81f5d4d50acf7695b65ab6c6717690f803982adf19162b",
       "src/back/pdf.at": "c9e43867abb47830a1b138b73652fb6ac63dc709b749350ff49207f96c11826c",
-      "src/back/platform_host.at": "d5dd7916f6e25c43a275491afc7e7d86edcd11f7c45fcfb2250f0005b3e79a73",
+      "src/back/platform_host.at": "c094ecec2e98f71b1fbcb3ad8f0390de1680e3cf8a8844e9bfb2568d331f34ca",
       "src/back/prefs.at": "aba4a2dbf3435dee20ff7911f71834d6650f01ba72e9453961480cda72d9c260",
       "src/back/quote_card.at": "cba17c1b808897d21935062b710d34d016b72d654a2c18c673d0d0d7e66782f2",
       "src/back/quote_ref.at": "e01f13e8e6260f37bc781de8e87a7ed8fc365c1994b521fa05da664fe98dc8ee",
@@ -259,7 +259,7 @@
     }
   },
   "source_after": {
-    "commit": "fff356c252033e2fd1191df5a553137b3f210b93",
+    "commit": "366aa4150ff0973fcd315be59f825929dd36993f",
     "files": {
       "src/back/annotation_exchange.at": "cb2b95ba285d2ed819c9a4222c902d747ffda13fab32178886a44544e1e2e884",
       "src/back/annotations.at": "ad79be16d7d1ff6d11d1bd2cfa0de116e9e769262413756dc892e9f253678fde",
@@ -291,7 +291,7 @@
       "src/back/notebook_source.at": "8b22618058339a3ad67ae2ff7b43e17f4fdab270fdf0d2797e4736cd037d8394",
       "src/back/pathx.at": "0967a8530cb7ff9caa81f5d4d50acf7695b65ab6c6717690f803982adf19162b",
       "src/back/pdf.at": "c9e43867abb47830a1b138b73652fb6ac63dc709b749350ff49207f96c11826c",
-      "src/back/platform_host.at": "d5dd7916f6e25c43a275491afc7e7d86edcd11f7c45fcfb2250f0005b3e79a73",
+      "src/back/platform_host.at": "c094ecec2e98f71b1fbcb3ad8f0390de1680e3cf8a8844e9bfb2568d331f34ca",
       "src/back/prefs.at": "aba4a2dbf3435dee20ff7911f71834d6650f01ba72e9453961480cda72d9c260",
       "src/back/quote_card.at": "cba17c1b808897d21935062b710d34d016b72d654a2c18c673d0d0d7e66782f2",
       "src/back/quote_ref.at": "e01f13e8e6260f37bc781de8e87a7ed8fc365c1994b521fa05da664fe98dc8ee",

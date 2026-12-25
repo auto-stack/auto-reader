@@ -409,7 +409,16 @@ def case_v03(ctx):
     make_single_book_lib(inp, lib_dir)
     shots = []
     errs = []
+    # Seed non-default display/safe_area prefs to prove MAJOR-4 (UI toggle MUST NOT clobber them)
     with h.Backend(inp, work, data_root=lib_dir) as b:
+        seeded = call(b.base, '/api/library/platform/prefs', {
+            'eink_mode': False, 'high_contrast': False, 'reduced_motion': False,
+            'screen_reader_hints': False, 'locale': 'zh-CN',
+            'keep_awake': True, 'always_show_status_bar': False,
+            'safe_area_top': 16, 'safe_area_bottom': 32,
+            'safe_area_left': 8, 'safe_area_right': 12,
+        })
+        assert seeded.get('ok') is True and seeded['safe_area_top'] == 16 and seeded['keep_awake'] is True, seeded
         with h.StaticUI(inp['ui_dir'], inp['ui']['path'], b.base) as ui:
             ui.httpd.shutdown = lambda: None
             ui.httpd.server_close = lambda: None
@@ -418,8 +427,10 @@ def case_v03(ctx):
                 try:
                     page = browser.new_page(viewport={'width': 1200, 'height': 800})
                     page.on('pageerror', lambda e: errs.append(str(e)[:300]))
-                    page.goto(ui.url + '/#/settings', wait_until='domcontentloaded', timeout=10000)
+                    page.goto(ui.url + '/#/settings', wait_until='networkidle', timeout=10000)
                     wait_for_selector(page, '#a11y-panel', 5000)
+                    # Let PfRefresh response handler commit preserved safe_area_* / keep_awake fields
+                    page.wait_for_timeout(150)
                     panel = page.locator('#a11y-panel')
                     panel.scroll_into_view_if_needed()
                     panel.get_by_role('button', name='电子墨水模式：关').click()
@@ -431,6 +442,9 @@ def case_v03(ctx):
 
                     pr = call(b.base, '/api/library/platform/prefs')
                     assert pr['eink_mode'] is True and pr['high_contrast'] is True and pr['reduced_motion'] is True, pr
+                    assert pr['safe_area_top'] == 16 and pr['safe_area_bottom'] == 32, f'safe_area clobbered: {pr}'
+                    assert pr['safe_area_left'] == 8 and pr['safe_area_right'] == 12, f'safe_area clobbered: {pr}'
+                    assert pr['keep_awake'] is True and pr['always_show_status_bar'] is False, f'display prefs clobbered: {pr}'
                     assert pr['capabilities']['eink_hardware_refresh'] is False, pr
 
                     # Reload so app.at .Init loads platform prefs onto #app-shell-root
@@ -438,7 +452,7 @@ def case_v03(ctx):
                     wait_for_selector(page, '#app-shell-root', 5000)
                     wait_for_selector(page, '#a11y-panel', 5000)
                     cls = page.locator('#app-shell-root').get_attribute('class') or ''
-                    assert 'grayscale' in cls and 'contrast-125' in cls, f'missing e-ink classes: {cls}'
+                    assert 'grayscale' in cls and 'contrast-125' in cls and 'motion-reduce' in cls, f'missing e-ink/motion-reduce classes: {cls}'
                     wait_for_text(page, '电子墨水模式：开', 3000)
                     wait_for_text(page, '高对比度：开', 3000)
                     wait_for_text(page, '减少动画：开', 3000)
@@ -458,17 +472,19 @@ def case_v03(ctx):
                     wait_for_text(page, '减少动画：关', 3000)
                     pr_off = call(b.base, '/api/library/platform/prefs')
                     assert pr_off['eink_mode'] is False and pr_off['high_contrast'] is False and pr_off['reduced_motion'] is False, pr_off
+                    assert pr_off['safe_area_top'] == 16 and pr_off['keep_awake'] is True, pr_off
                     page.reload(wait_until='domcontentloaded', timeout=10000)
                     wait_for_selector(page, '#app-shell-root', 5000)
                     cls_off = page.locator('#app-shell-root').get_attribute('class') or ''
-                    assert 'grayscale' not in cls_off and 'contrast-125' not in cls_off, f'classes lingered: {cls_off}'
+                    assert 'grayscale' not in cls_off and 'contrast-125' not in cls_off and 'motion-reduce' not in cls_off, f'classes lingered: {cls_off}'
                     assert not errs, errs[:3]
                 finally:
                     h.kill_browser_fast(browser)
     return {
         'checked': [
             'eink-hc-reduced-motion-toggled-and-persisted',
-            'app-shell-root-classes-applied-on-reload',
+            'safe-area-and-display-prefs-not-clobbered',
+            'app-shell-root-grayscale-contrast-motion-reduce-applied-on-reload',
             'toggled-off-classes-cleanly-removed',
             'eink-hardware-refresh-honestly-false',
             'pageerrors-empty',
@@ -601,6 +617,20 @@ def case_v05(ctx):
         })
         assert s_stale.get('ok') is False and s_stale.get('code') == 'stale_window_session', s_stale
 
+        # Stale window_id spoofing current epoch 2 -> MUST be rejected!
+        s_spoof = call(b1.base, '/api/library/platform/session/save-progress', {
+            'book_id': bid, 'window_id': 'win-A', 'window_epoch': 2,
+            'payload': payload_win_a_stale, 'para_text': '',
+        })
+        assert s_spoof.get('ok') is False and s_spoof.get('code') == 'stale_window_session', s_spoof
+
+        # Zero epoch when session exists -> MUST be rejected!
+        s_zero = call(b1.base, '/api/library/platform/session/save-progress', {
+            'book_id': bid, 'window_id': 'win-B', 'window_epoch': 0,
+            'payload': payload_win_a_stale, 'para_text': '',
+        })
+        assert s_zero.get('ok') is False and s_zero.get('code') == 'stale_window_session', s_zero
+
         got1 = call(b1.base, f'/api/library/progress?book_id={bid}')
         assert got1.get('font_size') == 'large' and got1.get('updated_at') == 2002, got1
 
@@ -620,6 +650,8 @@ def case_v05(ctx):
             'monotonic-window-epoch-1-then-2',
             'current-window-save-persisted',
             'stale-window-epoch-1-rejected',
+            'mismatched-window-id-same-epoch-rejected',
+            'zero-epoch-with-active-session-rejected',
             'cold-restart-preserves-progress-and-epoch-fence',
         ],
     }
@@ -709,7 +741,17 @@ def case_v06(ctx):
         u_fail = call(b.base, '/api/library/platform/update-check', {'simulate_failure': True})
         assert u_fail.get('ok') is False and u_fail.get('code') == 'update_failed_preserved' and u_fail.get('rollback_preserved') is True, u_fail
 
-        # ── 6. Playwright UI lock screen -> wrong PIN -> unlock -> diagnostics preview click
+        # ── 6. Playwright UI lock screen -> ZERO /api/library/books while locked -> wrong PIN -> unlock -> immediate PfLockNow -> rotate/clear via UI
+        # Rotate PIN while locked preserves locked=true (MINOR-9)
+        bad_rot = call(b.base, '/api/library/platform/lock/set', {'pin': '1357', 'current_pin': '9999'})
+        assert bad_rot.get('ok') is False and bad_rot.get('code') == 'invalid_pin', bad_rot
+        ok_rot = call(b.base, '/api/library/platform/lock/set', {'pin': '1357', 'current_pin': '2468'})
+        assert ok_rot.get('ok') is True and ok_rot.get('locked') is True, ok_rot
+
+        books_reqs_locked = []
+        books_reqs_unlocked = []
+        is_unlocked = {'flag': False}
+
         with h.StaticUI(inp['ui_dir'], inp['ui']['path'], b.base) as ui:
             ui.httpd.shutdown = lambda: None
             ui.httpd.server_close = lambda: None
@@ -718,49 +760,80 @@ def case_v06(ctx):
                 try:
                     page = browser.new_page(viewport={'width': 1200, 'height': 800})
                     page.on('pageerror', lambda e: errs.append(str(e)[:300]))
+                    def _on_req(req):
+                        if '/api/library/books' in req.url:
+                            if is_unlocked['flag']:
+                                books_reqs_unlocked.append(req.url)
+                            else:
+                                books_reqs_locked.append(req.url)
+                    page.on('request', _on_req)
                     page.goto(ui.url + '/#/', wait_until='domcontentloaded', timeout=10000)
                     wait_for_selector(page, '#app-lock-screen', 5000)
+                    page.wait_for_timeout(200)
+                    assert not books_reqs_locked, f'/api/library/books fetched while locked: {books_reqs_locked}'
                     lock_txt = page.evaluate("document.body.innerText")
                     assert ep_title not in lock_txt, f'book title leaked on lock screen: {ep_title}'
                     s_lk = ctx['out'] / 'v06-applock-1200x800.png'
                     page.screenshot(path=str(s_lk))
                     shots.append(s_lk.name)
 
-                    # Wrong PIN rejected
+                    # Wrong PIN rejected (old PIN 2468 also rejected after rotation!)
                     pin_in = page.locator('#app-lock-screen input').first
-                    pin_in.fill('0000')
+                    pin_in.fill('2468')
                     page.get_by_role('button', name='使用 PIN 解锁').click()
                     wait_for_text(page, 'PIN 不正确', 3000)
                     assert page.locator('#app-lock-screen').is_visible()
 
-                    # Correct PIN unlocks and shows bookshelf offline badge
-                    pin_in.fill('2468')
+                    # Correct rotated PIN 1357 unlocks, fetches /api/library/books, and shows reactive offline badge
+                    is_unlocked['flag'] = True
+                    pin_in.fill('1357')
                     page.get_by_role('button', name='使用 PIN 解锁').click()
                     page.locator('#app-lock-screen').wait_for(state='detached', timeout=4000)
                     wait_for_text(page, '本机可读', 4000)
+                    page.wait_for_timeout(200)
+                    assert books_reqs_unlocked, 'expected /api/library/books fetch after unlock'
 
-                    # Diagnostics preview button click in settings
+                    # Diagnostics preview button click in settings + immediate PfLockNow without reload!
                     page.goto(ui.url + '/#/settings', wait_until='domcontentloaded', timeout=10000)
                     wait_for_selector(page, '#diagnostics-panel', 5000)
                     dp = page.locator('#diagnostics-panel')
                     dp.scroll_into_view_if_needed()
                     dp.get_by_role('button', name='查看内容').click()
                     wait_for_text(page, 'book_count', 3000)
+
+                    ap = page.locator('#applock-panel')
+                    ap.scroll_into_view_if_needed()
+                    ap.get_by_role('button', name='立即锁定').click()
+                    # MUST lock immediately WITHOUT reload!
+                    wait_for_selector(page, '#app-lock-screen', 3000)
+
+                    # Unlock again and clear PIN via UI using current_pin input
+                    page.locator('#app-lock-screen input').first.fill('1357')
+                    page.get_by_role('button', name='使用 PIN 解锁').click()
+                    page.locator('#app-lock-screen').wait_for(state='detached', timeout=4000)
+                    page.goto(ui.url + '/#/settings', wait_until='domcontentloaded', timeout=10000)
+                    wait_for_selector(page, '#applock-panel', 5000)
+                    ap2 = page.locator('#applock-panel')
+                    ap2.scroll_into_view_if_needed()
+                    ap2.get_by_placeholder('当前 PIN（修改/清除时填）').fill('1357')
+                    ap2.get_by_role('button', name='清除应用锁').click()
+                    wait_for_text(page, '已清除应用锁', 3000)
                     assert not errs, errs[:3]
                 finally:
                     h.kill_browser_fast(browser)
 
-        # Clear PIN requires matching current PIN
-        bad_clr = call(b.base, '/api/library/platform/lock/set', {'pin': '', 'current_pin': '9999'})
-        assert bad_clr.get('ok') is False and bad_clr.get('code') == 'invalid_pin', bad_clr
-        ok_clr = call(b.base, '/api/library/platform/lock/set', {'pin': '', 'current_pin': '2468'})
-        assert ok_clr.get('ok') is True and ok_clr.get('configured') is False, ok_clr
+        lk_final = call(b.base, '/api/library/platform/lock')
+        assert lk_final.get('configured') is False and lk_final.get('locked') is False, lk_final
 
     return {
         'checked': [
             'pin-salted-sha256-no-plaintext-on-disk',
+            'pin-rotation-preserves-locked-state',
+            'no-books-fetch-while-locked',
             'lock-screen-hides-book-title-and-rejects-wrong-pin',
             'lock-bypass-blocked-without-pin',
+            'pf-lock-now-locks-active-shell-immediately',
+            'ui-clear-pin-with-current-pin',
             'open-with-import-dedup-and-missing-file-error',
             'offline-manifest-excludes-api-and-detects-missing-file',
             'diagnostics-default-off-opt-in-revoke-strict-allowlist',
@@ -773,7 +846,7 @@ def case_v06(ctx):
 
 # ──────────────────────────────────────────────────────────── V-07
 def case_v07(ctx):
-    """Automated 257-row Readest parity matrix auditor + 3 explicit negative controls."""
+    """Automated 257-row Readest parity matrix auditor + 4 explicit negative controls."""
     own_path = REPO_ROOT / 'docs' / 'research' / 'readest' / 'ownership.md'
     mx_path = REPO_ROOT / 'docs' / 'research' / 'readest' / 'capability-matrix.md'
     md_text = own_path.read_text('utf-8')

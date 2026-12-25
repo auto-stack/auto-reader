@@ -36,7 +36,7 @@ widget App {
     }
 
     view {
-        if .pf_locked {
+        if .pf_locked || .store.app_locked {
             col {
                 id: "app-lock-screen"
                 style: "w-full h-full min-h-screen bg-background text-foreground items-center justify-center p-6 gap-4"
@@ -61,7 +61,7 @@ widget App {
         } else {
             row {
                 id: "app-shell-root"
-                style: if .pf_eink { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 grayscale" } else if .pf_hc { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125" } else { "w-full h-full min-h-screen bg-background text-foreground antialiased" }
+                style: if .pf_eink && .pf_rm { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 grayscale motion-reduce" } else if .pf_eink { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 grayscale" } else if .pf_hc && .pf_rm { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125 motion-reduce" } else if .pf_hc { "w-full h-full min-h-screen bg-background text-foreground antialiased contrast-125" } else if .pf_rm { "w-full h-full min-h-screen bg-background text-foreground antialiased motion-reduce" } else { "w-full h-full min-h-screen bg-background text-foreground antialiased" }
 
                 // Sidebar (desktop)
                 col {
@@ -147,9 +147,13 @@ widget App {
                 let lr = json.parse(unwrap_resp(Http.get("/api/library/platform/lock")))
                 if lr.ok == true {
                     .pf_locked = lr.locked == true
+                    store.SetAppLocked(.pf_locked)
                 }
             } catch { }
-            store.Init()
+            if !.pf_locked {
+                store.Init()
+                store.RefreshOfflineManifest()
+            }
         }
         .PfPinInput(v str) -> { .pf_pin = v }
         .PfUnlock -> {
@@ -159,6 +163,9 @@ widget App {
                     .pf_locked = false
                     .pf_pin = ""
                     .pf_lock_err = ""
+                    store.SetAppLocked(false)
+                    store.Init()
+                    store.RefreshOfflineManifest()
                 } else {
                     .pf_lock_err = "PIN 不正确，请重试"
                 }

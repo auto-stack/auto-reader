@@ -2,13 +2,13 @@
   "plan": "READER-021",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-021\\build\\s01-delivery.json",
-  "inputs_sha256": "94d4baa6703d9a7c97ea89db58f8ba3bbf697c8cc9503c5829b21ee15b7ee8da",
-  "backend_sha256": "352c4b0d798b48eaceb59a1d77f402d48fe9b11dda9d19765722fc7b2ea0b1cb",
+  "inputs_sha256": "17da178dac598d5e9920917238681936bd812e74eb82fe7a92336dc8f8452a84",
+  "backend_sha256": "181229d8fb5cfc46bcb0f437c2d372ae3eecd5cd6a74094f7a65e1d43b6e7d7d",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 4.021,
+      "elapsed_s": 3.951,
       "detail": {
         "checked": [
           "desktop-1200x800-light-and-dark",
@@ -27,7 +27,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 3.034,
+      "elapsed_s": 3.076,
       "detail": {
         "checked": [
           "honest-windows-capabilities-no-hardware-overclaim",
@@ -41,11 +41,12 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 4.763,
+      "elapsed_s": 5.819,
       "detail": {
         "checked": [
           "eink-hc-reduced-motion-toggled-and-persisted",
-          "app-shell-root-classes-applied-on-reload",
+          "safe-area-and-display-prefs-not-clobbered",
+          "app-shell-root-grayscale-contrast-motion-reduce-applied-on-reload",
           "toggled-off-classes-cleanly-removed",
           "eink-hardware-refresh-honestly-false",
           "pageerrors-empty"
@@ -60,7 +61,7 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 3.992,
+      "elapsed_s": 4.11,
       "detail": {
         "checked": [
           "keyboard-tab-focus-moves-inside-doc",
@@ -75,12 +76,14 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.328,
+      "elapsed_s": 0.363,
       "detail": {
         "checked": [
           "monotonic-window-epoch-1-then-2",
           "current-window-save-persisted",
           "stale-window-epoch-1-rejected",
+          "mismatched-window-id-same-epoch-rejected",
+          "zero-epoch-with-active-session-rejected",
           "cold-restart-preserves-progress-and-epoch-fence"
         ]
       }
@@ -88,12 +91,16 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 3.938,
+      "elapsed_s": 4.85,
       "detail": {
         "checked": [
           "pin-salted-sha256-no-plaintext-on-disk",
+          "pin-rotation-preserves-locked-state",
+          "no-books-fetch-while-locked",
           "lock-screen-hides-book-title-and-rejects-wrong-pin",
           "lock-bypass-blocked-without-pin",
+          "pf-lock-now-locks-active-shell-immediately",
+          "ui-clear-pin-with-current-pin",
           "open-with-import-dedup-and-missing-file-error",
           "offline-manifest-excludes-api-and-detects-missing-file",
           "diagnostics-default-off-opt-in-revoke-strict-allowlist",
@@ -140,7 +147,7 @@
       }
     }
   ],
-  "total_elapsed_s": 20.086,
+  "total_elapsed_s": 22.179,
   "all_ok": true,
   "date": "2026-12-26"
 }

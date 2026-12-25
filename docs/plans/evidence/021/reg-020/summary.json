@@ -2,13 +2,13 @@
   "plan": "READER-020",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-021\\build\\s01-delivery.json",
-  "inputs_sha256": "94d4baa6703d9a7c97ea89db58f8ba3bbf697c8cc9503c5829b21ee15b7ee8da",
-  "backend_sha256": "352c4b0d798b48eaceb59a1d77f402d48fe9b11dda9d19765722fc7b2ea0b1cb",
+  "inputs_sha256": "17da178dac598d5e9920917238681936bd812e74eb82fe7a92336dc8f8452a84",
+  "backend_sha256": "181229d8fb5cfc46bcb0f437c2d372ae3eecd5cd6a74094f7a65e1d43b6e7d7d",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 1.213,
+      "elapsed_s": 1.149,
       "detail": {
         "checked": [
           "webdav-push-pull-sha-match",
@@ -28,7 +28,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 0.862,
+      "elapsed_s": 0.897,
       "detail": {
         "checked": [
           "per-target-failure-isolation-429",
@@ -41,7 +41,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 1.93,
+      "elapsed_s": 1.902,
       "detail": {
         "checked": [
           "progress-conflict-opened",
@@ -57,7 +57,7 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 0.977,
+      "elapsed_s": 0.949,
       "detail": {
         "checked": [
           "portable-prefs-synced",
@@ -72,7 +72,7 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.943,
+      "elapsed_s": 0.894,
       "detail": {
         "checked": [
           "kosync-epub-push-pull",
@@ -88,7 +88,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 0.779,
+      "elapsed_s": 0.71,
       "detail": {
         "checked": [
           "remote-list-preview-confirm-delete",
@@ -101,7 +101,7 @@
     {
       "case": "V-06b",
       "ok": true,
-      "elapsed_s": 4.565,
+      "elapsed_s": 5.212,
       "detail": {
         "checked": [
           "sync-panel-provider-switch",
@@ -122,7 +122,7 @@
       }
     }
   ],
-  "total_elapsed_s": 11.269,
+  "total_elapsed_s": 11.713,
   "all_ok": true,
   "date": "2026-12-26"
 }

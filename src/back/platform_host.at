@@ -45,10 +45,21 @@ fn pf_bool_s(b bool) str {
 }
 
 fn pf_sha256(s str) str {
-    let r = json.parse(ac_engine("sha256", s, "{}"))
     var out str = ""
-    try { out = "" + r.sha256 } catch { }
+    try {
+        let r = json.parse(ac_engine("sha256", s, "{}"))
+        try { out = "" + r.sha256 } catch { out = "" }
+    } catch {
+        out = ""
+    }
     return out
+}
+
+fn pf_parse_pos_int(v_s str) int {
+    let n int = v_s.to_int()
+    if v_s != n.to_string() { return -1 }
+    if n <= 0 { return -1 }
+    return n
 }
 
 pub fn platform_prefs_get_json() str {
@@ -105,7 +116,9 @@ pub fn platform_prefs_set_json(eink_mode bool, high_contrast bool, reduced_motio
     if !pf_valid_locale(loc) {
         return pf_err("invalid_locale", "locale must be zh-CN, en-US, or ar")
     }
-    let _md int = mkdirs(pf_root())
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
     let st int = pf_clamp_inset(safe_area_top)
     let sb int = pf_clamp_inset(safe_area_bottom)
     let sl int = pf_clamp_inset(safe_area_left)
@@ -121,7 +134,9 @@ pub fn platform_prefs_set_json(eink_mode bool, high_contrast bool, reduced_motio
     rec = rec + ",\"safe_area_bottom\":" + sb.to_string()
     rec = rec + ",\"safe_area_left\":" + sl.to_string()
     rec = rec + ",\"safe_area_right\":" + sr.to_string() + "}"
-    let _w int = write_with_backup(pf_prefs_path(), rec)
+    if write_with_backup(pf_prefs_path(), rec) != 0 {
+        return pf_err("persist_failed", "failed to persist platform prefs")
+    }
     return platform_prefs_get_json()
 }
 
@@ -150,11 +165,13 @@ pub fn platform_lock_set_json(pin str, current_pin str) str {
     var has_existing bool = false
     var ex_salt str = ""
     var ex_hash str = ""
+    var was_locked bool = false
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
             try { ex_salt = "" + d.salt } catch { }
             try { ex_hash = "" + d.pin_hash } catch { }
+            try { was_locked = d.locked == true } catch { }
             if ex_hash != "" { has_existing = true }
         } catch {
             return pf_err("corrupt_lock", "lock.json unreadable")
@@ -162,13 +179,20 @@ pub fn platform_lock_set_json(pin str, current_pin str) str {
     }
     if has_existing {
         let cur_h str = pf_sha256(ex_salt + ":" + cp)
+        if cur_h == "" {
+            return pf_err("hash_failed", "sha256 computation failed")
+        }
         if cur_h != ex_hash {
             return pf_err("invalid_pin", "current PIN does not match")
         }
     }
-    let _md int = mkdirs(pf_root())
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
     if np == "" {
-        let _w int = write_with_backup(p, "{\"version\":1,\"salt\":\"\",\"pin_hash\":\"\",\"locked\":false}")
+        if write_with_backup(p, "{\"version\":1,\"salt\":\"\",\"pin_hash\":\"\",\"locked\":false}") != 0 {
+            return pf_err("persist_failed", "failed to clear app lock")
+        }
         return "{\"ok\":true,\"configured\":false,\"locked\":false}"
     }
     if !pf_valid_pin(np) {
@@ -176,8 +200,14 @@ pub fn platform_lock_set_json(pin str, current_pin str) str {
     }
     let nsalt str = "r21-" + str.uuid()
     let nhash str = pf_sha256(nsalt + ":" + np)
-    let _w int = write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(nsalt) + ",\"pin_hash\":" + json.encode(nhash) + ",\"locked\":false}")
-    return "{\"ok\":true,\"configured\":true,\"locked\":false}"
+    if nhash == "" {
+        return pf_err("hash_failed", "sha256 computation failed")
+    }
+    let keep_locked bool = has_existing && was_locked
+    if write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(nsalt) + ",\"pin_hash\":" + json.encode(nhash) + ",\"locked\":" + pf_bool_s(keep_locked) + "}") != 0 {
+        return pf_err("persist_failed", "failed to persist app lock")
+    }
+    return "{\"ok\":true,\"configured\":true,\"locked\":" + pf_bool_s(keep_locked) + "}"
 }
 
 pub fn platform_lock_state_json(locked bool) str {
@@ -195,7 +225,9 @@ pub fn platform_lock_state_json(locked bool) str {
         if !locked {
             return pf_err("pin_required", "use /api/library/platform/lock/unlock with PIN")
         }
-        let _w int = write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(salt) + ",\"pin_hash\":" + json.encode(ph) + ",\"locked\":true}")
+        if write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(salt) + ",\"pin_hash\":" + json.encode(ph) + ",\"locked\":true}") != 0 {
+            return pf_err("persist_failed", "failed to persist lock state")
+        }
         return "{\"ok\":true,\"configured\":true,\"locked\":true}"
     } catch {
         return pf_err("corrupt_lock", "lock.json unreadable")
@@ -215,10 +247,15 @@ pub fn platform_lock_unlock_json(pin str) str {
             return pf_err("not_configured", "app lock PIN not configured")
         }
         let cand str = pf_sha256(salt + ":" + pin.trim())
+        if cand == "" {
+            return pf_err("hash_failed", "sha256 computation failed")
+        }
         if cand != ph {
             return pf_err("invalid_pin", "incorrect PIN")
         }
-        let _w int = write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(salt) + ",\"pin_hash\":" + json.encode(ph) + ",\"locked\":false}")
+        if write_with_backup(p, "{\"version\":1,\"salt\":" + json.encode(salt) + ",\"pin_hash\":" + json.encode(ph) + ",\"locked\":false}") != 0 {
+            return pf_err("persist_failed", "failed to persist unlock state")
+        }
         return "{\"ok\":true,\"configured\":true,\"locked\":false}"
     } catch {
         return pf_err("corrupt_lock", "lock.json unreadable")
@@ -241,8 +278,12 @@ pub fn platform_diag_get_json() str {
 }
 
 pub fn platform_diag_set_json(enabled bool) str {
-    let _md int = mkdirs(pf_root())
-    let _w int = write_with_backup(pf_diag_path(), "{\"version\":1,\"enabled\":" + pf_bool_s(enabled) + "}")
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
+    if write_with_backup(pf_diag_path(), "{\"version\":1,\"enabled\":" + pf_bool_s(enabled) + "}") != 0 {
+        return pf_err("persist_failed", "failed to persist diagnostics setting")
+    }
     return "{\"ok\":true,\"enabled\":" + pf_bool_s(enabled) + ",\"zero_network\":true}"
 }
 
@@ -261,15 +302,20 @@ pub fn platform_diag_preview_json() str {
             try { hc = pr.high_contrast == true } catch { }
             try { rm = pr.reduced_motion == true } catch { }
         }
-    } catch { }
+    } catch {
+        return pf_err("corrupt_platform_prefs", "platform prefs unreadable")
+    }
+    let braw str = books_json()
+    if braw == "" {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
     var bcnt int = 0
     try {
-        let braw str = books_json()
-        if braw != "" {
-            let bd = json.parse(braw)
-            for _b in bd.books { bcnt = bcnt + 1 }
-        }
-    } catch { }
+        let bd = json.parse(braw)
+        for _b in bd.books { bcnt = bcnt + 1 }
+    } catch {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
     var pld str = "{\"app_version\":\"0.6.0-r21\",\"platform\":\"windows\",\"locale\":" + json.encode(loc)
     pld = pld + ",\"eink_mode\":" + pf_bool_s(eink)
     pld = pld + ",\"high_contrast\":" + pf_bool_s(hc)
@@ -284,7 +330,9 @@ pub fn platform_session_claim_json(book_id str, window_id str) str {
     if bid == "" || wid == "" {
         return pf_err("invalid_session_claim", "book_id and window_id required")
     }
-    let _md int = mkdirs(pf_root())
+    if mkdirs(pf_root()) != 0 {
+        return pf_err("persist_failed", "failed to create platform-v1 dir")
+    }
     let p str = pf_win_path()
     var next_ep int = 1
     var items str = ""
@@ -294,8 +342,10 @@ pub fn platform_session_claim_json(book_id str, window_id str) str {
         try {
             let d = json.parse(fs.read_text(p))
             for it in d.sessions {
-                var cep int = 0
-                try { cep = it.window_epoch } catch { }
+                let cep int = pf_parse_pos_int("" + it.window_epoch)
+                if cep <= 0 {
+                    return pf_err("corrupt_window_sessions", "malformed window_epoch")
+                }
                 if n > 0 { items = items + "," }
                 if ("" + it.book_id) == bid {
                     next_ep = cep + 1
@@ -314,22 +364,34 @@ pub fn platform_session_claim_json(book_id str, window_id str) str {
         if n > 0 { items = items + "," }
         items = items + "{\"book_id\":" + json.encode(bid) + ",\"window_id\":" + json.encode(wid) + ",\"window_epoch\":" + next_ep.to_string() + "}"
     }
-    let _w int = write_with_backup(p, "{\"version\":1,\"sessions\":[" + items + "]}")
+    if write_with_backup(p, "{\"version\":1,\"sessions\":[" + items + "]}") != 0 {
+        return pf_err("persist_failed", "failed to persist window session")
+    }
     return "{\"ok\":true,\"book_id\":" + json.encode(bid) + ",\"window_id\":" + json.encode(wid) + ",\"window_epoch\":" + next_ep.to_string() + "}"
 }
 
 pub fn platform_session_save_progress_json(book_id str, window_id str, window_epoch int, payload str, para_text str) str {
     let bid str = book_id.trim()
+    let wid str = window_id.trim()
+    if bid == "" || wid == "" {
+        return pf_err("invalid_session_claim", "book_id and window_id required")
+    }
+    if window_epoch < 0 {
+        return pf_err("invalid_session_epoch", "window_epoch must be non-negative")
+    }
     let p str = pf_win_path()
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
             for it in d.sessions {
                 if ("" + it.book_id) == bid {
-                    var cur_ep int = 0
-                    try { cur_ep = it.window_epoch } catch { }
-                    if window_epoch < cur_ep {
-                        return pf_err("stale_window_session", "rejected late progress write from older window session")
+                    let cur_ep int = pf_parse_pos_int("" + it.window_epoch)
+                    if cur_ep <= 0 {
+                        return pf_err("corrupt_window_sessions", "malformed window_epoch")
+                    }
+                    let cur_wid str = "" + it.window_id
+                    if window_epoch <= 0 || window_epoch < cur_ep || (window_epoch == cur_ep && wid != cur_wid) {
+                        return pf_err("stale_window_session", "rejected late or mismatched window progress write")
                     }
                 }
             }
@@ -349,24 +411,27 @@ pub fn platform_open_with_json(path str) str {
 }
 
 pub fn platform_offline_manifest_json() str {
+    let braw str = books_json()
+    if braw == "" {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
     var b_items str = ""
     var n int = 0
     try {
-        let braw str = books_json()
-        if braw != "" {
-            let bd = json.parse(braw)
-            for bk in bd.books {
-                let bid str = "" + bk.book_id
-                let tit str = "" + bk.title
-                let mp str = "" + bk.managed_path
-                var avail bool = false
-                if mp != "" && fs.exists(mp) { avail = true }
-                if n > 0 { b_items = b_items + "," }
-                b_items = b_items + "{\"book_id\":" + json.encode(bid) + ",\"title\":" + json.encode(tit) + ",\"available_offline\":" + pf_bool_s(avail) + "}"
-                n = n + 1
-            }
+        let bd = json.parse(braw)
+        for bk in bd.books {
+            let bid str = "" + bk.book_id
+            let tit str = "" + bk.title
+            let mp str = "" + bk.managed_path
+            var avail bool = false
+            if mp != "" && fs.exists(mp) { avail = true }
+            if n > 0 { b_items = b_items + "," }
+            b_items = b_items + "{\"book_id\":" + json.encode(bid) + ",\"title\":" + json.encode(tit) + ",\"available_offline\":" + pf_bool_s(avail) + "}"
+            n = n + 1
         }
-    } catch { }
+    } catch {
+        return pf_err("corrupt_library", "books catalog unreadable")
+    }
     let static_assets str = "[\"index.html\",\"/api/reader/asset/native-host.html\",\"/api/reader/asset/engine-adapter.js\",\"/api/reader/asset/pdf-host.js\"]"
     return "{\"ok\":true,\"app_version\":\"0.6.0-r21\",\"exclude_prefixes\":[\"/api/\"],\"static_assets\":" + static_assets + ",\"books\":[" + b_items + "]}"
 }

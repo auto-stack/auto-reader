@@ -387,7 +387,13 @@ widget bookshelf {
                                 text f"匹配 ${.store.visible_n} 本 · 全部 ${.store.lib_total} 本" { style: "text-xs text-muted-foreground" }
                             }
                         }
-                        text "本机可读" { style: "text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60" }
+                        if .store.offline_total_n > 0 && .store.offline_ready_n == .store.offline_total_n {
+                            text f"本机可读 (${.store.offline_ready_n}/${.store.offline_total_n})" { style: "text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60" }
+                        } else if .store.offline_total_n > 0 {
+                            text f"本机可读 ${.store.offline_ready_n}/${.store.offline_total_n}（部分缺失）" { style: "text-[11px] px-2 py-0.5 rounded-full bg-destructive/10 text-destructive border border-destructive/40" }
+                        } else {
+                            text "本机可读" { style: "text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60" }
+                        }
                     }
                 }
                 row {

@@ -338,6 +338,13 @@ fn library_json_input(text str) str {
 /// .value 致 undefined——T-03 实测），故用 rid。
 /// READER-002：layout/theme 为可选枚举（SD-02）；缺省串为空时不写键
 /// （旧存储形态兼容，后端按缺位处理）。
+fn r21_save_progress(bid str, wid str, ep int, pl str, pt str) str {
+    if ep > 0 && wid != "" {
+        return Http.post_json("/api/library/platform/session/save-progress", json.from_value({ book_id: bid, window_id: wid, window_epoch: ep, payload: pl, para_text: pt }))
+    }
+    return Http.post_json("/api/library/progress", json.from_value({ book_id: bid, payload: pl, para_text: pt }))
+}
+
 fn real_payload(rid str, ch int, para int, ph str, font str, line str, lay str, thm str) str {
     var payload str = "{\"book_id\":\""
     payload = payload + rid
@@ -3600,6 +3607,7 @@ widget reading_page {
             .chapter_num = router.param("ch").to_int()
             .SyCfLoad()
             try {
+                .pf_win_id = "win-" + ("" + Time.now_ms())
                 let pfc = json.parse(unwrap_resp(Http.post_json("/api/library/platform/session/claim", json.from_value({ book_id: .route_id, window_id: .pf_win_id }))))
                 if pfc.ok == true {
                     try { .pf_win_epoch = pfc.window_epoch } catch { }
@@ -5299,7 +5307,7 @@ widget reading_page {
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                         var save_ok bool = false
                         try {
-                            let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
+                            let resp str = r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, "")
                             if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                                 save_ok = true
                             }
@@ -5352,7 +5360,7 @@ widget reading_page {
                     let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                     var save_ok bool = false
                     try {
-                        let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
+                        let resp str = r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, "")
                         if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
@@ -5404,7 +5412,7 @@ widget reading_page {
                     let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, para_hash(.cur_para_text), .font_size, .line_height, .layout, .theme)
                     var save_ok bool = false
                     try {
-                        let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: "" }))
+                        let resp str = r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, "")
                         if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                             save_ok = true
                         }
@@ -5440,7 +5448,7 @@ widget reading_page {
             let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
             var save_ok bool = false
             try {
-                let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                let resp str = r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, .cur_para_text)
                 if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                     save_ok = true
                 }
@@ -5673,7 +5681,7 @@ widget reading_page {
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 var save_ok bool = false
                 try {
-                    let resp str = Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                    let resp str = r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, .cur_para_text)
                     if unwrap_resp(resp).find("\"ok\":true") >= 0 {
                         save_ok = true
                     }
@@ -5768,7 +5776,7 @@ widget reading_page {
                 let ph str = para_hash(.cur_para_text)
                 let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                 try {
-                    Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                    r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, .cur_para_text)
                 } catch { }
             } else {
                 .restored_note = "目标段在本章不存在（内容可能已变化）"
@@ -5823,7 +5831,7 @@ widget reading_page {
                         let ph str = para_hash(.cur_para_text)
                         let pl str = real_payload(.route_id, .chapter_num, .cur_paragraph, ph, .font_size, .line_height, .layout, .theme)
                         try {
-                            Http.post_json("/api/library/progress", json.from_value({ book_id: .route_id, payload: pl, para_text: .cur_para_text }))
+                            r21_save_progress(.route_id, .pf_win_id, .pf_win_epoch, pl, .cur_para_text)
                         } catch { }
                     } else {
                         .restored_note = "链接目标段在本章不存在（内容可能已变化）"

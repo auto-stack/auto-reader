@@ -2,6 +2,7 @@
 // PLAN-684 F-5：字号 + 行距真实写入 storage；快捷键经 /api/reader/keybindings
 // 后端校验持久化，冲突拒绝或显式交换替换，支持单项/全部还原与启动续读开关。
 use stylekit.styles: caption_text
+use store: BooksStore
 use libview: unwrap_resp, esc_json
 use.web playAssistAudioUrl from "src/front/ports/audio_player.at"
 
@@ -140,7 +141,7 @@ fn sd_voice_label_of(rows List, vid str) str {
     return ""
 }
 widget settings {
-    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep, BkZipPath(str), BkTargetDir(str), BkCreate, BkPreflight, BkRestore, BkRootRefresh, BkMigratePreview, BkMigrateConfirm, BkCacheScan, BkCacheClear, PfRefresh, PfToggle(str), PfLocale(str), PfPinInput(str), PfSetPin, PfLockNow, PfClearPin, PfDiagToggle, PfDiagPreview, PfUpdateCheck(bool) }
+    msg { Init, SetFont(str), SetLineHeight(str), KbRebind(str), KbPickKey(str), KbCancel, KbReplace, KbResetAll, KbResetOne(str), ResumeToggle, SdLoadAll, SdPathInput(str), SdFmtCycle, SdImportDict, SdToggleDict(str, int), SdRemoveDict(str), SdNetMasterToggle, SdFreeDictToggle, SdMmToggle, SdLoopToggle, SdConsentWord(str), SdPrevProv(str), SdConsentPreview, SdOnlySelToggle, SdConsentAllow, SdConsentCancel, SdTestGrantLookup, SdTrProvPick(str), SdCoBase(str), SdCoModel(str), SdSaveCustomTr, SdQuotaReset, SdKeepOriginal, SdVoicePick(str, str), SdVoiceTest, SdVoiceRate, SdVoiceSleep, BkZipPath(str), BkTargetDir(str), BkCreate, BkPreflight, BkRestore, BkRootRefresh, BkMigratePreview, BkMigrateConfirm, BkCacheScan, BkCacheClear, PfRefresh, PfToggle(str), PfLocale(str), PfPinInput(str), PfCurPinInput(str), PfSetPin, PfLockNow, PfClearPin, PfDiagToggle, PfDiagPreview, PfUpdateCheck(bool) }
 
     model {
         var font_size str = "medium"
@@ -244,6 +245,15 @@ widget settings {
         var pf_sr bool = false
         var pf_locale str = "zh-CN"
         var pf_pin str = ""
+        var pf_cur_pin str = ""
+        var pf_keep_awake bool = false
+        var pf_status_bar bool = true
+        var pf_sa_top int = 0
+        var pf_sa_bottom int = 0
+        var pf_sa_left int = 0
+        var pf_sa_right int = 0
+        var pf_prefs_err str = ""
+        var pf_diag_err str = ""
         var pf_lock_configured bool = false
         var pf_lock_status str = "未设置应用锁"
         var pf_diag_on bool = false
@@ -1257,6 +1267,9 @@ widget settings {
                             text "العربية (RTL)" {}
                         }
                     }
+                    if .pf_prefs_err != "" {
+                        text .pf_prefs_err { style: "text-xs text-destructive" }
+                    }
                 }
                 col {
                     id: "applock-panel"
@@ -1269,6 +1282,12 @@ widget settings {
                             oninput: .PfPinInput
                             placeholder: "输入 4 位数字 PIN"
                             style: "w-44 px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                        }
+                        input {
+                            value: .pf_cur_pin
+                            oninput: .PfCurPinInput
+                            placeholder: "当前 PIN（修改/清除时填）"
+                            style: "w-48 px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
                         }
                         button {
                             onclick: .PfSetPin
@@ -1322,6 +1341,9 @@ widget settings {
                     }
                     if .pf_diag_preview != "" {
                         text .pf_diag_preview { style: "text-xs font-mono text-muted-foreground break-all p-2 rounded bg-muted/40 border border-border/60" }
+                    }
+                    if .pf_diag_err != "" {
+                        text .pf_diag_err { style: "text-xs text-destructive" }
                     }
                 }
             }
@@ -2221,6 +2243,13 @@ widget settings {
                     .pf_rm = pr.reduced_motion == true
                     .pf_sr = pr.screen_reader_hints == true
                     try { .pf_locale = "" + pr.locale } catch { }
+                    try { .pf_keep_awake = pr.keep_awake == true } catch { }
+                    try { .pf_status_bar = pr.always_show_status_bar == true } catch { }
+                    try { .pf_sa_top = pr.safe_area_top } catch { }
+                    try { .pf_sa_bottom = pr.safe_area_bottom } catch { }
+                    try { .pf_sa_left = pr.safe_area_left } catch { }
+                    try { .pf_sa_right = pr.safe_area_right } catch { }
+                    .pf_prefs_err = ""
                 }
             } catch { }
             try {
@@ -2236,70 +2265,125 @@ widget settings {
             } catch { }
         }
         .PfToggle(k str) -> {
-            if k == "eink" { .pf_eink = !.pf_eink }
-            if k == "hc" { .pf_hc = !.pf_hc }
-            if k == "rm" { .pf_rm = !.pf_rm }
-            if k == "sr" { .pf_sr = !.pf_sr }
+            var n_eink bool = .pf_eink
+            var n_hc bool = .pf_hc
+            var n_rm bool = .pf_rm
+            var n_sr bool = .pf_sr
+            if k == "eink" { n_eink = !.pf_eink }
+            if k == "hc" { n_hc = !.pf_hc }
+            if k == "rm" { n_rm = !.pf_rm }
+            if k == "sr" { n_sr = !.pf_sr }
             try {
-                let _r = Http.post_json("/api/library/platform/prefs", json.from_value({
-                    eink_mode: .pf_eink, high_contrast: .pf_hc, reduced_motion: .pf_rm,
-                    screen_reader_hints: .pf_sr, locale: .pf_locale,
-                    keep_awake: false, always_show_status_bar: true,
-                    safe_area_top: 0, safe_area_bottom: 0, safe_area_left: 0, safe_area_right: 0
-                }))
-            } catch { }
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/prefs", json.from_value({
+                    eink_mode: n_eink, high_contrast: n_hc, reduced_motion: n_rm,
+                    screen_reader_hints: n_sr, locale: .pf_locale,
+                    keep_awake: .pf_keep_awake, always_show_status_bar: .pf_status_bar,
+                    safe_area_top: .pf_sa_top, safe_area_bottom: .pf_sa_bottom,
+                    safe_area_left: .pf_sa_left, safe_area_right: .pf_sa_right
+                }))))
+                if r.ok == true {
+                    .pf_eink = r.eink_mode == true
+                    .pf_hc = r.high_contrast == true
+                    .pf_rm = r.reduced_motion == true
+                    .pf_sr = r.screen_reader_hints == true
+                    try { .pf_locale = "" + r.locale } catch { }
+                    try { .pf_keep_awake = r.keep_awake == true } catch { }
+                    try { .pf_status_bar = r.always_show_status_bar == true } catch { }
+                    try { .pf_sa_top = r.safe_area_top } catch { }
+                    try { .pf_sa_bottom = r.safe_area_bottom } catch { }
+                    try { .pf_sa_left = r.safe_area_left } catch { }
+                    try { .pf_sa_right = r.safe_area_right } catch { }
+                    .pf_prefs_err = ""
+                } else {
+                    .pf_prefs_err = "保存失败：" + ("" + r.code)
+                }
+            } catch {
+                .pf_prefs_err = "保存失败：网络或解析错误"
+            }
         }
         .PfLocale(loc str) -> {
-            .pf_locale = loc
             try {
-                let _r = Http.post_json("/api/library/platform/prefs", json.from_value({
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/prefs", json.from_value({
                     eink_mode: .pf_eink, high_contrast: .pf_hc, reduced_motion: .pf_rm,
-                    screen_reader_hints: .pf_sr, locale: .pf_locale,
-                    keep_awake: false, always_show_status_bar: true,
-                    safe_area_top: 0, safe_area_bottom: 0, safe_area_left: 0, safe_area_right: 0
-                }))
-            } catch { }
+                    screen_reader_hints: .pf_sr, locale: loc,
+                    keep_awake: .pf_keep_awake, always_show_status_bar: .pf_status_bar,
+                    safe_area_top: .pf_sa_top, safe_area_bottom: .pf_sa_bottom,
+                    safe_area_left: .pf_sa_left, safe_area_right: .pf_sa_right
+                }))))
+                if r.ok == true {
+                    try { .pf_locale = "" + r.locale } catch { }
+                    try { .pf_keep_awake = r.keep_awake == true } catch { }
+                    try { .pf_status_bar = r.always_show_status_bar == true } catch { }
+                    try { .pf_sa_top = r.safe_area_top } catch { }
+                    try { .pf_sa_bottom = r.safe_area_bottom } catch { }
+                    try { .pf_sa_left = r.safe_area_left } catch { }
+                    try { .pf_sa_right = r.safe_area_right } catch { }
+                    .pf_prefs_err = ""
+                } else {
+                    .pf_prefs_err = "语言切换失败：" + ("" + r.code)
+                }
+            } catch {
+                .pf_prefs_err = "语言切换失败：网络或解析错误"
+            }
         }
         .PfPinInput(v str) -> { .pf_pin = v }
+        .PfCurPinInput(v str) -> { .pf_cur_pin = v }
         .PfSetPin -> {
             try {
-                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/set", json.from_value({ pin: .pf_pin, current_pin: "" }))))
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/set", json.from_value({ pin: .pf_pin, current_pin: .pf_cur_pin }))))
                 if r.ok == true {
                     .pf_lock_configured = true
                     .pf_lock_status = "已设置 4 位 PIN（未锁定）"
                     .pf_pin = ""
+                    .pf_cur_pin = ""
                 } else {
                     .pf_lock_status = "设置失败：" + ("" + r.code)
                 }
-            } catch { }
+            } catch {
+                .pf_lock_status = "设置失败：网络或解析错误"
+            }
         }
         .PfLockNow -> {
             try {
                 let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/state", json.from_value({ locked: true }))))
                 if r.ok == true {
-                    .pf_lock_status = "已锁定（重新载入即进入锁屏）"
+                    .pf_lock_status = "已锁定"
+                    store.SetAppLocked(true)
                 } else {
                     .pf_lock_status = "无法锁定：" + ("" + r.code)
                 }
-            } catch { }
+            } catch {
+                .pf_lock_status = "无法锁定：网络或解析错误"
+            }
         }
         .PfClearPin -> {
             try {
-                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/set", json.from_value({ pin: "", current_pin: .pf_pin }))))
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/lock/set", json.from_value({ pin: "", current_pin: .pf_cur_pin }))))
                 if r.ok == true {
                     .pf_lock_configured = false
                     .pf_lock_status = "已清除应用锁"
                     .pf_pin = ""
+                    .pf_cur_pin = ""
                 } else {
                     .pf_lock_status = "清除失败：" + ("" + r.code)
                 }
-            } catch { }
+            } catch {
+                .pf_lock_status = "清除失败：网络或解析错误"
+            }
         }
         .PfDiagToggle -> {
-            .pf_diag_on = !.pf_diag_on
+            let next_on bool = !.pf_diag_on
             try {
-                let _r = Http.post_json("/api/library/platform/diagnostics", json.from_value({ enabled: .pf_diag_on }))
-            } catch { }
+                let r = json.parse(unwrap_resp(Http.post_json("/api/library/platform/diagnostics", json.from_value({ enabled: next_on }))))
+                if r.ok == true {
+                    .pf_diag_on = r.enabled == true
+                    .pf_diag_err = ""
+                } else {
+                    .pf_diag_err = "诊断设置保存失败：" + ("" + r.code)
+                }
+            } catch {
+                .pf_diag_err = "诊断设置保存失败：网络或解析错误"
+            }
         }
         .PfDiagPreview -> {
             try {

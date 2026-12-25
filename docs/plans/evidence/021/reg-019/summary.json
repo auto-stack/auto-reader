@@ -2,13 +2,13 @@
   "plan": "READER-019",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-021\\build\\s01-delivery.json",
-  "inputs_sha256": "94d4baa6703d9a7c97ea89db58f8ba3bbf697c8cc9503c5829b21ee15b7ee8da",
-  "backend_sha256": "352c4b0d798b48eaceb59a1d77f402d48fe9b11dda9d19765722fc7b2ea0b1cb",
+  "inputs_sha256": "17da178dac598d5e9920917238681936bd812e74eb82fe7a92336dc8f8452a84",
+  "backend_sha256": "181229d8fb5cfc46bcb0f437c2d372ae3eecd5cd6a74094f7a65e1d43b6e7d7d",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 0.652,
+      "elapsed_s": 0.657,
       "detail": {
         "checked": [
           "same-name-distinct-books",
@@ -27,7 +27,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 0.84,
+      "elapsed_s": 0.886,
       "detail": {
         "checked": [
           "basic-auth-401",
@@ -46,7 +46,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 1.263,
+      "elapsed_s": 1.228,
       "detail": {
         "checked": [
           "web-preview-3ch",
@@ -61,7 +61,7 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 0.956,
+      "elapsed_s": 0.993,
       "detail": {
         "checked": [
           "localsend-reject-zero-import",
@@ -74,7 +74,7 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.682,
+      "elapsed_s": 0.796,
       "detail": {
         "checked": [
           "mixed-lib-backup-zip-2-autodown-revs",
@@ -93,7 +93,7 @@
     {
       "case": "V-05b",
       "ok": true,
-      "elapsed_s": 0.206,
+      "elapsed_s": 0.19,
       "detail": {
         "checked": [
           "reject-active-root",
@@ -110,7 +110,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 0.457,
+      "elapsed_s": 0.524,
       "detail": {
         "checked": [
           "env-override-refuses-fake-migration",
@@ -123,7 +123,7 @@
     {
       "case": "V-06b",
       "ok": true,
-      "elapsed_s": 3.393,
+      "elapsed_s": 3.398,
       "detail": {
         "checked": [
           "sources-panel-desktop",
@@ -147,7 +147,7 @@
     {
       "case": "V-06d",
       "ok": true,
-      "elapsed_s": 1.657,
+      "elapsed_s": 1.718,
       "detail": {
         "checked": [
           "ui-folder-import-reloads-bookshelf-without-refresh",
@@ -158,7 +158,7 @@
       }
     }
   ],
-  "total_elapsed_s": 10.106,
+  "total_elapsed_s": 10.39,
   "all_ok": true,
   "date": "2026-12-26"
 }
