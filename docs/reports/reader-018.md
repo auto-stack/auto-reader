@@ -217,3 +217,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 新 V-04c（3 本 md 缩库）：API 建 old highlight（quote `Fixture book 0001.`）→ Vue 注释抽屉「编辑」→ 摘录改 `no-such-quote-xyz` 点「另存新范围（替代旧锚）」→ 断言「旧锚保留」且 API 仍 1 条 old_id/quote 原样；改回合法 `Fixture book 0001` 再点替代 → 断言「已另存新范围」、仍 1 条但 new id ≠ old_id、quote 更新、comment/occ 保持、old id 撤下；pageerrors[]；截图 `docs/plans/evidence/018/gate-prelim-r30/v04c-range-replaced.png`。
 - gate-run38（profile vue）**15/15 PASS**：V-01 4.039s、V-01b 1.524s、V-01c 2.651s、V-01d 5.065s、V-02 4.015s、V-03 6.035s、V-03b 4.338s、V-04 2.924s、V-04b 5.048s、V-04c 4.369s、V-05 1.984s、V-05b 3.537s、V-06 1.792s、V-06b 1.699s、V-07 4.499s，总 53.519s；summary `docs/plans/evidence/018/gate-prelim-r30/`。
 - 仍 partial：仅支持同章同段 quote/occurrence 调整，无章/段移动 UI 和真实鼠标拖选；无失败后自动清理未核验 new/多步取消确认。r1 #3 / AC-03 未闭合，其余 r1 findings 保持开放。
+
+## 31. 第 56 轮修订：range-edit 支持章/段输入（V-04c 扩展，union pending）
+
+- reading_page 增 `ann_orig_ch/ann_orig_pi`、`ann_ch_input/ann_pi_input` 与 `.AnnRangeChInput/.AnnRangePiInput`；编辑态对话框显示「替代范围：章 / 段」inputs（placeholder 章/段）。AnnReplaceRange 校验章≥1/段≥0，范围未变比较扩为 quote+occ+ch+pi，create 与 GET 回读核验都使用新 ch/pi。
+- scratch Vue smoke（bundle 经 light rebuild 成功）：invalid quote 仍保留 old_id；同段合法替换产生新 id；再次编辑把段改 1/quote 改 `original` 点替代 → 产生另一 new id（异于前 new/old），API 仍 1 条，quote original/para_idx 1/chapter 1/comment/occ 保留，pageerrors[]。证据 `docs/plans/evidence/018/t04-range-replace-smoke/`。
+- V-04c leaf 扩展同一步骤：单叶 `--case V-04c` PASS 4.725s（`docs/plans/evidence/018/v04c-cross-para-try2/summary.json`）。但当时外部 rustc/cargo 占用 3–5，连续 5 次 ≤60s 边界等待仍 busy，**统一 gate-run39 未启动**；最新完整 gate 仍为改动前的 gate-run38。
+- 仍 partial：无真实鼠标拖选；create→verify→delete 是跨 HTTP 调用非事务；r1 #3 / AC-03 未闭合。
