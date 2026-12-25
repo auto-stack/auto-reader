@@ -840,6 +840,12 @@ def case_v01i(ctx):
         cat9 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat9.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
         assert call(base, '/api/library/catalog')['catalog']['prefs']['sort_by'] == 'author'
+        badpref = call(base, '/api/library/catalog/prefs', {
+            'view_mode': 'grid', 'sort_by': 'unknown_sort', 'asc': True, 'filter_status': 'all',
+            'filter_format': 'pdf', 'filter_group': '', 'query': ''})
+        assert badpref.get('ok') is False, badpref
+        afterbad = call(base, '/api/library/catalog')['catalog']['prefs']
+        assert afterbad['sort_by'] == 'author' and afterbad['filter_format'] == 'pdf', afterbad
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
@@ -858,6 +864,7 @@ def case_v01i(ctx):
                         "fault-schema-incomplete-snapshot-entry-refused",
                         "retry-after-schema-incomplete-snapshot-repair-restores",
                         "advanced-prefs-restore-success",
+                        "invalid-prefs-api-rejected-prefs-unchanged",
                         "cold-restart-entry-and-cover-persisted"]}
 
 
