@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 77 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run58（23/23，77.542s；含 V-05c live Notes UI 冲突→Rebase→Submit 解决）。此前 gate-run57（23/23，75.407s；含 empty/absent trash snapshot 拒绝/重试）与 r4 focused replay（23/23，83.898s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`、`r2.md`、`r3.md`、`r4.md`）；r4 的 trash snapshot empty/absent 语义缺口已在 §51 修复并 gate 覆盖；V-05c 冲突 Rebase+Submit 已进 gate。修复见 §19–§52；仍未修的 findings 见 §19/§25/r2/r3/r4。**不是最终验收报告。**
+> **最新速览（第 78 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run59（23/23，79.542s；含 V-01i 结构化 pending 检测与 whitespace/reordered removed-log 绕过回归）。此前 gate-run58（23/23，77.542s；V-05c Notes 冲突 UI）与 r5 focused replay（23/23，71.063s）为上一 pass；另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI 随机端口 5060 `ERR_UNSAFE_PORT` 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r5.md`）；r4 的 trash snapshot empty/absent 缺口已 §51 修复；r5 的 whitespace/reordered removed-log pending 绕过已在本轮 §53 修复并 gate 回归；V-05c 冲突 Rebase+Submit 已进 gate。修复见 §19–§53；仍未修的 findings 见 §19/§25/r2–r5。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -359,3 +359,16 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-05c 扩：搜索命中打开正文==`gate ui search note` 后取 note 当前 rev，API 外部更新正文为 `external edit: server truth`；等 1600ms（UI 感知外部修订）→ fill `FP body`=`CONFLICT DRAFT keep me` 触发 draft autosave → 断言页面出现 `Conflict` 与服务器正文、textarea 草稿保留 → 点 Rebase → 等 500ms → Submit → 轮询 note/get 直到 body==draft；截图 `v05c-notes-conflict-resolved.png`。首跑不等待 1600ms 未出现 Conflict（测试时序，8s 超时）；加等待后单叶 PASS 6.794s。
 - gate-run58（profile vue）**23/23 PASS**：V-01 4.149s、V-01b 1.067s、V-01c 2.163s、V-01d 4.455s、V-01e 3.767s、V-01f 2.949s、V-01g 3.188s、V-01h 2.797s、V-01i 1.668s、V-01j 3.522s、V-02 3.890s、V-03 4.752s、V-03b 4.035s、V-04 2.373s、V-04b 4.219s、V-04c 4.527s、V-05 1.858s、V-05b 3.069s、V-05c 7.415s、V-06 1.577s、V-06b 1.246s、V-06c 4.688s、V-07 4.168s，总 77.542s；summary `docs/plans/evidence/018/gate-prelim-r48/`。
 - r1 #10 的冲突展示/服务器正文/草稿保留/Rebase+Submit 已 gate 覆盖；仍缺 Notes UI 多页签重排/切换（scratch）、权限撤销、在途保存/迟到回执、Jade 授权引用；其他 findings 仍开放。
+
+## 53. 第 78 轮：独立 r5 focused re-review（A partial，新 whitespace pending 绕过）
+
+- reviewer-018-r5（独立只读，reviewed_commit `67386ec…`）fresh replay **23/23 PASS, 71.063s**（V-01i 1.463s，V-05c 6.834s）；文档 `docs/reviews/reader-018-r5.md`，证据 `docs/plans/evidence/018/review-r5/summary.json`。final 仍 needs_fix。
+- A PARTIAL：新绕过为 removed-log 行是合法 JSON 但带空格/重排键时，raw pending 子串漏检 → 空 snapshot restore 仍 ok:true/catalog 缺失。B VALIDATED：V-05c 冲突是真实 stale-rev 冲突（外部 note/update 当前 rev→等1600ms→fill draft→Conflict+server body→draft保留→Rebase+Submit→note/get body=draft）；截图是 resolved Saved 无 antecedent Conflict 截图；V-05c 7.415s/6.834s 接近 10s，try6 no-wait fail scratch 12.395s 未入库。C 描述性 perf 未变/无 SLA。D manifest/binary/run58/screenshot 对应验证；"r4 gap closed" 需限定 canonical removed-log。
+- r5 仍开放：Jade prerequisite、unique provenance、PNG/QR/OS、online metadata、advanced search、vm/AV、Notes multi-tab/revoke/in-flight/late receipts、range-edit transaction、sort/undo acceptance。
+
+## 54. 第 78 轮修订：结构化 removed-log pending 检测 + V-01i whitespace/reordered 回归
+
+- `db.library_restore` 的 pending 检测改为 `removed.jsonl` 逐行 trim → `json.parse` → `"" + e.book_id == id`（不依赖 raw 子串，接受合法 whitespace/键重排）；json parse 合法即可，语法非法由后续 restore_book fail-closed。
+- V-01i fault5：DELETE 后把 removed 行 key 逆序并用 `json.dumps(... separators=(', ', ': '))` 写空格 JSON，trash 写成紧凑空；restore 必须 ok:false 'snapshot missing'、书 hidden、catalog 无 target；写回 goodtrash → retry ok、entry==target_entry/封面字节一致、trash 清 target。单叶 PASS 1.901s。
+- light rebuild+cargo build（binary sha 12015cc3…）；gate-run59（profile vue）**23/23 PASS**：V-01 4.214s、V-01b 0.892s、V-01c 2.024s、V-01d 4.253s、V-01e 3.400s、V-01f 3.373s、V-01g 3.208s、V-01h 3.170s、V-01i 1.890s、V-01j 4.003s、V-02 3.752s、V-03 5.006s、V-03b 3.796s、V-04 2.481s、V-04b 4.501s、V-04c 4.626s、V-05 1.747s、V-05b 3.252s、V-05c 7.374s、V-06 1.717s、V-06b 1.563s、V-06c 4.950s、V-07 4.350s，总 79.542s；summary `docs/plans/evidence/018/gate-prelim-r49/`。
+- r5 A 绕过已 gate 回归；残余 pretty-printed 合法 trash raw-shape 拒绝；V-05c 接近 10s 上限仍需关注；其它 findings 未修。
