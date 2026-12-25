@@ -147,3 +147,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 独立 reviewer-018-r1 对 `bfbba2ef8ba316fcc7c13f6fc22d1b17e6840ba8` 给出 final verdict **needs_fix**（AC-01～05 均 FAIL/partial；Jade 前置阻塞；详见 `docs/reviews/reader-018-r1.md`）。重跑已提交 gate：12/12 PASS 44.011s。
 - 首轮修复（`49bb367`）：删除 V-06b duplicate/dead return + 虚假 checked 标签；V-05b 现在真重启 Notes 服务（terminate→重开同 NOTES_DATA_DIR/新端口→health→新 Backend）并冷读同一 nid revised body 成功。gate-run25（profile vue）12/12 PASS：V-01 4.537s、V-01b 4.774s、V-02 4.012s、V-03 5.798s、V-03b 5.391s、V-04 2.687s、V-04b 4.325s、V-05 1.771s、V-05b 3.202s、V-06 1.773s、V-06b 1.614s、V-07 4.102s，总 43.986s；summary `docs/plans/evidence/018/gate-prelim-r21/`。
 - r1 其余 findings 未修：Jade、授权 Notes 搜索、range-edit 工作流、同名书/错书加强、PNG/QR、在线元数据、全序 oracle/撤销、高级搜索、vm AV、多歧义 UI 累积。当前仍需再次修订/复审。
+
+## 20. 第 41 轮修订：V-05b 授权 Notes 检索 + V-01b 计时
+
+- V-05b 真 Notes 服务上增 `/api/fp/note/search`：query `gate live` 空 book_ids → ok:true total≥1 且 items 含 nid；无命中 query → ok:true total=0；book_ids_json=[bid2]（未授权）→ ok:false 或 total=0 零泄露。这回应 r1 finding #2 的部分证据（授权 Notes 搜索经真服务）。
+- V-01b 把 fixture 先筛为 80 书（40 reading），再验 exclusive 分配；计时抖动仍大（上轮 1.705s，本轮 9.169s 仍 PASS）。
+- gate-run28（profile vue）12/12 PASS：V-01 5.334s、V-01b 9.169s、V-02 5.805s、V-03 7.200s、V-03b 4.372s、V-04 2.647s、V-04b 4.623s、V-05 2.365s、V-05b 3.994s、V-06 2.080s、V-06b 1.854s、V-07 4.313s，总 53.756s；summary `docs/plans/evidence/018/gate-prelim-r22/`。
+- 仍缺：主 `search_all_json` 仅原文索引，Notes UI 搜索仍 scratch；r1 其余 findings 保持未修，不宣称 AC-02 闭合。
