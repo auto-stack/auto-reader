@@ -196,6 +196,10 @@ def case_v01b(ctx):
     work, books, cat = prepare_library(ctx, 'v01b')
     inp = ctx['inputs']
     status = {e['book_id']: e['status'] for e in cat['books']}
+    keep = ([b_['book_id'] for b_ in books if status[b_['book_id']] == 'reading'][:40] +
+            [b_['book_id'] for b_ in books if status[b_['book_id']] != 'reading'][:40])
+    shrink_library(work, keep)
+    total = sum(1 for bid_ in keep if status[bid_] == 'reading')
     with h.Backend(inp, work, data_root=work / 'library') as b:
         base = b.base
 
@@ -203,7 +207,6 @@ def case_v01b(ctx):
             return call(base, '/api/library/shelves/op', {'payload': json.dumps(obj, ensure_ascii=False)})
 
         rule = {'op': 'or', 'children': [{'field': 'status', 'cmp': 'eq', 'value': 'reading'}]}
-        total = sum(1 for b_ in books if status[b_['book_id']] == 'reading')
         assert total > 0
         a = sop({'op': 'save_rule', 'shelf_id': '', 'name': '独占一', 'kind': 'exclusive', 'priority': 9, 'rule': rule})
         assert a.get('ok'), a
@@ -680,6 +683,13 @@ def case_v05b(ctx):
             assert upd.get('ok') is True, upd
             got = call(base, '/api/fp/note/get', {'note_id': nid})
             assert got.get('ok') is True and got['note']['body'] == 'gate live note revised'
+            srch = call(base, '/api/fp/note/search', {'query': 'gate live', 'book_ids_json': '', 'cursor': 0, 'limit': 50})
+            assert srch.get('ok') is True and srch.get('total', 0) >= 1, srch
+            assert any(it.get('note_id') == nid for it in srch.get('items', [])), srch
+            srch_none = call(base, '/api/fp/note/search', {'query': 'no-such-note-text-zz', 'book_ids_json': '', 'cursor': 0, 'limit': 50})
+            assert srch_none.get('ok') is True and srch_none.get('total', 0) == 0, srch_none
+            srch_denied = call(base, '/api/fp/note/search', {'query': 'gate live', 'book_ids_json': json.dumps([bid2]), 'cursor': 0, 'limit': 50})
+            assert srch_denied.get('ok') is False or srch_denied.get('total', 0) == 0, srch_denied
             # leave fenced book-scope: other book read/list remain denied
             l2 = call(base, '/api/fp/note/list', {'book_id': 'book:' + bid2, 'cursor': 0, 'limit': 100})
             assert l2.get('ok') is False or not l2.get('items'), l2
@@ -725,7 +735,8 @@ def case_v05b(ctx):
         logf.close()
     return {"checked": ["live-notes-health-notes.fpack/1", "scoped-capture-ok", "other-book-capture-permission-denied",
                         "list-by-book-has-live-note", "update-then-get", "other-book-list-empty-or-denied",
-                        "backend-cold-restart-note-body-persisted", "notes-service-restart-same-note-body-persisted"]}
+                        "backend-cold-restart-note-body-persisted", "notes-service-restart-same-note-body-persisted",
+                        "notes-search-authorised-hit", "notes-search-no-hit", "notes-search-other-book-denied"]}
 
 
 # ──────────────────────────────────────────────────────────── V-06
