@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 82 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run63（23/23，105.817s；含 V-01i schema-level valid_catalog snapshot-entry preflight 与 r6 B 回归；在重负载下 V-01e 9.197s、V-05c 8.306s 仍全 PASS）。此前 gate-run62（23/23，86.716s；V-05b policy 撤销→拒绝→恢复）与 gate-run61（23/23，84.824s；pretty trash 修复）为上一 pass；gate-run60 外部占用 V-06c timing-only 失败 summary 保留，后由 gate61 关闭。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI unsafe port 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused / r6 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r6.md`）；r6 B（schema-incomplete snapshot entry 绕过）已在本轮 §59 修复并 gate 回归。修复见 §19–§59；仍未修的 findings 见 §19/§25/r2–r6。**不是最终验收报告。**
+> **最新速览（第 83 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run64（23/23，90.679s；含 jsonx prefs enum 对齐与 V-01i 高级 prefs restore 回归，V-05c 7.700s）。此前 gate-run63（23/23，105.817s；schema-level valid_catalog snapshot-entry preflight）与 gate-run62（23/23，86.716s；V-05b policy 撤销→恢复）为上一 pass；gate-run60 外部占用 V-06c timing-only 失败 summary 保留，后由 gate61 关闭。另于占用=0 时记录 1000 书描述性性能测量（startup 0.2547s、cold/warm books 0.0792/0.0853s、view-extras 0.6584/0.9854s、index build 4.0212s、cold/warm search 0.5524/0.5573s、peak RSS 20.94MB；无 SLA/非 gate）。gate-run33/35 外部占用超时、gate-run52 StaticUI unsafe port 失败 summary 保留，修复后重跑通过。独立 r1 full / r2 focused / r3 focused / r4 focused / r5 focused / r6 focused / r7 focused 均 `needs_fix`（`docs/reviews/reader-018-r1.md`…`r7.md`）；r7 R7-1（valid_catalog prefs enum 误拒 advanced prefs 下有效 restore）已在本轮 §61 修复并 gate 回归。修复见 §19–§61；仍未修的 findings 见 §19/§25/r2–r7。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -402,3 +402,16 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - V-01i fault6：DELETE 后把 trash 写成 `{"version":1,"books":[{"book_id":target}]}`（syntax 合法缺 cover 等）→ restore ok:false 'snapshot invalid'；书仍 hidden、catalog 无 target、removed.jsonl 仍含 target；写回 goodtrash→retry ok、entry==target_entry/封面字节一致、trash 清 target。light gen 后一次 vite crash 3221225477 → 删除 ui 目录、仅重跑 vite 成功；cargo 初因 stringify 不存在失败→改 json.encode 后成功；binary sha d50ba160…；V-01i 单叶 PASS 2.017s。
 - gate-run63（profile vue）**23/23 PASS（重负载，时间紧）**：V-01 4.279s、V-01b 1.864s、V-01c 5.224s、V-01d 7.496s、V-01e 9.197s、V-01f 4.175s、V-01g 3.973s、V-01h 4.364s、V-01i 1.972s、V-01j 4.021s、V-02 4.071s、V-03 5.432s、V-03b 6.169s、V-04 2.760s、V-04b 5.120s、V-04c 5.299s、V-05 1.965s、V-05b 3.976s、V-05c 8.306s、V-06 3.125s、V-06b 2.184s、V-06c 6.389s、V-07 4.456s，总 105.817s；summary `docs/plans/evidence/018/gate-prelim-r52/`。
 - r6 B 绕过已 gate 回归；V-01e 9.197s、V-05c 8.306s 接近 10s，timing flake 风险升高；其它 r1–r6 findings 仍开放。
+
+## 60. 第 83 轮：独立 r7 focused re-review（r6 B 最小 entry 关闭，但 R7-1 新误拒）
+
+- reviewer-018-r7（独立只读，reviewed_commit `c6c2cf7…`；no full fresh replay，isolated temp-fixture probe，occupancy zero）review doc `docs/reviews/reader-018-r7.md`。r6 B 最小 entry 绕过已关闭：missing fields/invalid cover/tags/unknown key 在 restore_book 前拒、状态不变，retry good 成功。
+- **R7-1 NEW ISSUE（false rejection）**：valid_catalog_prefs 仍限制 sort_by title|recent|imported、filter_format all|epub|txt|md|ad，而 catalog API/canonical 接受 13 个 sort_by 与 pdf；探针在 d50ba160 上 POST prefs sort_by=author→ok:true，DELETE→valid trash，restore → ok:false snapshot invalid（书 hidden、catalog 无 target、removed/trash intact）；改回 title→retry ok exact。filter_format=pdf 同样误拒；默认 prefs 正常，因此 V-01i gate 漏。需对齐 validator 或 entry-only 校验 + 高级 prefs 回归。
+- B coverage PARTIAL（gate-run63 summary 23/23 105.817s 与源一致，但 “r6 B fixed” 仅指最小 entry/default prefs，过宽）；C 结构化 pending/policy revocation/perf 未变 VALIDATED。duplicate raw JSON key 被 parse+encode 归一的 minor caveat。final 仍 needs_fix。
+
+## 61. 第 83 轮修订：R7-1 prefs enum 对齐 + V-01i advanced-prefs restore 回归
+
+- `jsonx.valid_catalog_prefs` 的 sort_by 接受全部 13 个 extended key（与 catalog.prefs_enum_ok 一致），filter_format 增 pdf（all|epub|pdf|txt|md|ad），避免 API/持久化接受的高级 prefs 令有效 snapshot 误拒。
+- V-01i 加 advanced prefs：POST /api/library/catalog/prefs sort_by=author, filter_format=pdf → GET catalog prefs 断言 → DELETE target → restore 必须 ok:true、entry==target_entry、封面字节一致、prefs 仍 author。单叶 PASS 2.623s。
+- light rebuild+cargo build（binary sha 90b61537…）；gate-run64（profile vue）**23/23 PASS**：V-01 4.782s、V-01b 1.702s、V-01c 4.444s、V-01d 4.938s、V-01e 4.417s、V-01f 3.579s、V-01g 3.573s、V-01h 3.353s、V-01i 2.493s、V-01j 4.149s、V-02 3.975s、V-03 6.469s、V-03b 4.272s、V-04 2.767s、V-04b 4.668s、V-04c 4.911s、V-05 1.947s、V-05b 3.470s、V-05c 7.700s、V-06 1.853s、V-06b 1.585s、V-06c 5.085s、V-07 4.547s，总 90.679s；summary `docs/plans/evidence/018/gate-prelim-r53/`。
+- R7-1 已 gate 回归；其它 prefs 组合未穷尽、所有 r1–r7 findings 仍未修（Jade、unique provenance、PNG/QR/OS、在线元数据、高级搜索、vm/AV、Notes multi-tab/revoke UI/in-flight、range-edit transaction、sort/undo、cold/warm acceptance）；V-05c 7.700s 近 10s。
