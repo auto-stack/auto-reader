@@ -173,3 +173,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 新 V-01c：前 20 书缩库；set_sort title/none/asc=true；Vue 书架 `共 20 本`；读 DOM 中卡片 id 顺序（仅保留 oracle id）与 `workspace_fixture.expected(selected, sort='title', asc=True)` 全序相等。
 - gate-run31（profile vue）**13/13 PASS**：V-01 4.002s、V-01b 1.596s、V-01c 2.660s、V-02 4.075s、V-03 5.620s、V-03b 4.068s、V-04 2.581s、V-04b 4.494s、V-05 1.948s、V-05b 3.302s、V-06 1.794s、V-06b 1.551s、V-07 4.926s，总 42.617s；summary `docs/plans/evidence/018/gate-prelim-r25/`。
 - 只覆盖 title asc；其他排序键/方向、批量 lifecycle、撤销、冷重启测时仍未覆盖；AC-01 未闭合。
+
+## 24. 第 45 轮修订：V-01d 多排序键有序 oracle
+
+- V-01d（20 书缩库）：逐场景 set_sort → 强制 about:blank→重开书架（同 URL 的 page.goto 不会重新载入 store，最初导致旧排序伪装通过）→ 读 DOM id 顺序与 workspace_fixture.expected 比较：imported asc、recent asc、title desc 三场景全序相等。
+- gate-run32（profile vue）**14/14 PASS**：V-01 4.143s、V-01b 1.604s、V-01c 2.918s、V-01d 4.071s、V-02 4.044s、V-03 7.163s、V-03b 4.149s、V-04 2.835s、V-04b 4.798s、V-05 2.908s、V-05b 3.370s、V-06 3.094s、V-06b 1.912s、V-07 4.555s，总 51.564s；summary `docs/plans/evidence/018/gate-prelim-r26/`。
+- 已覆盖 title asc/imported asc/recent asc/title desc；其余排序键、批量 lifecycle、撤销、冷测时仍缺；AC-01 未闭合。
