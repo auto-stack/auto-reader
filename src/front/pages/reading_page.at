@@ -895,6 +895,7 @@ widget reading_page {
         var exp_fmt_sel int = 0
         var imp_path str = ""
         var ex_manual List = []
+        var ex_choices str = ""
         var imp_note str = ""
         var sr_q_last str = ""
         // ── 注释（T-03）──
@@ -7947,6 +7948,7 @@ widget reading_page {
         .DoExchangePreview -> {
             .imp_note = "外部格式预览中…"
             .ex_manual = []
+                    .ex_choices = ""
             try {
                 let resp = Http.post_json("/api/library/annotation-exchange/preview-file", json.from_value({ book_id: .route_id, path: .imp_path.trim() }))
                 let r = json.parse(unwrap_resp(resp))
@@ -7974,7 +7976,13 @@ widget reading_page {
         }
         .DoExchangeManual(idx int, ch int, pi int, occ int) -> {
             .imp_note = "人工匹配导入中…"
-            let chj str = "[{\"index\":" + idx.to_string() + ",\"chapter_number\":" + ch.to_string() + ",\"para_idx\":" + pi.to_string() + ",\"occurrence\":" + occ.to_string() + "}]"
+            let one str = "{\"index\":" + idx.to_string() + ",\"chapter_number\":" + ch.to_string() + ",\"para_idx\":" + pi.to_string() + ",\"occurrence\":" + occ.to_string() + "}"
+            if .ex_choices == "" {
+                .ex_choices = one
+            } else {
+                .ex_choices = .ex_choices + "," + one
+            }
+            let chj str = "[" + .ex_choices + "]"
             var mresp str = ""
             try {
                 mresp = unwrap_resp(Http.post_json("/api/library/annotation-exchange/import-manual-file", json.from_value({ book_id: .route_id, path: .imp_path.trim(), on_conflict: "skip", choices_json: chj })))
@@ -7990,6 +7998,7 @@ widget reading_page {
                 if mok {
                     .imp_note = f"人工匹配导入完成：已导入 ${mx.imported} 条 · 重复 ${mx.dups} 条 · 替换 ${mx.replaced} 条"
                     .ex_manual = []
+                    .ex_choices = ""
                     .ann_resp = unwrap_resp(Http.get("/api/library/annotations?book_id=" + .route_id))
                     .anns = enrich_ann(.ann_resp, .chapter_body, .chapter_num)
                     .paragraphs = merge_marks(.chapter_body, .ann_resp, .chapter_num, .chapter_src)
