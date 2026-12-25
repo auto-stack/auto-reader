@@ -4,7 +4,7 @@
 > 计划：[READER-018](../plans/018-library-and-notebook.md)。实现工作树分支 `codex/reader-018-dev`
 > 截至报告时最新开发提交见 §1；主检出的 §9 记录为权威时间线。
 >
-> **最新速览（第 67 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run50（22/22，80.495s，含 V-01i 批量状态可逆、删除/恢复保留 catalog entry 的修复）。此前 gate-run49（21/21，78.604s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择/冲突覆盖/候选移除、V-01e/f/g/h 排序 oracle 与 V-01i 可逆生命周期；修复见 §19–§42；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
+> **最新速览（第 68 轮，以主计划 §9 为准）**：本报告 §1–§3 是早期阶段记录，其 7/7 gate-run7 数字已被后续追加节取代；最新**完整通过**是 gate-run51（22/22，84.259s，含 V-01i 删除/恢复保留 catalog entry **与封面字节**）。此前 gate-run50（22/22，80.495s）为上一 pass；gate-run33、gate-run35 曾因外部 rustc/cargo 占用致 V-01c/d elapsed 超时而失败（失败 summary 保留在 `docs/plans/evidence/018/gate-run33-failed-occupancy/`、`gate-run35-failed-occupancy/`），占用归零后重跑通过。独立 r1/full verdict `needs_fix`（`docs/reviews/reader-018-r1.md`）；r2 focused re-review（`docs/reviews/reader-018-r2.md`）验证 A–F 修复但 final 仍 `needs_fix`。之后新增 range-edit 章/段扩展、V-05c Notes UI 搜索、V-06c 累计选择/冲突覆盖/候选移除、V-01e/f/g/h 排序 oracle 与 V-01i 可逆生命周期（含封面）；修复见 §19–§43；仍未修的 r1 findings 见 §19/§25/r2。**不是最终验收报告。**
 
 ## 1. 已落地范围
 
@@ -291,3 +291,10 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 新 V-01i：4 书，2 本 unread → bulk set_status finished → 反操作 unread 与原完整 entry 相等；DELETE 后 books/catalog 都隐藏且 trash 有 entry；POST restore 后 books 回书、catalog entry 与删除前完整相等、trash 无该 entry；Backend 冷重启仍一致。单叶 PASS 1.138s。
 - gate-run50（profile vue）**22/22 PASS**：V-01 4.555s、V-01b 1.950s、V-01c 3.334s、V-01d 5.365s、V-01e 4.419s、V-01f 3.538s、V-01g 3.623s、V-01h 3.199s、V-01i 1.680s、V-02 3.771s、V-03 5.864s、V-03b 3.945s、V-04 2.500s、V-04b 4.673s、V-04c 4.703s、V-05 1.756s、V-05b 3.189s、V-05c 4.809s、V-06 1.654s、V-06b 1.598s、V-06c 5.003s、V-07 5.367s，总 80.495s；summary `docs/plans/evidence/018/gate-prelim-r41/`。
 - 残余：delete 的 `cover_cleanup_old` 仍删生成封面文件（fixture cover 为空未覆盖），真实封面恢复可能丢失；全选跨页、冷热测时未覆盖；AC-01 未闭合，其余 r1 findings 仍开放。
+
+## 43. 第 68 轮修订：V-01i 删除/恢复保留封面字节
+
+- 修复：`catalog_entry_remove_json` 不再调用 `cover_cleanup_old`，保留 `covers/<bid>-uuid.ext`，restore 后仍能取回同一封面（孤儿封面清理待显式 purge）。
+- V-01i 增：fake PNG 写入 → catalog/cover op=set → entry cover 非空、cover_source=user、磁盘字节匹配 → DELETE → restore → catalog entry 完整相等且封面文件字节仍在 → Backend 冷重启后仍一致。重建 light+cargo（binary sha 83e9cc97…），单叶 PASS 1.732s。
+- gate-run51（profile vue）**22/22 PASS**：V-01 4.721s、V-01b 1.699s、V-01c 3.237s、V-01d 4.894s、V-01e 4.456s、V-01f 3.393s、V-01g 3.652s、V-01h 3.181s、V-01i 1.827s、V-02 4.473s、V-03 5.920s、V-03b 4.710s、V-04 2.748s、V-04b 4.784s、V-04c 5.257s、V-05 2.063s、V-05b 4.059s、V-05c 5.146s、V-06 1.956s、V-06b 1.840s、V-06c 5.504s、V-07 4.739s，总 84.259s；summary `docs/plans/evidence/018/gate-prelim-r42/`。
+- 残余：全选跨页、冷载/热查/索引/峰值测时未覆盖；cover 孤儿无 purge；AC-01 未闭合，其余 r1 findings 仍开放。
