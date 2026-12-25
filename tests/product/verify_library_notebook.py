@@ -826,6 +826,20 @@ def case_v01i(ctx):
         cat8 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
         assert cat8.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
         assert not any(x['book_id'] == target for x in json.loads(trash.read_text('utf-8'))['books'])
+        # R7-1 regression: API accepts advanced prefs; valid snapshot must restore under them too.
+        pr = call(base, '/api/library/catalog/prefs', {
+            'view_mode': 'grid', 'sort_by': 'author', 'asc': True, 'filter_status': 'all',
+            'filter_format': 'pdf', 'filter_group': '', 'query': ''})
+        assert pr.get('ok') is True, pr
+        catpref = call(base, '/api/library/catalog')['catalog']
+        assert catpref['prefs']['sort_by'] == 'author' and catpref['prefs']['filter_format'] == 'pdf', catpref['prefs']
+        dr9 = call(base, '/api/library/books/' + target, method='DELETE')
+        assert dr9.get('ok') is True, dr9
+        rr10 = call(base, '/api/library/books/' + target + '/restore', {})
+        assert rr10.get('ok') is True, rr10
+        cat9 = {x['book_id']: x for x in call(base, '/api/library/catalog')['catalog']['books']}
+        assert cat9.get(target) == target_entry and cover_file.read_bytes() == cover_bytes
+        assert call(base, '/api/library/catalog')['catalog']['prefs']['sort_by'] == 'author'
     return {"checked": ["bulk-set-status-two-books", "compensating-revert-restores-original-status",
                         "remove-hides-book-and-catalog", "catalog-trash-snapshot-present",
                         "restore-returns-book", "restore-exact-catalog-entry-tags-groups-status-order",
@@ -843,6 +857,7 @@ def case_v01i(ctx):
                         "pretty-trash-snapshot-restore-success",
                         "fault-schema-incomplete-snapshot-entry-refused",
                         "retry-after-schema-incomplete-snapshot-repair-restores",
+                        "advanced-prefs-restore-success",
                         "cold-restart-entry-and-cover-persisted"]}
 
 
