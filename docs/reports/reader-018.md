@@ -98,3 +98,9 @@ python -B tests/product/verify_library_notebook.py --profile vue \
 - 注释抽屉动作行新增「卡·经典 / 卡·居中 / 卡·封面 / 卡·册页」→ `.QcSave` 调 quote-card/save，ann_note 显示保存路径。Vue 冒烟（3 书缩库 md 页，annotation excerpt/card node）：点经典→文件存在含 original/card node/data-layout="classic"；点居中→另一文件含 data-layout="centered"；pageerrors[]；证据 `docs/plans/evidence/018/t06-quote-card-ui-smoke/`。
 - gate-run16 后 V-06 到 8.755s 临近 10s；已拆分 V-06（交换预览/import/重导/错书/冲突replace/截断）与 V-06b（quote-ref + quote-card），两叶均把 fixture shrink 为 1 书。最新 gate-run18（profile vue）**9/9 PASS**：V-01 4.796s、V-01b 5.392s、V-02 4.175s、V-03 6.709s、V-04 2.489s、V-05 2.148s、V-06 1.853s、V-06b 1.818s、V-07 5.160s，总 34.540s；summary `docs/plans/evidence/018/gate-prelim-r14/`。
 - 仍未做：真实预览渲染/切布局（按钮仅保存）、PNG 位图、二维码位图、人工选候选 UI；§6 审计其余项（AC 未全证据化/全序 oracle/范围替代等）保持有效。gate 通过不宣称 AC-06 通过。
+
+## 12. 第 32 轮修订：gate V-05b 接入真实 Notes 服务
+
+- 新 leaf V-05b：gate 启动预编译 notes-service.exe（NOTES_TEST_MODE=1、隔离 NOTES_DATA_DIR、policy cred scope 仅 `book:<bid>`），确认 health notes.fpack/1；通过 Backend 的 NOTES_DAEMON/NOTES_FP_CRED：bid capture 成功得 nid/rev1，bid2 capture `permission_denied`；list 见 nid/body；update expected_revision=1 后 get body=revised；bid2 list 拒/空；Backend 冷重启后同一 nid/revised body 仍读到。
+- gate-run19（profile vue）**10/10 PASS**：V-01 5.222s、V-01b 5.253s、V-02 4.219s、V-03 6.353s、V-04 2.626s、V-05 2.069s、V-05b 2.943s、V-06 1.926s、V-06b 1.887s、V-07 4.863s，总 37.361s；summary `docs/plans/evidence/018/gate-prelim-r15/`。
+- 补了“永久 gate 只有 synthetic note id”的缺口；真 Notes 的 UI 多页签/冲突仍是 scratch（t05-nbtabs-smoke）。Jade 前置仍阻塞，AC-04 未闭合；§6 审计其它未尽项保持不变。
