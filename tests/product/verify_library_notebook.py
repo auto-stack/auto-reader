@@ -801,6 +801,12 @@ def case_v05b(ctx):
             assert upd.get('ok') is True, upd
             got = call(base, '/api/fp/note/get', {'note_id': nid})
             assert got.get('ok') is True and got['note']['body'] == 'gate live note revised'
+            stale = call(base, '/api/fp/note/update', {'attempt_id': 'v05b.a4', 'note_id': nid,
+                                                       'expected_revision': 1, 'text': 'stale write must fail',
+                                                       'operation_id': 'v05b.upd.2'})
+            assert stale.get('ok') is False and stale.get('err_code') == 'revision_conflict', stale
+            got_stale = call(base, '/api/fp/note/get', {'note_id': nid})
+            assert got_stale.get('ok') is True and got_stale['note']['body'] == 'gate live note revised'
             srch = call(base, '/api/fp/note/search', {'query': 'gate live', 'book_ids_json': '', 'cursor': 0, 'limit': 50})
             assert srch.get('ok') is True and srch.get('total', 0) >= 1, srch
             assert any(it.get('note_id') == nid for it in srch.get('items', [])), srch
@@ -854,7 +860,8 @@ def case_v05b(ctx):
     return {"checked": ["live-notes-health-notes.fpack/1", "scoped-capture-ok", "other-book-capture-permission-denied",
                         "list-by-book-has-live-note", "update-then-get", "other-book-list-empty-or-denied",
                         "backend-cold-restart-note-body-persisted", "notes-service-restart-same-note-body-persisted",
-                        "notes-search-authorised-hit", "notes-search-no-hit", "notes-search-other-book-denied"]}
+                        "notes-search-authorised-hit", "notes-search-no-hit", "notes-search-other-book-denied",
+                        "stale-revision-conflict-rejected-body-kept"]}
 
 
 # ──────────────────────────────────────────────────────────── V-06
