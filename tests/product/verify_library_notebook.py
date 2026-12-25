@@ -683,6 +683,36 @@ def case_v05b(ctx):
             # leave fenced book-scope: other book read/list remain denied
             l2 = call(base, '/api/fp/note/list', {'book_id': 'book:' + bid2, 'cursor': 0, 'limit': 100})
             assert l2.get('ok') is False or not l2.get('items'), l2
+        # Restart the real Notes service too (not just the Backend) on the same data dir.
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            proc.kill()
+        logf.close()
+        nport = h.free_port()
+        nbase = 'http://127.0.0.1:%d' % nport
+        nenv = dict(os.environ, NOTES_DATA_DIR=str(nd), NOTES_TEST_MODE='1', AUTO_ALLOW_PARTIAL_DB='1',
+                    NOTES_FP_POLICY=str(policy), AUTO_HTTP_PORT=str(nport), AUTO_HTTP_BASE=nbase)
+        logf = open(ctx['out'] / 'v05b-notes.log', 'ab')
+        proc = subprocess.Popen([inp['notes']['path']], env=nenv, stdout=logf, stderr=subprocess.STDOUT,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        ready2 = False
+        for _ in range(60):
+            try:
+                hr = json.loads(urlopen(nbase + '/api/health', timeout=2).read().decode())
+                while isinstance(hr, str):
+                    hr = json.loads(hr)
+                if isinstance(hr, dict) and hr.get('interface') == 'notes.fpack/1':
+                    ready2 = True
+                    break
+            except Exception:
+                pass
+            if proc.poll() is not None:
+                break
+            time.sleep(0.25)
+        assert ready2, (ctx['out'] / 'v05b-notes.log').read_text('utf-8', 'replace')[-500:]
+        env_notes = {'NOTES_DAEMON': nbase, 'NOTES_FP_CRED': cred}
         with h.Backend(inp, work, data_root=work / 'library', **env_notes) as b:
             cold = call(b.base, '/api/fp/note/get', {'note_id': nid})
             assert cold.get('ok') is True and cold['note']['body'] == 'gate live note revised', cold
@@ -695,7 +725,7 @@ def case_v05b(ctx):
         logf.close()
     return {"checked": ["live-notes-health-notes.fpack/1", "scoped-capture-ok", "other-book-capture-permission-denied",
                         "list-by-book-has-live-note", "update-then-get", "other-book-list-empty-or-denied",
-                        "backend-cold-restart-note-body-persisted"]}
+                        "backend-cold-restart-note-body-persisted", "notes-service-restart-same-note-body-persisted"]}
 
 
 # ──────────────────────────────────────────────────────────── V-06
@@ -811,8 +841,10 @@ def case_v06(ctx):
         after_ids = [a['annotation_id'] for a in call(base, '/api/library/annotations?book_id=' + bid)['annotations']]
         assert after_ids == before_ids
         assert hashlib.sha256(trunc.read_bytes()).hexdigest() == tsha
-    return {"checked": ["readest-preview-import", "ambiguity-manual-zero-write", "moonplus-mrexpt",
-                        "readera-bak-zip", "conflict-replace", "truncated-container-zero-write"]}
+    return {"checked": ["readest-preview-import", "reimport-skip-and-replace-idempotent",
+                        "wrong-book-preview-import-refused", "conflict-replace",
+                        "ambiguity-manual-zero-write", "manual-choice-import", "moonplus-mrexpt",
+                        "readera-bak-zip", "truncated-container-zero-write"]}
 
 
 # ──────────────────────────────────────────────────────────── V-06b
@@ -861,10 +893,6 @@ def case_v06b(ctx):
         assert csave.get('ok') and csave['format'] == 'html', csave
         cpath = Path(csave['path'])
         assert cpath.is_file() and hashlib.sha256(cpath.read_bytes()).hexdigest() == csave['sha256']
-    return {"checked": ["readest-preview-import", "ambiguity-manual-zero-write", "moonplus-mrexpt",
-                        "readera-bak-zip", "quote-ref-create-resolve-revoke",
-                        "tamper-anchor-mismatch", "quote-card-preview-4-layouts",
-                        "quote-card-save-readback-sha"]}
     return {"checked": ["quote-ref-create-resolve-revoke", "tamper-anchor-mismatch",
                         "quote-card-preview-4-layouts", "quote-card-save-readback-sha"]}
 
