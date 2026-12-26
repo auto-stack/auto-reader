@@ -1,12 +1,15 @@
 name: "book-reader"
-version: "1.0.0"
+version: "0.1.0"
+description: "Cross-format e-book, PDF, AutoDown, and interactive classics reader"
 scene: "ui"
 render: "vue"
+icon: "book-open-text"
+category: "reading"
 npm_deps: {
     "@autodown/engine": "file:../auto-down/autodown/packages/engine"
 }
-title: "Book Reader"
-title_zh: "图书阅读器"
+title: "AutoReader"
+title_zh: "AutoReader · 电子书与古籍阅读器"
 # PLAN-956：默认 Vue + 原生 Rust API；VM 保留为显式对拍/诊断入口。
 api: "rust"
 front_port: 17824
@@ -47,4 +50,13 @@ dep notesfp {
 rust_sidecar {
     modules: ["reader_pdf:src/back/reader_pdf/engine.rs", "reader_autodown:src/back/reader_autodown/engine.rs", "reader_formats:src/back/reader_formats/engine.rs", "reader_assist:src/back/reader_assist/engine.rs", "ql_bridge:src/back/ql_bridge/engine.rs"]
     deps: ["hayro-interpret:=0.7.0", "kurbo:=0.13.1", "sha2:=0.10.9", "autodown-core:path:../../../auto-down/autodown/packages/engine/rust", "libloading:=0.8.9", "roxmltree:=0.18.1", "encoding_rs:=0.8.44", "zip:=3.0.0", "png:=0.18.1", "zune-jpeg:=0.5.15", "html5ever:=0.27.0", "markup5ever_rcdom:=0.3.0", "base64:=0.22.1", "flate2:=1.1.10", "ureq:=2.12.1", "windows:{ version = '=0.58.0', features = ['Foundation', 'Foundation_Collections', 'Media', 'Media_Core', 'Media_SpeechSynthesis', 'Media_Devices', 'Storage_Streams', 'Win32_Foundation'] }"]
+}
+
+pacs {
+    id: "auto-reader"
+    title: "AutoReader"
+    repository: "https://github.com/auto-stack/auto-reader"
+    delivery: "user-zip"
+    release_notes: "AutoReader v0.1.0：全格式阅读（EPUB/PDF/TXT/Markdown/MOBI/AZW3/FB2/CBZ/CBR/HTML/AutoDown）、有声书与划词查词、书库检索与批注笔记本、OPDS/WebDAV 同步、全平台无障碍与电子墨水模式，以及互动古籍五分钟学习计划、SM-2 复习、注层报疑与编年时间线三视图。"
+    keywords: ["reader", "ebook", "epub", "pdf", "autodown", "classics", "阅读器", "古籍"]
 }
