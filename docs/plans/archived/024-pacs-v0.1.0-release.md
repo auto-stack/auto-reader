@@ -1,6 +1,6 @@
 ---
 plan_id: READER-024
-status: approved
+status: done
 feature_name: AutoPacs v0.1.0 便携打包与首次发行（Windows x64）
 author: [Antigravity]
 created_at: 2026-12-27
@@ -31,4 +31,4 @@ base_commit: 7757336
 - [x] T-02 · 新增 `launcher/` 便携启动器并通过 `cargo build --release`（0 警告，`314,368 B`，`auto-reader 0.1.0`）。
 - [x] T-03 · 新增 `scripts/package-portable.mjs` 与 `scripts/build-release.ps1`（`A2X_RT_BUDGET=536870912` 适配 `web/` + 279 个 `engine-assets/` 文件；临时工作区放在 `ws/rel-auto-reader` 复用 `../node_modules` 零符号链接）。
 - [x] T-04 · 预打标端到端构建与解包 `--self-check`：`auto-reader-0.1.0-windows-x86_64-7757336b66b6.zip`（`33,317,644 B`，`sha256: f183c2e11085421d41d4007be9659a9f1ef57b38024129ce3246c8f9d5d011c3`），`verified: true`，`AUTOREADER_SELF_CHECK_OK version=0.1.0`。
-- [ ] T-05 · 独立只读复审（`PASS`）、归档、合入 `main`、推送并打附注标签 `v0.1.0`。
+- [x] T-05 · 独立只读复审（`PASS`，`55a286b`，报告：[`docs/reviews/reader-024-r1.md`](../../reviews/reader-024-r1.md)）、归档、合入 `main`、推送并打附注标签 `v0.1.0`。
