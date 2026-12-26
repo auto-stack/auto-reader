@@ -2,19 +2,22 @@
   "plan": "READER-023",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-023\\build\\s01-delivery.json",
-  "inputs_sha256": "d71421a08dab3d145fcebcf9d2eee0bd9f866f76d8ec4e96168a0958e2528dee",
-  "backend_sha256": "48c07229eaafeabfe4065ca5f06ec73f80f6f0d043a9e72f5cf2c513db550af4",
+  "inputs_sha256": "d1e2b6ca67e7f54381040749323088221acf56d3477a980ff526bb6fd89e7bbf",
+  "backend_sha256": "da57aa312f8667537acc6fd70cbf6e63912f3b2a7a89fd302944fadec89be001",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 0.332,
+      "elapsed_s": 0.62,
       "detail": {
         "checked": [
           "invalid-mode-and-bounds-rejected",
           "read-through-and-deep-mastery-budget-math",
           "log-unit-dedup-and-observed-cpm-update",
           "reschedule-preserves-completed-units",
+          "plan-not-found-rejected",
+          "corrupt-study-plans-fail-closed",
+          "persist-failed-surfaced",
           "cold-restart-persisted"
         ]
       }
@@ -22,7 +25,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 0.393,
+      "elapsed_s": 0.399,
       "detail": {
         "checked": [
           "review-card-dedup-by-anchor",
@@ -36,7 +39,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 0.395,
+      "elapsed_s": 0.684,
       "detail": {
         "checked": [
           "typed-notes-4-kinds-3-roles-and-validation",
@@ -44,7 +47,8 @@
           "note-filter-and-delete",
           "errata-no-change-rejected",
           "errata-revision-conflict-guarded-no-overwrite",
-          "errata-record-variant-and-already-decided-guard",
+          "errata-record-variant-accept-reject-pending-and-terminal-lock",
+          "corrupt-typed-notes-fail-closed",
           "cold-restart-persisted"
         ]
       }
@@ -52,15 +56,16 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 0.39,
+      "elapsed_s": 0.511,
       "detail": {
         "checked": [
-          "xref-self-reference-rejected",
+          "xref-self-reference-and-missing-quote-rejected",
           "seed-demo-idempotent-twice",
           "xref-bidirectional-outgoing-incoming",
-          "character-spoiler-clamp-and-future-hide",
-          "timeline-3-view-and-undated-preserved",
+          "character-spoiler-clamp-leading-zero-and-future-hide",
+          "timeline-3-view-exact-csv-token-and-undated-preserved",
           "invalid-view-mode-rejected",
+          "corrupt-xrefs-fail-closed",
           "cold-restart-persisted"
         ]
       }
@@ -68,7 +73,7 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 4.955,
+      "elapsed_s": 6.399,
       "detail": {
         "checked": [
           "seed-demo-and-all-4-tabs-rendered",
@@ -78,8 +83,8 @@
           "all-visible-buttons-named",
           "pageerrors-empty"
         ],
-        "luma_light": 247.7,
-        "luma_dark": 19.8,
+        "luma_light": 248.1,
+        "luma_dark": 19.9,
         "screenshots": [
           "v05-classics-study-1200x800.png",
           "v05-classics-notes-1200x800.png",
@@ -90,7 +95,7 @@
       }
     }
   ],
-  "total_elapsed_s": 6.465,
+  "total_elapsed_s": 8.613,
   "all_ok": true,
   "date": "2026-12-26"
 }

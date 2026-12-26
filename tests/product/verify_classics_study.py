@@ -75,7 +75,7 @@ def wait_for_text(page, needle, timeout_ms=5000):
         if needle in txt:
             return txt
         page.wait_for_timeout(120)
-    return txt
+    raise AssertionError(f'wait_for_text timeout ({timeout_ms}ms): {needle!r} not found in page text')
 
 
 def wait_for_selector(page, sel, timeout_ms=5000):
@@ -200,6 +200,10 @@ def case_v01(ctx):
         assert rsp['completed_count'] == 2 and rsp['completed_units'] == ['u-01', 'u-02'], rsp
         assert rsp['missed_days'] == 3 and rsp['rescheduled_days'] == 3 and rsp['target_days'] == 33, rsp
 
+        # Unknown plan_id rejected
+        nf = call(b1.base, '/api/classics/study/reschedule', {'plan_id': 'sp-does-not-exist', 'missed_days': 1})
+        assert nf.get('ok') is False and nf.get('code') == 'plan_not_found', nf
+
     # Cold restart persistence
     with h.Backend(inp, work, data_root=lib_dir) as b2:
         lst = call(b2.base, '/api/classics/study/plans')
@@ -208,12 +212,35 @@ def case_v01(ctx):
         assert by_id[pid]['completed_count'] == 2 and by_id[pid]['rescheduled_days'] == 3, by_id[pid]
         assert by_id[pid]['target_days'] == 33 and by_id[pid]['chars_per_min'] == 105, by_id[pid]
 
+    # Corrupt JSON fail-closed test (must NOT overwrite corrupt file)
+    corrupt_path = lib_dir / 'classics-v1' / 'study-plans.json'
+    corrupt_path.write_text('{broken-json', encoding='utf-8')
+    with h.Backend(inp, work, data_root=lib_dir) as b3:
+        cr = call(b3.base, '/api/classics/study/plans')
+        assert cr.get('ok') is False and cr.get('code') == 'corrupt_study_plans', cr
+        assert corrupt_path.read_text(encoding='utf-8') == '{broken-json'
+
+    # persist_failed test (regular file blocking classics-v1 directory creation)
+    blk_lib = work / 'blk-lib'
+    make_single_book_lib(inp, blk_lib)
+    (blk_lib / 'classics-v1').write_text('not-a-dir', encoding='utf-8')
+    with h.Backend(inp, work, data_root=blk_lib) as b4:
+        pf = call(b4.base, '/api/classics/study/plan', {
+            'book_id': 'lunyu', 'title': 'Blocked', 'mode': 'read_through',
+            'total_units': 10, 'total_chars': 5000, 'daily_minutes': 5,
+            'chars_per_min': 100, 'study_days_per_week': 5, 'target_days': 20,
+        })
+        assert pf.get('ok') is False and pf.get('code') == 'persist_failed', pf
+
     return {
         'checked': [
             'invalid-mode-and-bounds-rejected',
             'read-through-and-deep-mastery-budget-math',
             'log-unit-dedup-and-observed-cpm-update',
             'reschedule-preserves-completed-units',
+            'plan-not-found-rejected',
+            'corrupt-study-plans-fail-closed',
+            'persist-failed-surfaced',
             'cold-restart-persisted',
         ],
     }
@@ -390,19 +417,65 @@ def case_v03(ctx):
         })
         assert rv.get('ok') is True and rv['proposal']['status'] == 'variant_recorded', rv
 
-        # Second terminal decision rejected
+        # Second terminal decision (including pending!) rejected unconditionally
         alr = call(b1.base, '/api/classics/errata/decide', {
             'proposal_id': epid, 'expected_base_revision': 'rev-1',
             'decision': 'reject', 'reviewer_note': '重复决断', 'new_revision': '',
         })
         assert alr.get('ok') is False and alr.get('code') == 'already_decided', alr
+        alr_p = call(b1.base, '/api/classics/errata/decide', {
+            'proposal_id': epid, 'expected_base_revision': 'rev-1',
+            'decision': 'pending', 'reviewer_note': '不得重开终态', 'new_revision': '',
+        })
+        assert alr_p.get('ok') is False and alr_p.get('code') == 'already_decided', alr_p
+
+        # open -> pending -> accepted (with resolved_revision) & terminal reject flow
+        es_acc = call(b1.base, '/api/classics/errata/submit', {
+            'book_id': 'tangshi-jingyesi', 'base_revision': 'rev-1', 'chapter_id': 'ch-165-19', 'target_id': 'jys-acc',
+            'original_quote': '举头望山月', 'proposed_text': '举头望明月',
+            'evidence': '课标对照', 'submitter': '读者',
+        })
+        pid_acc = es_acc['proposal']['proposal_id']
+        dp = call(b1.base, '/api/classics/errata/decide', {
+            'proposal_id': pid_acc, 'expected_base_revision': 'rev-1',
+            'decision': 'pending', 'reviewer_note': '待复核', 'new_revision': '',
+        })
+        assert dp.get('ok') is True and dp['proposal']['status'] == 'pending' and dp['proposal']['resolved_revision'] == '', dp
+        da = call(b1.base, '/api/classics/errata/decide', {
+            'proposal_id': pid_acc, 'expected_base_revision': 'rev-1',
+            'decision': 'accept', 'reviewer_note': '采纳', 'new_revision': 'rev-2',
+        })
+        assert da.get('ok') is True and da['proposal']['status'] == 'accepted' and da['proposal']['resolved_revision'] == 'rev-2', da
+
+        es_rej = call(b1.base, '/api/classics/errata/submit', {
+            'book_id': 'tangshi-jingyesi', 'base_revision': 'rev-1', 'chapter_id': 'ch-165-19', 'target_id': 'jys-rej',
+            'original_quote': '低头思故乡', 'proposed_text': '低头思旧乡',
+            'evidence': '无依据', 'submitter': '读者',
+        })
+        pid_rej = es_rej['proposal']['proposal_id']
+        dr = call(b1.base, '/api/classics/errata/decide', {
+            'proposal_id': pid_rej, 'expected_base_revision': 'rev-1',
+            'decision': 'reject', 'reviewer_note': '驳回', 'new_revision': 'rev-ignored',
+        })
+        assert dr.get('ok') is True and dr['proposal']['status'] == 'rejected' and dr['proposal']['resolved_revision'] == '', dr
 
     # Cold restart persistence
     with h.Backend(inp, work, data_root=lib_dir) as b2:
         ns = call(b2.base, '/api/classics/notes?' + urlencode({'book_id': 'tangshi-jingyesi', 'kind': '', 'role': ''}))
         assert len(ns['notes']) == 4, ns
         es2 = call(b2.base, '/api/classics/errata?' + urlencode({'book_id': 'tangshi-jingyesi', 'status': ''}))
-        assert len(es2['proposals']) == 1 and es2['proposals'][0]['status'] == 'variant_recorded', es2
+        assert len(es2['proposals']) == 3, es2
+        by_ep = {x['proposal_id']: x for x in es2['proposals']}
+        assert by_ep[epid]['status'] == 'variant_recorded', by_ep[epid]
+        assert by_ep[pid_acc]['status'] == 'accepted' and by_ep[pid_acc]['resolved_revision'] == 'rev-2', by_ep[pid_acc]
+        assert by_ep[pid_rej]['status'] == 'rejected' and by_ep[pid_rej]['resolved_revision'] == '', by_ep[pid_rej]
+
+    # Corrupt typed-notes.json fail-closed check
+    cn_path = lib_dir / 'classics-v1' / 'typed-notes.json'
+    cn_path.write_text('{corrupt', encoding='utf-8')
+    with h.Backend(inp, work, data_root=lib_dir) as b3:
+        cn_bad = call(b3.base, '/api/classics/notes?' + urlencode({'book_id': '', 'kind': '', 'role': ''}))
+        assert cn_bad.get('ok') is False and cn_bad.get('code') == 'corrupt_typed_notes', cn_bad
 
     return {
         'checked': [
@@ -411,7 +484,8 @@ def case_v03(ctx):
             'note-filter-and-delete',
             'errata-no-change-rejected',
             'errata-revision-conflict-guarded-no-overwrite',
-            'errata-record-variant-and-already-decided-guard',
+            'errata-record-variant-accept-reject-pending-and-terminal-lock',
+            'corrupt-typed-notes-fail-closed',
             'cold-restart-persisted',
         ],
     }
@@ -427,13 +501,19 @@ def case_v04(ctx):
     make_single_book_lib(inp, lib_dir)
 
     with h.Backend(inp, work, data_root=lib_dir) as b1:
-        # Self-reference rejected
+        # Self-reference & missing quote rejected
         sr = call(b1.base, '/api/classics/xref/add', {
             'from_book': 'qijing', 'from_chapter': 'de-suan', 'from_target': 'qj-02', 'from_quote': '多算胜',
             'to_book': 'qijing', 'to_chapter': 'de-suan', 'to_target': 'qj-02', 'to_quote': '多算胜',
             'rel_type': 'parallel', 'evidence': 'self', 'verified': False,
         })
         assert sr.get('ok') is False and sr.get('code') == 'self_reference_rejected', sr
+        mq = call(b1.base, '/api/classics/xref/add', {
+            'from_book': 'qijing', 'from_chapter': 'de-suan', 'from_target': 'qj-02', 'from_quote': '',
+            'to_book': 'sunzi', 'to_chapter': 'ji-pian', 'to_target': 'sz-01', 'to_quote': '多算胜',
+            'rel_type': 'parallel', 'evidence': 'missing-quote', 'verified': False,
+        })
+        assert mq.get('ok') is False and mq.get('code') == 'invalid_xref_params', mq
 
         # Seed demo idempotently twice
         sd1 = call(b1.base, '/api/classics/seed-demo', {})
@@ -483,6 +563,21 @@ def case_v04(ctx):
         bad_vm = call(b1.base, '/api/classics/timeline?' + urlencode({'view_mode': 'by_magic', 'book_id': 'shiji', 'character_name': ''}))
         assert bad_vm.get('ok') is False and bad_vm.get('code') == 'invalid_view_mode', bad_vm
 
+        # Exact CSV token matching: short prefix "周" must NOT falsely match "周亚夫"
+        short_ch = call(b1.base, '/api/classics/timeline?' + urlencode({'view_mode': 'by_character', 'book_id': 'shiji', 'character_name': '周'}))
+        assert short_ch.get('ok') is True and len(short_ch['events']) == 0, short_ch
+
+        # Leading-zero chapter token "057" must still trigger spoiler clamping
+        lz = call(b1.base, '/api/classics/character/upsert', {
+            'char_id': 'ch-leading-zero', 'name': '前导零测试', 'aliases': '', 'role': '测试',
+            'book_id': 'shiji', 'first_chapter': 5, 'chapters_csv': '5,057',
+            'bio_early': '早段', 'bio_full': '含后卷剧透', 'evidence': 'test',
+        })
+        assert lz.get('ok') is True, lz
+        c_lz = call(b1.base, '/api/classics/characters?' + urlencode({'book_id': 'shiji', 'max_chapter': 10}))
+        lz_row = [x for x in c_lz['characters'] if x['char_id'] == 'ch-leading-zero'][0]
+        assert lz_row['spoiler_clamped'] is True and lz_row['bio'] == '早段' and lz_row['chapters_csv'] == '5', lz_row
+
     # Cold restart persistence check on xref + timeline
     with h.Backend(inp, work, data_root=lib_dir) as b2:
         xo2 = call(b2.base, '/api/classics/xrefs?' + urlencode({'book_id': 'qijing'}))
@@ -490,14 +585,22 @@ def case_v04(ctx):
         tl2 = call(b2.base, '/api/classics/timeline?' + urlencode({'view_mode': 'by_time', 'book_id': 'shiji', 'character_name': ''}))
         assert len(tl2['events']) == 3 and tl2['undated_count'] == 1, tl2
 
+    # Corrupt cross-refs.json fail-closed check
+    xr_path = lib_dir / 'classics-v1' / 'cross-refs.json'
+    xr_path.write_text('not-json', encoding='utf-8')
+    with h.Backend(inp, work, data_root=lib_dir) as b3:
+        xr_bad = call(b3.base, '/api/classics/xrefs?' + urlencode({'book_id': ''}))
+        assert xr_bad.get('ok') is False and xr_bad.get('code') == 'corrupt_xrefs', xr_bad
+
     return {
         'checked': [
-            'xref-self-reference-rejected',
+            'xref-self-reference-and-missing-quote-rejected',
             'seed-demo-idempotent-twice',
             'xref-bidirectional-outgoing-incoming',
-            'character-spoiler-clamp-and-future-hide',
-            'timeline-3-view-and-undated-preserved',
+            'character-spoiler-clamp-leading-zero-and-future-hide',
+            'timeline-3-view-exact-csv-token-and-undated-preserved',
             'invalid-view-mode-rejected',
+            'corrupt-xrefs-fail-closed',
             'cold-restart-persisted',
         ],
     }
@@ -536,15 +639,29 @@ def case_v05(ctx):
                     page.get_by_role('button', name='创建 5 分钟计划').click()
                     wait_for_text(page, '《庄子·内篇》晨读', 3000)
 
+                    # Exercise log-unit, reschedule, and SM-2 reveal/rate on Tab 1
+                    page.get_by_role('button', name='记录完成 1 单元').first.click()
+                    wait_for_text(page, '已完成 1/82', 3000)
+                    page.get_by_role('button', name='顺延 2 天').first.click()
+                    wait_for_text(page, '已顺延 2 天', 3000)
+                    page.get_by_role('button', name='显示答案').first.click()
+                    wait_for_text(page, '参考释答', 3000)
+                    page.get_by_role('button', name='良好').first.click()
+                    wait_for_text(page, 'interval 1d', 3000)
+
                     s_study = ctx['out'] / 'v05-classics-study-1200x800.png'
                     page.screenshot(path=str(s_study))
                     shots.append(s_study.name)
                     luma_light = mean_luma(s_study)
 
-                    # Tab 2: Notes & Errata
+                    # Tab 2: Notes & Errata (exercise filter + real note display)
                     page.get_by_role('button', name='注层与报疑').click()
                     wait_for_selector(page, '#classics-notes-panel', 3000)
                     wait_for_text(page, '床前看月光', 3000)
+                    page.get_by_role('button', name='异文', exact=True).click()
+                    wait_for_text(page, 'variant · editor', 3000)
+                    page.get_by_role('button', name='全部注层').click()
+                    wait_for_text(page, 'gloss · ai', 3000)
                     s_notes = ctx['out'] / 'v05-classics-notes-1200x800.png'
                     page.screenshot(path=str(s_notes))
                     shots.append(s_notes.name)
@@ -554,15 +671,32 @@ def case_v05(ctx):
                     wait_for_selector(page, '#classics-xref-panel', 3000)
                     wait_for_text(page, '多算胜', 3000)
 
-                    # Tab 4: Characters & Timeline 3-view
+                    # Tab 4: Characters & Timeline 3-view + character filter + spoiler toggle
                     page.get_by_role('button', name='人物与编年').click()
                     wait_for_selector(page, '#classics-graph-panel', 3000)
                     wait_for_text(page, '周亚夫', 3000)
                     wait_for_text(page, '防剧透：已裁剪后续剧透', 3000)
-                    wait_for_text(page, '待考', 3000)
+                    # Scope undated event assertion to the actual event card (not header count)
+                    page.get_by_text('细柳营确切今址考辨（待考）').scroll_into_view_if_needed()
+                    wait_for_text(page, '细柳营确切今址考辨（待考）', 3000)
                     s_graph = ctx['out'] / 'v05-classics-graph-1200x800.png'
                     page.screenshot(path=str(s_graph))
                     shots.append(s_graph.name)
+
+                    # Switch to 按人物 -> character filter bar MUST appear and filter
+                    page.get_by_role('button', name='按人物').click()
+                    wait_for_selector(page, '#classics-tl-char-filter', 3000)
+                    page.locator('#classics-tl-char-filter').get_by_role('button', name='周亚夫').click()
+                    wait_for_text(page, '视图：by_character', 3000)
+                    page.get_by_role('button', name='按原书').click()
+                    wait_for_text(page, '视图：by_book', 3000)
+
+                    # Toggle spoiler off -> full bio ("下狱") appears; toggle back -> clamped
+                    page.get_by_role('button', name='显示全部章节').click()
+                    wait_for_text(page, '下狱', 3000)
+                    page.get_by_role('button', name='防剧透：前 10 章').click()
+                    wait_for_text(page, '防剧透：已裁剪后续剧透', 3000)
+                    assert '下狱' not in page.locator('#classics-graph-panel').inner_text(), 'spoiler leaked after re-clamping!'
 
                     # 2. Dark mode check
                     page_d = browser.new_page(viewport={'width': 1200, 'height': 800}, color_scheme='dark')

@@ -2,13 +2,13 @@
   "plan": "READER-021",
   "profile": "vue",
   "inputs": "D:\\autostack\\plan-artifacts\\reader-023\\build\\s01-delivery.json",
-  "inputs_sha256": "d71421a08dab3d145fcebcf9d2eee0bd9f866f76d8ec4e96168a0958e2528dee",
-  "backend_sha256": "48c07229eaafeabfe4065ca5f06ec73f80f6f0d043a9e72f5cf2c513db550af4",
+  "inputs_sha256": "d1e2b6ca67e7f54381040749323088221acf56d3477a980ff526bb6fd89e7bbf",
+  "backend_sha256": "da57aa312f8667537acc6fd70cbf6e63912f3b2a7a89fd302944fadec89be001",
   "cases": [
     {
       "case": "V-01",
       "ok": true,
-      "elapsed_s": 3.875,
+      "elapsed_s": 3.93,
       "detail": {
         "checked": [
           "desktop-1200x800-light-and-dark",
@@ -27,7 +27,7 @@
     {
       "case": "V-02",
       "ok": true,
-      "elapsed_s": 3.17,
+      "elapsed_s": 3.166,
       "detail": {
         "checked": [
           "honest-windows-capabilities-no-hardware-overclaim",
@@ -41,7 +41,7 @@
     {
       "case": "V-03",
       "ok": true,
-      "elapsed_s": 6.082,
+      "elapsed_s": 5.821,
       "detail": {
         "checked": [
           "eink-hc-reduced-motion-toggled-and-persisted",
@@ -61,7 +61,7 @@
     {
       "case": "V-04",
       "ok": true,
-      "elapsed_s": 4.143,
+      "elapsed_s": 4.525,
       "detail": {
         "checked": [
           "keyboard-tab-focus-moves-inside-doc",
@@ -76,7 +76,7 @@
     {
       "case": "V-05",
       "ok": true,
-      "elapsed_s": 0.333,
+      "elapsed_s": 0.306,
       "detail": {
         "checked": [
           "monotonic-window-epoch-1-then-2",
@@ -91,7 +91,7 @@
     {
       "case": "V-06",
       "ok": true,
-      "elapsed_s": 5.12,
+      "elapsed_s": 5.185,
       "detail": {
         "checked": [
           "pin-salted-sha256-no-plaintext-on-disk",
@@ -147,7 +147,7 @@
       }
     }
   ],
-  "total_elapsed_s": 22.732,
+  "total_elapsed_s": 22.942,
   "all_ok": true,
   "date": "2026-12-26"
 }

@@ -17,7 +17,7 @@ widget ClassicsHub {
         NoteFilterKind(str), NoteQuoteIn(str), NoteBodyIn(str), NoteAdd(str),
         ErrataOrigIn(str), ErrataPropIn(str), ErrataSubmit, ErrataDecide(str, str, str),
         XrefAddSample,
-        TlView(str), SpoilerToggle(int)
+        TlView(str), TlCharFilter(str), SpoilerToggle(int)
     }
 
     model {
@@ -35,6 +35,7 @@ widget ClassicsHub {
         var hidden_future_n int = 0
         var spoiler_max_ch int = 10
         var tl_view str = "by_time"
+        var tl_char_filter str = ""
         var tl_events = []
         var undated_n int = 0
         var new_plan_title str = ""
@@ -159,7 +160,7 @@ widget ClassicsHub {
 
                     col {
                         style: "gap-3"
-                        text "到期 SM-2 回忆复习卡" { style: "text-base font-semibold text-foreground" }
+                        text "SM-2 回忆复习卡（含全部已建卡）" { style: "text-base font-semibold text-foreground" }
                         for cd in .cards {
                             col {
                                 style: cl_card
@@ -405,6 +406,25 @@ widget ClassicsHub {
                             }
                         }
                     }
+                    if .tl_view == "by_character" {
+                        row {
+                            id: "classics-tl-char-filter"
+                            style: "gap-2 flex-wrap items-center"
+                            text "按人物筛选：" { style: "text-xs text-muted-foreground" }
+                            button {
+                                onclick: .TlCharFilter("")
+                                style: if .tl_char_filter == "" { cl_btn_pri } else { cl_btn }
+                                text "全部人物" {}
+                            }
+                            for cf in .characters {
+                                button {
+                                    onclick: .TlCharFilter(cf.name)
+                                    style: if .tl_char_filter == cf.name { cl_btn_pri } else { cl_btn }
+                                    text cf.name {}
+                                }
+                            }
+                        }
+                    }
                     col {
                         style: "gap-3"
                         text "人物页" { style: "text-base font-semibold text-foreground" }
@@ -454,41 +474,50 @@ widget ClassicsHub {
     on {
         .Init -> { .Refresh() }
         .Refresh -> {
-            .err = ""
+            var errs str = ""
             try {
                 let pr = json.parse(unwrap_resp(Http.get("/api/classics/study/plans")))
-                if pr.ok == true { .plans = pr.plans } else { .err = "计划加载失败：" + ("" + pr.code) }
-            } catch { .err = "计划加载失败" }
+                if pr.ok == true { .plans = pr.plans } else { errs = errs + " 计划(" + ("" + pr.code) + ")" }
+            } catch { errs = errs + " 计划(load_error)" }
             try {
                 let rr = json.parse(unwrap_resp(Http.get("/api/classics/reviews?book_id=&due_only=false&now_day=0")))
-                if rr.ok == true { .cards = rr.cards }
-            } catch { }
+                if rr.ok == true { .cards = rr.cards } else { errs = errs + " 复习(" + ("" + rr.code) + ")" }
+            } catch { errs = errs + " 复习(load_error)" }
             try {
                 let nr = json.parse(unwrap_resp(Http.get("/api/classics/notes?book_id=&kind=" + .note_kind_filter + "&role=")))
-                if nr.ok == true { .notes = nr.notes }
-            } catch { }
+                if nr.ok == true { .notes = nr.notes } else { errs = errs + " 注释(" + ("" + nr.code) + ")" }
+            } catch { errs = errs + " 注释(load_error)" }
             try {
                 let er = json.parse(unwrap_resp(Http.get("/api/classics/errata?book_id=&status=")))
-                if er.ok == true { .errata = er.proposals }
-            } catch { }
+                if er.ok == true { .errata = er.proposals } else { errs = errs + " 报疑(" + ("" + er.code) + ")" }
+            } catch { errs = errs + " 报疑(load_error)" }
             try {
                 let xr = json.parse(unwrap_resp(Http.get("/api/classics/xrefs?book_id=")))
-                if xr.ok == true { .xrefs = xr.xrefs }
-            } catch { }
+                if xr.ok == true { .xrefs = xr.xrefs } else { errs = errs + " 引文(" + ("" + xr.code) + ")" }
+            } catch { errs = errs + " 引文(load_error)" }
             try {
                 let cr = json.parse(unwrap_resp(Http.get("/api/classics/characters?book_id=&max_chapter=" + .spoiler_max_ch.to_string())))
                 if cr.ok == true {
                     .characters = cr.characters
                     .hidden_future_n = cr.hidden_future_count
-                }
-            } catch { }
+                } else { errs = errs + " 人物(" + ("" + cr.code) + ")" }
+            } catch { errs = errs + " 人物(load_error)" }
             try {
-                let tr = json.parse(unwrap_resp(Http.get("/api/classics/timeline?view_mode=" + .tl_view + "&book_id=&character_name=")))
+                var cparam str = ""
+                if .tl_view == "by_character" {
+                    cparam = .tl_char_filter
+                }
+                let tr = json.parse(unwrap_resp(Http.get("/api/classics/timeline?view_mode=" + .tl_view + "&book_id=&character_name=" + cparam)))
                 if tr.ok == true {
                     .tl_events = tr.events
                     .undated_n = tr.undated_count
-                }
-            } catch { }
+                } else { errs = errs + " 编年(" + ("" + tr.code) + ")" }
+            } catch { errs = errs + " 编年(load_error)" }
+            if errs == "" {
+                .err = ""
+            } else {
+                .err = "数据加载失败：" + errs.trim()
+            }
         }
         .TabPick(t str) -> { .tab = t }
         .SeedDemo -> {
@@ -641,6 +670,13 @@ widget ClassicsHub {
         }
         .TlView(v str) -> {
             .tl_view = v
+            if v != "by_character" {
+                .tl_char_filter = ""
+            }
+            .Refresh()
+        }
+        .TlCharFilter(name str) -> {
+            .tl_char_filter = name
             .Refresh()
         }
         .SpoilerToggle(mch int) -> {

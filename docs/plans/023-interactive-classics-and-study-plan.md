@@ -27,7 +27,7 @@ Stage 3 首期计划。在 `READER-014`（AutoDown 书包与学习卡）与 `REA
 - **五分钟学习计划与间隔复习**：支持按书/章节范围创建 `read_through`（通读）或 `deep_mastery`（深入掌握）计划，按有效阅读速度估算每日新读量与完成天数，支持漏读顺延（保留已完成区间，绝不重复计分），并提供 SM-2 固定点四档回忆复习队列（`again`/`hard`/`good`/`easy`）。
 - **互动类型化古籍注释与报疑提校**：支持 `gloss`（注音释义）、`translation`（白话译文）、`variant`（异文）、`commentary`（笺注）四类注层独立开关与署名区分（`reader`/`editor`/`ai`）；支持绑定基准修订、原句与证据的报疑/提校流程（`accept`/`record_variant`/`pending`/`reject`），并发基准修订不匹配时具名冲突拒写。
 - **跨书平行引文、人物页与《史记》编年时间线三视图**：支持有向跨书关系（`quotes`/`parallel`/`theme`/`disagrees`）双向反查；支持防剧透人物页（按当前阅读进度裁剪生平与出场）；支持历史事件编年记录与 **按原书 / 按人物 / 按时间** 三视图切换回原文。
-- **统一前端入口 `/classics`（「古籍研读」）**：严格对齐 [图 26 互动古籍与学习计划](../design/reader-ui/26-classics-study.png)，并与 `bookshelf.at` / `reading_page.at` 互通。
+- **统一前端入口 `/classics`（「古籍研读」）**：严格对齐 [图 26 互动古籍与学习计划](../design/reader-ui/26-classics-study.png)，经 `app.at` 全局导航（桌面侧栏「古籍研读」/ 移动端底栏「研读」）直达；保持最小侵入，未改动 `bookshelf.at` / `reading_page.at`。
 
 ## 2. 架构与存储（`<data>/classics-v1/`）
 

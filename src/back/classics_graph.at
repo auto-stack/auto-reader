@@ -57,6 +57,10 @@ pub fn classics_xref_list_json(book_id str) str {
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cg_err("corrupt_xrefs", "xrefs store version invalid") }
+        let sarr str = json.encode(d.xrefs)
+        if sarr.substr(0, 1) != "[" { return cg_err("corrupt_xrefs", "xrefs array malformed") }
         var items str = ""
         var n int = 0
         for it in d.xrefs {
@@ -107,14 +111,20 @@ pub fn classics_xref_add_json(from_book str, from_chapter str, from_target str, 
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cg_err("corrupt_xrefs", "xrefs store version invalid") }
+            let sarr str = json.encode(d.xrefs)
+            if sarr.substr(0, 1) != "[" { return cg_err("corrupt_xrefs", "xrefs array malformed") }
             for it in d.xrefs {
                 let cfb str = "" + it.from_book
+                let cfc str = "" + it.from_chapter
                 let cft str = "" + it.from_target
                 let ctb str = "" + it.to_book
+                let ctc str = "" + it.to_chapter
                 let ctt str = "" + it.to_target
                 let crt str = "" + it.rel_type
-                let rec str = cg_xref_json("" + it.ref_id, cfb, "" + it.from_chapter, cft, "" + it.from_quote, ctb, "" + it.to_chapter, ctt, "" + it.to_quote, crt, "" + it.evidence, it.verified == true, "all")
-                if cfb == fb && cft == ft && ctb == tb && ctt == tt && crt == rt {
+                let rec str = cg_xref_json("" + it.ref_id, cfb, cfc, cft, "" + it.from_quote, ctb, ctc, ctt, "" + it.to_quote, crt, "" + it.evidence, it.verified == true, "all")
+                if cfb == fb && cfc == fc && cft == ft && ctb == tb && ctc == tc && ctt == tt && crt == rt {
                     return "{\"ok\":true,\"duplicate\":true,\"xref\":" + rec + "}"
                 }
                 if n > 0 { items = items + "," }
@@ -142,6 +152,18 @@ pub fn classics_xref_add_json(from_book str, from_chapter str, from_target str, 
     return "{\"ok\":true,\"duplicate\":false,\"xref\":" + rec + "}"
 }
 
+fn cg_parse_pos_ch(s str) int {
+    var t str = s.trim()
+    while t.len() > 1 && t.substr(0, 1) == "0" {
+        t = t.substr(1, t.len() - 1)
+    }
+    if t == "" { return -1 }
+    let ch int = t.to_int()
+    if t != ch.to_string() { return -1 }
+    if ch < 1 { return -1 }
+    return ch
+}
+
 fn cg_filter_chapters_csv(csv str, max_ch int) str {
     if max_ch <= 0 { return csv }
     let parts = csv.split(",")
@@ -150,10 +172,10 @@ fn cg_filter_chapters_csv(csv str, max_ch int) str {
     for pt in parts {
         let s str = pt.trim()
         if s == "" { continue }
-        let ch int = s.to_int()
-        if s == ch.to_string() && ch <= max_ch {
+        let ch int = cg_parse_pos_ch(s)
+        if ch > 0 && ch <= max_ch {
             if n > 0 { out = out + "," }
-            out = out + s
+            out = out + ch.to_string()
             n = n + 1
         }
     }
@@ -166,8 +188,20 @@ fn cg_char_has_future_ch(csv str, max_ch int) bool {
     for pt in parts {
         let s str = pt.trim()
         if s == "" { continue }
-        let ch int = s.to_int()
-        if s == ch.to_string() && ch > max_ch {
+        let ch int = cg_parse_pos_ch(s)
+        if ch > max_ch {
+            return true
+        }
+    }
+    return false
+}
+
+fn cg_csv_has_token(csv str, tok str) bool {
+    let want str = tok.trim()
+    if want == "" { return true }
+    let parts = csv.split(",")
+    for pt in parts {
+        if pt.trim() == want {
             return true
         }
     }
@@ -210,6 +244,10 @@ pub fn classics_character_upsert_json(char_id str, name str, aliases str, role s
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cg_err("corrupt_characters", "characters store version invalid") }
+            let sarr str = json.encode(d.characters)
+            if sarr.substr(0, 1) != "[" { return cg_err("corrupt_characters", "characters array malformed") }
             for it in d.characters {
                 if n > 0 { items = items + "," }
                 if ("" + it.char_id) == cid {
@@ -245,6 +283,10 @@ pub fn classics_characters_list_json(book_id str, max_chapter int) str {
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cg_err("corrupt_characters", "characters store version invalid") }
+        let sarr str = json.encode(d.characters)
+        if sarr.substr(0, 1) != "[" { return cg_err("corrupt_characters", "characters array malformed") }
         var items str = ""
         var n int = 0
         var hidden int = 0
@@ -323,6 +365,10 @@ pub fn classics_timeline_add_json(event_id str, book_id str, chapter_id str, cha
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cg_err("corrupt_timeline", "events store version invalid") }
+            let sarr str = json.encode(d.events)
+            if sarr.substr(0, 1) != "[" { return cg_err("corrupt_timeline", "events array malformed") }
             for it in d.events {
                 if n > 0 { items = items + "," }
                 if ("" + it.event_id) == eid {
@@ -366,6 +412,10 @@ pub fn classics_timeline_query_json(view_mode str, book_id str, character_name s
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cg_err("corrupt_timeline", "events store version invalid") }
+        let sarr str = json.encode(d.events)
+        if sarr.substr(0, 1) != "[" { return cg_err("corrupt_timeline", "events array malformed") }
         var rows []str = []
         var keys []int = []
         var undated int = 0
@@ -373,7 +423,7 @@ pub fn classics_timeline_query_json(view_mode str, book_id str, character_name s
             let bid str = "" + it.book_id
             let ccsv str = "" + it.characters_csv
             if fbid != "" && bid != fbid { continue }
-            if fch != "" && !ccsv.contains(fch) { continue }
+            if fch != "" && !cg_csv_has_token(ccsv, fch) { continue }
             let chnum int = it.chapter_num
             let yr int = it.year_num
             let yk bool = it.year_known == true
@@ -382,30 +432,28 @@ pub fn classics_timeline_query_json(view_mode str, book_id str, character_name s
             var skey int = chnum
             if vm != "by_book" {
                 if yk {
-                    skey = yr * 1000 + chnum
+                    skey = yr * 10000 + chnum
                 } else {
-                    skey = 100000000 + chnum
+                    skey = 1000000000 + chnum
                 }
             }
             rows.push(rec)
             keys.push(skey)
         }
-        // Simple stable selection/insertion sort for small-to-medium timeline slices
+        // Stable insertion sort preserving original order on equal keys
         let cnt int = rows.len()
-        var i int = 0
+        var i int = 1
         while i < cnt {
-            var j int = i + 1
-            while j < cnt {
-                if keys[j] < keys[i] {
-                    let tk int = keys[i]
-                    keys[i] = keys[j]
-                    keys[j] = tk
-                    let tr str = rows[i]
-                    rows[i] = rows[j]
-                    rows[j] = tr
-                }
-                j = j + 1
+            let cur_k int = keys[i]
+            let cur_r str = rows[i]
+            var j int = i - 1
+            while j >= 0 && keys[j] > cur_k {
+                keys[j + 1] = keys[j]
+                rows[j + 1] = rows[j]
+                j = j - 1
             }
+            keys[j + 1] = cur_k
+            rows[j + 1] = cur_r
             i = i + 1
         }
         var items str = ""

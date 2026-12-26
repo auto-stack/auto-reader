@@ -50,6 +50,10 @@ pub fn classics_notes_list_json(book_id str, kind str, role str) str {
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cn_err("corrupt_typed_notes", "notes store version invalid") }
+        let sarr str = json.encode(d.notes)
+        if sarr.substr(0, 1) != "[" { return cn_err("corrupt_typed_notes", "notes array malformed") }
         var items str = ""
         var n int = 0
         for it in d.notes {
@@ -93,6 +97,10 @@ pub fn classics_note_add_json(book_id str, revision str, chapter_id str, target_
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cn_err("corrupt_typed_notes", "notes store version invalid") }
+            let sarr str = json.encode(d.notes)
+            if sarr.substr(0, 1) != "[" { return cn_err("corrupt_typed_notes", "notes array malformed") }
             for it in d.notes {
                 let cbid str = "" + it.book_id
                 let crev str = "" + it.revision
@@ -157,6 +165,10 @@ pub fn classics_note_delete_json(note_id str) str {
     var found bool = false
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cn_err("corrupt_typed_notes", "notes store version invalid") }
+        let sarr str = json.encode(d.notes)
+        if sarr.substr(0, 1) != "[" { return cn_err("corrupt_typed_notes", "notes array malformed") }
         for it in d.notes {
             let cur str = "" + it.note_id
             if cur == nid {
@@ -204,6 +216,10 @@ pub fn classics_errata_list_json(book_id str, status str) str {
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cn_err("corrupt_errata", "proposals store version invalid") }
+        let sarr str = json.encode(d.proposals)
+        if sarr.substr(0, 1) != "[" { return cn_err("corrupt_errata", "proposals array malformed") }
         var items str = ""
         var n int = 0
         for it in d.proposals {
@@ -240,6 +256,10 @@ pub fn classics_errata_submit_json(book_id str, base_revision str, chapter_id st
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cn_err("corrupt_errata", "proposals store version invalid") }
+            let sarr str = json.encode(d.proposals)
+            if sarr.substr(0, 1) != "[" { return cn_err("corrupt_errata", "proposals array malformed") }
             for it in d.proposals {
                 if n > 0 { items = items + "," }
                 items = items + cn_errata_json("" + it.proposal_id, "" + it.book_id, "" + it.base_revision, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, "" + it.status, "" + it.reviewer_note, "" + it.resolved_revision)
@@ -292,6 +312,10 @@ pub fn classics_errata_decide_json(proposal_id str, expected_base_revision str, 
     var already bool = false
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cn_err("corrupt_errata", "proposals store version invalid") }
+        let sarr str = json.encode(d.proposals)
+        if sarr.substr(0, 1) != "[" { return cn_err("corrupt_errata", "proposals array malformed") }
         for it in d.proposals {
             if n > 0 { items = items + "," }
             let cur str = "" + it.proposal_id
@@ -302,12 +326,12 @@ pub fn classics_errata_decide_json(proposal_id str, expected_base_revision str, 
                 if brev != exp_rev {
                     conflict = true
                     items = items + cn_errata_json(cur, "" + it.book_id, brev, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, cur_st, "" + it.reviewer_note, "" + it.resolved_revision)
-                } else if cur_st != "open" && cur_st != "pending" && dec != "pending" {
+                } else if cur_st != "open" && cur_st != "pending" {
                     already = true
                     items = items + cn_errata_json(cur, "" + it.book_id, brev, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, cur_st, "" + it.reviewer_note, "" + it.resolved_revision)
                 } else {
                     var next_st str = "pending"
-                    var rrev str = "" + it.resolved_revision
+                    var rrev str = ""
                     if dec == "accept" {
                         next_st = "accepted"
                         if new_revision.trim() == "" {

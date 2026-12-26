@@ -69,7 +69,7 @@ READER-023 · 本地古籍研读、学习计划与知识图谱规格。本文补
 
 - 新建提案状态为 `open`，要求 `original_quote != proposed_text`。
 - 审订时强制比对 `expected_base_revision == base_revision`：不匹配返回 `revision_conflict` 且**不修改**原提案。
-- 终态提案（`accepted` / `variant_recorded` / `rejected`）拒绝再次被置为非 `pending` 决断（返回 `already_decided`）。
+- 终态提案（`accepted` / `variant_recorded` / `rejected`）不可再次转移状态（含 `pending`），统一返回 `already_decided`；仅 `open` / `pending` 可决断为 `accept`、`record_variant`、`pending` 或 `reject`，且非 `accept` 决断清空 `resolved_revision`。
 
 ### 4. 防剧透人物裁剪与编年时间线三视图
 

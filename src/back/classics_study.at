@@ -109,6 +109,10 @@ pub fn classics_plans_list_json() str {
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+        let sarr str = json.encode(d.plans)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
         var items str = ""
         var n int = 0
         for it in d.plans {
@@ -142,6 +146,10 @@ pub fn classics_plan_create_json(book_id str, title str, mode str, total_units i
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+            let sarr str = json.encode(d.plans)
+            if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
             for it in d.plans {
                 if n > 0 { items = items + "," }
                 let ujson str = cs_units_json_from_node(it.completed_units)
@@ -182,6 +190,10 @@ pub fn classics_plan_log_unit_json(plan_id str, unit_id str, chars_read int, ela
     var updated_rec str = ""
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+        let sarr str = json.encode(d.plans)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
         for it in d.plans {
             if n > 0 { items = items + "," }
             let cur_pid str = "" + it.plan_id
@@ -254,6 +266,10 @@ pub fn classics_plan_reschedule_json(plan_id str, missed_days int) str {
     var updated_rec str = ""
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+        let sarr str = json.encode(d.plans)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
         for it in d.plans {
             if n > 0 { items = items + "," }
             let cur_pid str = "" + it.plan_id
@@ -309,6 +325,10 @@ pub fn classics_reviews_list_json(book_id str, due_only bool, now_day int) str {
     }
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_reviews", "cards store version invalid") }
+        let sarr str = json.encode(d.cards)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_reviews", "cards array malformed") }
         var items str = ""
         var n int = 0
         for it in d.cards {
@@ -340,6 +360,10 @@ pub fn classics_review_add_json(book_id str, chapter_id str, target_id str, quot
     if fs.exists(p) {
         try {
             let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cs_err("corrupt_study_reviews", "cards store version invalid") }
+            let sarr str = json.encode(d.cards)
+            if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_reviews", "cards array malformed") }
             for it in d.cards {
                 let cbid str = "" + it.book_id
                 let cch str = "" + it.chapter_id
@@ -396,6 +420,10 @@ pub fn classics_review_rate_json(card_id str, rating str, now_day int) str {
     var updated_rec str = ""
     try {
         let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_reviews", "cards store version invalid") }
+        let sarr str = json.encode(d.cards)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_reviews", "cards array malformed") }
         for it in d.cards {
             if n > 0 { items = items + "," }
             let cur_cid str = "" + it.card_id
