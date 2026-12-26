@@ -1,0 +1,164 @@
+{
+  "plan": "READER-019",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-023\\build\\s01-delivery.json",
+  "inputs_sha256": "d71421a08dab3d145fcebcf9d2eee0bd9f866f76d8ec4e96168a0958e2528dee",
+  "backend_sha256": "48c07229eaafeabfe4065ca5f06ec73f80f6f0d043a9e72f5cf2c513db550af4",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 0.696,
+      "detail": {
+        "checked": [
+          "same-name-distinct-books",
+          "duplicate-skipped",
+          "corrupt-rejected",
+          "autodown-single-book",
+          "tree-to-groups",
+          "group-fail-retry-no-dup",
+          "watch-rescan",
+          "watch-off-ignored",
+          "revoke-stops-scan",
+          "source-untouched"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 0.838,
+      "detail": {
+        "checked": [
+          "basic-auth-401",
+          "browse-pagination",
+          "pagination-cycle-rejected",
+          "subscribe-sync-idempotent",
+          "downloaded-epub-opens",
+          "corrupt-epub-rejected",
+          "pse-auth-enforced",
+          "pse-online-stream-not-offline",
+          "pse-broken-and-oor-rejected",
+          "pse-cancel-stops-requests-and-cleans-staging"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 1.306,
+      "detail": {
+        "checked": [
+          "web-preview-3ch",
+          "selective-ch1-ch3-epub",
+          "sanitized-no-script-no-events",
+          "bad-chapter-zero-write",
+          "cross-origin-auth-stripped",
+          "inbox-oneshot-idempotent"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 0.923,
+      "detail": {
+        "checked": [
+          "localsend-reject-zero-import",
+          "localsend-accept-sha-match-idempotent",
+          "transfer-restart-reconcile-paused",
+          "abs-2ep-sync-play-offline-progress"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 0.954,
+      "detail": {
+        "checked": [
+          "mixed-lib-backup-zip-2-autodown-revs",
+          "independent-zip-sha-verified",
+          "zero-creds-in-zip",
+          "removed-jsonl-relative-in-zip",
+          "isolated-restore-verified",
+          "reopen-all-paths-inside-restore-dir",
+          "reopen-original-sha-byte-exact",
+          "reopen-all-chapters-and-pdf-open",
+          "reopen-real-pdf-bookmark-and-epub-ann",
+          "reopen-catalog-cover-and-removed-restore"
+        ]
+      }
+    },
+    {
+      "case": "V-05b",
+      "ok": true,
+      "elapsed_s": 0.232,
+      "detail": {
+        "checked": [
+          "reject-active-root",
+          "reject-corrupt-manifest",
+          "reject-path-traversal",
+          "reject-digest-mismatch",
+          "reject-dangling-annotation",
+          "reject-insufficient-space",
+          "reject-interrupted-commit",
+          "active-library-byte-identical"
+        ]
+      }
+    },
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 0.527,
+      "detail": {
+        "checked": [
+          "env-override-refuses-fake-migration",
+          "cache-scan-clear-safe",
+          "migrate-preview-cancel",
+          "migrate-confirm-restart-active-root"
+        ]
+      }
+    },
+    {
+      "case": "V-06b",
+      "ok": true,
+      "elapsed_s": 3.644,
+      "detail": {
+        "checked": [
+          "sources-panel-desktop",
+          "folder-grant-modal",
+          "ime-composition-ok",
+          "sources-tabs-switched",
+          "narrow-480x900-no-overflow",
+          "backup-panel-preflight-error",
+          "real-dark-mode-sources-and-backup",
+          "pageerrors-empty"
+        ],
+        "screenshots": [
+          "v06-sources-desktop-1200x800.png",
+          "v06-sources-narrow-480x900.png",
+          "v06-backup-desktop-1200x800.png",
+          "v06-sources-dark-1200x800.png",
+          "v06-backup-dark-1200x800.png"
+        ]
+      }
+    },
+    {
+      "case": "V-06d",
+      "ok": true,
+      "elapsed_s": 1.77,
+      "detail": {
+        "checked": [
+          "ui-folder-import-reloads-bookshelf-without-refresh",
+          "transfer-cancel-modal-confirmed",
+          "keyboard-tab-focus-valid",
+          "pageerrors-empty"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 10.89,
+  "all_ok": true,
+  "date": "2026-12-26"
+}

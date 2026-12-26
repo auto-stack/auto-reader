@@ -1,0 +1,473 @@
+use auto.json: JsonValue
+// classics_graph.at — READER-023 T-03: 跨书平行引文双向索引、防剧透人物页、编年时间线三视图与试点样书种子。
+
+use pathx: join, mkdirs
+use library: data_dir, write_with_backup
+use classics_study: classics_plans_list_json, classics_plan_create_json, classics_review_add_json
+use classics_notes: classics_note_add_json, classics_errata_list_json, classics_errata_submit_json
+
+fn cg_root() str { return join(data_dir(), "classics-v1") }
+fn cg_xrefs_path() str { return join(cg_root(), "cross-refs.json") }
+fn cg_chars_path() str { return join(cg_root(), "characters.json") }
+fn cg_tl_path() str { return join(cg_root(), "timeline.json") }
+
+fn cg_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+fn cg_bool_s(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn cg_valid_rel(r str) bool {
+    return r == "quotes" || r == "parallel" || r == "theme" || r == "disagrees"
+}
+
+fn cg_valid_precision(pr str) bool {
+    return pr == "year" || pr == "season" || pr == "month" || pr == "day" || pr == "approx" || pr == "unknown"
+}
+
+fn cg_valid_view(vm str) bool {
+    return vm == "by_book" || vm == "by_character" || vm == "by_time"
+}
+
+fn cg_xref_json(rid str, fb str, fc str, ft str, fq str, tb str, tc str, tt str, tq str, rtype str, ev str, ver bool, dir_tag str) str {
+    var out str = "{\"ref_id\":" + json.encode(rid)
+    out = out + ",\"from_book\":" + json.encode(fb)
+    out = out + ",\"from_chapter\":" + json.encode(fc)
+    out = out + ",\"from_target\":" + json.encode(ft)
+    out = out + ",\"from_quote\":" + json.encode(fq)
+    out = out + ",\"to_book\":" + json.encode(tb)
+    out = out + ",\"to_chapter\":" + json.encode(tc)
+    out = out + ",\"to_target\":" + json.encode(tt)
+    out = out + ",\"to_quote\":" + json.encode(tq)
+    out = out + ",\"rel_type\":" + json.encode(rtype)
+    out = out + ",\"evidence\":" + json.encode(ev)
+    out = out + ",\"verified\":" + cg_bool_s(ver)
+    out = out + ",\"direction\":" + json.encode(dir_tag) + "}"
+    return out
+}
+
+pub fn classics_xref_list_json(book_id str) str {
+    let p str = cg_xrefs_path()
+    let fbid str = book_id.trim()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"xrefs\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var items str = ""
+        var n int = 0
+        for it in d.xrefs {
+            let fb str = "" + it.from_book
+            let tb str = "" + it.to_book
+            var dir_tag str = "all"
+            if fbid != "" {
+                if fb == fbid {
+                    dir_tag = "outgoing"
+                } else if tb == fbid {
+                    dir_tag = "incoming"
+                } else {
+                    continue
+                }
+            }
+            if n > 0 { items = items + "," }
+            items = items + cg_xref_json("" + it.ref_id, fb, "" + it.from_chapter, "" + it.from_target, "" + it.from_quote, tb, "" + it.to_chapter, "" + it.to_target, "" + it.to_quote, "" + it.rel_type, "" + it.evidence, it.verified == true, dir_tag)
+            n = n + 1
+        }
+        return "{\"ok\":true,\"xrefs\":[" + items + "]}"
+    } catch {
+        return cg_err("corrupt_xrefs", "cross-refs.json unreadable")
+    }
+}
+
+pub fn classics_xref_add_json(from_book str, from_chapter str, from_target str, from_quote str, to_book str, to_chapter str, to_target str, to_quote str, rel_type str, evidence str, verified bool) str {
+    let fb str = from_book.trim()
+    let fc str = from_chapter.trim()
+    let ft str = from_target.trim()
+    let fq str = from_quote.trim()
+    let tb str = to_book.trim()
+    let tc str = to_chapter.trim()
+    let tt str = to_target.trim()
+    let tq str = to_quote.trim()
+    let rt str = rel_type.trim()
+    if fb == "" || ft == "" || fq == "" || tb == "" || tt == "" || tq == "" {
+        return cg_err("invalid_xref_params", "both endpoints require book, target, and quote")
+    }
+    if !cg_valid_rel(rt) {
+        return cg_err("invalid_rel_type", "rel_type must be quotes, parallel, theme, or disagrees")
+    }
+    if fb == tb && fc == tc && ft == tt {
+        return cg_err("self_reference_rejected", "cross-reference cannot point to the exact same anchor")
+    }
+    let p str = cg_xrefs_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.xrefs {
+                let cfb str = "" + it.from_book
+                let cft str = "" + it.from_target
+                let ctb str = "" + it.to_book
+                let ctt str = "" + it.to_target
+                let crt str = "" + it.rel_type
+                let rec str = cg_xref_json("" + it.ref_id, cfb, "" + it.from_chapter, cft, "" + it.from_quote, ctb, "" + it.to_chapter, ctt, "" + it.to_quote, crt, "" + it.evidence, it.verified == true, "all")
+                if cfb == fb && cft == ft && ctb == tb && ctt == tt && crt == rt {
+                    return "{\"ok\":true,\"duplicate\":true,\"xref\":" + rec + "}"
+                }
+                if n > 0 { items = items + "," }
+                items = items + rec
+                n = n + 1
+            }
+        } catch {
+            return cg_err("corrupt_xrefs", "cross-refs.json unreadable")
+        }
+    }
+    if mkdirs(cg_root()) != 0 {
+        return cg_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    let rid str = "xr-" + str.uuid()
+    var ev str = evidence.trim()
+    if ev == "" {
+        ev = "待复核"
+    }
+    let rec str = cg_xref_json(rid, fb, fc, ft, fq, tb, tc, tt, tq, rt, ev, verified, "all")
+    if n > 0 { items = items + "," }
+    items = items + rec
+    if write_with_backup(p, "{\"version\":1,\"xrefs\":[" + items + "]}") != 0 {
+        return cg_err("persist_failed", "failed to persist cross-refs.json")
+    }
+    return "{\"ok\":true,\"duplicate\":false,\"xref\":" + rec + "}"
+}
+
+fn cg_filter_chapters_csv(csv str, max_ch int) str {
+    if max_ch <= 0 { return csv }
+    let parts = csv.split(",")
+    var out str = ""
+    var n int = 0
+    for pt in parts {
+        let s str = pt.trim()
+        if s == "" { continue }
+        let ch int = s.to_int()
+        if s == ch.to_string() && ch <= max_ch {
+            if n > 0 { out = out + "," }
+            out = out + s
+            n = n + 1
+        }
+    }
+    return out
+}
+
+fn cg_char_has_future_ch(csv str, max_ch int) bool {
+    if max_ch <= 0 { return false }
+    let parts = csv.split(",")
+    for pt in parts {
+        let s str = pt.trim()
+        if s == "" { continue }
+        let ch int = s.to_int()
+        if s == ch.to_string() && ch > max_ch {
+            return true
+        }
+    }
+    return false
+}
+
+fn cg_char_store_json(cid str, name str, aliases str, role str, bid str, first_ch int, ch_csv str, bio_early str, bio_full str, ev str) str {
+    var out str = "{\"char_id\":" + json.encode(cid)
+    out = out + ",\"name\":" + json.encode(name)
+    out = out + ",\"aliases\":" + json.encode(aliases)
+    out = out + ",\"role\":" + json.encode(role)
+    out = out + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"first_chapter\":" + first_ch.to_string()
+    out = out + ",\"chapters_csv\":" + json.encode(ch_csv)
+    out = out + ",\"bio_early\":" + json.encode(bio_early)
+    out = out + ",\"bio_full\":" + json.encode(bio_full)
+    out = out + ",\"evidence\":" + json.encode(ev) + "}"
+    return out
+}
+
+pub fn classics_character_upsert_json(char_id str, name str, aliases str, role str, book_id str, first_chapter int, chapters_csv str, bio_early str, bio_full str, evidence str) str {
+    let nm str = name.trim()
+    let bid str = book_id.trim()
+    if nm == "" || bid == "" || first_chapter < 1 {
+        return cg_err("invalid_character_params", "name, book_id, and first_chapter >= 1 required")
+    }
+    var cid str = char_id.trim()
+    if cid == "" {
+        cid = "ch-" + str.uuid()
+    }
+    var ch_csv str = chapters_csv.trim()
+    if ch_csv == "" {
+        ch_csv = first_chapter.to_string()
+    }
+    let p str = cg_chars_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    let new_rec str = cg_char_store_json(cid, nm, aliases.trim(), role.trim(), bid, first_chapter, ch_csv, bio_early.trim(), bio_full.trim(), evidence.trim())
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.characters {
+                if n > 0 { items = items + "," }
+                if ("" + it.char_id) == cid {
+                    items = items + new_rec
+                    replaced = true
+                } else {
+                    items = items + cg_char_store_json("" + it.char_id, "" + it.name, "" + it.aliases, "" + it.role, "" + it.book_id, it.first_chapter, "" + it.chapters_csv, "" + it.bio_early, "" + it.bio_full, "" + it.evidence)
+                }
+                n = n + 1
+            }
+        } catch {
+            return cg_err("corrupt_characters", "characters.json unreadable")
+        }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_rec
+    }
+    if mkdirs(cg_root()) != 0 {
+        return cg_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    if write_with_backup(p, "{\"version\":1,\"characters\":[" + items + "]}") != 0 {
+        return cg_err("persist_failed", "failed to persist characters.json")
+    }
+    return "{\"ok\":true,\"character\":" + new_rec + "}"
+}
+
+pub fn classics_characters_list_json(book_id str, max_chapter int) str {
+    let p str = cg_chars_path()
+    let fbid str = book_id.trim()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"hidden_future_count\":0,\"characters\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var items str = ""
+        var n int = 0
+        var hidden int = 0
+        for it in d.characters {
+            let bid str = "" + it.book_id
+            if fbid != "" && bid != fbid { continue }
+            let fch int = it.first_chapter
+            if max_chapter > 0 && fch > max_chapter {
+                hidden = hidden + 1
+                continue
+            }
+            let csv str = "" + it.chapters_csv
+            let vis_csv str = cg_filter_chapters_csv(csv, max_chapter)
+            let clamped bool = max_chapter > 0 && cg_char_has_future_ch(csv, max_chapter)
+            var bio str = "" + it.bio_full
+            if clamped {
+                bio = "" + it.bio_early
+            }
+            if n > 0 { items = items + "," }
+            var rec str = "{\"char_id\":" + json.encode("" + it.char_id)
+            rec = rec + ",\"name\":" + json.encode("" + it.name)
+            rec = rec + ",\"aliases\":" + json.encode("" + it.aliases)
+            rec = rec + ",\"role\":" + json.encode("" + it.role)
+            rec = rec + ",\"book_id\":" + json.encode(bid)
+            rec = rec + ",\"first_chapter\":" + fch.to_string()
+            rec = rec + ",\"chapters_csv\":" + json.encode(vis_csv)
+            rec = rec + ",\"bio\":" + json.encode(bio)
+            rec = rec + ",\"spoiler_clamped\":" + cg_bool_s(clamped)
+            rec = rec + ",\"evidence\":" + json.encode("" + it.evidence) + "}"
+            items = items + rec
+            n = n + 1
+        }
+        return "{\"ok\":true,\"hidden_future_count\":" + hidden.to_string() + ",\"characters\":[" + items + "]}"
+    } catch {
+        return cg_err("corrupt_characters", "characters.json unreadable")
+    }
+}
+
+fn cg_tl_json(eid str, bid str, chid str, chnum int, era str, yr int, yr_ok bool, prec str, tit str, summ str, chars_csv str, place str, qt str) str {
+    var out str = "{\"event_id\":" + json.encode(eid)
+    out = out + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"chapter_id\":" + json.encode(chid)
+    out = out + ",\"chapter_num\":" + chnum.to_string()
+    out = out + ",\"era_label\":" + json.encode(era)
+    out = out + ",\"year_num\":" + yr.to_string()
+    out = out + ",\"year_known\":" + cg_bool_s(yr_ok)
+    out = out + ",\"precision\":" + json.encode(prec)
+    out = out + ",\"title\":" + json.encode(tit)
+    out = out + ",\"summary\":" + json.encode(summ)
+    out = out + ",\"characters_csv\":" + json.encode(chars_csv)
+    out = out + ",\"place_name\":" + json.encode(place)
+    out = out + ",\"quote\":" + json.encode(qt) + "}"
+    return out
+}
+
+pub fn classics_timeline_add_json(event_id str, book_id str, chapter_id str, chapter_num int, era_label str, year_num int, year_known bool, precision str, title str, summary str, characters_csv str, place_name str, quote str) str {
+    let bid str = book_id.trim()
+    let chid str = chapter_id.trim()
+    let tit str = title.trim()
+    let pr str = precision.trim()
+    if bid == "" || chid == "" || tit == "" || chapter_num < 1 {
+        return cg_err("invalid_timeline_params", "book_id, chapter_id, title, and chapter_num >= 1 required")
+    }
+    if !cg_valid_precision(pr) {
+        return cg_err("invalid_precision", "precision must be year, season, month, day, approx, or unknown")
+    }
+    var eid str = event_id.trim()
+    if eid == "" {
+        eid = "ev-" + str.uuid()
+    }
+    let p str = cg_tl_path()
+    var items str = ""
+    var n int = 0
+    var replaced bool = false
+    let new_rec str = cg_tl_json(eid, bid, chid, chapter_num, era_label.trim(), year_num, year_known, pr, tit, summary.trim(), characters_csv.trim(), place_name.trim(), quote.trim())
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.events {
+                if n > 0 { items = items + "," }
+                if ("" + it.event_id) == eid {
+                    items = items + new_rec
+                    replaced = true
+                } else {
+                    items = items + cg_tl_json("" + it.event_id, "" + it.book_id, "" + it.chapter_id, it.chapter_num, "" + it.era_label, it.year_num, it.year_known == true, "" + it.precision, "" + it.title, "" + it.summary, "" + it.characters_csv, "" + it.place_name, "" + it.quote)
+                }
+                n = n + 1
+            }
+        } catch {
+            return cg_err("corrupt_timeline", "timeline.json unreadable")
+        }
+    }
+    if !replaced {
+        if n > 0 { items = items + "," }
+        items = items + new_rec
+    }
+    if mkdirs(cg_root()) != 0 {
+        return cg_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    if write_with_backup(p, "{\"version\":1,\"events\":[" + items + "]}") != 0 {
+        return cg_err("persist_failed", "failed to persist timeline.json")
+    }
+    return "{\"ok\":true,\"event\":" + new_rec + "}"
+}
+
+pub fn classics_timeline_query_json(view_mode str, book_id str, character_name str) str {
+    var vm str = view_mode.trim()
+    if vm == "" {
+        vm = "by_time"
+    }
+    if !cg_valid_view(vm) {
+        return cg_err("invalid_view_mode", "view_mode must be by_book, by_character, or by_time")
+    }
+    let fbid str = book_id.trim()
+    let fch str = character_name.trim()
+    let p str = cg_tl_path()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"view_mode\":" + json.encode(vm) + ",\"undated_count\":0,\"events\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var rows []str = []
+        var keys []int = []
+        var undated int = 0
+        for it in d.events {
+            let bid str = "" + it.book_id
+            let ccsv str = "" + it.characters_csv
+            if fbid != "" && bid != fbid { continue }
+            if fch != "" && !ccsv.contains(fch) { continue }
+            let chnum int = it.chapter_num
+            let yr int = it.year_num
+            let yk bool = it.year_known == true
+            if !yk { undated = undated + 1 }
+            let rec str = cg_tl_json("" + it.event_id, bid, "" + it.chapter_id, chnum, "" + it.era_label, yr, yk, "" + it.precision, "" + it.title, "" + it.summary, ccsv, "" + it.place_name, "" + it.quote)
+            var skey int = chnum
+            if vm != "by_book" {
+                if yk {
+                    skey = yr * 1000 + chnum
+                } else {
+                    skey = 100000000 + chnum
+                }
+            }
+            rows.push(rec)
+            keys.push(skey)
+        }
+        // Simple stable selection/insertion sort for small-to-medium timeline slices
+        let cnt int = rows.len()
+        var i int = 0
+        while i < cnt {
+            var j int = i + 1
+            while j < cnt {
+                if keys[j] < keys[i] {
+                    let tk int = keys[i]
+                    keys[i] = keys[j]
+                    keys[j] = tk
+                    let tr str = rows[i]
+                    rows[i] = rows[j]
+                    rows[j] = tr
+                }
+                j = j + 1
+            }
+            i = i + 1
+        }
+        var items str = ""
+        var k int = 0
+        while k < cnt {
+            if k > 0 { items = items + "," }
+            items = items + rows[k]
+            k = k + 1
+        }
+        return "{\"ok\":true,\"view_mode\":" + json.encode(vm) + ",\"undated_count\":" + undated.to_string() + ",\"events\":[" + items + "]}"
+    } catch {
+        return cg_err("corrupt_timeline", "timeline.json unreadable")
+    }
+}
+
+fn cg_ok_or_err(resp str) str {
+    try {
+        let d = json.parse(resp)
+        if d.ok == true { return "" }
+    } catch { }
+    return resp
+}
+
+pub fn classics_seed_demo_json() str {
+    // Idempotently seed pilot examples directly from docs/design/07-09
+    let pl_raw str = classics_plans_list_json()
+    let pl_chk = json.parse(pl_raw)
+    if pl_chk.ok != true { return pl_raw }
+    var has_shiji bool = false
+    for it in pl_chk.plans {
+        if ("" + it.book_id) == "shiji" { has_shiji = true }
+    }
+    if !has_shiji {
+        let e0 str = cg_ok_or_err(classics_plan_create_json("shiji", "《史记》本纪与列传", "deep_mastery", 82, 327000, 25, 100, 6, 182))
+        if e0 != "" { return e0 }
+    }
+    let e1 str = cg_ok_or_err(classics_review_add_json("shiji", "ch-57", "xj-xiliu-01", "文帝自劳军，军中闻将军令，不闻天子之诏。", "细柳营中，汉文帝为何赞周亚夫为「真将军」？", "军纪严明，壁门士吏只奉将军令，文帝亦为按辔徐行。", 0))
+    if e1 != "" { return e1 }
+    let e2 str = cg_ok_or_err(classics_note_add_json("tangshi-jingyesi", "rev-1", "ch-165-19", "jys-01", "床前看月光", "variant", "editor", "整理者", "课标附录作「床前明月光」，底本快照作「床前看月光」。", "殆知阁《全唐诗》卷165_19 vs 2022 义务教育语文课标"))
+    if e2 != "" { return e2 }
+    let e3 str = cg_ok_or_err(classics_note_add_json("tangshi-jingyesi", "rev-1", "ch-165-19", "jys-01", "床前看月光", "gloss", "ai", "AI 草案（本地可审计）", "「看」在这里作望见、看见解；本条仅为待复核草案，不改写底本原文。", "本地草案（待编辑核校）"))
+    if e3 != "" { return e3 }
+    let er_raw str = classics_errata_list_json("tangshi-jingyesi", "")
+    let er_chk = json.parse(er_raw)
+    if er_chk.ok != true { return er_raw }
+    var has_errata bool = false
+    for it in er_chk.proposals {
+        if ("" + it.target_id) == "jys-01" { has_errata = true }
+    }
+    if !has_errata {
+        let e4 str = cg_ok_or_err(classics_errata_submit_json("tangshi-jingyesi", "rev-1", "ch-165-19", "jys-01", "床前看月光", "床前明月光", "教育部 2022 课标附录", "读者"))
+        if e4 != "" { return e4 }
+    }
+    let e5 str = cg_ok_or_err(classics_xref_add_json("qijing", "de-suan", "qj-desuan-02", "多算胜，少算不胜，而况于无算乎！", "sunzi", "ji-pian", "sz-jipian-01", "多算胜，少算不胜，而况无算乎！", "parallel", "《棋经》标「兵法曰」，与《孙子兵法·计篇》差一「于」字", true))
+    if e5 != "" { return e5 }
+    let e6 str = cg_ok_or_err(classics_character_upsert_json("ch-zhou-yafu", "周亚夫", "条侯", "太尉 / 丞相", "shiji", 10, "10,57", "汉文帝后六年冬，周亚夫以河内守为将军，军细柳以备胡。", "汉文帝后六年冬军细柳以备胡，景帝时平七国之乱，后为丞相，因直言忤旨下狱。", "《史记·孝文本纪》《史记·绛侯周勃世家》"))
+    if e6 != "" { return e6 }
+    let e7 str = cg_ok_or_err(classics_timeline_add_json("ev-xiliu-benji", "shiji", "ch-10", 10, "汉文帝后六年冬", -158, true, "season", "周亚夫驻军细柳，以备胡寇", "河内守亚夫为将军，军细柳以备胡。", "周亚夫", "细柳（地点待考）", "后六年冬，以河内守亚夫为将军，军细柳。"))
+    if e7 != "" { return e7 }
+    let e8 str = cg_ok_or_err(classics_timeline_add_json("ev-xiliu-shijia", "shiji", "ch-57", 57, "汉文帝后六年", -158, true, "year", "文帝自劳军，赞周亚夫为真将军", "军中闻将军令，不闻天子之诏。", "周亚夫,汉文帝", "细柳营", "嗟乎，此真将军矣！"))
+    if e8 != "" { return e8 }
+    let e9 str = cg_ok_or_err(classics_timeline_add_json("ev-xiliu-undated", "shiji", "ch-57", 57, "年份待考", 0, false, "unknown", "细柳营确切今址考辨（待考）", "同名地望尚存异说，保留未定年记录。", "周亚夫", "细柳（待考）", ""))
+    if e9 != "" { return e9 }
+    return "{\"ok\":true,\"seeded\":true}"
+}

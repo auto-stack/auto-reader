@@ -1,0 +1,347 @@
+use auto.json: JsonValue
+// classics_notes.at — READER-023 T-02: 互动类型化古籍注释（注音释义/白话译文/异文/笺注）、
+// AI 草案幂等复用与修订/报疑提校状态机（含并发基准修订冲突拒写）。
+
+use pathx: join, mkdirs
+use library: data_dir, write_with_backup
+
+fn cn_root() str { return join(data_dir(), "classics-v1") }
+fn cn_notes_path() str { return join(cn_root(), "typed-notes.json") }
+fn cn_errata_path() str { return join(cn_root(), "errata-proposals.json") }
+
+fn cn_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+fn cn_valid_kind(k str) bool {
+    return k == "gloss" || k == "translation" || k == "variant" || k == "commentary"
+}
+
+fn cn_valid_role(r str) bool {
+    return r == "reader" || r == "editor" || r == "ai"
+}
+
+fn cn_valid_decision(d str) bool {
+    return d == "accept" || d == "record_variant" || d == "pending" || d == "reject"
+}
+
+fn cn_note_json(nid str, bid str, rev str, chid str, tid str, quote str, kind str, role str, author str, body str, basis str) str {
+    var out str = "{\"note_id\":" + json.encode(nid)
+    out = out + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"revision\":" + json.encode(rev)
+    out = out + ",\"chapter_id\":" + json.encode(chid)
+    out = out + ",\"target_id\":" + json.encode(tid)
+    out = out + ",\"quote\":" + json.encode(quote)
+    out = out + ",\"kind\":" + json.encode(kind)
+    out = out + ",\"author_role\":" + json.encode(role)
+    out = out + ",\"author_name\":" + json.encode(author)
+    out = out + ",\"body\":" + json.encode(body)
+    out = out + ",\"source_basis\":" + json.encode(basis) + "}"
+    return out
+}
+
+pub fn classics_notes_list_json(book_id str, kind str, role str) str {
+    let p str = cn_notes_path()
+    let fbid str = book_id.trim()
+    let fk str = kind.trim()
+    let fr str = role.trim()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"notes\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var items str = ""
+        var n int = 0
+        for it in d.notes {
+            let bid str = "" + it.book_id
+            let kd str = "" + it.kind
+            let rl str = "" + it.author_role
+            if fbid != "" && bid != fbid { continue }
+            if fk != "" && kd != fk { continue }
+            if fr != "" && rl != fr { continue }
+            if n > 0 { items = items + "," }
+            items = items + cn_note_json("" + it.note_id, bid, "" + it.revision, "" + it.chapter_id, "" + it.target_id, "" + it.quote, kd, rl, "" + it.author_name, "" + it.body, "" + it.source_basis)
+            n = n + 1
+        }
+        return "{\"ok\":true,\"notes\":[" + items + "]}"
+    } catch {
+        return cn_err("corrupt_typed_notes", "typed-notes.json unreadable")
+    }
+}
+
+pub fn classics_note_add_json(book_id str, revision str, chapter_id str, target_id str, quote str, kind str, author_role str, author_name str, body str, source_basis str) str {
+    let bid str = book_id.trim()
+    let rev str = revision.trim()
+    let chid str = chapter_id.trim()
+    let tid str = target_id.trim()
+    let qt str = quote.trim()
+    let kd str = kind.trim()
+    let rl str = author_role.trim()
+    let bd str = body.trim()
+    if bid == "" || rev == "" || tid == "" || qt == "" || bd == "" {
+        return cn_err("invalid_note_params", "book_id, revision, target_id, quote, and body required")
+    }
+    if !cn_valid_kind(kd) {
+        return cn_err("invalid_note_kind", "kind must be gloss, translation, variant, or commentary")
+    }
+    if !cn_valid_role(rl) {
+        return cn_err("invalid_author_role", "author_role must be reader, editor, or ai")
+    }
+    let p str = cn_notes_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.notes {
+                let cbid str = "" + it.book_id
+                let crev str = "" + it.revision
+                let ctid str = "" + it.target_id
+                let ckd str = "" + it.kind
+                let crl str = "" + it.author_role
+                let rec str = cn_note_json("" + it.note_id, cbid, crev, "" + it.chapter_id, ctid, "" + it.quote, ckd, crl, "" + it.author_name, "" + it.body, "" + it.source_basis)
+                // AI draft idempotent reuse per (book_id, revision, target_id, kind)
+                if rl == "ai" && crl == "ai" && cbid == bid && crev == rev && ctid == tid && ckd == kd {
+                    return "{\"ok\":true,\"reused\":true,\"note\":" + rec + "}"
+                }
+                if n > 0 { items = items + "," }
+                items = items + rec
+                n = n + 1
+            }
+        } catch {
+            return cn_err("corrupt_typed_notes", "typed-notes.json unreadable")
+        }
+    }
+    if mkdirs(cn_root()) != 0 {
+        return cn_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    let nid str = "cn-" + str.uuid()
+    var aname str = author_name.trim()
+    if aname == "" {
+        if rl == "ai" {
+            aname = "AI 草案（本地可审计）"
+        } else if rl == "editor" {
+            aname = "整理者"
+        } else {
+            aname = "读者"
+        }
+    }
+    var basis str = source_basis.trim()
+    if basis == "" {
+        if rl == "ai" {
+            basis = "本地草案（待复核）"
+        } else {
+            basis = "手动录入"
+        }
+    }
+    let rec str = cn_note_json(nid, bid, rev, chid, tid, qt, kd, rl, aname, bd, basis)
+    if n > 0 { items = items + "," }
+    items = items + rec
+    if write_with_backup(p, "{\"version\":1,\"notes\":[" + items + "]}") != 0 {
+        return cn_err("persist_failed", "failed to persist typed-notes.json")
+    }
+    return "{\"ok\":true,\"reused\":false,\"note\":" + rec + "}"
+}
+
+pub fn classics_note_delete_json(note_id str) str {
+    let nid str = note_id.trim()
+    if nid == "" {
+        return cn_err("invalid_note_params", "note_id required")
+    }
+    let p str = cn_notes_path()
+    if !fs.exists(p) {
+        return cn_err("note_not_found", "typed note not found")
+    }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.notes {
+            let cur str = "" + it.note_id
+            if cur == nid {
+                found = true
+                continue
+            }
+            if n > 0 { items = items + "," }
+            items = items + cn_note_json(cur, "" + it.book_id, "" + it.revision, "" + it.chapter_id, "" + it.target_id, "" + it.quote, "" + it.kind, "" + it.author_role, "" + it.author_name, "" + it.body, "" + it.source_basis)
+            n = n + 1
+        }
+    } catch {
+        return cn_err("corrupt_typed_notes", "typed-notes.json unreadable")
+    }
+    if !found {
+        return cn_err("note_not_found", "typed note not found")
+    }
+    if write_with_backup(p, "{\"version\":1,\"notes\":[" + items + "]}") != 0 {
+        return cn_err("persist_failed", "failed to persist typed-notes.json")
+    }
+    return "{\"ok\":true,\"deleted_id\":" + json.encode(nid) + "}"
+}
+
+fn cn_errata_json(pid str, bid str, brev str, chid str, tid str, orig_q str, prop_t str, ev str, sub str, st str, rnote str, rrev str) str {
+    var out str = "{\"proposal_id\":" + json.encode(pid)
+    out = out + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"base_revision\":" + json.encode(brev)
+    out = out + ",\"chapter_id\":" + json.encode(chid)
+    out = out + ",\"target_id\":" + json.encode(tid)
+    out = out + ",\"original_quote\":" + json.encode(orig_q)
+    out = out + ",\"proposed_text\":" + json.encode(prop_t)
+    out = out + ",\"evidence\":" + json.encode(ev)
+    out = out + ",\"submitter\":" + json.encode(sub)
+    out = out + ",\"status\":" + json.encode(st)
+    out = out + ",\"reviewer_note\":" + json.encode(rnote)
+    out = out + ",\"resolved_revision\":" + json.encode(rrev) + "}"
+    return out
+}
+
+pub fn classics_errata_list_json(book_id str, status str) str {
+    let p str = cn_errata_path()
+    let fbid str = book_id.trim()
+    let fst str = status.trim()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"proposals\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        var items str = ""
+        var n int = 0
+        for it in d.proposals {
+            let bid str = "" + it.book_id
+            let st str = "" + it.status
+            if fbid != "" && bid != fbid { continue }
+            if fst != "" && st != fst { continue }
+            if n > 0 { items = items + "," }
+            items = items + cn_errata_json("" + it.proposal_id, bid, "" + it.base_revision, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, st, "" + it.reviewer_note, "" + it.resolved_revision)
+            n = n + 1
+        }
+        return "{\"ok\":true,\"proposals\":[" + items + "]}"
+    } catch {
+        return cn_err("corrupt_errata", "errata-proposals.json unreadable")
+    }
+}
+
+pub fn classics_errata_submit_json(book_id str, base_revision str, chapter_id str, target_id str, original_quote str, proposed_text str, evidence str, submitter str) str {
+    let bid str = book_id.trim()
+    let brev str = base_revision.trim()
+    let chid str = chapter_id.trim()
+    let tid str = target_id.trim()
+    let oq str = original_quote.trim()
+    let pt str = proposed_text.trim()
+    if bid == "" || brev == "" || tid == "" || oq == "" || pt == "" {
+        return cn_err("invalid_errata_params", "book_id, base_revision, target_id, original_quote, proposed_text required")
+    }
+    if oq == pt {
+        return cn_err("no_change_proposed", "proposed_text equals original_quote")
+    }
+    let p str = cn_errata_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            for it in d.proposals {
+                if n > 0 { items = items + "," }
+                items = items + cn_errata_json("" + it.proposal_id, "" + it.book_id, "" + it.base_revision, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, "" + it.status, "" + it.reviewer_note, "" + it.resolved_revision)
+                n = n + 1
+            }
+        } catch {
+            return cn_err("corrupt_errata", "errata-proposals.json unreadable")
+        }
+    }
+    if mkdirs(cn_root()) != 0 {
+        return cn_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    let pid str = "ep-" + str.uuid()
+    var ev str = evidence.trim()
+    if ev == "" {
+        ev = "待补充底本依据"
+    }
+    var sub str = submitter.trim()
+    if sub == "" {
+        sub = "读者"
+    }
+    let rec str = cn_errata_json(pid, bid, brev, chid, tid, oq, pt, ev, sub, "open", "", "")
+    if n > 0 { items = items + "," }
+    items = items + rec
+    if write_with_backup(p, "{\"version\":1,\"proposals\":[" + items + "]}") != 0 {
+        return cn_err("persist_failed", "failed to persist errata-proposals.json")
+    }
+    return "{\"ok\":true,\"proposal\":" + rec + "}"
+}
+
+pub fn classics_errata_decide_json(proposal_id str, expected_base_revision str, decision str, reviewer_note str, new_revision str) str {
+    let pid str = proposal_id.trim()
+    let exp_rev str = expected_base_revision.trim()
+    let dec str = decision.trim()
+    if pid == "" || exp_rev == "" {
+        return cn_err("invalid_decision_params", "proposal_id and expected_base_revision required")
+    }
+    if !cn_valid_decision(dec) {
+        return cn_err("invalid_decision", "decision must be accept, record_variant, pending, or reject")
+    }
+    let p str = cn_errata_path()
+    if !fs.exists(p) {
+        return cn_err("proposal_not_found", "errata proposal not found")
+    }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    var updated_rec str = ""
+    var conflict bool = false
+    var already bool = false
+    try {
+        let d = json.parse(fs.read_text(p))
+        for it in d.proposals {
+            if n > 0 { items = items + "," }
+            let cur str = "" + it.proposal_id
+            if cur == pid {
+                found = true
+                let brev str = "" + it.base_revision
+                let cur_st str = "" + it.status
+                if brev != exp_rev {
+                    conflict = true
+                    items = items + cn_errata_json(cur, "" + it.book_id, brev, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, cur_st, "" + it.reviewer_note, "" + it.resolved_revision)
+                } else if cur_st != "open" && cur_st != "pending" && dec != "pending" {
+                    already = true
+                    items = items + cn_errata_json(cur, "" + it.book_id, brev, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, cur_st, "" + it.reviewer_note, "" + it.resolved_revision)
+                } else {
+                    var next_st str = "pending"
+                    var rrev str = "" + it.resolved_revision
+                    if dec == "accept" {
+                        next_st = "accepted"
+                        if new_revision.trim() == "" {
+                            rrev = brev + "-r2"
+                        } else {
+                            rrev = new_revision.trim()
+                        }
+                    } else if dec == "record_variant" {
+                        next_st = "variant_recorded"
+                    } else if dec == "reject" {
+                        next_st = "rejected"
+                    }
+                    updated_rec = cn_errata_json(cur, "" + it.book_id, brev, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, next_st, reviewer_note.trim(), rrev)
+                    items = items + updated_rec
+                }
+            } else {
+                items = items + cn_errata_json(cur, "" + it.book_id, "" + it.base_revision, "" + it.chapter_id, "" + it.target_id, "" + it.original_quote, "" + it.proposed_text, "" + it.evidence, "" + it.submitter, "" + it.status, "" + it.reviewer_note, "" + it.resolved_revision)
+            }
+            n = n + 1
+        }
+    } catch {
+        return cn_err("corrupt_errata", "errata-proposals.json unreadable")
+    }
+    if !found {
+        return cn_err("proposal_not_found", "errata proposal not found")
+    }
+    if conflict {
+        return cn_err("revision_conflict", "expected_base_revision does not match proposal base_revision")
+    }
+    if already {
+        return cn_err("already_decided", "proposal already resolved")
+    }
+    if write_with_backup(p, "{\"version\":1,\"proposals\":[" + items + "]}") != 0 {
+        return cn_err("persist_failed", "failed to persist errata-proposals.json")
+    }
+    return "{\"ok\":true,\"proposal\":" + updated_rec + "}"
+}
