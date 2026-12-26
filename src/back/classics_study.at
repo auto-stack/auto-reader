@@ -1,0 +1,485 @@
+use auto.json: JsonValue
+// classics_study.at — READER-023 T-01: 五分钟学习计划、预算估算、区间打卡去重、漏读顺延与 SM-2 四档回忆复习。
+// 所有状态位于 <data>/classics-v1/，绝不修改原书或阅读历史。
+
+use pathx: join, mkdirs
+use library: data_dir, write_with_backup
+
+fn cs_root() str { return join(data_dir(), "classics-v1") }
+fn cs_plans_path() str { return join(cs_root(), "study-plans.json") }
+fn cs_reviews_path() str { return join(cs_root(), "study-reviews.json") }
+
+fn cs_err(code str, msg str) str {
+    return "{\"ok\":false,\"code\":" + json.encode(code) + ",\"message\":" + json.encode(msg) + "}"
+}
+
+fn cs_bool_s(b bool) str {
+    if b { return "true" }
+    return "false"
+}
+
+fn cs_valid_mode(m str) bool {
+    return m == "read_through" || m == "deep_mastery"
+}
+
+fn cs_valid_rating(r str) bool {
+    return r == "again" || r == "hard" || r == "good" || r == "easy"
+}
+
+fn cs_max_int(a int, b int) int {
+    if a >= b { return a }
+    return b
+}
+
+fn cs_clamp_int(v int, lo int, hi int) int {
+    if v < lo { return lo }
+    if v > hi { return hi }
+    return v
+}
+
+fn cs_plan_metrics(total_units int, total_chars int, completed_count int, mode str, daily_minutes int, chars_per_min int, study_days_per_week int, target_days int) str {
+    var rev_min int = 0
+    if mode == "deep_mastery" {
+        rev_min = (daily_minutes * 3) / 10
+    }
+    var net_min int = daily_minutes - rev_min
+    if net_min < 1 { net_min = 1 }
+    let daily_chars int = cs_max_int(1, net_min * chars_per_min)
+    var rem_chars int = total_chars
+    if total_units > 0 && completed_count > 0 {
+        let done_est int = (total_chars * completed_count) / total_units
+        rem_chars = total_chars - done_est
+        if rem_chars < 0 { rem_chars = 0 }
+    }
+    var est_days int = 0
+    if rem_chars > 0 {
+        est_days = (rem_chars + daily_chars - 1) / daily_chars
+    }
+    let avail_days int = (target_days * study_days_per_week + 6) / 7
+    let feasible bool = est_days <= avail_days
+    var cov_pct int = 0
+    if total_units > 0 {
+        cov_pct = cs_clamp_int((completed_count * 100) / total_units, 0, 100)
+    }
+    var out str = "\"review_reserve_min\":" + rev_min.to_string()
+    out = out + ",\"net_read_min\":" + net_min.to_string()
+    out = out + ",\"daily_chars_budget\":" + daily_chars.to_string()
+    out = out + ",\"est_study_days\":" + est_days.to_string()
+    out = out + ",\"avail_study_days\":" + avail_days.to_string()
+    out = out + ",\"feasible\":" + cs_bool_s(feasible)
+    out = out + ",\"coverage_pct\":" + cov_pct.to_string()
+    return out
+}
+
+fn cs_plan_json(pid str, bid str, title str, mode str, total_units int, total_chars int, daily_minutes int, chars_per_min int, study_days_per_week int, target_days int, completed_units_json str, completed_count int, missed_days int, rescheduled_days int, status str) str {
+    var out str = "{\"plan_id\":" + json.encode(pid)
+    out = out + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"title\":" + json.encode(title)
+    out = out + ",\"mode\":" + json.encode(mode)
+    out = out + ",\"total_units\":" + total_units.to_string()
+    out = out + ",\"total_chars\":" + total_chars.to_string()
+    out = out + ",\"daily_minutes\":" + daily_minutes.to_string()
+    out = out + ",\"chars_per_min\":" + chars_per_min.to_string()
+    out = out + ",\"study_days_per_week\":" + study_days_per_week.to_string()
+    out = out + ",\"target_days\":" + target_days.to_string()
+    out = out + ",\"completed_units\":" + completed_units_json
+    out = out + ",\"completed_count\":" + completed_count.to_string()
+    out = out + ",\"missed_days\":" + missed_days.to_string()
+    out = out + ",\"rescheduled_days\":" + rescheduled_days.to_string()
+    out = out + ",\"status\":" + json.encode(status)
+    out = out + "," + cs_plan_metrics(total_units, total_chars, completed_count, mode, daily_minutes, chars_per_min, study_days_per_week, target_days) + "}"
+    return out
+}
+
+fn cs_units_json_from_node(node JsonValue) str {
+    var s str = "["
+    var n int = 0
+    for u in node {
+        if n > 0 { s = s + "," }
+        s = s + json.encode("" + u)
+        n = n + 1
+    }
+    return s + "]"
+}
+
+pub fn classics_plans_list_json() str {
+    let p str = cs_plans_path()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"plans\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+        let sarr str = json.encode(d.plans)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
+        var items str = ""
+        var n int = 0
+        for it in d.plans {
+            if n > 0 { items = items + "," }
+            let ujson str = cs_units_json_from_node(it.completed_units)
+            items = items + cs_plan_json("" + it.plan_id, "" + it.book_id, "" + it.title, "" + it.mode, it.total_units, it.total_chars, it.daily_minutes, it.chars_per_min, it.study_days_per_week, it.target_days, ujson, it.completed_count, it.missed_days, it.rescheduled_days, "" + it.status)
+            n = n + 1
+        }
+        return "{\"ok\":true,\"plans\":[" + items + "]}"
+    } catch {
+        return cs_err("corrupt_study_plans", "study-plans.json unreadable")
+    }
+}
+
+pub fn classics_plan_create_json(book_id str, title str, mode str, total_units int, total_chars int, daily_minutes int, chars_per_min int, study_days_per_week int, target_days int) str {
+    let bid str = book_id.trim()
+    let tit str = title.trim()
+    let md str = mode.trim()
+    if bid == "" || tit == "" {
+        return cs_err("invalid_plan_params", "book_id and title required")
+    }
+    if !cs_valid_mode(md) {
+        return cs_err("invalid_mode", "mode must be read_through or deep_mastery")
+    }
+    if total_units < 1 || total_chars < 100 || daily_minutes < 1 || daily_minutes > 240 || chars_per_min < 10 || chars_per_min > 2000 || study_days_per_week < 1 || study_days_per_week > 7 || target_days < 1 || target_days > 3650 {
+        return cs_err("invalid_plan_params", "numeric plan bounds violated")
+    }
+    let p str = cs_plans_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+            let sarr str = json.encode(d.plans)
+            if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
+            for it in d.plans {
+                if n > 0 { items = items + "," }
+                let ujson str = cs_units_json_from_node(it.completed_units)
+                items = items + cs_plan_json("" + it.plan_id, "" + it.book_id, "" + it.title, "" + it.mode, it.total_units, it.total_chars, it.daily_minutes, it.chars_per_min, it.study_days_per_week, it.target_days, ujson, it.completed_count, it.missed_days, it.rescheduled_days, "" + it.status)
+                n = n + 1
+            }
+        } catch {
+            return cs_err("corrupt_study_plans", "study-plans.json unreadable")
+        }
+    }
+    if mkdirs(cs_root()) != 0 {
+        return cs_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    let pid str = "sp-" + str.uuid()
+    let rec str = cs_plan_json(pid, bid, tit, md, total_units, total_chars, daily_minutes, chars_per_min, study_days_per_week, target_days, "[]", 0, 0, 0, "active")
+    if n > 0 { items = items + "," }
+    items = items + rec
+    if write_with_backup(p, "{\"version\":1,\"plans\":[" + items + "]}") != 0 {
+        return cs_err("persist_failed", "failed to persist study-plans.json")
+    }
+    return "{\"ok\":true,\"plan\":" + rec + "}"
+}
+
+pub fn classics_plan_log_unit_json(plan_id str, unit_id str, chars_read int, elapsed_sec int) str {
+    let pid str = plan_id.trim()
+    let uid str = unit_id.trim()
+    if pid == "" || uid == "" || chars_read < 0 || elapsed_sec < 0 {
+        return cs_err("invalid_unit_log", "valid plan_id, unit_id, chars_read, elapsed_sec required")
+    }
+    let p str = cs_plans_path()
+    if !fs.exists(p) {
+        return cs_err("plan_not_found", "study plan not found")
+    }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    var dup bool = false
+    var updated_rec str = ""
+    try {
+        let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+        let sarr str = json.encode(d.plans)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
+        for it in d.plans {
+            if n > 0 { items = items + "," }
+            let cur_pid str = "" + it.plan_id
+            if cur_pid == pid {
+                found = true
+                var u_arr str = "["
+                var u_n int = 0
+                var has_u bool = false
+                for u in it.completed_units {
+                    let us str = "" + u
+                    if us == uid { has_u = true }
+                    if u_n > 0 { u_arr = u_arr + "," }
+                    u_arr = u_arr + json.encode(us)
+                    u_n = u_n + 1
+                }
+                var cnt int = u_n
+                var cpm int = it.chars_per_min
+                var st str = "" + it.status
+                if has_u {
+                    dup = true
+                } else {
+                    if u_n > 0 { u_arr = u_arr + "," }
+                    u_arr = u_arr + json.encode(uid)
+                    cnt = u_n + 1
+                    if elapsed_sec >= 30 && chars_read >= 20 {
+                        let obs int = cs_clamp_int((chars_read * 60) / elapsed_sec, 20, 1500)
+                        cpm = cs_clamp_int((cpm + obs) / 2, 20, 1500)
+                    }
+                    let tot_u int = it.total_units
+                    if cnt >= tot_u { st = "completed" }
+                }
+                u_arr = u_arr + "]"
+                updated_rec = cs_plan_json(cur_pid, "" + it.book_id, "" + it.title, "" + it.mode, it.total_units, it.total_chars, it.daily_minutes, cpm, it.study_days_per_week, it.target_days, u_arr, cnt, it.missed_days, it.rescheduled_days, st)
+                items = items + updated_rec
+            } else {
+                let ujson str = cs_units_json_from_node(it.completed_units)
+                items = items + cs_plan_json(cur_pid, "" + it.book_id, "" + it.title, "" + it.mode, it.total_units, it.total_chars, it.daily_minutes, it.chars_per_min, it.study_days_per_week, it.target_days, ujson, it.completed_count, it.missed_days, it.rescheduled_days, "" + it.status)
+            }
+            n = n + 1
+        }
+    } catch {
+        return cs_err("corrupt_study_plans", "study-plans.json unreadable")
+    }
+    if !found {
+        return cs_err("plan_not_found", "study plan not found")
+    }
+    if !dup {
+        if write_with_backup(p, "{\"version\":1,\"plans\":[" + items + "]}") != 0 {
+            return cs_err("persist_failed", "failed to persist study-plans.json")
+        }
+    }
+    return "{\"ok\":true,\"duplicate_unit\":" + cs_bool_s(dup) + ",\"plan\":" + updated_rec + "}"
+}
+
+pub fn classics_plan_reschedule_json(plan_id str, missed_days int) str {
+    let pid str = plan_id.trim()
+    if pid == "" {
+        return cs_err("invalid_plan_params", "plan_id required")
+    }
+    if missed_days < 1 || missed_days > 365 {
+        return cs_err("invalid_missed_days", "missed_days must be between 1 and 365")
+    }
+    let p str = cs_plans_path()
+    if !fs.exists(p) {
+        return cs_err("plan_not_found", "study plan not found")
+    }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    var updated_rec str = ""
+    try {
+        let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_plans", "plans store version invalid") }
+        let sarr str = json.encode(d.plans)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_plans", "plans array malformed") }
+        for it in d.plans {
+            if n > 0 { items = items + "," }
+            let cur_pid str = "" + it.plan_id
+            let ujson str = cs_units_json_from_node(it.completed_units)
+            if cur_pid == pid {
+                found = true
+                let cur_td int = it.target_days
+                let cur_md int = it.missed_days
+                let cur_rd int = it.rescheduled_days
+                let new_td int = cur_td + missed_days
+                let new_md int = cur_md + missed_days
+                let new_rd int = cur_rd + missed_days
+                updated_rec = cs_plan_json(cur_pid, "" + it.book_id, "" + it.title, "" + it.mode, it.total_units, it.total_chars, it.daily_minutes, it.chars_per_min, it.study_days_per_week, new_td, ujson, it.completed_count, new_md, new_rd, "" + it.status)
+                items = items + updated_rec
+            } else {
+                items = items + cs_plan_json(cur_pid, "" + it.book_id, "" + it.title, "" + it.mode, it.total_units, it.total_chars, it.daily_minutes, it.chars_per_min, it.study_days_per_week, it.target_days, ujson, it.completed_count, it.missed_days, it.rescheduled_days, "" + it.status)
+            }
+            n = n + 1
+        }
+    } catch {
+        return cs_err("corrupt_study_plans", "study-plans.json unreadable")
+    }
+    if !found {
+        return cs_err("plan_not_found", "study plan not found")
+    }
+    if write_with_backup(p, "{\"version\":1,\"plans\":[" + items + "]}") != 0 {
+        return cs_err("persist_failed", "failed to persist study-plans.json")
+    }
+    return "{\"ok\":true,\"plan\":" + updated_rec + "}"
+}
+
+fn cs_review_json(cid str, bid str, chid str, tid str, quote str, prompt str, answer str, reps int, interval_days int, ef_x100 int, due_day int, lapses int) str {
+    var out str = "{\"card_id\":" + json.encode(cid)
+    out = out + ",\"book_id\":" + json.encode(bid)
+    out = out + ",\"chapter_id\":" + json.encode(chid)
+    out = out + ",\"target_id\":" + json.encode(tid)
+    out = out + ",\"quote\":" + json.encode(quote)
+    out = out + ",\"prompt\":" + json.encode(prompt)
+    out = out + ",\"answer\":" + json.encode(answer)
+    out = out + ",\"reps\":" + reps.to_string()
+    out = out + ",\"interval_days\":" + interval_days.to_string()
+    out = out + ",\"ef_x100\":" + ef_x100.to_string()
+    out = out + ",\"due_day\":" + due_day.to_string()
+    out = out + ",\"lapses\":" + lapses.to_string() + "}"
+    return out
+}
+
+pub fn classics_reviews_list_json(book_id str, due_only bool, now_day int) str {
+    let p str = cs_reviews_path()
+    let fbid str = book_id.trim()
+    if !fs.exists(p) {
+        return "{\"ok\":true,\"cards\":[]}"
+    }
+    try {
+        let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_reviews", "cards store version invalid") }
+        let sarr str = json.encode(d.cards)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_reviews", "cards array malformed") }
+        var items str = ""
+        var n int = 0
+        for it in d.cards {
+            let bid str = "" + it.book_id
+            let due int = it.due_day
+            if fbid != "" && bid != fbid { continue }
+            if due_only && due > now_day { continue }
+            if n > 0 { items = items + "," }
+            items = items + cs_review_json("" + it.card_id, bid, "" + it.chapter_id, "" + it.target_id, "" + it.quote, "" + it.prompt, "" + it.answer, it.reps, it.interval_days, it.ef_x100, due, it.lapses)
+            n = n + 1
+        }
+        return "{\"ok\":true,\"cards\":[" + items + "]}"
+    } catch {
+        return cs_err("corrupt_study_reviews", "study-reviews.json unreadable")
+    }
+}
+
+pub fn classics_review_add_json(book_id str, chapter_id str, target_id str, quote str, prompt str, answer str, now_day int) str {
+    let bid str = book_id.trim()
+    let chid str = chapter_id.trim()
+    let tid str = target_id.trim()
+    let qt str = quote.trim()
+    if bid == "" || tid == "" || qt == "" {
+        return cs_err("invalid_review_card", "book_id, target_id, and quote required")
+    }
+    let p str = cs_reviews_path()
+    var items str = ""
+    var n int = 0
+    if fs.exists(p) {
+        try {
+            let d = json.parse(fs.read_text(p))
+            let sv int = d.version
+            if sv != 1 { return cs_err("corrupt_study_reviews", "cards store version invalid") }
+            let sarr str = json.encode(d.cards)
+            if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_reviews", "cards array malformed") }
+            for it in d.cards {
+                let cbid str = "" + it.book_id
+                let cch str = "" + it.chapter_id
+                let ctid str = "" + it.target_id
+                let rec str = cs_review_json("" + it.card_id, cbid, cch, ctid, "" + it.quote, "" + it.prompt, "" + it.answer, it.reps, it.interval_days, it.ef_x100, it.due_day, it.lapses)
+                if cbid == bid && cch == chid && ctid == tid {
+                    return "{\"ok\":true,\"duplicate\":true,\"card\":" + rec + "}"
+                }
+                if n > 0 { items = items + "," }
+                items = items + rec
+                n = n + 1
+            }
+        } catch {
+            return cs_err("corrupt_study_reviews", "study-reviews.json unreadable")
+        }
+    }
+    if mkdirs(cs_root()) != 0 {
+        return cs_err("persist_failed", "failed to create classics-v1 dir")
+    }
+    let cid str = "sr-" + str.uuid()
+    var pr str = prompt.trim()
+    if pr == "" {
+        pr = "请回忆此段原意与出处"
+    }
+    var an str = answer.trim()
+    if an == "" {
+        an = qt
+    }
+    let rec str = cs_review_json(cid, bid, chid, tid, qt, pr, an, 0, 0, 250, now_day, 0)
+    if n > 0 { items = items + "," }
+    items = items + rec
+    if write_with_backup(p, "{\"version\":1,\"cards\":[" + items + "]}") != 0 {
+        return cs_err("persist_failed", "failed to persist study-reviews.json")
+    }
+    return "{\"ok\":true,\"duplicate\":false,\"card\":" + rec + "}"
+}
+
+pub fn classics_review_rate_json(card_id str, rating str, now_day int) str {
+    let cid str = card_id.trim()
+    let rt str = rating.trim()
+    if cid == "" {
+        return cs_err("invalid_rating", "card_id required")
+    }
+    if !cs_valid_rating(rt) {
+        return cs_err("invalid_rating", "rating must be again, hard, good, or easy")
+    }
+    let p str = cs_reviews_path()
+    if !fs.exists(p) {
+        return cs_err("card_not_found", "review card not found")
+    }
+    var items str = ""
+    var n int = 0
+    var found bool = false
+    var updated_rec str = ""
+    try {
+        let d = json.parse(fs.read_text(p))
+        let sv int = d.version
+        if sv != 1 { return cs_err("corrupt_study_reviews", "cards store version invalid") }
+        let sarr str = json.encode(d.cards)
+        if sarr.substr(0, 1) != "[" { return cs_err("corrupt_study_reviews", "cards array malformed") }
+        for it in d.cards {
+            if n > 0 { items = items + "," }
+            let cur_cid str = "" + it.card_id
+            if cur_cid == cid {
+                found = true
+                var reps int = it.reps
+                var iv int = it.interval_days
+                var ef int = it.ef_x100
+                var lapses int = it.lapses
+                if rt == "again" {
+                    reps = 0
+                    iv = 1
+                    ef = cs_max_int(130, ef - 20)
+                    lapses = lapses + 1
+                } else if rt == "hard" {
+                    reps = reps + 1
+                    if reps == 1 {
+                        iv = 1
+                    } else {
+                        iv = cs_max_int(1, (iv * 12) / 10)
+                    }
+                    ef = cs_max_int(130, ef - 15)
+                } else if rt == "good" {
+                    reps = reps + 1
+                    if reps == 1 {
+                        iv = 1
+                    } else if reps == 2 {
+                        iv = 6
+                    } else {
+                        iv = cs_max_int(1, (iv * ef + 50) / 100)
+                    }
+                } else {
+                    reps = reps + 1
+                    if reps == 1 {
+                        iv = 4
+                    } else {
+                        iv = cs_max_int(2, (iv * ef * 13 + 500) / 1000)
+                    }
+                    ef = ef + 15
+                }
+                let due int = now_day + iv
+                updated_rec = cs_review_json(cur_cid, "" + it.book_id, "" + it.chapter_id, "" + it.target_id, "" + it.quote, "" + it.prompt, "" + it.answer, reps, iv, ef, due, lapses)
+                items = items + updated_rec
+            } else {
+                items = items + cs_review_json(cur_cid, "" + it.book_id, "" + it.chapter_id, "" + it.target_id, "" + it.quote, "" + it.prompt, "" + it.answer, it.reps, it.interval_days, it.ef_x100, it.due_day, it.lapses)
+            }
+            n = n + 1
+        }
+    } catch {
+        return cs_err("corrupt_study_reviews", "study-reviews.json unreadable")
+    }
+    if !found {
+        return cs_err("card_not_found", "review card not found")
+    }
+    if write_with_backup(p, "{\"version\":1,\"cards\":[" + items + "]}") != 0 {
+        return cs_err("persist_failed", "failed to persist study-reviews.json")
+    }
+    return "{\"ok\":true,\"card\":" + updated_rec + "}"
+}

@@ -1,0 +1,27 @@
+{
+  "plan": "READER-023",
+  "profile": "vm",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-023\\build\\s01-delivery.json",
+  "inputs_sha256": "d1e2b6ca67e7f54381040749323088221acf56d3477a980ff526bb6fd89e7bbf",
+  "backend_sha256": "da57aa312f8667537acc6fd70cbf6e63912f3b2a7a89fd302944fadec89be001",
+  "cases": [
+    {
+      "case": "V-06",
+      "ok": true,
+      "elapsed_s": 9.239,
+      "detail": {
+        "checked": [
+          "real-desktop-av-webview2-launched",
+          "av-evidence-recorded",
+          "epub-rendered-in-av-window"
+        ],
+        "screenshots": [
+          "v06-vm-av-desktop.png"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 9.239,
+  "all_ok": true,
+  "date": "2026-12-26"
+}

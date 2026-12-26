@@ -12,6 +12,7 @@ widget App {
         "/book/:id" -> use book_detail
         "/book/:id/chapter/:ch" -> use reading_page
         "/settings" -> use settings
+        "/classics" -> use classics_hub
         "/cite/:ref" -> use cite_landing
     }
 
@@ -80,6 +81,12 @@ widget App {
                                 }
                             }
                             sidebar_menu_item {
+                                sidebar_menu_button (to: "/classics") {
+                                    icon (name: "book-open", size: 18)
+                                    text "古籍研读" { style: "text-sm font-medium" }
+                                }
+                            }
+                            sidebar_menu_item {
                                 sidebar_menu_button (to: "/settings") {
                                     icon (name: "settings", size: 18)
                                     text "偏好设置" { style: "text-sm font-medium" }
@@ -113,6 +120,13 @@ widget App {
                                 style: "items-center gap-1.5 px-3 py-1.5 rounded-lg"
                                 icon (name: "library", size: 16)
                                 text "书架" { style: "text-xs font-medium text-foreground" }
+                            }
+                        }
+                        link (to: "/classics") {
+                            row {
+                                style: "items-center gap-1.5 px-3 py-1.5 rounded-lg"
+                                icon (name: "book-open", size: 16)
+                                text "研读" { style: "text-xs font-medium text-foreground" }
                             }
                         }
                         link (to: "/settings") {

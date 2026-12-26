@@ -27,7 +27,8 @@
 | [20 传输恢复](20-recovery.png) · [图册](index.html#20-recovery) | 目录授权、取消传输、恢复失败、深色传输队列 | [READER-019](../../plans/019-sources-and-backup.md) |
 | [21 设备授权](21-devices.png) · [图册](index.html#21-devices) | 授权范围、同步暂停、失联重试、断开服务 | [READER-020](../../plans/020-sync-and-integrations.md) |
 | [23 阅读细节补充](23-reading-states.png) · [图册](index.html#23-reading-states) | 字体字面与简繁方向、专注单源互斥、统计空日与清除确认、跨页拒绝与草稿保留 | [READER-015](../../plans/archived/015-reading-and-typography.md) |
-| [22 安装与离线](22-offline.png) · [图册](index.html#22-offline) | 应用锁、离线书架、更新失败、诊断偏好 | [READER-021](../../plans/021-platforms-and-parity.md) |
+| [22 安装与离线](22-offline.png) · [图册](index.html#22-offline) | 应用锁、离线书架、更新失败、诊断偏好 | [READER-021](../../plans/archived/021-platforms-and-parity.md) |
+| [26 互动古籍与学习计划](26-classics-study.png) | 五分钟学习计划与间隔复习、类型化注层与报疑提校、跨书平行引文对读、人物页与《史记》编年时间线三视图 | [READER-023](../../plans/023-interactive-classics-and-study-plan.md) |
 
 **使用规则**　所有界面稿统一放在这里。先在对应计划里引用覆盖该任务的图号和分区，再实现界面。若缺关键状态或要改变布局，先用生图补稿，保留原图，按下一个空闲图号登记生成提示词、图册和计划链接。实机截图放在 `screens/` 并记录版本、视口与任务。统一排版、间距、语义色及返回路径见[设计 10](../10-readest-delivery.md)。
 
@@ -39,6 +40,8 @@
 > **图 24 来源说明（2026-12-23 · READER-016 T-01）**　图 09 与图 17 已覆盖漫画双页/条漫、格式导入、音轨配对以及 ZIP 选书、坏页恢复、网页净化提示、替换音轨。图 24 补齐纯图像页能力清单工具裁剪、缺音轨/未配对继续读、parser_version 失配重定位和混合导入逐书回执四个新增状态。当前运行时未向执行代理暴露内置 imagegen 生图工具，按 015 图 23 同一先例用固定 HTML/CSS 稿经 Playwright Chromium 渲染（1536×1024，2×2 网格），不是 AI 生图。原型与说明登记在 plan-prompts.json 的 `24-format-states` 键；实机验收另存产品运行截图，不以本原型替代。
 
 > **图 25 来源说明（2026-12-24 · READER-017）**　图 10 与图 18 已覆盖查词弹层、双语与问答侧栏、朗读播放条、生词复习卡以及词典导入、发送选区确认、翻译额度、离线语音设置。图 25 补齐脚注临时查词禁用存来源、无匹配候选词、单段翻译失败仅重试、防剧透问答无依据与显式扩大范围确认、朗读三类具名异常（`voice_unavailable` / `audio_permission_denied` 或 `audio_device_unavailable` / `audio_missing`）与 016 音轨丢失位置保留、Notes 分栏预览与断连沿用同一意图重试、原书修订需重新定位保留摘录共四组补充状态。当前运行时未向执行代理暴露内置 imagegen 生图工具，按 015 图 23 与 016 图 24 先例用固定 HTML/CSS 稿经 Playwright Chromium 渲染（1536×1024，2×2 网格），不是 AI 生图。原型渲染说明登记在 `plan-prompts.json` 的 `25-assist-states` 键；实机验收另存产品运行截图并成对核查，不以本原型替代实机结果。
+
+> **图 26 来源说明（2026-12-26 · READER-023）**　图 26 覆盖 Stage 3「古籍研读」四组核心界面：五分钟学习计划与 SM-2 四档回忆复习、互动类型化古籍注层与报疑提校（《静夜思》`看`/`明` 异文对照）、跨书平行引文双向对读（《棋经十三篇》↔《孙子兵法》）、人物页与《史记》编年时间线三视图（`按原书 / 按人物 / 按时间`）。内置 `gemini-nano-banana-3` 生图服务返回 HTTP 503 容量不足，按 015 图 23、016 图 24 与 017 图 25 同一先例，用固定 HTML/CSS 稿经 Playwright Chromium 渲染（1536×1024，2×2 网格），不是 AI 生图，也不替代实机验收截图。
 
 ## 首轮设计与实机对照
 

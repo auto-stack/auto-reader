@@ -1,0 +1,687 @@
+// classics_hub.at — "/classics" 互动古籍与五分钟学习计划工作区（READER-023 / 图 26）。
+// 严格消费宿主语义主题变量，兼容浅/深模式与窄屏布局。
+use libview: unwrap_resp
+
+style cl_btn = "px-3 py-1.5 rounded-lg text-xs border border-border text-foreground hover:bg-accent whitespace-nowrap"
+style cl_btn_pri = "px-3 py-1.5 rounded-lg text-xs bg-primary text-primary-foreground whitespace-nowrap"
+style cl_card = "p-4 rounded-xl border border-border bg-card gap-3"
+style cl_input = "px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground min-w-0"
+style cl_badge = "text-[11px] px-2 py-0.5 rounded-full bg-muted text-muted-foreground border border-border/60 whitespace-nowrap"
+
+widget ClassicsHub {
+    msg {
+        Init, Refresh, TabPick(str), SeedDemo,
+        PlanLogUnit(str), PlanReschedule(str),
+        PlanTitleIn(str), PlanCreate,
+        CardReveal(str), CardRate(str, str),
+        NoteFilterKind(str), NoteQuoteIn(str), NoteBodyIn(str), NoteAdd(str),
+        ErrataOrigIn(str), ErrataPropIn(str), ErrataSubmit, ErrataDecide(str, str, str),
+        XrefAddSample,
+        TlView(str), TlCharFilter(str), SpoilerToggle(int)
+    }
+
+    model {
+        var tab str = "study"
+        var status str = ""
+        var err str = ""
+        var plans = []
+        var cards = []
+        var reveal_card_id str = ""
+        var notes = []
+        var note_kind_filter str = ""
+        var errata = []
+        var xrefs = []
+        var characters = []
+        var hidden_future_n int = 0
+        var spoiler_max_ch int = 10
+        var tl_view str = "by_time"
+        var tl_char_filter str = ""
+        var tl_events = []
+        var undated_n int = 0
+        var new_plan_title str = ""
+        var new_note_quote str = ""
+        var new_note_body str = ""
+        var new_err_orig str = ""
+        var new_err_prop str = ""
+    }
+
+    view {
+        col {
+            id: "classics-hub-root"
+            style: "px-4 py-6 md:px-8 md:py-9 lg:px-12 gap-5 max-w-7xl mx-auto w-full min-w-0"
+
+            // Header
+            row {
+                style: "items-center justify-between gap-4 flex-wrap border-b border-border pb-4"
+                col {
+                    h1 "古籍研读" { style: "font-serif text-2xl md:text-3xl font-bold tracking-wide text-foreground" }
+                    text "五分钟学习计划与间隔复习 · 类型化古籍注层与报疑提校 · 跨书平行引文 · 人物与编年三视图" { style: "text-xs text-muted-foreground mt-1" }
+                }
+                row {
+                    style: "items-center gap-2 flex-wrap"
+                    button {
+                        onclick: .SeedDemo
+                        style: cl_btn_pri
+                        text "加载试点样书示例" {}
+                    }
+                    button {
+                        onclick: .Refresh
+                        style: cl_btn
+                        text "刷新" {}
+                    }
+                }
+            }
+
+            if .status != "" {
+                text .status { style: "text-xs text-foreground px-3 py-2 rounded-lg bg-muted/60 border border-border" }
+            }
+            if .err != "" {
+                text .err { style: "text-xs text-destructive px-3 py-2 rounded-lg bg-destructive/10 border border-destructive/40" }
+            }
+
+            // 4-tab bar
+            row {
+                id: "classics-tabs"
+                style: "gap-2 flex-wrap"
+                button {
+                    onclick: .TabPick("study")
+                    style: if .tab == "study" { cl_btn_pri } else { cl_btn }
+                    text "学习计划与复习" {}
+                }
+                button {
+                    onclick: .TabPick("notes")
+                    style: if .tab == "notes" { cl_btn_pri } else { cl_btn }
+                    text "注层与报疑" {}
+                }
+                button {
+                    onclick: .TabPick("xref")
+                    style: if .tab == "xref" { cl_btn_pri } else { cl_btn }
+                    text "跨书引文" {}
+                }
+                button {
+                    onclick: .TabPick("graph")
+                    style: if .tab == "graph" { cl_btn_pri } else { cl_btn }
+                    text "人物与编年" {}
+                }
+            }
+
+            // ── Tab 1: 五分钟学习计划与 SM-2 间隔复习 ──
+            if .tab == "study" {
+                col {
+                    id: "classics-study-panel"
+                    style: "gap-4"
+                    col {
+                        style: cl_card
+                        text "新建学习计划" { style: "text-base font-semibold text-foreground" }
+                        row {
+                            style: "gap-2 flex-wrap items-center"
+                            input {
+                                value: .new_plan_title
+                                oninput: .PlanTitleIn
+                                placeholder: "计划标题（例如：《论语》精读）"
+                                style: "flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            button {
+                                onclick: .PlanCreate
+                                style: cl_btn_pri
+                                text "创建 5 分钟计划" {}
+                            }
+                        }
+                    }
+
+                    col {
+                        style: "gap-3"
+                        text "进行中的学习计划" { style: "text-base font-semibold text-foreground" }
+                        for pl in .plans {
+                            col {
+                                style: cl_card
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap"
+                                    text pl.title { style: "font-serif text-lg font-bold text-foreground" }
+                                    text f"${pl.mode} · 覆盖 ${pl.coverage_pct}%" { style: cl_badge }
+                                }
+                                text f"已完成 ${pl.completed_count}/${pl.total_units} 单元 · 每日净读 ${pl.net_read_min} 分钟（预算 ${pl.daily_chars_budget} 字）· 预计剩余 ${pl.est_study_days} 个新读日 · 已顺延 ${pl.rescheduled_days} 天" { style: "text-xs text-muted-foreground" }
+                                row {
+                                    style: "gap-2 flex-wrap"
+                                    button {
+                                        onclick: .PlanLogUnit(pl.plan_id)
+                                        style: cl_btn_pri
+                                        text "记录完成 1 单元" {}
+                                    }
+                                    button {
+                                        onclick: .PlanReschedule(pl.plan_id)
+                                        style: cl_btn
+                                        text "顺延 2 天" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    col {
+                        style: "gap-3"
+                        text "SM-2 回忆复习卡（含全部已建卡）" { style: "text-base font-semibold text-foreground" }
+                        for cd in .cards {
+                            col {
+                                style: cl_card
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap"
+                                    text cd.prompt { style: "text-sm font-semibold text-foreground" }
+                                    text f"interval ${cd.interval_days}d · EF ${cd.ef_x100}" { style: cl_badge }
+                                }
+                                text cd.quote { style: "font-serif text-sm text-foreground px-3 py-2 rounded-lg bg-muted/50 border border-border/60" }
+                                if .reveal_card_id == cd.card_id {
+                                    text f"参考释答：${cd.answer}" { style: "text-xs text-foreground" }
+                                } else {
+                                    row {
+                                        button {
+                                            onclick: .CardReveal(cd.card_id)
+                                            style: cl_btn
+                                            text "显示答案" {}
+                                        }
+                                    }
+                                }
+                                row {
+                                    style: "gap-2 flex-wrap"
+                                    button {
+                                        onclick: .CardRate(cd.card_id, "again")
+                                        style: cl_btn
+                                        text "重来" {}
+                                    }
+                                    button {
+                                        onclick: .CardRate(cd.card_id, "hard")
+                                        style: cl_btn
+                                        text "困难" {}
+                                    }
+                                    button {
+                                        onclick: .CardRate(cd.card_id, "good")
+                                        style: cl_btn_pri
+                                        text "良好" {}
+                                    }
+                                    button {
+                                        onclick: .CardRate(cd.card_id, "easy")
+                                        style: cl_btn
+                                        text "简单" {}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Tab 2: 类型化古籍注层与报疑提校 ──
+            if .tab == "notes" {
+                col {
+                    id: "classics-notes-panel"
+                    style: "gap-4"
+                    row {
+                        style: "gap-2 flex-wrap items-center"
+                        button {
+                            onclick: .NoteFilterKind("")
+                            style: if .note_kind_filter == "" { cl_btn_pri } else { cl_btn }
+                            text "全部注层" {}
+                        }
+                        button {
+                            onclick: .NoteFilterKind("gloss")
+                            style: if .note_kind_filter == "gloss" { cl_btn_pri } else { cl_btn }
+                            text "注音释义" {}
+                        }
+                        button {
+                            onclick: .NoteFilterKind("translation")
+                            style: if .note_kind_filter == "translation" { cl_btn_pri } else { cl_btn }
+                            text "白话译文" {}
+                        }
+                        button {
+                            onclick: .NoteFilterKind("variant")
+                            style: if .note_kind_filter == "variant" { cl_btn_pri } else { cl_btn }
+                            text "异文" {}
+                        }
+                        button {
+                            onclick: .NoteFilterKind("commentary")
+                            style: if .note_kind_filter == "commentary" { cl_btn_pri } else { cl_btn }
+                            text "笺注" {}
+                        }
+                    }
+                    col {
+                        style: cl_card
+                        text "添加古籍注释" { style: "text-base font-semibold text-foreground" }
+                        row {
+                            style: "gap-2 flex-wrap"
+                            input {
+                                value: .new_note_quote
+                                oninput: .NoteQuoteIn
+                                placeholder: "原句摘录"
+                                style: "flex-1 min-w-[180px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            input {
+                                value: .new_note_body
+                                oninput: .NoteBodyIn
+                                placeholder: "注释或释义内容"
+                                style: "flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            button {
+                                onclick: .NoteAdd("reader")
+                                style: cl_btn_pri
+                                text "保存读者注" {}
+                            }
+                        }
+                    }
+                    for nt in .notes {
+                        col {
+                            style: cl_card
+                            row {
+                                style: "items-center justify-between gap-2 flex-wrap"
+                                text f"${nt.book_id} · ${nt.revision} · ${nt.target_id}" { style: "text-xs text-muted-foreground" }
+                                text f"${nt.kind} · ${nt.author_role}" { style: cl_badge }
+                            }
+                            text nt.quote { style: "font-serif text-sm font-semibold text-foreground" }
+                            text nt.body { style: "text-xs text-foreground" }
+                            text f"署名：${nt.author_name} · 依据：${nt.source_basis}" { style: "text-[11px] text-muted-foreground" }
+                        }
+                    }
+                    col {
+                        style: cl_card
+                        text "报疑与提校（并发基准修订冲突保护）" { style: "text-base font-semibold text-foreground" }
+                        row {
+                            style: "gap-2 flex-wrap"
+                            input {
+                                value: .new_err_orig
+                                oninput: .ErrataOrigIn
+                                placeholder: "底本原句"
+                                style: "flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            input {
+                                value: .new_err_prop
+                                oninput: .ErrataPropIn
+                                placeholder: "拟改或异文"
+                                style: "flex-1 min-w-[160px] px-3 py-2 rounded-lg border border-border bg-background text-sm text-foreground"
+                            }
+                            button {
+                                onclick: .ErrataSubmit
+                                style: cl_btn_pri
+                                text "提交报疑" {}
+                            }
+                        }
+                        for ep in .errata {
+                            col {
+                                style: "p-3 rounded-lg border border-border/70 bg-muted/30 gap-2"
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap"
+                                    text f"${ep.book_id} · 基准 ${ep.base_revision}" { style: "text-xs text-muted-foreground" }
+                                    text ep.status { style: cl_badge }
+                                }
+                                text f"底本：「${ep.original_quote}」 → 拟改/异文：「${ep.proposed_text}」" { style: "font-serif text-sm text-foreground" }
+                                text f"依据：${ep.evidence}" { style: "text-[11px] text-muted-foreground" }
+                                if ep.status == "open" || ep.status == "pending" {
+                                    row {
+                                        style: "gap-2 flex-wrap"
+                                        button {
+                                            onclick: .ErrataDecide(ep.proposal_id, ep.base_revision, "record_variant")
+                                            style: cl_btn
+                                            text "登记异文" {}
+                                        }
+                                        button {
+                                            onclick: .ErrataDecide(ep.proposal_id, ep.base_revision, "accept")
+                                            style: cl_btn_pri
+                                            text "采纳修订" {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ── Tab 3: 跨书平行引文对读 ──
+            if .tab == "xref" {
+                col {
+                    id: "classics-xref-panel"
+                    style: "gap-4"
+                    row {
+                        style: "items-center justify-between gap-2 flex-wrap"
+                        text "有向跨书引文与平行表述（双向反查）" { style: "text-base font-semibold text-foreground" }
+                        button {
+                            onclick: .XrefAddSample
+                            style: cl_btn
+                            text "添加示例关联" {}
+                        }
+                    }
+                    for xr in .xrefs {
+                        col {
+                            style: cl_card
+                            row {
+                                style: "items-center justify-between gap-2 flex-wrap"
+                                text f"${xr.from_book} ↔ ${xr.to_book}" { style: "font-serif text-base font-bold text-foreground" }
+                                text f"${xr.rel_type}" { style: cl_badge }
+                            }
+                            col {
+                                style: "gap-2"
+                                text f"源（${xr.from_book} · ${xr.from_chapter}）：「${xr.from_quote}」" { style: "font-serif text-sm text-foreground" }
+                                text f"目标（${xr.to_book} · ${xr.to_chapter}）：「${xr.to_quote}」" { style: "font-serif text-sm text-foreground" }
+                            }
+                            text f"依据：${xr.evidence}" { style: "text-xs text-muted-foreground" }
+                        }
+                    }
+                }
+            }
+
+            // ── Tab 4: 人物页与编年时间线三视图 ──
+            if .tab == "graph" {
+                col {
+                    id: "classics-graph-panel"
+                    style: "gap-4"
+                    row {
+                        style: "gap-2 flex-wrap items-center justify-between"
+                        row {
+                            style: "gap-2 flex-wrap"
+                            button {
+                                onclick: .TlView("by_book")
+                                style: if .tl_view == "by_book" { cl_btn_pri } else { cl_btn }
+                                text "按原书" {}
+                            }
+                            button {
+                                onclick: .TlView("by_character")
+                                style: if .tl_view == "by_character" { cl_btn_pri } else { cl_btn }
+                                text "按人物" {}
+                            }
+                            button {
+                                onclick: .TlView("by_time")
+                                style: if .tl_view == "by_time" { cl_btn_pri } else { cl_btn }
+                                text "按时间" {}
+                            }
+                        }
+                        row {
+                            style: "gap-2 flex-wrap"
+                            button {
+                                onclick: .SpoilerToggle(10)
+                                style: if .spoiler_max_ch == 10 { cl_btn_pri } else { cl_btn }
+                                text "防剧透：前 10 章" {}
+                            }
+                            button {
+                                onclick: .SpoilerToggle(0)
+                                style: if .spoiler_max_ch == 0 { cl_btn_pri } else { cl_btn }
+                                text "显示全部章节" {}
+                            }
+                        }
+                    }
+                    if .tl_view == "by_character" {
+                        row {
+                            id: "classics-tl-char-filter"
+                            style: "gap-2 flex-wrap items-center"
+                            text "按人物筛选：" { style: "text-xs text-muted-foreground" }
+                            button {
+                                onclick: .TlCharFilter("")
+                                style: if .tl_char_filter == "" { cl_btn_pri } else { cl_btn }
+                                text "全部人物" {}
+                            }
+                            for cf in .characters {
+                                button {
+                                    onclick: .TlCharFilter(cf.name)
+                                    style: if .tl_char_filter == cf.name { cl_btn_pri } else { cl_btn }
+                                    text cf.name {}
+                                }
+                            }
+                        }
+                    }
+                    col {
+                        style: "gap-3"
+                        text "人物页" { style: "text-base font-semibold text-foreground" }
+                        for ch in .characters {
+                            col {
+                                style: cl_card
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap"
+                                    text f"${ch.name}（${ch.aliases}）" { style: "font-serif text-lg font-bold text-foreground" }
+                                    if ch.spoiler_clamped == true {
+                                        text "防剧透：已裁剪后续剧透" { style: cl_badge }
+                                    } else {
+                                        text "完整生平" { style: cl_badge }
+                                    }
+                                }
+                                text f"角色：${ch.role} · 可见章次：${ch.chapters_csv}" { style: "text-xs text-muted-foreground" }
+                                text ch.bio { style: "text-sm text-foreground" }
+                            }
+                        }
+                    }
+                    col {
+                        style: "gap-3"
+                        text f"编年时间线（视图：${.tl_view} · 未定年待考：${.undated_n}）" { style: "text-base font-semibold text-foreground" }
+                        for ev in .tl_events {
+                            col {
+                                style: cl_card
+                                row {
+                                    style: "items-center justify-between gap-2 flex-wrap"
+                                    text ev.era_label { style: "text-xs font-semibold text-foreground" }
+                                    if ev.year_known == true {
+                                        text f"年：${ev.year_num} · 精度 ${ev.precision}" { style: cl_badge }
+                                    } else {
+                                        text "待考" { style: cl_badge }
+                                    }
+                                }
+                                text ev.title { style: "font-serif text-base font-bold text-foreground" }
+                                text ev.summary { style: "text-xs text-foreground" }
+                                text f"出处：${ev.book_id} · 第 ${ev.chapter_num} 章 · 地点：${ev.place_name}" { style: "text-[11px] text-muted-foreground" }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    on {
+        .Init -> { .Refresh() }
+        .Refresh -> {
+            var errs str = ""
+            try {
+                let pr = json.parse(unwrap_resp(Http.get("/api/classics/study/plans")))
+                if pr.ok == true { .plans = pr.plans } else { errs = errs + " 计划(" + ("" + pr.code) + ")" }
+            } catch { errs = errs + " 计划(load_error)" }
+            try {
+                let rr = json.parse(unwrap_resp(Http.get("/api/classics/reviews?book_id=&due_only=false&now_day=0")))
+                if rr.ok == true { .cards = rr.cards } else { errs = errs + " 复习(" + ("" + rr.code) + ")" }
+            } catch { errs = errs + " 复习(load_error)" }
+            try {
+                let nr = json.parse(unwrap_resp(Http.get("/api/classics/notes?book_id=&kind=" + .note_kind_filter + "&role=")))
+                if nr.ok == true { .notes = nr.notes } else { errs = errs + " 注释(" + ("" + nr.code) + ")" }
+            } catch { errs = errs + " 注释(load_error)" }
+            try {
+                let er = json.parse(unwrap_resp(Http.get("/api/classics/errata?book_id=&status=")))
+                if er.ok == true { .errata = er.proposals } else { errs = errs + " 报疑(" + ("" + er.code) + ")" }
+            } catch { errs = errs + " 报疑(load_error)" }
+            try {
+                let xr = json.parse(unwrap_resp(Http.get("/api/classics/xrefs?book_id=")))
+                if xr.ok == true { .xrefs = xr.xrefs } else { errs = errs + " 引文(" + ("" + xr.code) + ")" }
+            } catch { errs = errs + " 引文(load_error)" }
+            try {
+                let cr = json.parse(unwrap_resp(Http.get("/api/classics/characters?book_id=&max_chapter=" + .spoiler_max_ch.to_string())))
+                if cr.ok == true {
+                    .characters = cr.characters
+                    .hidden_future_n = cr.hidden_future_count
+                } else { errs = errs + " 人物(" + ("" + cr.code) + ")" }
+            } catch { errs = errs + " 人物(load_error)" }
+            try {
+                var cparam str = ""
+                if .tl_view == "by_character" {
+                    cparam = .tl_char_filter
+                }
+                let tr = json.parse(unwrap_resp(Http.get("/api/classics/timeline?view_mode=" + .tl_view + "&book_id=&character_name=" + cparam)))
+                if tr.ok == true {
+                    .tl_events = tr.events
+                    .undated_n = tr.undated_count
+                } else { errs = errs + " 编年(" + ("" + tr.code) + ")" }
+            } catch { errs = errs + " 编年(load_error)" }
+            if errs == "" {
+                .err = ""
+            } else {
+                .err = "数据加载失败：" + errs.trim()
+            }
+        }
+        .TabPick(t str) -> { .tab = t }
+        .SeedDemo -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/seed-demo", "{}")))
+                if r.ok == true {
+                    .status = "已加载试点样书示例（《史记》《静夜思》《棋经十三篇》↔《孙子兵法》）"
+                    .err = ""
+                    .Refresh()
+                } else {
+                    .err = "加载示例失败：" + ("" + r.code)
+                }
+            } catch { .err = "加载示例请求失败" }
+        }
+        .PlanTitleIn(v str) -> { .new_plan_title = v }
+        .PlanCreate -> {
+            let tit str = .new_plan_title.trim()
+            if tit == "" {
+                .err = "请输入计划标题"
+            } else {
+                try {
+                    let r = json.parse(unwrap_resp(Http.post_json("/api/classics/study/plan", json.from_value({
+                        book_id: "lunyu", title: tit, mode: "read_through",
+                        total_units: 20, total_chars: 16000, daily_minutes: 5,
+                        chars_per_min: 100, study_days_per_week: 6, target_days: 40
+                    }))))
+                    if r.ok == true {
+                        .new_plan_title = ""
+                        .status = "已创建 5 分钟学习计划"
+                        .Refresh()
+                    } else {
+                        .err = "创建计划失败：" + ("" + r.code)
+                    }
+                } catch { .err = "创建计划请求失败" }
+            }
+        }
+        .PlanLogUnit(pid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/study/log-unit", json.from_value({
+                    plan_id: pid, unit_id: "unit-" + ("" + Time.now_ms()), chars_read: 500, elapsed_sec: 300
+                }))))
+                if r.ok == true {
+                    .status = "已记录 1 个阅读单元"
+                    .Refresh()
+                } else {
+                    .err = "打卡失败：" + ("" + r.code)
+                }
+            } catch { .err = "打卡请求失败" }
+        }
+        .PlanReschedule(pid str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/study/reschedule", json.from_value({
+                    plan_id: pid, missed_days: 2
+                }))))
+                if r.ok == true {
+                    .status = "已顺延 2 天（已完成进度完整保留）"
+                    .Refresh()
+                } else {
+                    .err = "顺延失败：" + ("" + r.code)
+                }
+            } catch { .err = "顺延请求失败" }
+        }
+        .CardReveal(cid str) -> { .reveal_card_id = cid }
+        .CardRate(cid str, rating str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/review/rate", json.from_value({
+                    card_id: cid, rating: rating, now_day: 0
+                }))))
+                if r.ok == true {
+                    .status = "已评分（" + rating + "），下次间隔已更新"
+                    .reveal_card_id = ""
+                    .Refresh()
+                } else {
+                    .err = "评分失败：" + ("" + r.code)
+                }
+            } catch { .err = "评分请求失败" }
+        }
+        .NoteFilterKind(k str) -> {
+            .note_kind_filter = k
+            .Refresh()
+        }
+        .NoteQuoteIn(v str) -> { .new_note_quote = v }
+        .NoteBodyIn(v str) -> { .new_note_body = v }
+        .NoteAdd(role str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/note/add", json.from_value({
+                    book_id: "lunyu", revision: "rev-1", chapter_id: "ch-1", target_id: "ly-01",
+                    quote: .new_note_quote, kind: "commentary", author_role: role,
+                    author_name: "读者", body: .new_note_body, source_basis: "手动录入"
+                }))))
+                if r.ok == true {
+                    .new_note_quote = ""
+                    .new_note_body = ""
+                    .status = "已保存古籍注释"
+                    .Refresh()
+                } else {
+                    .err = "保存注释失败：" + ("" + r.code)
+                }
+            } catch { .err = "保存注释请求失败" }
+        }
+        .ErrataOrigIn(v str) -> { .new_err_orig = v }
+        .ErrataPropIn(v str) -> { .new_err_prop = v }
+        .ErrataSubmit -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/errata/submit", json.from_value({
+                    book_id: "tangshi-jingyesi", base_revision: "rev-1", chapter_id: "ch-165-19", target_id: "jys-02",
+                    original_quote: .new_err_orig, proposed_text: .new_err_prop,
+                    evidence: "手动提校", submitter: "读者"
+                }))))
+                if r.ok == true {
+                    .new_err_orig = ""
+                    .new_err_prop = ""
+                    .status = "已提交报疑"
+                    .Refresh()
+                } else {
+                    .err = "提交报疑失败：" + ("" + r.code)
+                }
+            } catch { .err = "提交报疑请求失败" }
+        }
+        .ErrataDecide(pid str, brev str, dec str) -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/errata/decide", json.from_value({
+                    proposal_id: pid, expected_base_revision: brev, decision: dec,
+                    reviewer_note: "界面审订", new_revision: ""
+                }))))
+                if r.ok == true {
+                    .status = "已处理提校：" + dec
+                    .Refresh()
+                } else {
+                    .err = "审订失败：" + ("" + r.code)
+                }
+            } catch { .err = "审订请求失败" }
+        }
+        .XrefAddSample -> {
+            try {
+                let r = json.parse(unwrap_resp(Http.post_json("/api/classics/xref/add", json.from_value({
+                    from_book: "lunyu", from_chapter: "xue-er", from_target: "ly-01",
+                    from_quote: "学而时习之，不亦说乎？",
+                    to_book: "mengzi", to_chapter: "gao-zi", to_target: "mz-01",
+                    to_quote: "学问之道无他，求其放心而已矣。",
+                    rel_type: "theme", evidence: "为学主题相关对读", verified: false
+                }))))
+                if r.ok == true {
+                    .status = "已添加跨书主题关联"
+                    .Refresh()
+                } else {
+                    .err = "添加关联失败：" + ("" + r.code)
+                }
+            } catch { .err = "添加关联请求失败" }
+        }
+        .TlView(v str) -> {
+            .tl_view = v
+            if v != "by_character" {
+                .tl_char_filter = ""
+            }
+            .Refresh()
+        }
+        .TlCharFilter(name str) -> {
+            .tl_char_filter = name
+            .Refresh()
+        }
+        .SpoilerToggle(mch int) -> {
+            .spoiler_max_ch = mch
+            .Refresh()
+        }
+    }
+}

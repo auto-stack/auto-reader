@@ -1,0 +1,101 @@
+{
+  "plan": "READER-023",
+  "profile": "vue",
+  "inputs": "D:\\autostack\\plan-artifacts\\reader-023\\build\\s01-delivery.json",
+  "inputs_sha256": "d1e2b6ca67e7f54381040749323088221acf56d3477a980ff526bb6fd89e7bbf",
+  "backend_sha256": "da57aa312f8667537acc6fd70cbf6e63912f3b2a7a89fd302944fadec89be001",
+  "cases": [
+    {
+      "case": "V-01",
+      "ok": true,
+      "elapsed_s": 0.62,
+      "detail": {
+        "checked": [
+          "invalid-mode-and-bounds-rejected",
+          "read-through-and-deep-mastery-budget-math",
+          "log-unit-dedup-and-observed-cpm-update",
+          "reschedule-preserves-completed-units",
+          "plan-not-found-rejected",
+          "corrupt-study-plans-fail-closed",
+          "persist-failed-surfaced",
+          "cold-restart-persisted"
+        ]
+      }
+    },
+    {
+      "case": "V-02",
+      "ok": true,
+      "elapsed_s": 0.399,
+      "detail": {
+        "checked": [
+          "review-card-dedup-by-anchor",
+          "due-only-day-filter",
+          "invalid-rating-rejected",
+          "sm2-good-easy-hard-again-math",
+          "ef-floor-130-and-lapses-persisted-across-restart"
+        ]
+      }
+    },
+    {
+      "case": "V-03",
+      "ok": true,
+      "elapsed_s": 0.684,
+      "detail": {
+        "checked": [
+          "typed-notes-4-kinds-3-roles-and-validation",
+          "ai-draft-idempotent-reuse",
+          "note-filter-and-delete",
+          "errata-no-change-rejected",
+          "errata-revision-conflict-guarded-no-overwrite",
+          "errata-record-variant-accept-reject-pending-and-terminal-lock",
+          "corrupt-typed-notes-fail-closed",
+          "cold-restart-persisted"
+        ]
+      }
+    },
+    {
+      "case": "V-04",
+      "ok": true,
+      "elapsed_s": 0.511,
+      "detail": {
+        "checked": [
+          "xref-self-reference-and-missing-quote-rejected",
+          "seed-demo-idempotent-twice",
+          "xref-bidirectional-outgoing-incoming",
+          "character-spoiler-clamp-leading-zero-and-future-hide",
+          "timeline-3-view-exact-csv-token-and-undated-preserved",
+          "invalid-view-mode-rejected",
+          "corrupt-xrefs-fail-closed",
+          "cold-restart-persisted"
+        ]
+      }
+    },
+    {
+      "case": "V-05",
+      "ok": true,
+      "elapsed_s": 6.399,
+      "detail": {
+        "checked": [
+          "seed-demo-and-all-4-tabs-rendered",
+          "cjk-plan-creation-round-trip",
+          "desktop-light-dark-luma-contrast",
+          "narrow-375x812-zero-overflow",
+          "all-visible-buttons-named",
+          "pageerrors-empty"
+        ],
+        "luma_light": 248.1,
+        "luma_dark": 19.9,
+        "screenshots": [
+          "v05-classics-study-1200x800.png",
+          "v05-classics-notes-1200x800.png",
+          "v05-classics-graph-1200x800.png",
+          "v05-classics-dark-1200x800.png",
+          "v05-classics-portrait-375x812.png"
+        ]
+      }
+    }
+  ],
+  "total_elapsed_s": 8.613,
+  "all_ok": true,
+  "date": "2026-12-26"
+}
