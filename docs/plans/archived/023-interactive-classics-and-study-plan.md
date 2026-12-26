@@ -1,12 +1,12 @@
 ---
 plan_id: READER-023
-status: review
+status: done
 feature_name: 互动古籍与五分钟学习计划
 author: [Antigravity]
 created_at: 2026-12-26
 updated_at: 2026-12-26
 plan_revision: 1
-current_step: 7
+current_step: 9
 total_steps: 9
 base_branch: main
 base_commit: 33b71417cf0b249b27035990d97ea655cf1e3172
@@ -71,12 +71,14 @@ Stage 3 首期计划。在 `READER-014`（AutoDown 书包与学习卡）与 `REA
 - [x] T-04 · work · 实现 `src/front/pages/classics_hub.at`，接入 `app.at` `/classics` 路由及桌面侧栏「古籍研读」/移动端底栏「研读」全局入口（未修改 `bookshelf.at`/`reading_page.at`，保持最小侵入并保留 `reading_page` AV 编译稳定性）。V-05，AC-04。
 - [x] T-05 · work · 编写 `tests/product/verify_classics_study.py`，完成四阶段 `s01` 构建与全部 6 个测试/回归套件，目视核验截图。V-01～V-06（脚本用例编号）及全量回归，AC-01～05。
 - [x] T-06 · work · 编写 `docs/specs/reader/classics-study-and-graph.md`（SD-01）、更新 `docs/specs/reader/autodown-reading.md`（SD-02）、撰写 `docs/reports/reader-023.md`。
-- [ ] T-07 · review · 冻结提交并执行独立只读终审，写 `docs/reviews/reader-023-r1.md`。
-- [ ] T-08 · merge · 终审 `PASS` 后归档至 `docs/plans/archived/023-interactive-classics-and-study-plan.md`，合入 `main`、清理工作树并推送。
+- [x] T-07 · review · 冻结提交并执行独立只读终审：`r1`（`7f323f43`，`needs_fix`）→ 修复全部 4 MAJOR 与真实 JSON fail-closed 缺陷 → `r2`（`b9032f5e`，**`PASS`**）。报告：[`docs/reviews/reader-023-r1.md`](../../reviews/reader-023-r1.md)、[`docs/reviews/reader-023-r2.md`](../../reviews/reader-023-r2.md)。
+- [x] T-08 · merge · 终审 `PASS` 后归档至 `docs/plans/archived/023-interactive-classics-and-study-plan.md`，合入 `main`、清理工作树并推送。
 
 ## 6. 复审记录
 
 2026-12-26 · stage: new | plan_id: READER-023 | outcome: approved | next: work T-00。
+2026-12-26 · stage: review-r1 | commit: `7f323f43d5886aac8987339816400a797596387e` | verdict: `needs_fix` (`0 BLOCKER`, `4 MAJOR`, `10 MINOR`) | report: `docs/reviews/reader-023-r1.md`。
+2026-12-26 · stage: review-r2 | commit: `b9032f5e32664fe72125be36ae8c2c58d3e8ff6f` | verdict: **`PASS`** (`0 BLOCKER`, `0 MAJOR`, 59/59 PASS, `Cargo.lock` 0 diff) | report: `docs/reviews/reader-023-r2.md` | next: archive, merge `--no-ff`, cleanup, push。
 
 ## 7. 已知边界
 

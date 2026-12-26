@@ -25,6 +25,7 @@
 | [019 书源、传输与数据管理](../plans/archived/019-sources-and-backup.md) | [图 12](reader-ui/12-sources.png) · [图册定位](reader-ui/index.html#12-sources) | 导入目录、在线书库、传输队列、恢复预览（已交付归档，r2 pass） |
 | [020 跨设备同步与开放生态](../plans/archived/020-sync-and-integrations.md) | [图 13](reader-ui/13-sync.png) · [图册定位](reader-ui/index.html#13-sync) | 服务选择、同步队列、冲突决策、第三方连接（已交付归档，r3 pass） |
 | [021 全平台适配与产品终验](../plans/archived/021-platforms-and-parity.md) | [图 14](reader-ui/14-platforms.png) · [图册定位](reader-ui/index.html#14-platforms) | 窄屏书架、夜读、电子墨水、辅助设置（已交付归档，r2 pass） |
+| [023 互动古籍与五分钟学习计划](../plans/archived/023-interactive-classics-and-study-plan.md) | [图 26](reader-ui/26-classics-study.png) | 五分钟计划/SM-2 复习、类型化注层与提校、跨书引文、防剧透人物与编年三视图（Stage 3，已交付归档，r2 pass · `b9032f5`） |
 
 [图 16～22 的细节和例外状态](reader-ui/README.md)分别归入同一计划。另有[图 15 手机竖屏](reader-ui/15-portrait.png)补充真实手机比例的书架、夜读和排版抽屉。图 14 表达平台差异，两图并用。
 

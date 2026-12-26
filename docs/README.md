@@ -11,7 +11,7 @@
 - 现实现：[书库](specs/reader/real-library.md) · [正式EPUB](specs/reader/epub-engine-reading.md) · [注释](specs/reader/reading-annotations.md) · [独立阅读](specs/reader/standalone-reading.md) · [主题](specs/theme-adoption.md) · [阅读会话与统计](specs/reader/reading-sessions-and-statistics.md)
 - 006研究：[报告](research/readest/report.md) · [矩阵](research/readest/capability-matrix.md) · [代码地图](research/readest/code-map.md) · [UI研究](research/readest/ui-study.md) · [决策](research/readest/decisions.md)
 
-## 015～023（015～022 已交付归档，023 进行中）
+## 015～023（均已交付归档）
 
 [第二阶段设计与交接](design/10-readest-delivery.md) · [对标条目归属](research/readest/ownership.md) · [新界面图册](design/reader-ui/index.html#08-reading)
 
@@ -25,7 +25,7 @@
 | [020 跨设备同步与开放生态](plans/archived/020-sync-and-integrations.md) | [服务选择、同步队列、冲突决策、第三方连接](design/reader-ui/index.html#13-sync) | 已交付归档 · r3 pass · `fff356c`（[报告](reports/reader-020-sync.md) · [终审 r3](reviews/reader-020-r3.md)） |
 | [021 全平台适配与产品终验](plans/archived/021-platforms-and-parity.md) | [窄屏书架、夜读、电子墨水、辅助设置](design/reader-ui/index.html#14-platforms)、[手机竖屏](design/reader-ui/index.html#15-portrait) | 已交付归档 · r2 pass · `33b7141`（[报告](reports/reader-021.md) · [终审 r2](reviews/reader-021-r2.md)） |
 | [022 选区快查消费桥](plans/archived/022-quick-lookup-selection-featurepack.md) | [选区浮条「快查」、单字气泡与 `Ctrl+Shift+L` 共享系统快查](plans/archived/022-quick-lookup-selection-featurepack.md) | 已交付归档（随 AutoOS PLAN-087 终审 pass · [报告](reports/reader-022.md)） |
-| [023 互动古籍与五分钟学习计划](plans/023-interactive-classics-and-study-plan.md) | [五分钟计划/SM-2 复习、古籍注层与提校、跨书引文、人物与编年](design/reader-ui/26-classics-study.png) | 进行中 · Stage 3 |
+| [023 互动古籍与五分钟学习计划](plans/archived/023-interactive-classics-and-study-plan.md) | [五分钟计划/SM-2 复习、古籍注层与提校、跨书引文、人物与编年](design/reader-ui/26-classics-study.png) | 已交付归档 · r2 pass · `b9032f5`（[报告](reports/reader-023.md) · [终审 r2](reviews/reader-023-r2.md)） |
 
 ## 001～014 归档
 

@@ -1,10 +1,10 @@
 # READER-023 验证与交付报告 · 互动古籍与五分钟学习计划
 
-- **计划**：[`docs/plans/023-interactive-classics-and-study-plan.md`](../plans/023-interactive-classics-and-study-plan.md)
+- **计划**：[`docs/plans/archived/023-interactive-classics-and-study-plan.md`](../plans/archived/023-interactive-classics-and-study-plan.md)
 - **分支 / 基线**：`codex/reader-023-dev`（基于 `main@33b71417cf0b249b27035990d97ea655cf1e3172`）
 - **日期**：2026-12-26
 - **Cargo 依赖变更**：**0**（`git diff main -- Cargo.lock` 为 0 行）
-- **复审记录**：[`r1` (`needs_fix`)](../reviews/reader-023-r1.md) → 已全部修复并重跑全量验证，待 `r2` 终审。
+- **复审记录**：[`r1` (`needs_fix`)](../reviews/reader-023-r1.md) → [`r2` (**`PASS`**, `b9032f5`)](../reviews/reader-023-r2.md)。
 
 ## 1. 交付内容
 
