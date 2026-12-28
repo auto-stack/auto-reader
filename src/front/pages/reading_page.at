@@ -30,10 +30,10 @@
 // 持久化——SD-02 可选键，缺位=默认）。快捷键裁决（T-00）：无全局键盘
 // handler，搜索 onenter / 对话框按钮 widget 级触发，不抢输入框/IME。
 use store: BooksStore
-use notesfp.fp_editor: FpNoteEditor
-// READER-013 T-02：Notes 公共宿主适配消费（状态机转移 + 草稿命名空间）——
-// 两宿主同律，不再各自实现保存协议（r3/r4 冻结；点路径 use 形态，r2 实测①）。
-use notesfp.fp_host: fp_state_next, fp_draft_key
+use notes-brick.note_editor: NoteEditor
+// ACS-15 `notes-brick`（原 `notesfp.fp_host`）：Notes 公共宿主适配消费
+// （状态机转移 + 持久草稿命名空间；线缆协议 `notes.fpack/1` 与 `fpdraft|` 兼容不变）。
+use notes-brick.note_host: note_state_next, note_draft_key
 use fmt: pct1
 use libview: unwrap_resp, esc_json
 use.web shelfSessionGet from "src/front/ports/kb_capture.at"
@@ -1332,15 +1332,15 @@ widget reading_page {
                             text "更多结果" { style: "text-xs" }
                         }
                     }
-                    FpNoteEditor (mode: "create",
-                                  note_label: "",
-                                  draft_text: .fp_draft,
-                                  save_state: .fp_state,
-                                  conflict_revision: .fp_conflict_rev,
-                                  server_body: .fp_server_body,
-                                  on_draft_edit: .FpDraftEdit,
-                                  on_submit_text: .FpCreateSubmit,
-                                  on_rebase: .FpRebase) {}
+                    NoteEditor (mode: "create",
+                                note_label: "",
+                                draft_text: .fp_draft,
+                                save_state: .fp_state,
+                                conflict_revision: .fp_conflict_rev,
+                                server_body: .fp_server_body,
+                                on_draft_edit: .FpDraftEdit,
+                                on_submit_text: .FpCreateSubmit,
+                                on_rebase: .FpRebase) {}
                     text "本书共享笔记" { style: "text-xs font-semibold text-muted-foreground" }
                     for it in .fp_items {
                         row {
@@ -1358,15 +1358,15 @@ widget reading_page {
                         }
                     }
                     if .fp_note_id != "" {
-                        FpNoteEditor (mode: "edit",
-                                      note_label: .fp_note_id,
-                                      draft_text: .fp_edit_text,
-                                      save_state: .fp_edit_state,
-                                      conflict_revision: .fp_conflict_rev,
-                                      server_body: .fp_server_body,
-                                      on_draft_edit: .FpEditDraft,
-                                      on_submit_text: .FpEditSubmit,
-                                      on_rebase: .FpRebase) {}
+                        NoteEditor (mode: "edit",
+                                    note_label: .fp_note_id,
+                                    draft_text: .fp_edit_text,
+                                    save_state: .fp_edit_state,
+                                    conflict_revision: .fp_conflict_rev,
+                                    server_body: .fp_server_body,
+                                    on_draft_edit: .FpEditDraft,
+                                    on_submit_text: .FpEditSubmit,
+                                    on_rebase: .FpRebase) {}
                         // T-03 标签（NOTES-008 tags；整组替换、revision 前置）
                         row {
                             style: "items-center gap-2 w-auto"
@@ -6398,7 +6398,7 @@ widget reading_page {
             if .fp_note_id != "" {
                 if .fp_edit_state == "dirty" || .fp_edit_state == "error" || .fp_edit_state == "conflict" || .fp_edit_state == "pending" {
                     try {
-                        Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: .fp_edit_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                        Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: note_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: .fp_edit_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
                     } catch {
                         // 检查点失败不改状态
                     }
@@ -6411,7 +6411,7 @@ widget reading_page {
                             cp_state = "saving_more"
                         }
                         try {
-                            Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: cp_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                            Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: note_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: cp_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
                         } catch {
                             // 检查点失败不改状态
                         }
@@ -6434,14 +6434,14 @@ widget reading_page {
                     }
                 }
                 try {
-                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: ls_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
+                    Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: note_draft_key("local", "reader", "note:" + .fp_note_id, "edit"), text: .fp_edit_text, state: ls_state, op: .fp_op_edit, base_rev: .fp_rev, input_ver: .fp_edit_input_ver }))
                 } catch {
                     // 检查点失败不改状态
                 }
             } else {
                 if .fp_state == "dirty" || .fp_state == "error" || .fp_state == "pending" {
                     try {
-                        Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: .fp_draft, state: .fp_state, op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
+                        Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: note_draft_key("local", "reader", "create", "main"), text: .fp_draft, state: .fp_state, op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
                     } catch {
                         // 检查点失败不改状态
                     }
@@ -6451,7 +6451,7 @@ widget reading_page {
         .FpRestoreCheckpoint -> {
             var resp str = ""
             try {
-                resp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main") }))
+                resp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: note_draft_key("local", "reader", "create", "main") }))
             } catch {
                 resp = ""
             }
@@ -6478,13 +6478,13 @@ widget reading_page {
         .FpSeed -> {
             .fp_draft = .ann_quote
             .fp_input_ver = .fp_input_ver + 1
-            .fp_state = fp_state_next(.fp_state, "type")
+            .fp_state = note_state_next(.fp_state, "type")
         }
 
         .FpDraftEdit(v) -> {
             .fp_draft = v
             .fp_input_ver = .fp_input_ver + 1
-            .fp_state = fp_state_next(.fp_state, "type")
+            .fp_state = note_state_next(.fp_state, "type")
             .FpCheckpointLive()
         }
 
@@ -6495,7 +6495,7 @@ widget reading_page {
             // 每次调用新。检查点在出站前落盘（丢回包/关页后同操作恢复重试
             // ——服务端意图重放幂等；同步 handler 内不做检查点以外的额外
             // HTTP，T-06 冻结时点）。
-            .fp_state = fp_state_next(.fp_state, "submit")
+            .fp_state = note_state_next(.fp_state, "submit")
             .fp_error = ""
             .fp_op_seq = .fp_op_seq + 1
             var attempt str = "a" + ("" + .fp_op_seq)
@@ -6506,7 +6506,7 @@ widget reading_page {
             }
             var cp_ok bool = true
             try {
-                Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: fp_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
+                Http.post_json("/api/fp/draft/put", json.from_value({ draft_key: note_draft_key("local", "reader", "create", "main"), text: text, state: "saving", op: .fp_op_create, base_rev: 0, input_ver: .fp_input_ver }))
             } catch {
                 cp_ok = false
             }
@@ -6529,10 +6529,10 @@ widget reading_page {
                 okv = false
             }
             if okv {
-                .fp_state = fp_state_next(.fp_state, "ack")
+                .fp_state = note_state_next(.fp_state, "ack")
                 .fp_draft = ""
                 .fp_op_create = ""
-                .FpCheckpointClear(fp_draft_key("local", "reader", "create", "main"))
+                .FpCheckpointClear(note_draft_key("local", "reader", "create", "main"))
                 try {
                     let ecap = json.parse(library_json_input(resp))
                     let capnid str = "" + ecap.note.note_id
@@ -6543,7 +6543,7 @@ widget reading_page {
                 .FpListLoad()
             } else {
                 if !cp_ok {
-                    .fp_state = fp_state_next(.fp_state, "error")
+                    .fp_state = note_state_next(.fp_state, "error")
                     .fp_error = "检查点落盘失败——未发送"
                 } else {
                     // 传输失败/丢回包/框架 500（无 err_code 可判）：保留检查
@@ -6552,10 +6552,10 @@ widget reading_page {
                     // err_code）——不落 conflict 臂（Rebase 换新 op 会破坏
                     // 同意图重放）。
                     if resp == "" || ec == "" || ec == "notes_unreachable" {
-                        .fp_state = fp_state_next(.fp_state, "error")
+                        .fp_state = note_state_next(.fp_state, "error")
                         .fp_error = "Notes 服务未响应——草稿已检查点，可重试或重开恢复"
                     } else {
-                        .fp_state = fp_state_next(.fp_state, "conflict")
+                        .fp_state = note_state_next(.fp_state, "conflict")
                         .fp_error = "保存失败：" + ec
                     }
                 }
@@ -6738,7 +6738,7 @@ widget reading_page {
                     } catch { }
                     var cresp str = ""
                     try {
-                        cresp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: fp_draft_key("local", "reader", "note:" + nid, "edit") }))
+                        cresp = Http.post_json("/api/fp/draft/get", json.from_value({ draft_key: note_draft_key("local", "reader", "note:" + nid, "edit") }))
                     } catch {
                         cresp = ""
                     }
@@ -6838,7 +6838,7 @@ widget reading_page {
                                             if wstate == "saving" {
                                                 .fp_edit_state = "saved"
                                                 .fp_op_edit = ""
-                                                .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + nid, "edit"))
+                                                .FpCheckpointClear(note_draft_key("local", "reader", "note:" + nid, "edit"))
                                             } else {
                                                 resubmit = "new_op"
                                             }
@@ -6858,7 +6858,7 @@ widget reading_page {
                                             if provable {
                                                 .fp_edit_state = "saved"
                                                 .fp_op_edit = ""
-                                                .FpCheckpointClear(fp_draft_key("local", "reader", "note:" + nid, "edit"))
+                                                .FpCheckpointClear(note_draft_key("local", "reader", "note:" + nid, "edit"))
                                             } else {
                                                 // 他人新修订（或无法证明服务端现状是自己的）：完整草稿 + 冲突，
                                                 // 不以刚读到的修订自动重存
@@ -6909,7 +6909,7 @@ widget reading_page {
         .FpEditDraft(v) -> {
             .fp_edit_text = v
             .fp_edit_input_ver = .fp_edit_input_ver + 1
-            .fp_edit_state = fp_state_next(.fp_edit_state, "type")
+            .fp_edit_state = note_state_next(.fp_edit_state, "type")
             // T-03 自动保存（READER-011 AC-04）：输入间隔 ≥1.5s 触发一次条件
             // 更新（无定时器原语——由输入事件驱动的前沿节流）。复用提交臂，
             // 因此检查点/冲突/revision 前置/失败保稿语义与手动提交完全一致；
@@ -7197,11 +7197,11 @@ widget reading_page {
                 var s_nid str = .fp_note_id
                 var s_gen int = .fp_gen
                 var s_ver int = .fp_edit_input_ver
-                var s_key str = fp_draft_key("local", "reader", "note:" + s_nid, "edit")
+                var s_key str = note_draft_key("local", "reader", "note:" + s_nid, "edit")
                 .fp_edit_sent_ver = s_ver
                 .fp_inflight_nid = s_nid
                 .fp_inflight_ver = s_ver
-                .fp_edit_state = fp_state_next(.fp_edit_state, "submit")
+                .fp_edit_state = note_state_next(.fp_edit_state, "submit")
                 .fp_op_seq = .fp_op_seq + 1
                 var attempt str = "a" + ("" + .fp_op_seq)
                 if .fp_op_edit == "" {
@@ -7336,7 +7336,7 @@ widget reading_page {
                         }
                         if cok {
                             if cbody != submit_text {
-                                .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
+                                .fp_edit_state = note_state_next(.fp_edit_state, "conflict")
                                 .fp_op_edit = ""
                                 .fp_conflict_rev = crev.to_int()
                                 .fp_server_body = cbody
@@ -7351,7 +7351,7 @@ widget reading_page {
                             cbody = submit_text
                         }
                         if cbody == submit_text {
-                            .fp_edit_state = fp_state_next(.fp_edit_state, "ack")
+                            .fp_edit_state = note_state_next(.fp_edit_state, "ack")
                             // r2 合同「成功换新」：ack 即本编辑意图终结——清 op，同编辑器
                             // 内的下一个更新意图分配新 op（T-08 attempt24 实测：漏清则同
                             // 会话第二次更新复用已 committed op、异载荷 → request_conflict）。
@@ -7383,16 +7383,16 @@ widget reading_page {
                     }
                 } else {
                     if !cp_ok {
-                        .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                        .fp_edit_state = note_state_next(.fp_edit_state, "error")
                         .fp_error = "检查点落盘失败——未发送"
                     } else {
                         // 同 create：无 err_code 失败按传输臂（同 op 重试重放）
                         if resp == "" || ec == "" || ec == "notes_unreachable" {
-                            .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                            .fp_edit_state = note_state_next(.fp_edit_state, "error")
                             .fp_error = "Notes 服务未响应——编辑稿已检查点，可重试或重开恢复"
                         } else {
                             if conflictv {
-                                .fp_edit_state = fp_state_next(.fp_edit_state, "conflict")
+                                .fp_edit_state = note_state_next(.fp_edit_state, "conflict")
                                 var gr str = ""
                                 try {
                                     gr = Http.post_json("/api/fp/note/get", json.from_value({ note_id: s_nid }))
@@ -7414,7 +7414,7 @@ widget reading_page {
                                     // 落盘失败不影响冲突投影
                                 }
                             } else {
-                                .fp_edit_state = fp_state_next(.fp_edit_state, "error")
+                                .fp_edit_state = note_state_next(.fp_edit_state, "error")
                                 .fp_error = "保存失败：" + ec
                             }
                         }
@@ -7427,7 +7427,7 @@ widget reading_page {
         .FpRebase -> {
             // 认领服务器修订为新基底（fp_host rebase 语义：输入不动 → dirty）；
             // 再次提交是新意图——operation_id 更换。
-            .fp_edit_state = fp_state_next(.fp_edit_state, "rebase")
+            .fp_edit_state = note_state_next(.fp_edit_state, "rebase")
             .fp_op_edit = ""
             .fp_rev = .fp_conflict_rev
         }
