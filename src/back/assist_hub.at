@@ -260,6 +260,11 @@ pub fn tts_custom_public() str {
 
 pub fn tts_capabilities() str {
     let vraw str = ac_engine("tts_voices", "", "")
+    let vo = json.parse(vraw)
+    var local_avail str = "false"
+    try {
+        if vo.ok == true { local_avail = "true" }
+    } catch { local_avail = "false" }
     let custom str = tts_custom_public()
     var cap str = "{\"ok\":true,\"system\":"
     cap = cap + vraw
@@ -267,7 +272,9 @@ pub fn tts_capabilities() str {
     cap = cap + assist_settings_get()
     cap = cap + ",\"custom_speech\":"
     cap = cap + custom
-    cap = cap + ",\"capabilities\":{\"local_winrt\":{\"available\":true,\"allow_download\":true,\"rate\":true,\"sleep\":true,\"skip_paren\":true,\"pron_replace\":true},\"custom_speech\":{\"rate\":true,\"sleep\":true},\"paired_audio\":{\"rate\":true,\"sleep\":true}}"
+    cap = cap + ",\"capabilities\":{\"local_winrt\":{\"available\":"
+    cap = cap + local_avail
+    cap = cap + ",\"allow_download\":true,\"rate\":true,\"sleep\":true,\"skip_paren\":true,\"pron_replace\":true},\"custom_speech\":{\"rate\":true,\"sleep\":true},\"paired_audio\":{\"rate\":true,\"sleep\":true}}"
     let __rets0 str = cap
     __rets0 = __rets0 + "}"
     return __rets0
@@ -631,9 +638,16 @@ pub fn tts_synth_entry(input_json str) str {
     if source == "custom_speech" {
         return custom_tts_cached_synth(audio_text, voice_id, grant_id)
     }
-    // Check audio render endpoint before local synthesis for honest no-device status.
+    // Check offline TTS engine and audio render endpoint before local synthesis.
     let achk str = ac_engine("audio_check", "", "")
     let ac = json.parse(achk)
+    var eng_missing bool = false
+    try {
+        if ac.tts_engine_available == false { eng_missing = true }
+    } catch { eng_missing = false }
+    if eng_missing {
+        return ac_err("tts_engine_unavailable", "本机未安装离线语音合成引擎（espeak-ng / espeak / flite）")
+    }
     if ac.audio_render_available != true {
         return ac_err("audio_device_unavailable", "本机无可用音频输出端点")
     }
