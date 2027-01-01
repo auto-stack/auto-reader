@@ -500,8 +500,9 @@ fn grant_consume(token_path: &str, expected_sha: &str) -> String {
     format!("{{\"ok\":true,\"code\":\"grant_consumed\",\"grant_sha256\":{}}}", jstr(&actual_sha))
 }
 
-// ── WinRT offline TTS synthesis to WAV and PCM verification ─────────────────
+// ── Offline TTS synthesis to WAV and PCM verification ───────────────────────
 
+#[cfg(windows)]
 fn render_device() -> (bool, String) {
     use windows::Media::Devices::{AudioDeviceRole, MediaDevice};
     match MediaDevice::GetDefaultAudioRenderId(AudioDeviceRole::Default) {
@@ -513,6 +514,13 @@ fn render_device() -> (bool, String) {
     }
 }
 
+#[cfg(windows)]
+fn audio_check_json() -> String {
+    let (avail, ep) = render_device();
+    format!("{{\"ok\":true,\"audio_render_available\":{},\"render_endpoint_id\":{}}}", avail, jstr(&ep))
+}
+
+#[cfg(windows)]
 fn tts_voices_json() -> String {
     use windows::Media::SpeechSynthesis::{VoiceGender, SpeechSynthesizer};
     let synth = match SpeechSynthesizer::new() {
@@ -537,6 +545,113 @@ fn tts_voices_json() -> String {
     format!(
         "{{\"ok\":true,\"platform\":\"windows\",\"engine\":\"winrt-speechsynthesis\",\"engine_version\":\"winrt-ss-1\",\"audio_render_available\":{},\"render_endpoint_id\":{},\"default_voice_id\":{},\"voices\":[{}]}}",
         avail, jstr(&ep), jstr(&default_id), items.join(",")
+    )
+}
+
+#[cfg(not(windows))]
+fn render_device() -> (bool, String) {
+    if let Ok(out) = std::process::Command::new("pactl").arg("info").output() {
+        if out.status.success() {
+            return (true, "linux-audio-default".to_string());
+        }
+    }
+    if let Ok(cards) = fs::read_to_string("/proc/asound/cards") {
+        let trimmed = cards.trim();
+        if !trimmed.is_empty() && !trimmed.to_ascii_lowercase().contains("no soundcards") {
+            return (true, "linux-audio-default".to_string());
+        }
+    }
+    (false, String::new())
+}
+
+#[cfg(not(windows))]
+fn linux_tts_cli() -> Option<(&'static str, PathBuf)> {
+    let path_var = std::env::var_os("PATH")?;
+    for tool in ["espeak-ng", "espeak", "flite"] {
+        for dir in std::env::split_paths(&path_var) {
+            let cand = dir.join(tool);
+            if cand.is_file() {
+                return Some((tool, cand));
+            }
+        }
+    }
+    None
+}
+
+#[cfg(not(windows))]
+fn audio_check_json() -> String {
+    let (avail, ep) = render_device();
+    let engine_avail = linux_tts_cli().is_some();
+    format!(
+        "{{\"ok\":true,\"audio_render_available\":{},\"render_endpoint_id\":{},\"tts_engine_available\":{}}}",
+        avail,
+        jstr(&ep),
+        engine_avail
+    )
+}
+
+#[cfg(not(windows))]
+fn tts_voices_json() -> String {
+    let (avail, ep) = render_device();
+    let Some((tool, bin)) = linux_tts_cli() else {
+        return err_detail(
+            "tts_engine_unavailable",
+            "no offline Linux WAV TTS engine installed (install espeak-ng, espeak, or flite)",
+            &format!(
+                "\"platform\":\"linux\",\"engine\":\"none\",\"audio_render_available\":{},\"render_endpoint_id\":{},\"voices\":[]",
+                avail,
+                jstr(&ep)
+            ),
+        );
+    };
+    if tool == "flite" {
+        return format!(
+            "{{\"ok\":true,\"platform\":\"linux\",\"engine\":\"flite\",\"engine_version\":\"linux-cli-1\",\"audio_render_available\":{},\"render_endpoint_id\":{},\"default_voice_id\":\"default\",\"voices\":[{{\"id\":\"default\",\"name\":\"Flite Default\",\"lang\":\"en-US\",\"gender\":\"male\"}}]}}",
+            avail,
+            jstr(&ep)
+        );
+    }
+    let mut items = Vec::new();
+    let mut default_id = String::new();
+    if let Ok(out) = std::process::Command::new(&bin).arg("--voices").output() {
+        if out.status.success() {
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            for line in stdout.lines().skip(1) {
+                let cols: Vec<&str> = line.split_whitespace().collect();
+                if cols.len() >= 4 {
+                    let lang = cols[1];
+                    let gender_col = cols[2];
+                    let name = cols[3];
+                    let gender = if gender_col.starts_with('F') || gender_col.starts_with('f') {
+                        "female"
+                    } else {
+                        "male"
+                    };
+                    if default_id.is_empty() {
+                        default_id = name.to_string();
+                    }
+                    items.push(format!(
+                        "{{\"id\":{},\"name\":{},\"lang\":{},\"gender\":{}}}",
+                        jstr(name),
+                        jstr(name),
+                        jstr(lang),
+                        jstr(gender)
+                    ));
+                }
+            }
+        }
+    }
+    if items.is_empty() {
+        default_id = "default".to_string();
+        items.push("{\"id\":\"default\",\"name\":\"Linux eSpeak Default\",\"lang\":\"en\",\"gender\":\"male\"}".to_string());
+    }
+    format!(
+        "{{\"ok\":true,\"platform\":\"linux\",\"engine\":{},\"engine_version\":\"linux-cli-1\",\"audio_render_available\":{},\"render_endpoint_id\":{},\"default_voice_id\":{},\"voices\":[{}]}}",
+        jstr(tool),
+        avail,
+        jstr(&ep),
+        jstr(&default_id),
+        items.join(",")
     )
 }
 
@@ -633,6 +748,7 @@ fn wav_to_file_atomic(path: &Path, buf: &[u8]) -> std::io::Result<()> {
     fs::rename(&part, path)
 }
 
+#[cfg(windows)]
 fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
     use windows::Media::SpeechSynthesis::SpeechSynthesizer;
     use windows::core::HSTRING;
@@ -728,6 +844,119 @@ fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
         wi.rms,
         jstr(&vid),
         jstr(&vname),
+        synth_ms
+    )
+}
+
+#[cfg(not(windows))]
+fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
+    let text = input.get("text").and_then(|v| v.as_str()).unwrap_or("").trim();
+    if text.is_empty() {
+        return err_json("empty_text", "tts text empty");
+    }
+    if text.chars().count() > 1200 {
+        return err_json("text_too_long", "single tts segment exceeds 1200 chars");
+    }
+    let voice_sel = input.get("voice_id").and_then(|v| v.as_str()).unwrap_or("");
+    let rate = input.get("rate").and_then(|v| v.as_f64()).unwrap_or(1.0).clamp(0.5, 2.0);
+    let Some((tool, bin)) = linux_tts_cli() else {
+        return err_detail(
+            "tts_engine_unavailable",
+            "no offline Linux WAV TTS engine installed (install espeak-ng, espeak, or flite)",
+            "\"platform\":\"linux\"",
+        );
+    };
+    let (avail, ep) = render_device();
+    if !avail || ep.is_empty() {
+        return err_json("audio_device_unavailable", "no default audio render endpoint available");
+    }
+    if !voice_sel.is_empty()
+        && (voice_sel.len() > 64
+            || !voice_sel
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'.' | b'-')))
+    {
+        return err_detail(
+            "voice_unavailable",
+            "invalid Linux TTS voice identifier",
+            &format!("\"voice_id\":{}", jstr(voice_sel)),
+        );
+    }
+    let t0 = Instant::now();
+    let tmp_wav = std::env::temp_dir().join(format!(
+        "auto-reader-tts-{}-{}.wav",
+        std::process::id(),
+        now_ms()
+    ));
+    let mut cmd = std::process::Command::new(&bin);
+    let vid = if voice_sel.is_empty() { "default" } else { voice_sel };
+    if tool == "flite" {
+        cmd.arg("-t").arg(text).arg("-o").arg(&tmp_wav);
+    } else {
+        let wpm = (160.0 * rate).round().clamp(80.0, 450.0) as u32;
+        cmd.arg("-s").arg(wpm.to_string());
+        if !voice_sel.is_empty() && voice_sel != "default" {
+            cmd.arg("-v").arg(voice_sel);
+        }
+        cmd.arg("-w").arg(&tmp_wav).arg("--").arg(text);
+    }
+    let output = match cmd.output() {
+        Ok(o) => o,
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_wav);
+            return err_detail("tts_synth_failed", &e.to_string(), "\"platform\":\"linux\"");
+        }
+    };
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let _ = fs::remove_file(&tmp_wav);
+        let msg = if stderr.is_empty() {
+            format!("{} exited with {}", tool, output.status)
+        } else {
+            stderr
+        };
+        return err_detail("tts_synth_failed", &msg, "\"platform\":\"linux\"");
+    }
+    let buf = match fs::read(&tmp_wav) {
+        Ok(b) => {
+            let _ = fs::remove_file(&tmp_wav);
+            b
+        }
+        Err(e) => {
+            let _ = fs::remove_file(&tmp_wav);
+            return err_detail("tts_synth_failed", &format!("read wav: {}", e), "\"platform\":\"linux\"");
+        }
+    };
+    if buf.len() > 33_554_432 {
+        return err_json("tts_synth_failed", "synthesized wav exceeds 32 MiB limit");
+    }
+    let wi = match analyze_wav(&buf) {
+        Ok(w) => w,
+        Err(e) => return err_detail("tts_synth_failed", &e, "\"platform\":\"linux\""),
+    };
+    if wi.peak <= 0.0 || wi.rms <= 0.0005 || wi.duration_ms == 0 {
+        return err_json("tts_synth_silent", "synthesized audio is silent or zero duration");
+    }
+    let path = PathBuf::from(out_path);
+    if let Err(e) = wav_to_file_atomic(&path, &buf) {
+        return err_detail("tts_cache_write_failed", &e.to_string(), "\"platform\":\"linux\"");
+    }
+    let sha = sha256_bytes(&buf);
+    let synth_ms = t0.elapsed().as_millis() as u64;
+    format!(
+        "{{\"ok\":true,\"code\":\"ok\",\"path\":{},\"sha256\":{},\"bytes\":{},\"duration_ms\":{},\"sample_rate\":{},\"channels\":{},\"bits\":{},\"peak\":{:.6},\"rms\":{:.6},\"engine\":{},\"engine_version\":\"linux-cli-1\",\"voice_id\":{},\"voice_name\":{},\"synth_ms\":{}}}",
+        jstr(&out_path),
+        jstr(&sha),
+        buf.len(),
+        wi.duration_ms,
+        wi.sample_rate,
+        wi.channels,
+        wi.bits,
+        wi.peak,
+        wi.rms,
+        jstr(tool),
+        jstr(vid),
+        jstr(vid),
         synth_ms
     )
 }
@@ -6411,10 +6640,7 @@ pub fn assist_engine(op: impl AsRef<str>, a: impl AsRef<str>, b: impl AsRef<str>
             let exp = input.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
             tts_verify_cache(a, exp)
         }
-        "audio_check" => {
-            let (avail, ep) = render_device();
-            format!("{{\"ok\":true,\"audio_render_available\":{},\"render_endpoint_id\":{}}}", avail, jstr(&ep))
-        }
+        "audio_check" => audio_check_json(),
         "req_begin" => {
             let input: serde_json::Value = serde_json::from_str(b).unwrap_or(serde_json::json!({}));
             let seq = input.get("sel_seq").and_then(|v| v.as_u64()).unwrap_or(0);
