@@ -1,6 +1,6 @@
 ---
 plan_id: READER-025
-status: executing
+status: done
 feature_name: WinRT/Linux 跨平台 TTS 修复、Spark Linux 编译验证与 A2R 原生桌面探针
 author: [Antigravity]
 created_at: 2027-01-01
@@ -24,9 +24,10 @@ base_commit: 5a455d7587d0b172779a1c7555be709de3073d0e
 - [x] T-01 · 跨平台 TTS 隔离与诚实降级（`src/back/reader_assist/engine.rs`、`src/back/assist_hub.at`、`docs/specs/reader/assisted-reading.md`）。
 - [x] T-02 · Windows 与 Spark（`linux/aarch64`）release 编译及 HTTP 实测验证。
 - [x] T-03 · 隔离目录 A2R 原生桌面编译探针与缺口评估报告（`docs/reports/reader-025-cross-platform-and-a2r-probe.md`）。
-- [ ] T-04 · 独立只读复审（`PASS`），留证 `docs/reviews/reader-025-r1.md`。
-- [ ] T-05 · 归档计划、更新 `docs/README.md`、合入 `main`、清理工作树并推送 `origin main`。
+- [x] T-04 · 独立只读复审（`PASS`），留证 `docs/reviews/reader-025-r1.md`。
+- [x] T-05 · 归档计划、更新 `docs/README.md`、合入 `main`、清理工作树并推送 `origin main`。
 
 ## 3. 复审记录
 
-- 待执行。
+- `r1`（`a52048f`）：`needs_fix`（1 `MAJOR`：`espeak-ng --voices` `id`/`gender` 解析与 `voice_sel` 校验不匹配；6 `MINOR`），见 [`docs/reviews/reader-025-r1.md`](../../reviews/reader-025-r1.md)。
+- `r2`（`b7ea050`）：**`PASS`**（0 `BLOCKER` / 0 `MAJOR` / 1 non-blocking nit），全部 `r1` 发现项已闭合且 Spark 增量重编与 HTTP 烟测通过，见 [`docs/reviews/reader-025-r2.md`](../../reviews/reader-025-r2.md)。

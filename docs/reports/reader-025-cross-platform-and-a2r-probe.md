@@ -1,6 +1,6 @@
 # READER-025 验证与 A2R 原生桌面探针报告
 
-- **计划**：[`docs/plans/025-cross-platform-tts-and-a2r-probe.md`](../plans/025-cross-platform-tts-and-a2r-probe.md)
+- **计划**：[`docs/plans/archived/025-cross-platform-tts-and-a2r-probe.md`](../plans/archived/025-cross-platform-tts-and-a2r-probe.md)
 - **分支 / 基线**：`codex/reader-025-cross-platform-probe`（基于 `main@5a455d7587d0b172779a1c7555be709de3073d0e`，`v0.1.0`）
 - **日期**：2027-01-01
 - **Cargo 依赖变更**：**0**（无新增依赖，仅增加 `#[cfg(windows)]` / `#[cfg(not(windows))]` 条件编译）
@@ -41,7 +41,7 @@
   - 二进制：`ws-2002e500-back`（`ELF 64-bit LSB pie executable, ARM aarch64, dynamically linked`）
   - 大小：`38,654,192` B（`r1` 修复前 `38,643,848` B）
   - SHA-256：`14075b03d2c6edc0f44b58537455bf8bd45e304b3e7023dc314a3ba36276a9c3`（`r1` 修复前 `2312f770ca0f2da09a789147e2579eb217372cc0b67785cd584f4323e3f5822f`）
-- **HTTP 烟测**（`AUTO_HTTP_PORT=18925`、`AUTO_READER_DATA=<temp>`，`SPARK_VERIFY_OK`）：
+- **HTTP 烟测**（`AUTO_HTTP_PORT=18925` / `18926`、`AUTO_READER_DATA=<temp>`，`SPARK_VERIFY_OK` / `R2_SPARK_VERIFY_OK`）：
   - `GET /api/library/books` → `200`：`{"version":1,"books":[]}`
   - `GET /api/classics/study/plans` → `200`：`{"ok":true,"plans":[]}`
   - `GET /api/reader/assist/tts/capabilities` → `200`：`"system":{"ok":false,"code":"tts_engine_unavailable","platform":"linux","engine":"none","audio_render_available":true,"render_endpoint_id":"linux-audio-default","voices":[]}`，`"capabilities":{"local_winrt":{"available":false,...}}`
