@@ -37,10 +37,10 @@
 ### 2. Spark (`aarch64-unknown-linux-gnu`)
 
 - **便携启动器**：`cargo build --release --manifest-path launcher/Cargo.toml` → 0 警告，`2.58s`，`auto-reader 0.1.0`，SHA-256 `1afdc74cc2ba3e455743430142973f95accd7684d17f68f27566360e761601b7`。
-- **后端 release**：Spark `auto-ui-tool`（`auto-ui@8909a68b`）`gen-vue`（6 路由零报错）+ 将 `windows = ...` 迁至 `[target.'cfg(windows)'.dependencies]` + `cargo build --release`（`2m 14s`，首次全量编译 554 crate）：
+- **后端 release**：Spark `auto-ui-tool`（`auto-ui@8909a68b`）`gen-vue`（6 路由零报错）+ 将 `windows = ...` 迁至 `[target.'cfg(windows)'.dependencies]` + `cargo build --release`（冷编译 `2m 14s`，`r1` 修复后增量重编 `28.47s`，554 crate）：
   - 二进制：`ws-2002e500-back`（`ELF 64-bit LSB pie executable, ARM aarch64, dynamically linked`）
-  - 大小：`38,643,848` B
-  - SHA-256：`2312f770ca0f2da09a789147e2579eb217372cc0b67785cd584f4323e3f5822f`
+  - 大小：`38,654,192` B（`r1` 修复前 `38,643,848` B）
+  - SHA-256：`14075b03d2c6edc0f44b58537455bf8bd45e304b3e7023dc314a3ba36276a9c3`（`r1` 修复前 `2312f770ca0f2da09a789147e2579eb217372cc0b67785cd584f4323e3f5822f`）
 - **HTTP 烟测**（`AUTO_HTTP_PORT=18925`、`AUTO_READER_DATA=<temp>`，`SPARK_VERIFY_OK`）：
   - `GET /api/library/books` → `200`：`{"version":1,"books":[]}`
   - `GET /api/classics/study/plans` → `200`：`{"ok":true,"plans":[]}`
@@ -56,7 +56,7 @@
 
 - **工作目录**：`D:/autostack/plan-artifacts/reader-025/a2r-probe/src-copy`（零修改仓库文件，重写相对路径指向本机兄弟仓）
 - **命令**：`auto.exe gen -r rust -o generated`（`AUTO_VM_MERGE=0`，`AUTO_UI_TOOL_BIN=C:/Users/zhaop/.cache/pacs-018-bin/auto-ui-tool.exe`）
-- **耗时与结果**：**16s，`RC=0`**，产出 `generated/Cargo.toml`（2,020 B）、`generated/src/main.rs`（1,995,038 B / 28,759 行）及 5 个 sidecar `.rs` 文件。
+- **耗时与结果**：**16s，`RC=0`**，产出 `generated/Cargo.toml`（2,020 B）、`generated/src/main.rs`（2,021,737 B / 1,995,037 字符 / 28,759 行）及 5 个 sidecar `.rs` 文件。
 - **好消息**：`PLAN-052` 多路由（`__ROUTES`）**已正常发射全部 6 个路由**（`/`、`/book/:id`、`/book/:id/chapter/:ch`、`/settings`、`/classics`、`/cite/:ref`）。
 
 ### 实测阻塞清单（6 类 concrete gaps）

@@ -569,13 +569,54 @@ fn linux_tts_cli() -> Option<(&'static str, PathBuf)> {
     let path_var = std::env::var_os("PATH")?;
     for tool in ["espeak-ng", "espeak", "flite"] {
         for dir in std::env::split_paths(&path_var) {
-            let cand = dir.join(tool);
-            if cand.is_file() {
-                return Some((tool, cand));
+            if dir.as_os_str().is_empty() {
+                continue;
             }
+            let cand = dir.join(tool);
+            if !cand.is_file() {
+                continue;
+            }
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let executable = fs::metadata(&cand)
+                    .map(|m| m.permissions().mode() & 0o111 != 0)
+                    .unwrap_or(false);
+                if !executable {
+                    continue;
+                }
+            }
+            return Some((tool, cand));
         }
     }
     None
+}
+
+#[cfg(not(windows))]
+fn linux_tmp_wav_seq() -> u64 {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(1);
+    SEQ.fetch_add(1, Ordering::Relaxed)
+}
+
+#[cfg(not(windows))]
+fn parse_espeak_gender(gender_col: &str) -> &'static str {
+    let g = gender_col.rsplit('/').next().unwrap_or(gender_col);
+    if g.starts_with('F') || g.starts_with('f') {
+        "female"
+    } else {
+        "male"
+    }
+}
+
+#[cfg(not(windows))]
+fn is_safe_linux_voice_id(voice_sel: &str) -> bool {
+    !voice_sel.is_empty()
+        && !voice_sel.starts_with('-')
+        && voice_sel.len() <= 64
+        && voice_sel
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'.' | b'-'))
 }
 
 #[cfg(not(windows))]
@@ -622,17 +663,16 @@ fn tts_voices_json() -> String {
                     let lang = cols[1];
                     let gender_col = cols[2];
                     let name = cols[3];
-                    let gender = if gender_col.starts_with('F') || gender_col.starts_with('f') {
-                        "female"
-                    } else {
-                        "male"
-                    };
+                    if !is_safe_linux_voice_id(lang) {
+                        continue;
+                    }
+                    let gender = parse_espeak_gender(gender_col);
                     if default_id.is_empty() {
-                        default_id = name.to_string();
+                        default_id = lang.to_string();
                     }
                     items.push(format!(
                         "{{\"id\":{},\"name\":{},\"lang\":{},\"gender\":{}}}",
-                        jstr(name),
+                        jstr(lang),
                         jstr(name),
                         jstr(lang),
                         jstr(gender)
@@ -870,12 +910,7 @@ fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
     if !avail || ep.is_empty() {
         return err_json("audio_device_unavailable", "no default audio render endpoint available");
     }
-    if !voice_sel.is_empty()
-        && (voice_sel.len() > 64
-            || !voice_sel
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'+' | b'.' | b'-')))
-    {
+    if !voice_sel.is_empty() && !is_safe_linux_voice_id(voice_sel) {
         return err_detail(
             "voice_unavailable",
             "invalid Linux TTS voice identifier",
@@ -884,9 +919,10 @@ fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
     }
     let t0 = Instant::now();
     let tmp_wav = std::env::temp_dir().join(format!(
-        "auto-reader-tts-{}-{}.wav",
+        "auto-reader-tts-{}-{}-{}.wav",
         std::process::id(),
-        now_ms()
+        now_ms(),
+        linux_tmp_wav_seq()
     ));
     let mut cmd = std::process::Command::new(&bin);
     let vid = if voice_sel.is_empty() { "default" } else { voice_sel };
@@ -917,6 +953,12 @@ fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
         };
         return err_detail("tts_synth_failed", &msg, "\"platform\":\"linux\"");
     }
+    if let Ok(meta) = fs::metadata(&tmp_wav) {
+        if meta.len() > 33_554_432 {
+            let _ = fs::remove_file(&tmp_wav);
+            return err_json("tts_synth_failed", "synthesized wav exceeds 32 MiB limit");
+        }
+    }
     let buf = match fs::read(&tmp_wav) {
         Ok(b) => {
             let _ = fs::remove_file(&tmp_wav);
@@ -927,9 +969,6 @@ fn tts_synth(out_path: &str, input: &serde_json::Value) -> String {
             return err_detail("tts_synth_failed", &format!("read wav: {}", e), "\"platform\":\"linux\"");
         }
     };
-    if buf.len() > 33_554_432 {
-        return err_json("tts_synth_failed", "synthesized wav exceeds 32 MiB limit");
-    }
     let wi = match analyze_wav(&buf) {
         Ok(w) => w,
         Err(e) => return err_detail("tts_synth_failed", &e, "\"platform\":\"linux\""),
